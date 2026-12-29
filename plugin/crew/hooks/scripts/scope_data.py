@@ -883,32 +883,33 @@ def calls_wildcard(text, may_name_python):
     return False
 
 
-# CLDDEV-388: the wildcard script of a Python run, given a variable anywhere after it.
+# CLDDEV-388: the wildcard script of a Python run, given a variable later in the same command. It
+# only adds refusals, and only for the one shape it can read for certain: a Python interpreter named
+# as the command word, a wildcard as its script argument. Anything else is left to the older rules.
 _PY_HOST_RE = re.compile(r"(?:^|[/\\])(?:python[0-9.]*|py|pypy[0-9.]*)(?:\.exe)?\Z", re.IGNORECASE)
-# Hosts whose quoted argument is itself a command, and the shell that argument is read as.
-_STRING_HOSTS = {"bash": "Bash", "sh": "Bash", "zsh": "Bash", "dash": "Bash", "ksh": "Bash", "eval": "Bash",
-                 "pwsh": "PowerShell", "powershell": "PowerShell", "iex": "PowerShell",
-                 "invoke-expression": "PowerShell"}
-# Words that may stand in front of the command word of one statement.
-_BEFORE_COMMAND = frozenset({"&", ".", "!", "{", "}", "then", "do", "else", "elif", "if", "while", "until",
-                             "env", "sudo", "command", "exec", "nohup", "time", "nice", "builtin", "timeout",
-                             "stdbuf", "setsid", "uv", "poetry", "pipenv", "run"})
-_BEFORE_VALUE = frozenset({"-u", "-g", "-n"})
-_DURATION_RE = re.compile(r"\d+(?:\.\d+)?[smhd]?\Z")
-# `--name="value"`: its expansion starts with `--` and is one word, so it is no verb. An `@` may split it.
-_ATTACHED_RE = re.compile(r"--[\w-]+=\"[^\"@]*\"\Z")
-_STRING_DEPTH = 3
-
+# A here-document or a PowerShell here-string: its body is text, so a command holding one is not read.
+_HERE_TEXT_RE = re.compile(r"(?<!<)<<(?!<)-?[ \t]*[\"'\\]?[A-Za-z_]|@[\"'][ \t\r]*\n")
+# Shell words that may stand in front of the command word.
+_BEFORE_COMMAND = frozenset({"&", "!", "{", "then", "do", "else"})
+# Interpreter options after which the next words are not a script (`-m`, `-c`, `-Im`, `-mpytest`).
+_NO_SCRIPT_RE = re.compile(r"-[bBdEhiIOPqRsSuvVx]*[cm]")
+# One variable and nothing else, and an option with such a value in the same word. The value of an
+# option is an argument, never a verb.
+_ONE_VARIABLE = r"(?P<q>\"?)\$(?:env:)?(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})(?P=q)"
+_VALUE_RE = re.compile(_ONE_VARIABLE + r"\Z")
+_ATTACHED_RE = re.compile(r"--[\w-]+=(?:" + _ONE_VARIABLE + r"|\"[^\"@]*\")\Z")
 
 # One token of a statement. A quoted string and a run of ordinary characters are one token each, so
 # the work grows with the number of tokens and not with the length of the text.
 _TOKEN_RES = {
-    "Bash": re.compile(r"""(?P<word>[^\\"'`()#<>&\n;|{}\s]+|\\.|'[^']*'"""
+    "Bash": re.compile(r"""(?P<blank>(?:[^\S\n]|\\\r?\n)+)"""
+                       r"""|(?P<word>[^\\"'`()#<>&\n;|{}\s]+|\\.|'[^']*'"""
                        r"""|"[^"\\]*(?:\\.[^"\\]*)*"|`[^`\\]*(?:\\.[^`\\]*)*`)"""
-                       r"""|(?P<blank>[^\S\n]+)|(?P<open>["'`])|(?P<mark>.)""", re.DOTALL),
-    "PowerShell": re.compile(r"""(?P<word>[^`"'()#<>&\n;|{}\s]+|`.|'[^']*'"""
+                       r"""|(?P<open>["'`])|(?P<mark>.)""", re.DOTALL),
+    "PowerShell": re.compile(r"""(?P<blank>(?:[^\S\n]|`\r?\n)+)"""
+                             r"""|(?P<word>[^`"'()#<>&\n;|{}\s]+|`.|'[^']*'"""
                              r"""|"[^"`]*(?:`.[^"`]*)*")"""
-                             r"""|(?P<blank>[^\S\n]+)|(?P<open>["'])|(?P<mark>.)""", re.DOTALL),
+                             r"""|(?P<open>["'])|(?P<mark>.)""", re.DOTALL),
 }
 
 
@@ -960,9 +961,9 @@ def _statements(text, tool):
             target = True
         elif char == "&" and after == ">":
             close(False)
-        elif char in "\n;|" or (char == "&" and not (tool == "PowerShell" and not words and not word)):
+        elif char in "\n;|()" or (char == "&" and not (tool == "PowerShell" and not words and not word)):
             close(True)
-        elif char in "{}" and not word and (not words or words[-1].endswith(")") or words[-1] in ("do", "else")):
+        elif char in "{}" and not word and (char == "}" or not words or words[-1] in ("do", "else", "then")):
             close(True)
         else:
             word.append(char)
@@ -970,27 +971,23 @@ def _statements(text, tool):
     return statements
 
 
-def _command_at(words):
-    """The index of the command word of one statement, or len(words)."""
+def _script_of(words):
+    """The index of the script argument when the command word of `words` is a Python
+    interpreter, else None."""
     index = 0
     while index < len(words):
-        word = words[index].lstrip("({")
-        if not word or word.lower() in _BEFORE_COMMAND or ASSIGNMENT_RE.match(word) \
-                or _DURATION_RE.match(word) or word.startswith("-"):
-            index += 2 if word in _BEFORE_VALUE else 1
-        elif words[index + 1:index + 2] in (["="], ["+="]):
+        if words[index] in _BEFORE_COMMAND or ASSIGNMENT_RE.match(words[index]):
+            index += 1
+        elif words[index + 1:index + 2] == ["="]:
             index += 2
         else:
             break
-    return index
-
-
-def _script_at(words, start):
-    """The index of the script operand of the Python host at `start`, or None."""
-    index = start + 1
+    if index >= len(words) or not _PY_HOST_RE.search(words[index].strip("\"'")):
+        return None
+    index += 1
     while index < len(words):
         word = words[index].strip("\"'")
-        if word in ("-m", "-c"):
+        if _NO_SCRIPT_RE.match(word):
             return None
         if word in ("-W", "-X", "-Q"):
             index += 2
@@ -1001,47 +998,31 @@ def _script_at(words, start):
     return None
 
 
-def later_variable(text, tool, may_name_python, depth=0):
-    """True when a Python run names its script by a wildcard and a variable or substitution
-    stands anywhere after it in the same statement, in the same word or a later one. The host
-    is `python`, `py`, `pypy`, a variable or substitution naming one, or the wildcard path run
-    as the command itself. A quoted command handed to a shell is read the same way."""
-    low = text.lower()
-    if not (_GLOB_RE.search(text) and ("$" in text or "`" in text)
-            and ("py" in low or ".p" in low or ".*" in low)):
+def _may_supply_verb(before, word):
+    """True when `word`, standing after `before`, holds a variable or substitution and is not
+    plainly the value of an option."""
+    if "$" not in word and "`" not in word:
         return False
-    statements = _statements(text, tool)
-    if statements is None:
-        statements = [part.split() for part in re.split(r"[\n;&|]", text)]
-    for words in statements:
-        start = _command_at(words)
-        command = re.sub(r"[\"']", "", "".join(words[start:start + 1])).strip("(){}")
-        name = re.split(r"[\\/]", command)[-1].lower()
-        name = name[:-4] if name.endswith(".exe") else name
-        computed = ("$" in command or "`" in command) and "py" in command.lower()
-        script = _script_at(words, start) if computed or _PY_HOST_RE.search(command) else None
-        if script is None and re.search(r"[\\/]", command) and not command.startswith(("[", "$")):
-            script = start
-        if script is not None:
-            path = words[script].strip("\"'(){}")
-            if _GLOB_RE.search(path) and (".p" in path.lower() or may_name_python(path)) and any(
-                    ("$" in later or "`" in later) and not _ATTACHED_RE.match(later)
-                    for later in words[script + 1:]):
-                return True
-        if depth >= _STRING_DEPTH:
+    if _ATTACHED_RE.match(word):
+        return False
+    return not (before.startswith("-") and _VALUE_RE.match(word))
+
+
+def later_variable(text, tool, may_name_python):
+    """True when a Python run names its script by a wildcard and a variable or substitution
+    stands later in the same statement, in the same word as other text or in a later word. A
+    command holding a here-document, or one whose words cannot be told, is not read."""
+    if not (_GLOB_RE.search(text) and ("$" in text or "`" in text) and "py" in text.lower()) \
+            or _HERE_TEXT_RE.search(text):
+        return False
+    for words in _statements(text, tool) or ():
+        script = _script_of(words)
+        if script is None:
             continue
-        for word in words:
-            inner = tool
-            if word[:1] in ("\"", "'") and name in _STRING_HOSTS:
-                inner, body = _STRING_HOSTS[name], word[1:-1]
-                if word[0] == "\"" and tool == "Bash":
-                    body = re.sub(r"\\([\"\\$`])", r"\1", body)
-            elif "$(" in word and not word.startswith("'"):
-                body = word[word.index("$(") + 2:word.rfind(")")]
-            else:
-                continue
-            if later_variable(body, inner, may_name_python, depth + 1):
-                return True
+        path = words[script].strip("\"'")
+        if _GLOB_RE.search(path) and (".p" in path.lower() or may_name_python(path)) and any(
+                _may_supply_verb(before, word) for before, word in zip(words[script:], words[script + 1:])):
+            return True
     return False
 
 

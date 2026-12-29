@@ -5,6 +5,9 @@ around it, which stay allowed.
 
 Every case calls `scope_guard.trust_refusal` in-process; nothing is started.
 """
+import json
+import os
+
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
@@ -26,8 +29,6 @@ BOTH = [
     (f"python *.pr* -Command {_A}", "after-an-option"),
     (f"python *.pr* \"; pwsh -Command '{_B}'\"", "separator-inside-the-argument"),
     (f"$x -Command '{_B}'; python *.pr* {_A}", "second-command"),
-    (f"$(echo python) *.pr* -Command {_A}", "host-from-a-substitution"),
-    (f"pwsh -Command 'python *.pr* \"a; {_B}\"'", "inside-a-powershell-string"),
     (f"echo \\'; python *.pr* {_A}", "after-an-escaped-quote"),
     ('python *.pr* "x $v"', "text-before-dollar"),
     ("python *.pr* x $v", "second-operand"),
@@ -36,8 +37,6 @@ BOTH = [
     ('python verify_tr*.py "x $v"', "trust-script-wildcard"),
     ("python3 -B -X utf8 tools/v?rify_*.py x y $v", "host-options-and-two-words"),
     ("python.exe scripts/*.py x ${v}", "exe-host-braced-variable"),
-    ("timeout 5 python *.py x $v", "behind-a-wrapper"),
-    ("uv run python *.py x $v", "behind-a-runner"),
     ("cd d && python *.py x $v", "after-cd"),
     ("if true; then python *.py x $v; fi", "inside-a-condition"),
     ("python *.py > out.txt x $v", "after-a-redirect"),
@@ -45,10 +44,12 @@ BOTH = [
     ('python *.py --root="${a[@]}"', "attached-value-that-splits"),
 ]
 BASH = [
-    ('"$PY" *.py x $v', "host-from-a-variable"),
-    ("./tools/*.py x $v", "wildcard-is-the-command"),
-    ("bash -c 'python *.py x $v'", "inside-a-bash-string"),
-    ("out=$(python *.py x $v)", "inside-a-substitution"),
+    ("(python *.py x $v)", "in-a-subshell"),
+    ("! python *.py x $v", "negated"),
+    ("A=1 python *.py x $v", "after-an-assignment"),
+    ("echo $((1<<2)); python *.py x $v", "after-arithmetic"),
+    ("python3 -u *.py x $v", "host-option"),
+    ("python *.py x $(date)", "later-substitution"),
 ]
 POWERSHELL = [
     ("& python *.py x $v", "call-operator"),
@@ -89,6 +90,10 @@ ORDINARY = [
     ("echo \"run python *.py then $X\"", "prose-in-a-string"),
     ("git commit -m \"run python *.py for $X\"", "commit-message"),
     ("\"$RG\" -g '*.py' -e pat \"$DIR\"", "variable-that-is-not-a-host"),
+    ("python tests/test_*.py --basetemp \"$T\"", "option-value"),
+    ("python tests/test_*.py --cov=$C", "attached-value"),
+    ("python -Im pytest tests/test_*.py -k \"$K\"", "grouped-module-option"),
+    ("cat <<EOF\npython *.py x $v\nEOF", "here-document-body"),
 ]
 ORDINARY_POWERSHELL = [
     ("python tests\\test_*.py > $log", "redirect"),
@@ -96,6 +101,7 @@ ORDINARY_POWERSHELL = [
     ("$rows | ? { $_.name -like 'x' }", "where-alias"),
     ("[System.IO.File]::ReadAllText($p)", "type-call"),
     ("Get-ChildItem *.py | ForEach-Object { python $_.FullName x $v }", "pipeline"),
+    ("$t = @'\npython *.py x $v\n'@", "here-string-body"),
 ]
 
 
@@ -106,4 +112,15 @@ ORDINARY_POWERSHELL = [
     + [pytest.param("Bash", "grep -rn python *.py $DIR", id="Bash-search")]
     + [pytest.param("PowerShell", command, id=f"PowerShell-{case}") for command, case in ORDINARY_POWERSHELL])
 def test_an_everyday_command_near_the_rule_is_allowed(tool, command, tmp_path):
+    assert refusal(tool, command, tmp_path) is None
+
+
+_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "scope_guard_wildcard_ordinary.json")
+with open(_DATA, encoding="utf-8") as _handle:
+    REVIEWED = [pytest.param(tool, command, id=case) for case, tool, command in json.load(_handle)]
+
+
+@pytest.mark.parametrize("tool,command", REVIEWED)
+def test_a_reviewed_everyday_command_stays_allowed(tool, command, tmp_path):
+    """Everyday commands collected in review."""
     assert refusal(tool, command, tmp_path) is None
