@@ -55,6 +55,15 @@ read entries under any `## [` heading.
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+### `crew 2.0.169`: the context watcher runs in Python (CLDDEV-335)
+
+- **Summary.** The check that asks for a handoff near the context limit now does its work in Python and behaves as before.
+- `context-watch.sh` stays the hook entry and keeps the route for a host with no python; the transcript reading, the
+  wrap-up marker, the warning and the hand-over to auto-clear are `crew_context_watch.py`.
+- A forced continuation still asks auto-clear when python cannot run the module.
+- One difference: when `.crew/.autoclear.log` cannot be written, bash's own line naming that failure is no longer
+  printed above the hook's message.
+
 ### Changed - crew 2.0.166: the sabotage tables are ready for the context watcher port (CLDDEV-335)
 
 - **Summary.** Tests only; nothing crew does on your machine changes.

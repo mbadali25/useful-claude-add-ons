@@ -1,0 +1,323 @@
+"""The context watcher's Stop work: measure the window, claim the wrap-up marker,
+ask for the handoff and hand over to auto-clear (CLDDEV-335, ported from
+context-watch.sh).
+
+context-watch.sh is still the hook entry. It decides whether this repo is one
+it acts in, keeps the route for a host with no python, and runs this with the
+hook payload on stdin and the arguments `root session stop_active config bash`:
+the shell's `$PWD`, the session id its own match read, whether its match saw
+`stop_hook_active`, the repo config it resolved, and its `$BASH`.
+
+The exit status is the answer, and the shell turns it into the hook's own:
+0 allow, 42 block, 43 the config's "context" value is not an object (the shell
+names the file). Anything else means this did not run through, which the shell
+says. Messages go to stderr; only auto-clear.sh writes to stdout.
+Standard library only; the shell starts it with `-I -X utf8`, so it puts its
+own directory on sys.path.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import crew_autocycle  # noqa: E402  pylint: disable=wrong-import-position
+import crew_handoff_read  # noqa: E402  pylint: disable=wrong-import-position
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+ALLOW, BLOCK, MALFORMED = 0, 42, 43
+# The handoff path is fixed (crew_state.CONTEXT_HANDOFF_PATH).
+HANDOFF = ".work/HANDOFF.md"
+_NO_CONFIG_READ = ("crew context-watch: python resolved but produced no config read (an unexpected interpreter "
+                   "failure, not a malformed config) - context warnings are OFF this turn")
+
+
+def scan(path, warn_at, reserve):
+    """(used, source, budget, over, pct, trusted, why) from the transcript.
+
+    The last assistant turn's message.usage is the real window occupancy (input
+    + cache_read + cache_creation); sidechain lines are skipped; a size estimate
+    is the fallback; the budget comes from a model table, corrected upward by
+    the observed peak; the threshold is the LATER of warnAt*budget and
+    budget-reserve (warnAt <= 0 stays "fire now"); `trusted` is true only for a
+    measured reading of this window."""
+    windows = (
+        ("[1m]", 1_000_000),
+        ("fable", 1_000_000),
+        ("opus-5", 1_000_000),
+        ("sonnet-5", 1_000_000),
+        ("haiku", 200_000),
+        ("opus", 200_000),
+        ("sonnet", 200_000),
+    )
+    tiers = (200_000, 500_000, 1_000_000, 2_000_000)
+    sidechain = re.compile(r'"isSidechain"\s*:\s*true')
+    boundary = re.compile(r'"compact_boundary"|"isCompactSummary"\s*:\s*true')
+    last, model, peak, main_bytes = None, "", 0, 0
+    last_at, boundary_at, lineno = -1, -1, 0
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                if sidechain.search(line):
+                    continue
+                lineno += 1
+                main_bytes += len(line.encode("utf-8")) + 1
+                if boundary.search(line):
+                    boundary_at = lineno
+                if '"usage"' not in line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                msg = rec.get("message") or {}
+                usage = msg.get("usage")
+                if not isinstance(usage, dict) or "cache_read_input_tokens" not in usage:
+                    continue
+                last, last_at = usage, lineno
+                if msg.get("model") and not msg["model"].startswith("<"):
+                    model = msg["model"]
+                peak = max(peak, usage.get("input_tokens", 0)
+                           + usage.get("cache_read_input_tokens", 0)
+                           + usage.get("cache_creation_input_tokens", 0))
+    except OSError:
+        pass
+    if last:
+        used = (last.get("input_tokens", 0)
+                + last.get("cache_read_input_tokens", 0)
+                + last.get("cache_creation_input_tokens", 0))
+        source = "exact"
+    else:
+        used, source = int(main_bytes / 4 * 0.75), "estimated"
+    low = model.lower()
+    known = any(key in low for key, _ in windows)
+    budget = next((w for key, w in windows if key in low), 200_000)
+    if peak > budget:
+        budget = next((t for t in tiers if t > peak * 1.05), peak * 2)
+    if warn_at <= 0:
+        threshold = 0
+    else:
+        threshold = budget * warn_at
+        if reserve > 0:
+            threshold = max(threshold, budget - reserve)
+    threshold = int(threshold)
+    over = 1 if budget > 0 and used >= threshold else 0
+    pct = int(used / budget * 100) if budget > 0 else 0
+    if source != "exact":
+        why = "estimated-from-transcript-size"
+    elif not known:
+        why = "unknown-window"
+    elif boundary_at > last_at:
+        why = "stale-reading-before-compaction"
+    elif used <= 0 or used > budget:
+        why = "implausible-reading"
+    else:
+        why = "measured"
+    trusted = 1 if why == "measured" else 0
+    return used, source, budget, over, pct, trusted, why
+
+
+def say(text):
+    """One LF-ended line on stderr, on every platform."""
+    if isinstance(text, str):
+        text = text.encode("utf-8", "replace")
+    sys.stderr.flush()
+    sys.stderr.buffer.write(text + b"\n")
+    sys.stderr.buffer.flush()
+
+
+def log_trouble(message):
+    """This hook's own record that auto-clear looked unhealthy. Never raises:
+    when the log cannot be written, the line goes to stderr, never stdout."""
+    message = re.sub(rb"[\n\r\t]", b" ", message.replace(b"\0", b""))
+    try:
+        os.makedirs(".crew", exist_ok=True)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()).encode("ascii")
+        with open(".crew/.autoclear.log", "ab") as handle:
+            handle.write(stamp + b"\t" + message + b"\n")
+    except OSError:
+        say(b"context-watch: " + message)
+
+
+def run_auto_clear(bash, root, session_id):
+    """auto-clear.sh writes its stdout (the `notify` JSON) straight to this
+    hook's; only its stderr is captured."""
+    cmd = [crew_handoff_read._native(bash),  # pylint: disable=protected-access
+           os.path.join(SCRIPTS, "auto-clear.sh").replace("\\", "/"),
+           "--root", root, "--session", session_id]
+    sys.stdout.flush()
+    try:
+        done = subprocess.run(cmd, stdout=None, stderr=subprocess.PIPE, check=False)
+        status, err = done.returncode, done.stderr.rstrip(b"\n")
+    except OSError as error:
+        status, err = 127, str(error).encode("utf-8", "replace")
+    if status < 0:
+        status = 128 - status  # the shell's spelling of death by a signal
+    if status != 0 or err:
+        message = f"auto-clear exited {status}".encode("ascii")
+        log_trouble(message + (b" - stderr: " + err if err else b""))
+
+
+def autocycle(*args):
+    """What crew_autocycle.py prints, b"" when it cannot run."""
+    try:
+        done = subprocess.run([sys.executable, os.path.join(SCRIPTS, "crew_autocycle.py"), *args],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, check=False)
+    except OSError:
+        return b""
+    return done.stdout.replace(b"\r", b"").rstrip(b"\n")
+
+
+def claim(path, data):
+    """Create `path` with `data`, False when it is already there or cannot be
+    made: one Stop wins the claim."""
+    try:
+        with open(path, "xb") as handle:
+            handle.write(data)
+    except OSError:
+        return False
+    return True
+
+
+def read_payload(raw):
+    """(transcript, session, stop_hook_active) as text, None when the payload
+    cannot be read."""
+    try:
+        payload = json.loads(raw.decode("utf-8", "surrogateescape"))
+        if not isinstance(payload, dict):
+            return None
+    except (ValueError, RecursionError):
+        return None
+
+    def field(name):
+        return str(payload.get(name, "")).replace("\r", " ").replace("\n", " ").replace("\0", "")
+
+    session = "".join(ch if ord(ch) < 128 else "?" for ch in field("session_id"))
+    return field("transcript_path"), session, field("stop_hook_active")
+
+
+def read_context(path):
+    """The config's "context" block: {} when the file cannot be read, None when
+    the value is not an object."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = json.load(handle)
+    except Exception:  # pylint: disable=broad-except
+        raw = {}
+    block = raw.get("context", {}) if isinstance(raw, dict) else {}
+    return block if isinstance(block, dict) else None
+
+
+def marker_record(session_id, used, budget, source, trusted, why):
+    """What the wrap-up marker holds. A count that is not a whole number leaves
+    it empty, so auto-clear trusts nothing in it."""
+    try:
+        record = {"session_id": session_id, "requested_at": time.time(), "used": int(str(used)),
+                  "budget": int(str(budget)), "source": source, "trusted": trusted == 1, "why": why}
+    except ValueError:
+        return b"\n"
+    return json.dumps(record).encode("ascii") + b"\n"
+
+
+def main(argv):
+    root, session_id, stop_active, config, bash = argv
+    sys.stderr.reconfigure(newline="\n")  # the shell's line ends, on Windows too
+    root = crew_handoff_read._native(root)  # pylint: disable=protected-access
+    if os.name == "nt":
+        root = root.replace("\\", "/")
+    stop_active = stop_active == "1"
+    transcript, parsed_stop = "", ""
+    if not stop_active:
+        payload = read_payload(sys.stdin.buffer.read())
+        if payload is None:
+            return ALLOW
+        transcript, parsed_session, parsed_stop = payload
+        # The properly-parsed id wins over the shell's match, when there is one.
+        session_id = parsed_session or session_id
+    key = crew_autocycle.session_key(session_id)
+    marker = f".crew/.handoff-requested-{key}"
+    sent = f".crew/.autoclear-sent-{key}"
+    escalated = f".crew/.wrapup-escalated-{key}"
+    # The forced continuation: the one turn the handoff has just been written
+    # on. Hand over to auto-clear, ask for nothing.
+    if stop_active:
+        if os.path.isfile(marker):
+            run_auto_clear(bash, root, session_id)
+        return ALLOW
+    if parsed_stop in ("True", "true"):
+        return ALLOW
+    if not os.path.isfile(transcript):
+        # A path only Git Bash can open: it was found there and cannot be read here.
+        native = crew_handoff_read._native(transcript)  # pylint: disable=protected-access
+        if native != transcript and os.path.isfile(native):
+            say(_NO_CONFIG_READ)
+        return ALLOW
+    block = read_context(config)
+    if block is None:
+        return MALFORMED
+    try:
+        try:
+            reserve = max(0, int(block.get("reserveTokens", 0) or 0))
+        except (TypeError, ValueError):
+            reserve = 100_000
+    except OverflowError:
+        say(_NO_CONFIG_READ)
+        return ALLOW
+    if str(block.get("enabled", True)).lower() == "false":
+        return ALLOW
+    try:
+        used, source, budget, over, pct, trusted, why = scan(
+            transcript, float(str(block.get("warnAt", 0.4))), reserve)
+    except Exception:  # pylint: disable=broad-except
+        return ALLOW  # no reading: stand down
+
+    if os.path.isfile(marker):
+        # A measured reading back under the threshold means the window shrank
+        # since the wrap-up: re-arm. An estimate must not.
+        if over == 0 and source == "exact":
+            for name in (marker, sent, escalated):
+                crew_handoff_read.remove(name)
+            return ALLOW
+        # T-0017: an armed wrap-up whose results are not on disk is fed back to
+        # the model once, and not after the clear was already sent.
+        if (not os.path.isfile(sent)
+                and autocycle("wrapup-armed", "--root", root, "--session", session_id) == b"on"):
+            reason = autocycle("wrapup-check", "--root", root)
+            if reason != b"ok" and claim(escalated, b""):
+                say(b"crew wrap-up incomplete: " + (reason or b"the wrap-up check gave no answer")
+                    + b". Fix exactly that, run /crew:handoff --wrap-up again, end the turn.")
+                return BLOCK
+        # Already asked about. Never block twice for one crossing.
+        run_auto_clear(bash, root, session_id)
+        return ALLOW
+    if over == 0:
+        return ALLOW
+    # The once-per-crossing gate, claimed atomically.
+    if not claim(marker, marker_record(session_id, used, budget, source, trusted, why)):
+        return ALLOW
+    # T-0017: armed, the warning IS the wrap-up procedure.
+    message = autocycle("wrapup-message", "--root", root, "--session", session_id, "--pct", str(pct))
+    if message:
+        say(message)
+        return BLOCK
+    say(f"You are at roughly {pct}% of the context budget. Reach a stopping point\n"
+        f"now: finish or safely abandon the change in flight, write {HANDOFF} per the\n"
+        "crew-context skill, update the ticket, then tell the user the session is\n"
+        "ready to clear. Do not start new work.")
+    return BLOCK
+
+
+if __name__ == "__main__":
+    try:
+        STATUS = main(sys.argv[1:])
+    except Exception:  # pylint: disable=broad-except
+        STATUS = 1
+    raise SystemExit(STATUS)
