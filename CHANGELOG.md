@@ -51,6 +51,16 @@ read entries under any `## [` heading.
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
 
+### crew 2.0.156: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
+
+- **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
+- A command after `fd -x`, `-X`, `--exec` or `--exec-batch` is judged as one typed on its own.
+- An `aws` or `az` operation that a shell script takes from a found file is refused.
+- A found file run as the program is judged under each judged program's name that the search's name test matches.
+- Each shell behind `find` that reads a piped script is judged with its own environment.
+- A long run of `!`, shell keywords or assignments in front of a command is read in linear time.
+- A command not judged 11.5 s after the guard started is refused with the guard's own decision.
+
 ### crew 2.0.154: the cloud guard judges what `find` runs (CLDDEV-396)
 
 - A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own.

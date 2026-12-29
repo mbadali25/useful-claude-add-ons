@@ -50,4 +50,12 @@ GUARD_LINEAR_MUTATIONS = (
     ("guard linear: a wrapper's interpreters are read without a limit", GUARDS,
      "_WRAPPED_RUNNERS = 64\n", "_WRAPPED_RUNNERS = 10_000\n",
      _T + "test_a_wrapper_with_too_many_runners_is_refused"),
+    ("guard linear: each word in front is cut off with a copy of the rest", CLOUD,
+     "        while lead < size:\n", "        while lead < min(size, 1):\n",
+     _T + "test_a_long_run_of_words_in_front_is_judged_inside_the_deadline[! ]"),
+    ("guard linear: each lookup option is cut off with a copy of the rest", GUARDS,
+     "    while end < len(words) and _LOOKUP_OPTS_RE.match(words[end]):\n        end += 1\n",
+     "    rest = words[end:]\n    while rest and _LOOKUP_OPTS_RE.match(rest[0]):\n"
+     "        rest, end = rest[1:], end + 1\n",
+     _T + "test_lookup_options_are_read_in_linear_time"),
 )

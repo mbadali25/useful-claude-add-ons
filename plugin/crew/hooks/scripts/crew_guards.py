@@ -3628,14 +3628,16 @@ def _lookup_only(words, top):
     that names terraform nowhere and holds no `$`, backquote or process
     substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
     what it found), with every NAME a literal."""
-    while words and words[0] in _LOOKUP_LEADS:
-        words = words[1:]
-    if words[:1] != ["command"]:
+    # Counted, then cut once: a copy for each word took time in the square of the line (CLDDEV-398).
+    lead = 0
+    while lead < len(words) and words[lead] in _LOOKUP_LEADS:
+        lead += 1
+    if words[lead:lead + 1] != ["command"]:
         return False
-    rest = words[1:]
-    asked = False
-    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
-        asked, rest = True, rest[1:]
+    first = end = lead + 1
+    while end < len(words) and _LOOKUP_OPTS_RE.match(words[end]):
+        end += 1
+    asked, rest = end > first, words[end:]
     return (asked and bool(rest)
             and all(_LOOKUP_NAME_RE.match(w) for w in rest)
             and not any(mark in top for mark in ("$", "`", "<(", ">("))

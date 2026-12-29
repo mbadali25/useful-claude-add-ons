@@ -84,6 +84,9 @@ PADDED = {
     "open-braces": lambda n: "echo " + "{" * n,
     "nested-braces": lambda n: "echo " + "{a," * n + "}" * n,
     "assignments-in-front": lambda n: "a=1 " * n + "$x a",
+    "reserved-words-in-front": lambda n: "! " * n + "$x a",
+    "env-assignments": lambda n: "env " + "a=1 " * n + "x",
+    "lookup-options": lambda n: "command " + "-v " * n + "a",
     "wrapped-words": lambda n: "sudo a " + "b " * n + "$x",
     "wrapped-shells": lambda n: "sudo " + "bash " * n,
     "wrapped-interpreters": lambda n: "sudo " + "python3 " * 70 + "b " * n,
@@ -295,6 +298,25 @@ def test_the_numbered_range_time_checks_see_a_planted_cost(cost, monkeypatch):
         monkeypatch.setattr(complexity, "time", types.SimpleNamespace(process_time=lambda: matched))
     growth = _range_growth("steps-with-no-range", small, planted)
     assert growth > over, growth
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("front", ["! ", "then ", "a=1 ", "command -v "])
+def test_a_long_run_of_words_in_front_is_judged_inside_the_deadline(front):
+    """CLDDEV-398: 120 KB of `! ` took about 16 s; each word stripped copied all that were left."""
+    text = front * (120_000 // len(front)) + "ls"
+    units = cpu_units(lambda: _judge(text), 4)[1]
+    assert units < 8, units
+
+
+@pytest.mark.wallclock
+def test_lookup_options_are_read_in_linear_time():
+    """CLDDEV-398: `command -v -v ...`. A copy for each option is time no line count sees."""
+    def read(size):
+        words = ["command"] + ["-v"] * (5_000 * size) + ["a"]
+        assert crew_guards._lookup_only(words, "x")  # pylint: disable=protected-access
+    growth = cpu_growth(read)
+    assert growth <= 8.0, growth
 
 
 def test_a_wrapper_with_too_many_runners_is_refused():
