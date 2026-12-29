@@ -573,6 +573,15 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   standard Git for Windows install does), or approve the repo by hash: `approve` runs in your own terminal with your
   own PATH, and a hash-approved repo is recognised without git.
 
+- **`verify trust: warning - not recorded by an approval command, still honoured`** (crew 2.0.113). The trust store or
+  `verifyTrust.autoOwners` holds a grant that `approve` or `allow-owner` did not note: you edited it by hand, an older
+  crew version still loaded in a session wrote it, or something else did. Nothing is blocked and the verdict is
+  unchanged: this reports, it does not prevent. `verify_trust.py status` lists every such grant. If you recognise them,
+  run `verify_trust.py accept-grants` in your own terminal; if not, remove them.
+- **`verify trust: warning - the approval record could not be checked`**. The record under `.claude/crew/trust-seals/`
+  in your account's home is damaged or unreadable, or the home cannot be determined. Grants are honoured as before. A
+  damaged record is rebuilt by the next `approve` or by `accept-grants`.
+
 - **Your own checkout still says UNTRUSTED.** Check `verifyTrust.autoOwners` in
   `.claude/crew/config.json` under your OS account's home directory. The gate ignores
   `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup. Check every fetch and push URL, the checkout's

@@ -59,7 +59,58 @@ _RELATIVE_RETURN = (
     'return ("it hands a verify trust verb to a script named by a relative path; "\n'
     '                "name it by its absolute path so the guard can read it, or run it from a terminal")')
 
+_REC = "tests/test_verify_trust_record.py::"
+
 TRUST_MUTATIONS = (
+    # ---- the approval record, report only (CLDDEV-390)
+    ("approval record: an unrecorded grant changes the verdict (CLDDEV-390)", TRUST,
+     "    _report_record(root, first_pin)\n    return verdict.code\n",
+     "    _report_record(root, first_pin)\n"
+     "    return EXIT_UNTRUSTED if _unrecorded(store_path(root), root)[0] else verdict.code\n",
+     _REC + "test_the_verdict_is_the_same_as_without_the_record[intact-planted]"),
+    ("approval record: a failure of the record reaches the check (CLDDEV-390)", TRUST,
+     '    except Exception:  # noqa: BLE001  pylint: disable=broad-exception-caught\n'
+     '        line = "verify trust: warning',
+     '    except ImportError:\n        line = "verify trust: warning',
+     _REC + "test_the_verdict_is_the_same_as_without_the_record[crash-approved]"),
+    ("approval record: a writer fails when the record cannot be written (CLDDEV-390)", TRUST,
+     '    except Exception as exc:  # noqa: BLE001  pylint: disable=broad-exception-caught\n'
+     '        print(f"verify_trust: note',
+     '    except ImportError as exc:\n        print(f"verify_trust: note',
+     _REC + "test_a_writer_keeps_its_exit_code_in_every_record_state[directory]"),
+    ("approval record: an unrecorded grant is not named (CLDDEV-390)", TRUST,
+     "    if names:\n        more = ", "    if False:\n        more = ",
+     _REC + "test_a_hash_written_into_the_store_is_honoured_and_named"),
+    ("approval record: a missing record is rebuilt from the store (CLDDEV-390)", TRUST,
+     "    if store.get(STORE_MARK) is not True and not os.path.lexists(record):\n",
+     "    if not os.path.lexists(record):\n",
+     _REC + "test_a_record_that_goes_missing_is_reported_and_not_rebuilt"),
+    ("approval record: a named store is adopted (CLDDEV-390)", TRUST,
+     "    if os.environ.get(ENV_STORE):\n        return 0\n", "",
+     _REC + "test_a_named_store_is_never_adopted_and_writes_nothing"),
+    ("approval record: the gate's pin write replaces a recorded pin (CLDDEV-390)", TRUST,
+     '    if noted is None or identity in noted["pins"]:\n        return\n'
+     '    auto = _read_record(_auto_record(), root) or _empty_record()\n',
+     '    if noted is None:\n        return\n'
+     '    noted["pins"].pop(identity, None)\n'
+     '    _change_record(record, root, lambda new: new["pins"].pop(identity, None))\n'
+     '    auto = _read_record(_auto_record(), root) or _empty_record()\n',
+     _REC + "test_a_pin_removed_or_rewritten_by_hand_stays_named[None]"),
+    ("approval record: a changed remote pin is not named (CLDDEV-390)", TRUST,
+     '            if grants["owners"] or auto:\n', "            if False:\n",
+     _REC + "test_a_pin_removed_or_rewritten_by_hand_stays_named[rewritten]"),
+    ("approval record: accept-grants records with no confirmation (CLDDEV-390)", TRUST,
+     '    if not _confirm("Record every grant', '    if False and not _confirm("Record every grant',
+     _REC + "test_accept_grants_needs_the_same_person_as_approve"),
+    ("scope guard: accept-grants handed to a copied script is allowed (CLDDEV-390)", GUARD,
+     '"disallow-owner", "revoke", "accept-grants"})', '"disallow-owner", "revoke"})',
+     _REC + "test_the_guard_refuses_the_new_verb_handed_to_a_copy_of_the_script"),
+    ("scope guard: a shell write of an approval record is allowed (CLDDEV-390)", GUARD,
+     "        if TRUST_RECORD_DIR in text.lower() and _store_write(text):\n", "        if False:\n",
+     _REC + "test_the_guard_refuses_a_model_recording_grants"),
+    ("scope guard: a Write of an approval record is allowed (CLDDEV-390)", GUARD,
+     '            if any(f"/crew/{TRUST_RECORD_DIR}/" in p for p in names):\n', "            if False:\n",
+     _REC + "test_the_guard_refuses_a_write_of_a_record"),
     ("scope guard: a computed import beside a writer is allowed (CLDDEV-215)", GUARD,
      '    opaque = _opaque_dynamic_import(command, tool)',
      '    opaque = False',

@@ -81,7 +81,10 @@ def _store(tmp_path, monkeypatch):
     source = source.replace(lookup, f"home = {str(tmp_path)!r}".encode())
     profile = b"profile = _account_home()"
     assert source.count(profile) == 1
-    trust.write_bytes(source.replace(profile, f"profile = {str(tmp_path)!r}".encode()))
+    source = source.replace(profile, f"profile = {str(tmp_path)!r}".encode())
+    anchor = b"anchor = _account_home()"
+    assert source.count(anchor) == 1
+    trust.write_bytes(source.replace(anchor, f"anchor = {str(tmp_path)!r}".encode()))
     monkeypatch.setitem(globals(), "_SH", str(scripts / "verify-gate.sh"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "machine"))
     path = tmp_path / "trust" / "verify-trust.json"

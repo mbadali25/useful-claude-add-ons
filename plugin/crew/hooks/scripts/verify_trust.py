@@ -9,6 +9,14 @@ verify map enough to run the commands it names?
     python3 verify_trust.py allow-owner HOST/OWNER [--under DIR ...] [--yes]
     python3 verify_trust.py disallow-owner HOST/OWNER [--yes]
     ... approve|revoke|allow-owner|disallow-owner ... --receipt ID   (crew 1.3.161)
+    python3 verify_trust.py accept-grants [--root DIR] [--yes]
+
+Approval record (CLDDEV-390, report only): the commands that grow trust also
+note each grant under `<account home>/.claude/crew/trust-seals/`, one record
+per store, and existing grants are noted once at upgrade. `check` and `status`
+name a grant that no record holds. It is still honoured: no verdict, exit code
+or message of a verdict depends on the record, and a record that is missing,
+damaged or unreadable only adds one line. It detects; it does not prevent.
 
 `.crew/verify.json` is repo-authored text and its `run` strings reach `eval`;
 `_verify/smoke.sh` / `scripts/smoke.sh` reach `bash`. A clone of a hostile repo
@@ -471,29 +479,34 @@ def update_store(path, mutate):
     with _Lock(path):
         store = load_store(path)
         mutate(store)
-        text = json.dumps(store, indent=2, sort_keys=True) + "\n"
-        tmp = None
+        _write_json(path, directory, store)
+    return store
+
+
+def _write_json(path, directory, data):
+    """`data` written to `path` atomically, mode 0600. Raises TrustError."""
+    text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".verify-trust.", dir=directory)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
         try:
-            fd, tmp = tempfile.mkstemp(prefix=".verify-trust.", dir=directory)
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text)
-                handle.flush()
-                os.fsync(handle.fileno())
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        _replace(tmp, path)
+        tmp = None
+    except OSError as exc:
+        raise TrustError(f"cannot write {path}: {exc.__class__.__name__}") from exc
+    finally:
+        if tmp:
             try:
-                os.chmod(tmp, 0o600)
+                os.remove(tmp)
             except OSError:
                 pass
-            _replace(tmp, path)
-            tmp = None
-        except OSError as exc:
-            raise TrustError(f"cannot write {path}: {exc.__class__.__name__}") from exc
-        finally:
-            if tmp:
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
-    return store
 
 
 # ----------------------------------------------------------------------- git
@@ -1332,6 +1345,7 @@ def _evaluate(root, path, write_pin, euid, verify_file=None):
     if ok:
         remotes = details[0]
         pin = entry.get("pin")
+        pinned = {}
         if pin is not None and pin != remotes:
             return Verdict(EXIT_REMOTE_CHANGED,
                            "VERIFY GATE: REMOTE CHANGED, not run - nothing was verified. The "
@@ -1353,8 +1367,9 @@ def _evaluate(root, path, write_pin, euid, verify_file=None):
                                "VERIFY GATE: UNTRUSTED, not run - nothing was verified. This repo "
                                f"is trusted by remote owner but its pin could not be written ({exc}).",
                                identity=identity)
+            pinned = {"first_pin": (identity, remotes)}
         return Verdict(EXIT_TRUSTED, "verify trust: trusted by remote owner",
-                       digest=current, identity=identity)
+                       digest=current, identity=identity, **pinned)
     if hashes:
         return Verdict(EXIT_CHANGED,
                        "VERIFY GATE: CHANGED, not run - nothing was verified. What the gate would "
@@ -1366,6 +1381,249 @@ def _evaluate(root, path, write_pin, euid, verify_file=None):
                    "map (or smoke script) is repo-authored and has not been approved on this "
                    f"machine. Read it, then run: {_approve_hint(root)}",
                    identity=identity, owner_reason=why)
+
+
+# ------------------------------------------------------------ approval record
+# CLDDEV-390, REPORT ONLY. The commands that grow trust also note each grant in
+# a second file under the account home; `check` and `status` name a grant the
+# store or the machine config holds and that note does not. Nothing here decides
+# a verdict: it runs after `evaluate`, it honours an unrecorded grant as before,
+# and every failure of it is at most one printed line.
+
+RECORD_VERSION = 1
+STORE_MARK = "sealed"
+NAMES_SHOWN = 5
+
+
+class RecordDamaged(TrustError):
+    """The record was read and is not one: a writer may start it again."""
+
+
+def record_dir():
+    """Where the records live: under the account home the OS names, never a
+    place an environment variable chooses."""
+    try:
+        anchor = _account_home()
+    except (ImportError, KeyError, OSError, AttributeError) as exc:
+        raise TrustError("cannot determine the account home") from exc
+    if not os.path.isabs(anchor):
+        raise TrustError("the account home is not an absolute path")
+    return os.path.join(anchor, ".claude", "crew", "trust-seals")
+
+
+def _store_record(path):
+    """The record of the store at `path`: each store has its own."""
+    real = os.path.normcase(os.path.realpath(path)).encode("utf-8", "surrogatepass")
+    return os.path.join(record_dir(), f"store-{hashlib.sha256(real).hexdigest()}.json")
+
+
+def _auto_record():
+    return os.path.join(record_dir(), "auto.json")
+
+
+def _empty_record():
+    return {"version": RECORD_VERSION, "hashes": [], "owners": [], "pins": {}, "auto": []}
+
+
+def _read_record(path, root):
+    """The record at `path`, None when there is none. Raises RecordDamaged when
+    it is not a record, TrustError when it cannot be read or is newer."""
+    _check_store_location(path, "approval record", root)
+    try:
+        raw = read_regular(path)
+    except FileNotFoundError:
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        version = data["version"]
+        if isinstance(version, int) and version > RECORD_VERSION:
+            raise TrustError(f"{path} was written by a newer version")
+        lists = [data["hashes"], data["owners"], data["auto"]]
+        if version != RECORD_VERSION or not all(isinstance(x, list) for x in lists) \
+                or not isinstance(data["pins"], dict):
+            raise ValueError("shape")
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
+        raise RecordDamaged(f"{path} is not a readable record") from exc
+    return data
+
+
+def _change_record(path, root, mutate, only_new=False):
+    """Read, `mutate` and write one record under its lock. `only_new` leaves a
+    record that exists alone. A damaged record starts again from empty."""
+    directory = os.path.dirname(path)
+    _check_store_location(path, "approval record", root)
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+    except OSError as exc:
+        raise TrustError(f"cannot create {directory}: {exc.__class__.__name__}") from exc
+    with _Lock(path):
+        if only_new and os.path.lexists(path):
+            return
+        try:
+            record = _read_record(path, root) or _empty_record()
+        except RecordDamaged:
+            record = _empty_record()
+        mutate(record)
+        _write_json(path, directory, record)
+
+
+def _mark_store(path):
+    """Note in an existing store that its record was started, so a record that
+    goes missing is reported and never quietly rebuilt from the store."""
+    if os.path.exists(path) and load_store(path).get(STORE_MARK) is not True:
+        update_store(path, lambda st: st.__setitem__(STORE_MARK, True))
+
+
+def _store_grants(store):
+    repos, owners = store["repos"], store["owners"]
+    return {"hashes": [[ident, h] for ident, entry in repos.items() for h in entry.get("hashes") or []],
+            "owners": [[owner, sorted(entry.get("under") or [])] for owner, entry in owners.items()],
+            "pins": {ident: entry["pin"] for ident, entry in repos.items() if entry.get("pin") is not None}}
+
+
+def _auto_grants(root):
+    return [[owner, entry.get("branch", "main"), sorted(entry.get("under", []))]
+            for owner, entry in _auto_owners(root).items()]
+
+
+def adopt_existing(path, root):
+    """Record, once and with no person, the grants that were there before the
+    record was: the store's, when it has neither a record nor the mark, and the
+    machine config's, on this account's first run. A store named by
+    CREW_VERIFY_TRUST_FILE is never adopted and writes nothing. Returns how
+    many grants were recorded."""
+    if os.environ.get(ENV_STORE):
+        return 0
+    store = load_store(path)
+    record = _store_record(path)
+    first = not os.path.lexists(record_dir())
+    count = 0
+    if store.get(STORE_MARK) is not True and not os.path.lexists(record):
+        grants = _store_grants(store)
+        _change_record(record, root, lambda new: new.update(grants), only_new=True)
+        _mark_store(path)
+        count += len(grants["hashes"]) + len(grants["owners"])
+    if first:
+        auto = _auto_grants(root)
+        _change_record(_auto_record(), root, lambda new: new.update(auto=auto), only_new=True)
+        count += len(auto)
+    return count
+
+
+def _unrecorded(path, root):
+    """`(names, trouble, snapshot)`: each grant in force that no record holds,
+    why a record could not be checked, and the grants as they were read."""
+    names, trouble, snapshot = [], [], {}
+    store = load_store(path)
+    grants = _store_grants(store)
+    auto = []
+    try:
+        auto = _auto_grants(root)
+    except TrustError:
+        pass  # `evaluate` answers for a machine config that cannot be read.
+    if grants["hashes"] or grants["owners"]:
+        try:
+            record = _store_record(path)
+            snapshot["store"] = (record, grants)
+            noted = _read_record(record, root) or _empty_record()
+            names += [f"hash {h[:12]} of {ident}" for ident, h in grants["hashes"]
+                      if [ident, h] not in noted["hashes"]]
+            names += [f"owner {owner}" + (f" under {', '.join(under)}" if under else " (unrestricted)")
+                      for owner, under in grants["owners"] if [owner, under] not in noted["owners"]]
+            if grants["owners"] or auto:
+                # A pin narrows owner trust, so a changed or removed one counts too.
+                names += [f"remote pin of {ident}" for ident in sorted(store["repos"])
+                          if grants["pins"].get(ident) != noted["pins"].get(ident)]
+        except TrustError as exc:
+            trouble.append(str(exc))
+    if auto:
+        try:
+            record = _auto_record()
+            snapshot["auto"] = (record, {"auto": auto})
+            noted = _read_record(record, root) or _empty_record()
+            names += [f"autoOwners {owner} (branch {branch})" for owner, branch, under in auto
+                      if [owner, branch, under] not in noted["auto"]]
+        except TrustError as exc:
+            trouble.append(str(exc))
+    return names, trouble, snapshot
+
+
+def _shown(text):
+    """One line of printable ASCII: names come from files anyone may have edited."""
+    return ascii(str(text))[1:-1]
+
+
+def _accept_hint():
+    return f"python3 {os.path.abspath(__file__)} accept-grants"
+
+
+def _record_line(path, root):
+    """The one line `check` adds about the record, or None."""
+    try:
+        count = adopt_existing(path, root)
+    except TrustError:
+        count = 0  # What could not be recorded is named below as unrecorded.
+    names, trouble, _snapshot = _unrecorded(path, root)
+    if names:
+        more = f" (+{len(names) - NAMES_SHOWN} more)" if len(names) > NAMES_SHOWN else ""
+        return (f"verify trust: warning - not recorded by an approval command, still honoured: "
+                f"{_shown('; '.join(names[:NAMES_SHOWN]))}{more}. Review them; "
+                f"`{_accept_hint()}` in your own terminal records them.")
+    if trouble:
+        return (f"verify trust: warning - the approval record could not be checked "
+                f"({_shown(trouble[0])}); grants are honoured as before.")
+    if count:
+        return f"verify trust: recorded {count} existing grant(s), once, as already approved."
+    return None
+
+
+def _record_first_pin(path, root, identity, remotes):
+    """The pin the gate just wrote for a recorded owner. A recorded pin is
+    never replaced, so a pin removed and written again stays reported."""
+    record = _store_record(path)
+    noted = _read_record(record, root)
+    if noted is None or identity in noted["pins"]:
+        return
+    auto = _read_record(_auto_record(), root) or _empty_record()
+    known = {row[0] for row in noted["owners"]} | {row[0] for row in auto["auto"]}
+    if {parse_remote(u[5:] if u.startswith("push:") else u) for u in remotes} <= known:
+        _change_record(record, root, lambda new: new["pins"].setdefault(identity, remotes))
+
+
+def _report_record(root, first_pin):
+    """`check`'s word on the record, printed after the verdict. Never raises."""
+    try:
+        path = store_path(root)
+        if first_pin:
+            try:
+                _record_first_pin(path, root, *first_pin)
+            except TrustError:
+                pass  # The line below reports the pin, or why it could not be checked.
+        line = _record_line(path, root)
+    except TrustError:
+        return  # The store itself is unknown, and the verdict already says so.
+    except Exception:  # noqa: BLE001  pylint: disable=broad-exception-caught
+        line = "verify trust: warning - the approval record could not be checked."
+    if line:
+        print(line)
+
+
+def _adopt_before_writing(path, root):
+    """Existing grants are recorded before a writer adds or removes one."""
+    try:
+        adopt_existing(path, root)
+    except Exception:  # noqa: BLE001  pylint: disable=broad-exception-caught
+        pass  # The next check names what is unrecorded.
+
+
+def _note_grant(path, root, mutate):
+    """Record what a writer did. Never raises and never changes its exit code."""
+    try:
+        _change_record(_store_record(path), root, mutate)
+        _mark_store(path)
+    except Exception as exc:  # noqa: BLE001  pylint: disable=broad-exception-caught
+        print(f"verify_trust: note - the approval record was not updated ({_shown(exc)}).",
+              file=sys.stderr)
 
 
 # ------------------------------------------------------------------- commands
@@ -1447,6 +1705,7 @@ def cmd_check(args):
     root = os.path.abspath(args.root)
     verify_file = os.path.abspath(args.verify_file) if args.verify_file else None
     verdict = evaluate(root, verify_file=verify_file)
+    first_pin = verdict.facts.get("first_pin")
     if verdict.code == EXIT_TRUSTED and args.expect_verify_sha:
         verdict = _parsed_bytes_verdict(root, args.expect_verify_sha) or verdict
     if verdict.code == EXIT_TRUSTED and args.expect_target and "digest" not in verdict.facts:
@@ -1455,7 +1714,57 @@ def cmd_check(args):
                           f"trust check found nothing to run at {root}, but the gate did. Start the "
                           "gate with the repo's own path.")
     print(verdict.message)
+    _report_record(root, first_pin)
     return verdict.code
+
+
+def _status_record(path, root):
+    """`status` lists every unrecorded grant; it writes nothing."""
+    try:
+        record = _store_record(path)
+        store = load_store(path)
+        if not os.environ.get(ENV_STORE) and store.get(STORE_MARK) is not True \
+                and not os.path.lexists(record):
+            print("record: not started; the next check records the existing grants")
+            return
+        names, trouble, _snapshot = _unrecorded(path, root)
+    except Exception as exc:  # noqa: BLE001  pylint: disable=broad-exception-caught
+        print(f"record: could not be checked ({_shown(exc)})")
+        return
+    for name in names:
+        print(f"unrecorded: {_shown(name)} (still honoured)")
+    for why in trouble:
+        print(f"record: could not be checked ({_shown(why)})")
+
+
+def cmd_accept_grants(args):
+    """Record, after a person confirms, the grants no approval command noted.
+    Exactly what was listed is recorded; the store's grants are not changed."""
+    root = os.path.abspath(args.root)
+    try:
+        path = store_path(root)
+        names, trouble, snapshot = _unrecorded(path, root)
+    except TrustError as exc:
+        print(f"verify_trust: {exc}. Nothing was recorded.", file=sys.stderr)
+        return 1
+    if not names and not trouble:
+        print("nothing to record.")
+        return 0
+    for name in names:
+        print(f"unrecorded: {_shown(name)}")
+    for why in trouble:
+        print(f"record: could not be checked ({_shown(why)})")
+    if not _confirm("Record every grant now in force as approved by you.", args.yes):
+        return 1
+    try:
+        for record, grants in snapshot.values():
+            _change_record(record, root, lambda new, grants=grants: new.update(grants))
+        _mark_store(path)
+    except TrustError as exc:
+        print(f"verify_trust: {exc}", file=sys.stderr)
+        return 1
+    print("recorded.")
+    return 0
 
 
 def cmd_status(args):
@@ -1481,6 +1790,7 @@ def cmd_status(args):
     for owner, entry in sorted(store["owners"].items()):
         under = entry.get("under") or []
         print(f"owner: {owner}" + (f" (under {', '.join(under)})" if under else " (unrestricted)"))
+    _status_record(path, root)
     return 0
 
 
@@ -1532,11 +1842,21 @@ def cmd_approve(args):
         entry["remotes"] = remotes
         entry["pin"] = remotes
         entry["approved_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def note(record):
+        if [identity, current] not in record["hashes"]:
+            record["hashes"].append([identity, current])
+        record["pins"].pop(identity, None)
+        if remotes is not None:
+            record["pins"][identity] = remotes
     try:
-        update_store(store_path(root), add)
+        path = store_path(root)
+        _adopt_before_writing(path, root)
+        update_store(path, add)
     except TrustError as exc:
         print(f"verify_trust: {exc}", file=sys.stderr)
         return 1
+    _note_grant(path, root, note)
     print("approved.")
     return 0
 
@@ -1556,8 +1876,15 @@ def cmd_revoke(args):
     def drop(st):
         if st["repos"].pop(identity, None) is not None:
             found.append(1)
+
+    def unnote(record):
+        record["hashes"] = [row for row in record["hashes"] if row[:1] != [identity]]
+        record["pins"].pop(identity, None)
     try:
-        update_store(store_path(root), drop)
+        path = store_path(root)
+        _adopt_before_writing(path, root)
+        _note_grant(path, root, unnote)
+        update_store(path, drop)
     except TrustError as exc:
         print(f"verify_trust: {exc}", file=sys.stderr)
         return 1
@@ -1586,18 +1913,25 @@ def cmd_allow_owner(args):
 
     def add(st):
         st["owners"][owner] = {"under": under}
+
+    def note(record):
+        record["owners"] = [row for row in record["owners"] if row[:1] != [owner]]
+        record["owners"].append([owner, sorted(under)])
     try:
-        update_store(store_path(), add)
+        path = store_path()
+        _adopt_before_writing(path, None)
+        update_store(path, add)
     except TrustError as exc:
         print(f"verify_trust: {exc}", file=sys.stderr)
         return 1
+    _note_grant(path, None, note)
     print(f"allowed {owner}.")
     return 0
 
 
 def cmd_disallow_owner(args):
     owner = args.owner.strip().lower()
-    found = []
+    found, unpinned = [], []
     if not _confirm(f"Stop trusting every repo whose remotes are {owner}.", args.yes,
                     _grant(args, "disallow-owner", owner=owner)):
         return 1
@@ -1605,18 +1939,27 @@ def cmd_disallow_owner(args):
     def drop(st):
         if st["owners"].pop(owner, None) is not None:
             found.append(1)
-        for entry in st["repos"].values():
+        for identity, entry in st["repos"].items():
             # Only a pin this owner's trust made: a hashless repo trusted
             # through another owner keeps its pin.
             pinned = {parse_remote(u[5:] if u.startswith("push:") else u)
                       for u in (entry.get("pin") or []) if isinstance(u, str)}
             if not entry.get("hashes") and owner in pinned:
                 entry["pin"] = None
+                unpinned.append(identity)
+
+    def unnote(record):
+        record["owners"] = [row for row in record["owners"] if row[:1] != [owner]]
+        for identity in unpinned:
+            record["pins"].pop(identity, None)
     try:
-        update_store(store_path(), drop)
+        path = store_path()
+        _adopt_before_writing(path, None)
+        update_store(path, drop)
     except TrustError as exc:
         print(f"verify_trust: {exc}", file=sys.stderr)
         return 1
+    _note_grant(path, None, unnote)
     print(f"disallowed {owner}." if found else f"{owner} was not allowlisted.")
     return 0
 
@@ -1648,6 +1991,10 @@ def build_parser():
     deny.add_argument("--yes", action="store_true")
     deny.add_argument("--receipt")
     deny.set_defaults(func=cmd_disallow_owner)
+    accept = sub.add_parser("accept-grants")
+    accept.add_argument("--root", default=".")
+    accept.add_argument("--yes", action="store_true")
+    accept.set_defaults(func=cmd_accept_grants)
     return parser
 
 

@@ -220,7 +220,7 @@ _HOOK_RE = re.compile(r"approval[_-]hook(?:\.py|\.sh|\.ps1)?\b", re.IGNORECASE)
 # `--root=approve`) is an argument, not the verb: argparse reads a positional
 # only as its own word, so a verb glued to `/`, `\\`, `.`, `=`, `:` or `~` is not one.
 _TRUST_RE = _InOrder([[r"verify[_-]trust(?:\.py)?\b", r"(?<![/\\.=:~])\b(?:approve|allow-owner|"
-                       r"disallow-owner|revoke)\b(?![/\\])"]], re.IGNORECASE)
+                       r"disallow-owner|revoke|accept-grants)\b(?![/\\])"]], re.IGNORECASE)
 # The same verbs reached through the module instead of the script: an import, `-m`
 # or runpy beside any of the verbs (or the writer itself) anywhere in the text.
 # Read in one pass as `\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b|\brunpy\b[^\n]*verify[_-]trust`.
@@ -228,8 +228,12 @@ _TRUST_IMPORT_RE = _Either(
     re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b", re.IGNORECASE),
     _InOrder([[r"\brunpy\b", r"verify[_-]trust"]], re.IGNORECASE, stops="\n"))
 _TRUST_VERB_RE = re.compile(r"\b(?:approve|allow-owner|disallow-owner|revoke|update_store|"
-                            r"cmd_approve|cmd_allow_owner|cmd_revoke)\b", re.IGNORECASE)
+                            r"cmd_approve|cmd_allow_owner|cmd_revoke|accept-grants|cmd_accept_grants)\b",
+                            re.IGNORECASE)
 TRUST_STORE_NAME = "verify-trust.json"
+# CLDDEV-390: the directory of the records of which grants an approval command made.
+TRUST_RECORD_DIR = "trust-seals"
+_RECORD_REFUSAL = "it writes the verify trust approval record, which only an approval command changes"
 # L-0888 (round 4, runtime-built verb): the literal-verb checks above cannot read
 # a verb or a path that the command assembles as it runs. These refuse the
 # assembly itself, beside the name: a variable or substitution where the verb
@@ -2049,7 +2053,7 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
     return None
 
 
-_TRUST_VERBS = frozenset({"approve", "allow-owner", "disallow-owner", "revoke"})
+_TRUST_VERBS = frozenset({"approve", "allow-owner", "disallow-owner", "revoke", "accept-grants"})
 _INTERPRETER_RE = re.compile(r"(?:^|[/\\])(?:python[0-9.]*|py|pypy[0-9.]*|(?:ba|z|da|k|a)?sh)(?:\.exe)?$",
                              re.IGNORECASE)
 _SCRIPT_TOKEN_RE = re.compile(r"\.pyw?$|[*?\[]", re.IGNORECASE)
@@ -3007,6 +3011,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):
             return ("it drives the verify trust store through the module; only a person at a "
                     "terminal trusts a repo")
+        if TRUST_RECORD_DIR in text.lower() and _store_write(text):
+            return _RECORD_REFUSAL
         if ((TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text)
                 or any(TRUST_STORE_NAME in joined.lower() for joined in scope_data.joined_writes(command))):
             return "it writes the verify trust store, which only a person at a terminal may change"
@@ -3085,6 +3091,8 @@ def trust_refusal(data, began=None):
                  or os.path.normcase(resolved) == _resolved_machine_config())
                     and _machine_edit_changes(tool, tool_input, candidate)):
                 return _AUTO_REFUSAL
+            if any(f"/crew/{TRUST_RECORD_DIR}/" in p for p in names):
+                return _RECORD_REFUSAL
         for path in (absolute, real):
             if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
                     or _short_store(os.path.basename(path)) \

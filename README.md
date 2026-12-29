@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.113 - CLDDEV-390**: The verify gate reports trust grants no approval command recorded. `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are noted once, with no action needed.
 - **crew 2.0.107 - CLDDEV-334**: Two dead PowerShell twin entries removed from the hook table. No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
-- **crew 2.0.103 - CLDDEV-378**: An edited verification map with no environments section no longer refuses every command. On Windows, editing or deleting a verification map that has no `environments` section, without committing it, no longer makes the PowerShell promotion gate refuse every command.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

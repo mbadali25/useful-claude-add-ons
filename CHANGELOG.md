@@ -44,6 +44,15 @@ still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-update
 read entries under any `## [` heading.
 
 ## [Unreleased]
+
+### Added - crew 2.0.113 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
+
+- `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
+  noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and
+  the record does not. New `verify_trust.py accept-grants` records such grants after confirmation.
+- Report only: it detects and does not prevent. Unrecorded grants are honoured as before, no verdict or exit code
+  changes, and a missing or damaged record adds at most one line.
+- The scope guard also refuses a model-run `accept-grants` and writes into the record directory.
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
 ### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 
