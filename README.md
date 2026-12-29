@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.145**: One more cloud guard reading. The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
 - **crew 2.0.143**: The cloud guard judges what `awk` is told to run. A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
-- Crew 2.0.138 - the notify and platform skill text names the direct route. The notification and platform setup skills now say how Windows starts these two hooks.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

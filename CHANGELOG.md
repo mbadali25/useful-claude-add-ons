@@ -361,6 +361,10 @@ read entries under any `## [` heading.
 - crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
 - crew 2.0.137: re-bump only - 2.0.138 after merging main (#1066) into the branch (CLDDEV-335)
 
+### Fixed - crew 2.0.145: one more cloud guard reading (CLDDEV-395)
+
+- **Summary.** The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
+
 ### Changed - crew 2.0.143: the cloud guard judges what `awk` is told to run (CLDDEV-393)
 
 - **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.

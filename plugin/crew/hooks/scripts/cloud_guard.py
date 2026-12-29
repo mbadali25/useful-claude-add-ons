@@ -145,6 +145,7 @@ from crew_guards import _AWK_NAMES_RE
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
     wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest, sed_executes
+from crew_lookup_feed import fed_lookup
 from crew_dispatch import DEPLOY_RULE, ENV_NONPROD, ENV_PROD, ENV_UNKNOWN, ENV_UNLISTED, dispatch_answer, \
     dispatch_gate, dispatch_text, fed_dispatch, judge_dispatch
 
@@ -3303,6 +3304,9 @@ def _literal_gate(shell, text):
         found = ps_trigger(_ps_normalise(text)[0], GATE_HELPERS)
     else:
         found = command_trigger(text, GATE_HELPERS)
+        if found is None:  # CLDDEV-395: a shell reads a looked-up path
+            fed = fed_lookup(text)
+            found = None if fed is None else (fed, "a shell reads the path it looked up")
     if found is None:
         return None
     named, unseen = found
