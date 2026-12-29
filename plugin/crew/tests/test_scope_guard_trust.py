@@ -663,12 +663,76 @@ def test_an_ordinary_read_that_mentions_the_trust_module_is_allowed(flavour, rep
     assert (code, err) == (0, "")
 
 
+# Harmless commands that hold the module's name beside the words the lookup rule reads. The rule
+# needs a Python import of the module, so none of them is one.
+_T_PY = "plugin/crew/hooks/scripts/verify_trust.py"
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", f"git grep -n getattr -- {_T_PY}", id="git-grep"),
+    pytest.param("Bash", f"sed -n '/getattr/p' {_T_PY}", id="sed-print"),
+    pytest.param("Bash", f"sed -n '1,40p' {_T_PY} | grep -n 'vars('", id="sed-pipe-grep"),
+    pytest.param("Bash", f"grep -n getattr {_T_PY} | grep -v vars", id="piped-grep"),
+    pytest.param("Bash", f"grep -n __dict__ {_T_PY}; grep -n 'v.main' {_T_PY} && echo getattr", id="chained-grep"),
+    pytest.param("Bash", f"grep -rn getattr {_T_PY} 2>/dev/null", id="stderr-to-null"),
+    pytest.param("Bash", f"grep -rn 'globals()' {_T_PY} 2>&1 | head -5", id="stderr-to-stdout"),
+    pytest.param("Bash", "cd plugin/crew/hooks/scripts && grep -n getattr verify_trust.py", id="cd-then-grep"),
+    pytest.param("Bash", f"git log main..HEAD --oneline -- {_T_PY} | head", id="git-log-range-piped"),
+    pytest.param("Bash", f"git diff origin/main -- {_T_PY} | grep -n '\\.main'", id="git-diff-main-piped"),
+    pytest.param("Bash", f"git log --oneline --grep getattr -- {_T_PY}", id="git-log-grep"),
+    pytest.param("Bash", "python3 -m pytest plugin/crew/tests/test_verify_trust_record.py -k 'getattr or vars' 2>&1 "
+                 "| tail -5", id="pytest-k-piped"),
+    pytest.param("Bash", "git commit -m \"$(cat <<'EOF'\nguard: getattr, vars() and v.main beside verify_trust\n\n"
+                 "A search for __dict__ stays allowed.\nEOF\n)\"", id="commit-heredoc"),
+    pytest.param("Bash", "git add -A && git commit -m \"$(cat <<'EOF'\nguard: what is refused\n\n"
+                 "import verify_trust as v\nvars(v) is then a lookup\nEOF\n)\"", id="commit-heredoc-quotes-an-import"),
+    pytest.param("Bash", "git commit -m 'guard: import verify_trust; vars(v) is refused'", id="commit-literal"),
+    pytest.param("Bash", "grep -rn 'import verify_trust' plugin | grep -v getattr", id="grep-for-the-import"),
+    pytest.param("PowerShell", f"rg -n getattr {_T_PY}", id="ps-rg"),
+    pytest.param("PowerShell", f"Select-String -Path {_T_PY} -Pattern 'getattr|vars\\(|__dict__'",
+                 id="ps-select-string"),
+    pytest.param("PowerShell", "Select-String -Path plugin/*.py -Pattern 'import verify_trust|getattr'",
+                 id="ps-select-string-import"),
+])
+def test_a_harmless_command_beside_the_trust_module_is_allowed(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, err) == (0, "")
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("command", [
+    pytest.param("cat > /tmp/x.py <<'E'\nimport verify_trust as v\nvars(v)['ma' 'in'](a)\nE", id="written"),
+    pytest.param("echo 'import verify_trust as v; vars(v)[a](b)' | python3", id="piped-to-python"),
+    pytest.param("python3 -c \"import verify_trust as v  # x\nvars(v)['ma' 'in'](a)\"", id="comment-ends-import"),
+    pytest.param("git commit -m \"$(cat <<'EOF'\nx\nEOF\n)\" && python3 -c \"import verify_trust as v; vars(v)\"",
+                 id="run-after-a-commit-heredoc"),
+    pytest.param("python3 -c \"import runpy; d = runpy.run_path('verify_trust.py'); d.__class__.__dict__\"",
+                 id="runpy"),
+])
+def test_a_lookup_that_runs_or_is_written_stays_refused(flavour, repo, command):
+    code, _, err = _shell(flavour, repo, command)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
 @pytest.mark.parametrize("filler", [
-    "from verify_trust import (", "from verify_trust import a ", ". ", "= ", "vars ", "v.main ("])
+    "from verify_trust import (", "from verify_trust import a ", "import ", "import a;", "from verify_trust  ",
+    ". ", "= ", "vars ", "run_path ", "git add &&", "cd a "])
 def test_the_lookup_rules_read_a_long_command_in_linear_time(filler):
     text = "verify_trust " + filler * (100_000 // len(filler))
 
-    _, units = cpu_units(lambda: scope_data.looks_up_name(text), 30)
+    _, units = cpu_units(lambda: scope_data.looks_up_name(filler + text), 30)
+
+    assert units < 30
+
+
+@pytest.mark.parametrize("head", ["cd ", "git add ", "git commit ", "git commit -m ", "from verify_trust"])
+def test_a_long_run_of_blanks_is_read_in_linear_time(head):
+    command = head + " " * 100_000 + "x verify_trust"
+
+    _, units = cpu_units(lambda: scope_data.looks_up_name(command), 30)
 
     assert units < 30
 

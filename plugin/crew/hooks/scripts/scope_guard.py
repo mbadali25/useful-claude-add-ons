@@ -2037,8 +2037,6 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
         return "it builds a verify_trust call at run time; only a person at a terminal trusts a repo"
     if names and _TRUST_IMPORT_RE.search(text) and _TRUST_WRITER_CALL_RE.search(text):
         return "it calls the verify trust store's writers; only a person at a terminal trusts a repo"
-    if names and not plain and scope_data.looks_up_name(text):
-        return "it looks up or takes a writer on verify_trust at run time; only a person at a terminal trusts a repo"
     if _dynamic_import_near_scripts(text):
         return ("it imports from the plugin scripts directory at run time, which can reach the "
                 "verify trust store; only a person at a terminal trusts a repo")
@@ -3034,6 +3032,8 @@ def _trust_scan_refusal(command, plain, tool, written=None):
         return None
     if tool == "Bash" and _as_written(command, written) and scope_data.runs_no_script(command):
         return None
+    if scope_data.looks_up_name(command):
+        return "it looks up or takes a writer on verify_trust at run time; only a person at a terminal trusts a repo"
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)

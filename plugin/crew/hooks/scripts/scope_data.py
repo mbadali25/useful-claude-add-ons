@@ -819,29 +819,67 @@ def slashed_trust_name(text, written):
                for reading in (text, _ESCAPE_RE.sub(_escaped, text)))
 
 
-# CLDDEV-386: a name looked up on a module already loaded (`vars(v)[...]`, `v.__dict__[...]`), or a writer
-# taken without calling it there (`f = v.main`). The name may be built from pieces, so the lookup counts.
+# CLDDEV-386: a Python program that loads the trust module and then looks a name up on it
+# (`vars(v)[...]`, `v.__dict__[...]`), or takes a writer without calling it (`f = v.main`,
+# `from verify_trust import main as m`). Naming those words is not enough: a search or a message does
+# that. The load counts only as a whole import statement, which Python ends with `;`, a new line or a
+# comment before anything can use it (`\` and a backtick: that end, spelled for a shell).
+_STATEMENT_END_RE = re.compile(r"[;\n\r#\\`]")
+_IMPORT_WORD_RE = re.compile(r"\bimport\b")
+_IMPORTED_NAMES_RE = re.compile(r"[\w., \t()*]*")
+_TRUST_MODULE_RE = re.compile(r"\bverify[_-]trust\b")
+_FROM_TRUST_END_RE = re.compile(r"\bfrom[ \t]+verify[_-]trust[ \t]+$")
+_FROM_TRUST_PARENS_RE = re.compile(r"\bfrom[ \t]+verify[_-]trust[ \t]+import[ \t]*\(")
+_RUNPY_RE = re.compile(r"\brun_(?:path|module)[ \t]*\(")
+_TAKEN_RE = re.compile(r"\bmain\b|\*")
+# A commit message given as a quoted here-document is text. Read only at the start of the command,
+# after nothing but plain words, so the opener cannot sit in a comment or a string.
+_MESSAGE_HEREDOC_RE = re.compile(
+    # One blank before the operands: `[ \t]+` before a class that also takes blanks costs their square.
+    r"""(?:[ \t]*(?:cd|git[ \t]+add)[ \t][\w./ \t:~-]*&&)*[ \t]*git[ \t]+(?:-C[ \t]+[\w./:~-]+[ \t]+)?"""
+    r"""commit[\w./ \t=-]*(?:-m|--message)[ \t=]"\$\(cat <<'(\w+)'\n""")
 _LOOKUP_RE = re.compile(r"\bgetattr(?:_static)?\b|\bvars\s*\(|=\s*(?:vars|globals)\b(?![\w./(-])|"
                         r"__dict__|__getattr(?:ibute)?__|\battrgetter\b|\bmethodcaller\b|"
                         r"\bgetmembers\b|\bglobals\s*\(|\.\s*main\b(?!\s*\()")
-# `from verify_trust import main as m` and `import *`. Each statement is cut out first and searched
-# once, so the cost grows with the text: one pattern across both would rescan from every `from`.
-_FROM_TRUST = r"\bfrom\s+verify[_-]trust\s+import\b"
-_FROM_TRUST_RE = re.compile(_FROM_TRUST)
-_FROM_TRUST_PARENS_RE = re.compile(_FROM_TRUST + r"\s*\(")
-_TAKEN_RE = re.compile(r"\bmain\b|\*")
+def _without_message_heredoc(command):
+    """`command` without the body of a commit message it passes as a quoted here-document."""
+    opener = _MESSAGE_HEREDOC_RE.match(command)
+    if not opener:
+        return command
+    closer = command.find(f"\n{opener[1]}\n", opener.end() - 1)
+    return command if closer < 0 else command[:opener.end()] + command[closer:]
 
 
-def looks_up_name(text):
-    """True when `text`, one reading of a command, looks a name up on a loaded module or imports a
-    trust-store writer. The caller has already found the trust module's name in it."""
-    if _LOOKUP_RE.search(text):
-        return True
-    for head, ends in ((_FROM_TRUST_RE, r"[\n;]"), (_FROM_TRUST_PARENS_RE, r"[;)]")):
-        for statement in re.split(ends, text):
-            found = head.search(statement)
-            if found and _TAKEN_RE.search(statement, found.end()):
-                return True
+def _loads_or_takes(text):
+    """(`text` loads the trust module, `text` imports one of its writers)."""
+    loaded = bool(_RUNPY_RE.search(text))
+    # Each statement is read once, so the cost grows with the text. The last piece has no end.
+    for statement in _STATEMENT_END_RE.split(text)[:-1]:
+        pieces = _IMPORT_WORD_RE.split(statement)
+        if len(pieces) < 2 or not _IMPORTED_NAMES_RE.fullmatch(pieces[-1]):
+            continue
+        if _FROM_TRUST_END_RE.search(pieces[-2]):
+            if _TAKEN_RE.search(pieces[-1]):
+                return True, True
+            loaded = True
+        elif _TRUST_MODULE_RE.search(pieces[-1]):
+            loaded = True
+    # A parenthesized list may run over several lines; its `)` ends it.
+    for block in text.split(")")[:-1]:
+        head = _FROM_TRUST_PARENS_RE.search(block)
+        if head and _TAKEN_RE.search(block, head.end()):
+            return True, True
+    return loaded, False
+
+
+def looks_up_name(command):
+    """True when `command` loads the trust module in Python and looks a name up on it, or imports one
+    of its writers, as written or with every quote and backslash deleted."""
+    command = _without_message_heredoc(command)
+    for text in (command, re.sub(r"[\"'\\]", "", command)):
+        loaded, taken = _loads_or_takes(text)
+        if taken or loaded and _LOOKUP_RE.search(text):
+            return True
     return False
 
 
