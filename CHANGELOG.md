@@ -15,6 +15,7 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
   directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
   `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
+  A line that a merge leaves below a later `###` in `## [Unreleased]` still counts.
 
 A version a branch set and then replaced still gets its line, because merge commits carry it into
 main's history. Only versions a branch newly sets are checked, so older history is not backfilled
