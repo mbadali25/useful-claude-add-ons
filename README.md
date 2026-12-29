@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.148**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
+- **crew 2.0.149**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
 - **crew 2.0.147**: One more cloud guard reading. The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
