@@ -14,12 +14,14 @@ THE CONTRACT. Line 1 of stdout is machine-readable, and the exit code says
 which of four things happened:
 
   0  `KIMI OK: <role> ran on kimi <alias>`, then Kimi's final message,
-     secrets redacted.
+     secrets redacted. `security` adds ` (requested model <model>)`, read from
+     the run's session log (CLDDEV-392). That is the model the client asked
+     for; a server-side substitution cannot be detected.
   3  `KIMI UNAVAILABLE: <state> - <reason>`. Nothing Kimi could have run
      touched the tree (the probe's own tree check passed, or nothing was
      launched). The dispatcher falls back to Claude. States: not-routed,
      barred, author-unknown, not-installed, not-authenticated, rate-limited,
-     unknown, timed-out, failed, too-large.
+     unknown, timed-out, failed, too-large, model-unconfirmed (`security`).
   8  `KIMI CHANGED THE TREE: <paths>` or `KIMI TREE UNKNOWN: <reason>`. The
      working tree is not, or may not be, the one the caller handed over. The
      dispatcher stops and reports; it never falls back over a changed tree.
@@ -66,6 +68,9 @@ EXIT_UNAVAILABLE = 3
 EXIT_TREE = 8
 
 DEFAULT_TIMEOUT = 900
+# The model a Kimi `security` pin with no model runs on (CLDDEV-392, owner
+# decision). Other roles keep Kimi Code's `default_model`.
+SECURITY_MODEL = "k3.1-pro"
 TASK_CAP = 64000
 # stdin is read to at most this many bytes (UTF-8 is at most 4 per character),
 # so an oversized task is refused without reading all of it into memory.
@@ -307,7 +312,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
              f"launch: {'; '.join(problems) or 'no reason given'}")
         return EXIT_TREE
     unstopped = []
-    probed = kimi_probe.probe(row["model"] or None, runner=functools.partial(
+    asked = row["model"] or (SECURITY_MODEL if args.role == "security" else None)
+    probed = kimi_probe.probe(asked, runner=functools.partial(
         review_run._probe_runner, unstopped=unstopped))  # pylint: disable=protected-access
     mid = review_run.tree_fingerprint(root)
     tree = _tree_problem(before, mid, graph)
@@ -377,7 +383,16 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return unavailable("failed", f"exit {code}: {detail}")
     if left:
         return unavailable("failed", left)
-    _say(f"KIMI OK: {args.role} ran on kimi {probed['alias']}", kimi_probe.redact(message))
+    requested = ""
+    if args.role == "security":
+        # CLDDEV-392: a run whose log does not show the asked-for model is no review.
+        # The log holds the requested model only, not what the server ran.
+        model, why = kimi_probe.requested_model(stdout, probed["alias"])
+        if model is None:
+            return unavailable("model-unconfirmed", why)
+        requested = f" (requested model {model})"
+    _say(f"KIMI OK: {args.role} ran on kimi {probed['alias']}{requested}",
+         kimi_probe.redact(message))
     return EXIT_OK
 
 

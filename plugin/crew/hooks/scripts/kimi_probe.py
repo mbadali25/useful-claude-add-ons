@@ -53,6 +53,7 @@ would retry forever) and every `KIMI_MODEL_*` override, and sets
 `KIMI_CODE_NO_AUTO_UPDATE=1`.
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -697,6 +698,88 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
         shutil.rmtree(workdir, ignore_errors=True)
     state, reason = classify(stdout, stderr, code, timed_out, timeout)
     return _result(state, reason, alias=alias, exe=exe)
+
+
+# --- which model was requested (CLDDEV-392) ----------------------------------
+#
+# The stream-json output names no model. Kimi Code keeps one log per session,
+# `<home>/sessions/<workdir>/session_<id>/agents/main/wire.jsonl`, whose
+# `usage.record` rows name the alias and whose `turn.ended` rows carry
+# `replyModel.model`. In Kimi Code 2.11.1 BOTH record what the client
+# REQUESTED, not what the server ran: a server-side substitution cannot be
+# detected from this log or from anything else the CLI writes. The check only
+# catches a run that requested a different or no model. Anything short of both
+# matching what was asked is "not confirmed", never a match.
+
+WIRE_CAP = 32 << 20
+_SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _session_log(stdout, home):
+    """(path, None) for the one session log the stream names, else (None, why)."""
+    ids = set()
+    for line in (stdout or "").split("\n"):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "session.resume_hint":
+            ids.add(str(event.get("session_id")))
+    if len(ids) != 1:
+        return None, f"the run named {len(ids)} session ids, so its session log cannot be found"
+    session = ids.pop()
+    if not _SESSION_ID.fullmatch(session):
+        return None, "the run's session id is not a plain name"
+    if not session.startswith("session_"):
+        session = f"session_{session}"
+    found = glob.glob(os.path.join(glob.escape(home), "sessions", "*", session,
+                                   "agents", "main", "wire.jsonl"))
+    if len(found) != 1:
+        return None, f"{len(found)} session log(s) found for this run, not one"
+    return found[0], None
+
+
+def requested_model(stdout, alias, home=None):
+    """(model id, None) when the session log of the run that printed `stdout`
+    records that it requested `alias` and the model `alias` names; else
+    (None, why). Not proof of the model the server ran."""
+    home = home or kimi_home()
+    raw, why = _read_config(os.path.join(home, "config.toml"))
+    if raw is None or _tomllib is None:
+        return None, why or "config.toml could not be read, so the model asked for is unknown"
+    try:
+        config = _tomllib.loads(raw.decode("utf-8"))
+    except ValueError:
+        return None, "config.toml could not be parsed"
+    wanted = _table(_table(config.get("models")).get(alias)).get("model")
+    if not isinstance(wanted, str) or not wanted:
+        return None, f"alias `{alias}` names no model id in config.toml"
+    path, why = _session_log(stdout, home)
+    if why:
+        return None, why
+    used, replied = set(), set()
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(WIRE_CAP + 1)
+        if len(data) > WIRE_CAP:
+            return None, f"the session log is larger than {WIRE_CAP} bytes"
+        for line in data.decode("utf-8").split("\n"):
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event.get("type") == "usage.record":
+                used.add(str(event["model"]))
+            elif event.get("type") == "turn.ended":
+                replied.add(str(event["replyModel"]["model"]))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return None, f"the session log could not be read ({type(exc).__name__})"
+    if not used or not replied:
+        return None, "the session log records no model for this run"
+    if used != {alias} or replied != {wanted}:
+        return None, redact(f"asked for `{alias}` (model `{wanted}`), the session log records "
+                            f"a request for alias {', '.join(sorted(used))} and model "
+                            f"{', '.join(sorted(replied))}")[:300]
+    return wanted, None
 
 
 def main(argv=None):

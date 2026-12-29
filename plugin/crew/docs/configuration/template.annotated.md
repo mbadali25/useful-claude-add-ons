@@ -67,10 +67,10 @@ Copy to `.crew/config.json`. 74 keys in the blank, 39 left out.
 |---|---|---|---|---|---|
 | `qa.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for review; null passes no flag. |
 | `qa.copilot.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 0.14.6 | Copilot model for review; null uses the CLI default. |
-| `qa.kimi.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. |
+| `qa.kimi.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the `dev` keys. |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
-| `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |
+| `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `secondOpinion.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.11.0 or earlier | Second-opinion model. |
 
 ### `guards`
@@ -254,14 +254,14 @@ Copy to `~/.claude/crew/config.json`. 84 keys in the blank, 5 left out.
 | `qa.codex.model` | `"gpt-6.2-sol"` | both | not validated - read by `commands/review.md` (expects string or null) | 0.14.6 | Codex model for review; defaults to `gpt-6.2-sol` (1.3.166), null passes no flag. |
 | `qa.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for review; null passes no flag. |
 | `qa.copilot.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 0.14.6 | Copilot model for review; null uses the CLI default. |
-| `qa.kimi.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. |
+| `qa.kimi.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the `dev` keys. |
 | `qa.roles` | `{}` | both | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | `"claude"` | both | `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | Who implements. |
 | `dev.fallback` | `"claude-sonnet-5-6"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | `"gpt-6.2-sol"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
-| `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |
+| `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `dev.roles` | `{}` | both | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role dev pins, as `qa.roles`. |
 | `secondOpinion.provider` | `"none"` | both | not validated - read by `commands/plan.md` (expects string) | 0.11.0 or earlier | Second-opinion provider for plans; `none` is off. |
 | `secondOpinion.mode` | `"cli"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string) | 0.11.0 or earlier | How the second opinion is reached. |

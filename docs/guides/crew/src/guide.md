@@ -51,6 +51,14 @@ first line says which one ran. A Kimi `security` review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.
 
+A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+`security`, the first line also names the model that was requested; if Kimi
+errors, or its log shows another model or none, Claude does the review instead.
+The log records the request only, so a substitution on Moonshot's side cannot be
+detected. A Kimi `security` pin with no model
+runs `k3.1-pro`; set `model` to choose another, such as the cheaper
+`k3.2-flash`: `/crew:model dev.roles.security '{"provider": "kimi"}'`.
+
 The session you type into does the implementing. Nothing else is dispatched to
 write. Stack knowledge (Python, Bash, PowerShell, Terraform and others) loads
 on demand as `stack-*` skills. There is no PM agent, and nothing grows or

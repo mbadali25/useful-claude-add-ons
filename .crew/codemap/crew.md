@@ -3083,30 +3083,36 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose in this section is as of the commit it names, not re-read at `bdde58724`; only its `name` plus line citations were re-resolved by symbol against the `bdde58724` tree, and a line cited with no name beside it was not.
 
 - **DERIVED** at `f23170fe9`, re-derived after review rounds 1, 2 and 3: `plugin/crew/hooks/scripts/crew_kimi_agent.py`
-  runs one crew role on the Kimi Code CLI. `route` (`:214`) refuses an unreadable config layer
-  (`_config_problem`, `:194`, which `lstat`s first so an unsearchable parent is not "absent") or a provider problem (`crew_config.provider_problems`) with exit 2, then
+  runs one crew role on the Kimi Code CLI. `route` (`:219`) refuses an unreadable config layer
+  (`_config_problem`, `:199`, which `lstat`s first so an unsearchable parent is not "absent") or a provider problem (`crew_config.provider_problems`) with exit 2, then
   resolves `dev.roles.<role>` (`qa.roles.review` for `reviewer`) through `crew_state.resolve_role` without
   authors; anything but `kimi` is `not-routed` before any author check. For the reviewing roles
-  (`REVIEWING`, `:106`) an `author_families` source of `unknown` is `author-unknown`; otherwise the author set
-  is `--authors` (normalised by `crew_state.family`; anything outside `KNOWN_FAMILIES`, `:80`, is exit 2) united with
+  (`REVIEWING`, `:111`) an `author_families` source of `unknown` is `author-unknown`; otherwise the author set
+  is `--authors` (normalised by `crew_state.family`; anything outside `KNOWN_FAMILIES`, `:85`, is exit 2) united with
   `crew_state.author_families`, and an empty set is `author-unknown`. `--diff-base` appends
-  `review_patch.compute`'s bundle (`diff_bundle`, `:175`, the base held to a strict ref charset first). `run` fingerprints the tree
+  `review_patch.compute`'s bundle (`diff_bundle`, `:180`, the base held to a strict ref charset first). `run` fingerprints the tree
   (`review_run.tree_fingerprint`; a failure here is `KIMI TREE UNKNOWN`, exit 8), probes (`kimi_probe.probe`
   with `review_run._probe_runner`), fingerprints again, launches with `kimi_probe.read_only_flags` carrying
-  the role's `ROLE_TOOLS` (`:91`, never Bash), stops survivors and, on every exit after the probe (a failed probe included), waits `SETTLE_S` and fingerprints again (`_settled_problem`, `:253`)
-  and judges with `review_run.reviewer_changes` (`_tree_problem`, `:269`). A scratch or agent-file write
+  the role's `ROLE_TOOLS` (`:96`, never Bash), stops survivors and, on every exit after the probe (a failed probe included), waits `SETTLE_S` and fingerprints again (`_settled_problem`, `:258`)
+  and judges with `review_run.reviewer_changes` (`_tree_problem`, `:274`). A scratch or agent-file write
   that fails, or a scratch directory that cannot be removed, is `KIMI UNAVAILABLE: failed`. Exit 0 `KIMI OK`, 3 `KIMI UNAVAILABLE: <state>`, 8 `KIMI CHANGED
-  THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:116`). The Kimi
-  prompt is the agent file's text after `MARKER` (`:84`, `role_instructions`, `:135`) plus the task, capped
-  at `TASK_CAP` (`:69`); stdin is read to `STDIN_LIMIT` bytes.
+  THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:121`). The Kimi
+  prompt is the agent file's text after `MARKER` (`:89`, `role_instructions`, `:140`) plus the task, capped
+  at `TASK_CAP` (`:74`); stdin is read to `STDIN_LIMIT` bytes.
+- **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
+  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py:73`); `explorer` and `researcher`
+  with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
+  (`plugin/crew/hooks/scripts/kimi_probe.py:742`) must find the asked-for alias and model in the run's session
+  log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client
+  requested, not what the server used, so a server-side substitution cannot be detected.
 - **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:218`) takes
   `tools`, `disallowed`, `name`, `filename`, `description` and `body`; its defaults are the review
   round's file byte for byte, the `tools:` line kept literal for `sabotage_kimi.py`'s anchor.
   `read_only_flags` (`:254`) passes them through.
-- **DERIVED**: `crew_state.REVIEWING_DEV_ROLES` (`plugin/crew/hooks/scripts/crew_state.py:1080`) is
+- **DERIVED**: `crew_state.REVIEWING_DEV_ROLES` (`plugin/crew/hooks/scripts/crew_state.py:1183`) is
   `("security",)`; `resolve_role` applies its family guard to every `qa` role and to those `dev`
   roles (`:1653`, the guard's `if` line kept literal for `sabotage.py`'s anchor). `DEV_ROLE_KINDS`
-  (`:1197`) lists `explorer` and `researcher`, and
+  (`:1182`) lists `explorer` and `researcher`, and
   `crew_config.model_report` passes the author families to the reviewing `dev` rows.
 - **DERIVED**: `plugin/crew/agents/explorer.md`, `researcher.md` and `security.md` open with the
   dispatch section and carry the marker once; `explorer` and `researcher` hold `Bash` for it.

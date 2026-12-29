@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/b68dadb2f728bf8b81ed592e4a99f04a16785fdd/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/17e4d2f217b5ece70162a4173bb1685035c334a6/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/b68dadb2f728bf8b81ed592e4a99f04a16785fdd/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/17e4d2f217b5ece70162a4173bb1685035c334a6/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - Crew 2.0.131 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
-- **crew 2.0.128**: The cloud guard judges what `sed` is told to run. A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
+- **crew 2.0.130**: The Kimi security review checks which model was requested. A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -304,7 +304,10 @@ when `dev.roles.<agent>` pins `kimi`, one Bash call hands the task to
 per-role allowlist with no Bash, Write or Edit, and the working tree checked
 before and after) and falls back to the Claude model above when Kimi cannot
 run. Nothing ships pinned. `security` is family-guarded: a Kimi pin is barred
-on Kimi-authored work.
+on Kimi-authored work. With no model set it requests `k3.1-pro` (the others keep
+the Kimi CLI's default), and it falls back as `model-unconfirmed` when the Kimi
+session log does not show that request; what the server ran cannot be detected.
+A Kimi run sends the task and the diff to Moonshot.
 
 ### Bundled skills — 29
 
