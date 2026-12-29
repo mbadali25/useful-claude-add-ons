@@ -55,7 +55,9 @@ fi
 # A crew.json-only repo: removing the old record is all this route does there.
 [ -f "$CREW_CFG" ] || exit 0
 
-mkdir -p .crew/transcripts .work
+mkdir -p .crew/transcripts .work || for d in .crew/transcripts .work; do
+  [ -d "$d" ] || echo "mkdir: cannot create directory '$d'" >&2
+done
 if [ -f "$TRANSCRIPT" ]; then
   DEST=".crew/transcripts/$(date +%Y%m%d-%H%M%S)-${TRIGGER:-auto}.jsonl"
   cp "$TRANSCRIPT" "$DEST" 2>/dev/null

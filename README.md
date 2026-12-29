@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.150**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
-- **crew 2.0.148**: Searching for the verify trust settings is not changing them. The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
+- **crew 2.0.159**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
+- **crew 2.0.158**: The scope guard reads `awk` and `find` more closely. An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
