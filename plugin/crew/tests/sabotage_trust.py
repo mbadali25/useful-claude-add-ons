@@ -3363,8 +3363,8 @@ TRUST_MUTATIONS = (
      '                if False:',
      _FETCHED_ + 'test_more_folders_than_the_limit_are_refused'),
     ('scope guard: what awk and find do is not read (CLDDEV-397)', MOVED,
-     '    return reason or reach_refusal(data, first, guard)\n',
-     '    return reason\n',
+     '    reason = reason or reach_refusal(data, first, guard)\n',
+     '',
      _REFUSED_),
     ('scope guard: awk in place writes nothing (CLDDEV-397)', MOVED,
      '        if files:\n            shown.append(',
@@ -3381,7 +3381,7 @@ TRUST_MUTATIONS = (
     ('scope guard: find -delete removes nothing (CLDDEV-397)', MOVED,
      '        if value == "-delete":\n',
      '        if value == "":\n',
-     _REFUSED_ + "[find-double-quoted-dash-Bash]"),
+     _REFUSED_ + "[find-named-elsewhere-Bash]"),
     ('scope guard: a find filter never narrows (CLDDEV-397)', MOVED,
      '        if not any(fnmatch.fnmatchcase(',
      '        if False and not any(fnmatch.fnmatchcase(',
@@ -3391,3 +3391,4 @@ TRUST_MUTATIONS = (
      'any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for',
      _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
 )
+TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS

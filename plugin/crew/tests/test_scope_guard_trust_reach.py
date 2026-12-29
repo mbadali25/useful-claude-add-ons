@@ -68,6 +68,7 @@ BLOCKED = {
     "find-store-file": f"find {_J} -delete",
     "find-wrapped": f"sudo -n find {_D} '-'delete",
     "find-or": f"find {_D} -name '*.log' -o -delete",
+    "find-named-elsewhere": f"find /srv/copy -name '{_J.rsplit('/', 1)[1]}' -delete",
 }
 
 ALLOWED = {

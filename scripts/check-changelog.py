@@ -9,12 +9,15 @@ entry - leaves CHANGELOG.md naming `<name> <version>` in one of two forms:
 
   * an entry heading (`###` or `####`) that contains `<name> <version>`, as
     every entry does today: `### Fixed - crew 1.3.16: <title>`;
-  * a re-number line, for a version that carries no change of its own, in the
-    block directly under a `## [` heading and before its first `###` (the
-    generator in `scripts/sync-updates.py` reads only `###` entries, so this
-    block never reaches the README's "What's new"):
+  * a re-number line, for a version that carries no change of its own, written
+    in the block directly under `## [Unreleased]` and before its first `###`
+    (the generator in `scripts/sync-updates.py` reads only `###` entries):
 
         - crew 1.3.14: re-bump only - <why: what it follows, or what carries the change>
+
+    It counts anywhere in `## [Unreleased]` (CLDDEV-399): git puts another
+    lane's `###` entry above it when the two merge, and each PR alone is green.
+    In any other `## [` section it counts only before the first `###`.
 
 A re-number line without a reason after `re-bump only` does not count.
 
@@ -181,14 +184,16 @@ def covered(text: str, name: str, version: str) -> bool:
         rf"^[-*]\s+[*`]*{re.escape(name)}[*`]*\s+{_token(version)}[*`]*:\s+re-bump only"
         r"\s*[-–—:,;]\s*\S", re.IGNORECASE)
     top_block = False  # between a `## [` heading and the first `###` under it
+    unreleased = False  # anywhere in `## [Unreleased]`: a merge moves entries above a line
     for _, line, is_heading in _lines(text):
         if line.startswith("## "):
             top_block = line.startswith("## [")
+            unreleased = line.startswith("## [Unreleased]")
         elif line.startswith("### "):
             top_block = False
         if is_heading and heading.search(line):
             return True
-        if top_block and ledger.match(line):
+        if (unreleased or top_block) and ledger.match(line):
             return True
     return False
 

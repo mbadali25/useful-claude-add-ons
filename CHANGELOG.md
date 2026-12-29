@@ -15,6 +15,7 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
   directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
   `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
+  A line that a merge leaves below a later `###` in `## [Unreleased]` still counts.
 
 A version a branch set and then replaced still gets its line, because merge commits carry it into
 main's history. Only versions a branch newly sets are checked, so older history is not backfilled
@@ -45,15 +46,18 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.162
+- crew 2.0.162: re-bump only - main took 2.0.163 and open PR #1077 holds 2.0.164, so this ships as 2.0.165 (CLDDEV-396)
+- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.165
 - crew 2.0.161: re-bump only - open PR #1077 holds 2.0.161, so this ships as 2.0.162
 - crew 2.0.160: re-bump only - 2.0.161 follows the merge of main at 2.0.159 (CLDDEV-396)
+- crew 2.0.160: re-bump only - 2.0.163 follows open PRs #1077 and #1075 (CLDDEV-397)
+- crew 2.0.159: re-bump only - main took 2.0.159, so this change ships as 2.0.163 (CLDDEV-397)
 - crew 2.0.150: re-bump only - 2.0.159 follows main at 2.0.158 (CLDDEV-335)
 - crew 2.0.149: re-bump only - 2.0.150 carries the review fixes (CLDDEV-335)
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
-### crew 2.0.162: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
+### crew 2.0.165: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
 
 - **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
 - A command after `fd -x`, `-X`, `--exec` or `--exec-batch` is judged as one typed on its own.
@@ -63,6 +67,11 @@ read entries under any `## [` heading.
 - A long run of `!`, shell keywords or assignments in front of a command is read in linear time.
 - A long run of `[` in a command or a `find -name` test is read in linear time.
 - A thread timer refuses, with the guard's own decision, a command still being judged 11.5 s after the guard started. It acts between Python steps.
+
+### crew 2.0.163: the scope guard looks after the folders that hold the trust files (CLDDEV-397)
+
+- A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell. It is judged from the command's text. This only adds refusals.
+
 ### Changed - crew 2.0.159: the handoff hooks do their work in Python (CLDDEV-335)
 
 - **Summary.** The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
