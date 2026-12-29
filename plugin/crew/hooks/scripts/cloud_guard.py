@@ -142,7 +142,7 @@ import crew_state
 from crew_guards import _head_name as _guards_head_name
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
-    wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest
+    wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest, sed_executes
 from crew_dispatch import DEPLOY_RULE, ENV_NONPROD, ENV_PROD, ENV_UNKNOWN, ENV_UNLISTED, dispatch_answer, \
     dispatch_gate, dispatch_text, fed_dispatch, judge_dispatch
 
@@ -2380,6 +2380,69 @@ def _pwsh_moves(args):
     return False
 
 
+_SEDS = frozenset(("sed", "gsed"))
+_FIND_RUNS = frozenset(("-exec", "-execdir", "-ok", "-okdir"))
+
+
+# What one line may ask crew to read for sed, so the time a hook takes stays in
+# proportion to the line: the characters of sed's words, and of the commands
+# its scripts name. A variable repeated in a script can make either far longer
+# than the line. Past a cap the line is refused; the rest of it is still judged.
+_SED_CHARS = 200_000
+_SED_COMMAND_CHARS = 16_384
+_SED_LEFT = {"chars": _SED_CHARS, "commands": _SED_COMMAND_CHARS}
+
+
+def _find_seds(args):
+    """The words of each sed that `find`'s arguments start with `-exec` and the
+    like, up to `;`, `+` or the next one; one pass over `args`."""
+    found, words = [], None
+    index, size = 0, len(args)
+    while index < size:
+        word = args[index]
+        if word in _FIND_RUNS and index + 1 < size and _head_name(args[index + 1]) in _SEDS:
+            words = []
+            found.append(words)
+            index += 2
+            continue
+        if word in (";", "+"):
+            words = None
+        elif words is not None:
+            words.append(word)
+        index += 1
+    return found
+
+
+def _sed_too_long(text):
+    return Finding(UNREADABLE_RULE, text, "sed is handed more text than crew reads on one line",
+                   None, True, None)
+
+
+def _sed_findings(args, text, env, depth, ctx, seq):
+    """Findings for what sed is told to run (`sed_executes`): each command is
+    judged as a command typed on the line, and what cannot be read is
+    refused."""
+    _SED_LEFT["chars"] -= sum(len(word) + 1 for word in args)
+    if _SED_LEFT["chars"] < 0:
+        return [_sed_too_long(text)]
+    commands, opaque = sed_executes(args)
+    out = []
+    for command in commands:
+        _SED_LEFT["commands"] -= len(command) + 1
+        if _SED_LEFT["commands"] < 0:
+            out.append(_sed_too_long(text))
+            break
+        # `scan` runs the literal gate only at the top, so it is asked here.
+        gated = _literal_gate("bash", command)
+        if gated is not None:
+            out.append(gated)
+        out.extend(scan("bash", command, env, depth + 1, ctx, seq))
+    if opaque is not None:
+        out.append(Finding(UNREADABLE_RULE, text, f"sed runs text crew cannot read: {opaque}",
+                           None, True, None))
+    return out
+
+
 def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     """Findings for one unwrapped simple command, recursing into anything it
     runs inline (`bash -c`, `pwsh -c`, `ssh host cmd`, `cmd /c`, `wsl`).
@@ -2402,6 +2465,17 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     gitsub = ({crew_gitallow.SCOPE_KEY: crew_gitallow.subcommand(args)}
               if head == "git" and not fed else {})
 
+    sed_args = args[1:] if head == "busybox" and args and _head_name(args[0]) in _SEDS else args
+    if head in _SEDS or sed_args is not args:
+        return _sed_findings(sed_args, text, env, depth, ctx, seq)
+    if head == "find":
+        unread = False
+        for words in _find_seds(args):
+            for found in _sed_findings(words, text, env, depth, ctx, seq):
+                # One refusal says it for the whole `find`.
+                if found.rule != UNREADABLE_RULE or not unread:
+                    out.append(found)
+                unread = unread or found.rule == UNREADABLE_RULE
     if head in _SHELLS:
         # `-c`, and every cluster carrying it: `bash -lc`, `sh -ec`. With no
         # `-c` at all, a heredoc or pipe on stdin is the script.
@@ -3320,6 +3394,7 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     unsure = []
     if depth == 0:
         _READING["left"] = READ_FACTOR * len(text) + READ_FLOOR
+        _SED_LEFT["chars"], _SED_LEFT["commands"] = _SED_CHARS, _SED_COMMAND_CHARS
     try:
         cmds, subs = _split(shell, text, depth, unsure)
     except _TooMuchToRead:

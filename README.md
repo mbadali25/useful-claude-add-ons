@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- Crew 2.0.129 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
-- **crew 2.0.121**: The cloud guard judges assigned and dot-sourced PowerShell calls. With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
+- Crew 2.0.131 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
+- **crew 2.0.128**: The cloud guard judges what `sed` is told to run. A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
