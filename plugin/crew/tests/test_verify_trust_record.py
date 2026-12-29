@@ -474,15 +474,18 @@ def test_accept_grants_records_what_it_listed(tmp_path, home, capsys):
     assert len(_check(root, capsys)[1]) == 1
 
 
-@pytest.mark.parametrize("session, args", [(True, ["--yes"]), (False, [])])
+@pytest.mark.parametrize("session, args", [(True, ["--yes"]), (True, []), (False, [])])
 def test_accept_grants_needs_the_same_person_as_approve(tmp_path, home, monkeypatch, capsys, session, args):
     root = _planted(tmp_path, home)
     if session:
         monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    monkeypatch.setattr("builtins.input", _boom)
+    before = {name: (_records(home) / name).read_bytes() for name in os.listdir(_records(home))}
 
     assert verify_trust.main(["accept-grants", "--root", str(root), *args]) == 1
 
+    assert {name: (_records(home) / name).read_bytes() for name in os.listdir(_records(home))} == before
     assert _WARN in _check(root, capsys)[1][1]
 
 
@@ -516,30 +519,10 @@ def test_an_older_approve_is_honoured_and_a_newer_one_clears_the_line(tmp_path, 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 @pytest.mark.parametrize("command", [
-    "python3 hooks/scripts/verify_trust.py accept-grants",
-    "python3 hooks/scripts/verify_trust.py accept-grants --yes",
-    "python3 hooks/scripts/verify_trust.py accept''-grants",
-    "python3 -m verify_trust accept-grants",
-    'python3 -c "import verify_trust; verify_trust.cmd_accept_grants(None)"',
-])
-def test_the_guard_refuses_a_model_recording_grants(tmp_path, tool, command):
-    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command},
-                                        "cwd": str(tmp_path)})
-
-    assert reason
-
-
-def test_the_guard_refuses_the_new_verb_handed_to_a_copy_of_the_script(tmp_path):
-    command = f"python3 {tmp_path.as_posix()}/copied_tool.py accept-grants"
-
-    reason = scope_guard.trust_refusal({"tool_name": "Bash", "tool_input": {"command": command},
-                                        "cwd": str(tmp_path)})
-
-    assert reason
-
-
-@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-@pytest.mark.parametrize("command", [
+    'git commit -m "add verify_trust.py accept-grants"',
+    'rg -n "verify_trust.py accept-grants"',
+    'Select-String -Path README.md -Pattern "verify_trust.py accept-grants"',
+    'echo "run python3 verify_trust.py accept-grants in your own terminal"',
     "sed -n '1,20p' ~/.claude/crew/trust-seals/auto.json",
     "rm old.json && grep -rn trust-seals docs",
     "git mv docs/trust-seals.md docs/trust-record.md",

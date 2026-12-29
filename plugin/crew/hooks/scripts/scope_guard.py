@@ -220,7 +220,7 @@ _HOOK_RE = re.compile(r"approval[_-]hook(?:\.py|\.sh|\.ps1)?\b", re.IGNORECASE)
 # `--root=approve`) is an argument, not the verb: argparse reads a positional
 # only as its own word, so a verb glued to `/`, `\\`, `.`, `=`, `:` or `~` is not one.
 _TRUST_RE = _InOrder([[r"verify[_-]trust(?:\.py)?\b", r"(?<![/\\.=:~])\b(?:approve|allow-owner|"
-                       r"disallow-owner|revoke|accept-grants)\b(?![/\\])"]], re.IGNORECASE)
+                       r"disallow-owner|revoke)\b(?![/\\])"]], re.IGNORECASE)
 # The same verbs reached through the module instead of the script: an import, `-m`
 # or runpy beside any of the verbs (or the writer itself) anywhere in the text.
 # Read in one pass as `\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b|\brunpy\b[^\n]*verify[_-]trust`.
@@ -228,7 +228,7 @@ _TRUST_IMPORT_RE = _Either(
     re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b", re.IGNORECASE),
     _InOrder([[r"\brunpy\b", r"verify[_-]trust"]], re.IGNORECASE, stops="\n"))
 _TRUST_VERB_RE = re.compile(r"\b(?:approve|allow-owner|disallow-owner|revoke|update_store|"
-                            r"cmd_approve|cmd_allow_owner|cmd_revoke|accept-grants|cmd_accept_grants)\b", re.I)
+                            r"cmd_approve|cmd_allow_owner|cmd_revoke)\b", re.IGNORECASE)
 TRUST_STORE_NAME = "verify-trust.json"
 # L-0888 (round 4, runtime-built verb): the literal-verb checks above cannot read
 # a verb or a path that the command assembles as it runs. These refuse the
@@ -2049,7 +2049,7 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
     return None
 
 
-_TRUST_VERBS = frozenset({"approve", "allow-owner", "disallow-owner", "revoke", "accept-grants"})
+_TRUST_VERBS = frozenset({"approve", "allow-owner", "disallow-owner", "revoke"})
 _INTERPRETER_RE = re.compile(r"(?:^|[/\\])(?:python[0-9.]*|py|pypy[0-9.]*|(?:ba|z|da|k|a)?sh)(?:\.exe)?$",
                              re.IGNORECASE)
 _SCRIPT_TOKEN_RE = re.compile(r"\.pyw?$|[*?\[]", re.IGNORECASE)
