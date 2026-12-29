@@ -492,12 +492,9 @@ Since crew 1.3.312 reading the machine config beside `git ls-tree`, or a `git gr
 
 **PowerShell text whose quoting is in doubt is judged once more (CLDDEV-367).** crew reads a PowerShell command with a reader of its own, and in a few places it cannot be sure that a string or a comment ends where PowerShell ends it. When the cloud guard would let a command through, it judges it once more with comments blanked and that quoting made plain, for the PowerShell tool and for a script a Bash line hands to PowerShell. That second judgement can only make the verdict stricter. It has a short time and work budget of its own; if the budget runs out or it fails, the first verdict stands. Some long or unusual commands are judged as written only. No config key (`docs/crew/reference/11-configuration-reference.md`).
 
-**What `sed` is told to run is judged (crew 2.0.128, CLDDEV-385).** A command written after `sed`'s
-`e` is judged as that command typed on its own. A script whose command crew cannot read, such as an
-`s` with the `e` flag, is refused. A script built from variables that does not read as
-sed can be refused when the same `sed` command also names a tool or operation the guard judges. A
-line that hands `sed` more text than crew reads is refused. Other reads, ranges and substitutions are
-judged as before.
+**What `sed` is told to run is judged (crew 2.0.128, CLDDEV-385).** A command written after `sed`'s `e` is judged as that command typed on its own. A script whose command crew cannot read, such as an `s` with the `e` flag, is refused. A script built from variables that does not read as sed can be refused when the same `sed` command also names a tool or operation the guard judges. A line that hands `sed` more text than crew reads is refused. Other reads, ranges and substitutions are judged as before.
+
+**What `awk` is told to run is judged (crew 2.0.143, CLDDEV-393).** A command an `awk` program hands to the shell, through `system` or a pipe, is judged as that command typed on its own; a part made while `awk` runs counts as a variable. It is refused when the command itself is made that way, when a shell is handed text to run, or when crew cannot read a program that may start a command. A line that hands `awk` more than crew reads, or than it reads in the time it allows, is refused. Field printing, sums, filters and programs read from a file are judged as before.
 
 **Assigned and dot-sourced PowerShell calls are judged (crew 2.0.121, CLDDEV-387).** `$x = <command>` and `. <command>` are judged as the command is on its own, for `aws`, `az`, `Remove-Az*`, the listed AWS PowerShell removals, the SQL clients and `gh pr merge --admin`. Read-only calls, quoted and commented text, dot-sourced `.ps1` scripts and help, dry-run and `-WhatIf` forms are not held. The guard also reads past the value of `aws --cli-error-format`. No config key.
 
