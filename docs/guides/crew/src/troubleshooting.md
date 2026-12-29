@@ -656,12 +656,15 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   file. A filter that names `import`, `include` or `modulemeta` is judged as before, and so is a `$` or a
   backtick in any word (inside single quotes too) or an unquoted wildcard or brace.
   A search that names the setting may also use `awk` with a single-quoted program that writes and runs nothing
-  (no `>`, `|`, `system`, `getline` or `@`; a `|` inside the program's first `/.../` is fine), `sed` that prints
-  or substitutes to output, `sort`, `tr`, `nl`, `column`, `find` without actions that write or run, `xargs` in
-  front of a reader, `true`, `LC_ALL=` or `timeout` in front of a reader, and comment lines. In PowerShell the
-  reading cmdlets (`Select-String`, `Get-Content`, `Get-ChildItem`, `Select-Object` and the like), `git`
-  readers and `rg` are allowed when the command has no `$`, parenthesis, brace or redirect. A `for` loop over
-  a wildcard is still judged as before: give the wildcard to `grep` itself.
+  (no `>`, `|`, `system`, `getline` or `@`; a `|` inside a `/.../` at the start of the program or after its
+  first `~` is fine) and no option but `-F` and `-v` with a plain value, `sed` that prints or substitutes to
+  output, `sort`, `tr`, `nl`, `column`, `find` without actions that write or run, `xargs` in front of `grep`,
+  `ls`, `wc`, `cat`, `head` or `tail`, `true`, `LC_ALL=` or `timeout` in front of a reader, and comment lines.
+  A quoted word that starts with `-` is an option all the same. In PowerShell the reading cmdlets
+  (`Select-String`, `Get-Content`, `Get-ChildItem`, `Select-Object` and the like), `git` readers and `rg` are
+  allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no `$`,
+  parenthesis, brace, redirect, backtick or carriage return. So a Windows line ending is refused: join the
+  commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
 
 The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
 variable or a substitution in it and may be the machine config, it refuses:

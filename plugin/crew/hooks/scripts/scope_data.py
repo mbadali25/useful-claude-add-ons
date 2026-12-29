@@ -342,15 +342,17 @@ def _stage_runs_nothing(stage):
 
 # -- CLDDEV-370: more shapes that only read, for the machine-config check alone ----------------
 # A command that searches for the trust keys is not a change to them. Allow-lists only: a program, option
-# or word not named leaves the command judged as before. Nothing here widens `runs_no_script` or
-# `only_compiles`. Bash words arrive raw, with their quotes (`_Stage`).
+# or word not understood in full leaves the command judged as before. Nothing here widens `runs_no_script`
+# or `only_compiles`. Bash words arrive raw, with their quotes (`_Stage`). An option is read as one only
+# where it stands bare; a quoted word that starts with `-` is an option all the same, and is refused.
 _SINGLE_RE = re.compile(r"'([^']*)'")
 _QUOTED_RE = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 
 _COMMENT_LINE_RE = re.compile(r"(?m)^[ \t]*#[^\n]*")
 # Only the program's FIRST `/`, at its start or after `~`, with no quote or comment before it, is
 # surely a regex. A later `/` may close one, and reading from there would hide a real `|`.
-_AWK_REGEX_RE = re.compile(r"""\A((?:[^/"#]*~)?[ \t]*!?[ \t]*)/(?:[^/\\\n"#]|\\[^\n"])*/""")
+# The blanks are read once: `[ \t]*!?[ \t]*` split a long run of them every way.
+_AWK_REGEX_RE = re.compile(r"""\A((?:[^/"#]*~)?[ \t]*(?:![ \t]*)?)/(?:[^/\\\n"#]|\\[^\n"])*/""")
 # A redirect, a pipe, a command, or a call by name (`@`). `>` as "greater than" is refused too.
 _AWK_WRITES_RE = re.compile(r"[>@]|(?<!\|)\|(?!\|)|\b(?:system|getline)\b")
 
@@ -366,11 +368,17 @@ _FIND_VALUES = frozenset(("-name -iname -path -ipath -regex -iregex -type -maxde
 _SORT_RE = re.compile(r"-(?:[bdfghnrsuVc]+|[bdfghnrsuVc]*k[0-9][0-9.,bdfghnrV]*|[bdfghnrsuVc]*t[^\n]?)")
 _XARGS_PROGRAMS = frozenset(("grep", "egrep", "fgrep", "ls", "wc", "cat", "head", "tail"))  # none can write
 _PREFIX_RE = re.compile(r"(?:LC_ALL|LC_CTYPE|LANG)=[\w.-]+")
+# One word the shell hands on as one argument: all in one pair of quotes, or bare with no wildcard.
+_WHOLE_RE = re.compile(r"""'[^'\n]*'|"[^$`"\\\n]*"|[\w./:=,+@%~^-]+""", re.ASCII)
+# awk's two options that run and write nothing, the value attached or the next word.
+_AWK_SEPARATOR_RE = re.compile(r"""-F(?:'[^'\n]*'|[\w.:,;=]*)""", re.ASCII)
+_AWK_VALUE_RE = re.compile(r"""[A-Za-z_]\w*=(?:'[^'\n]*'|[\w./:,+-]*)|'[A-Za-z_]\w*=[^'\n]*'""", re.ASCII)
 
 
 def _bare_variable(words):
     """True when a `$` stands outside single quotes in any word."""
-    return any("$" in _SINGLE_RE.sub("", word) for word in words)
+    # Quotes are paired in order: a `'` inside double quotes opens nothing.
+    return any("$" in _QUOTED_RE.sub(lambda hit: "" if hit[0][0] == "'" else hit[0], word) for word in words)
 
 
 def _bare_value(word):
@@ -382,13 +390,35 @@ def _operands(words):
     return not _bare_variable(words) and not any(_bare_value(word)[:1] in ("-", "*", "?") for word in words)
 
 
-def _awk_reads(args):
+def _no_bare_wildcard(words):
+    return not any(re.search(r"[*?{\[]", _QUOTED_RE.sub("", word)) for word in words)
+
+
+def _awk_program_at(args):
+    """The index of awk's program, after `-F` and `-v` alone, or None."""
     index = 0
     while index < len(args) and args[index][:2] in ("-F", "-v"):
-        index += 2 if len(args[index]) == 2 else 1
-    if _bare_variable(args) or index >= len(args) or not _SINGLE_RE.fullmatch(args[index]):
+        option, attached = args[index][:2], args[index][2:]
+        if option == "-F" and attached:
+            good = _AWK_SEPARATOR_RE.fullmatch(args[index])
+        else:
+            value = attached or (args[index + 1] if index + 1 < len(args) else "")
+            index += 0 if attached else 1
+            good = (_AWK_VALUE_RE if option == "-v" else _WHOLE_RE).fullmatch(value)
+        if not good:
+            return None
+        index += 1
+    return index if index < len(args) else None
+
+
+def _awk_reads(args):
+    index = _awk_program_at(args)
+    if _bare_variable(args) or index is None or not _SINGLE_RE.fullmatch(args[index]):
         return False
-    program = _AWK_REGEX_RE.sub(r"\1x", args[index][1:-1])
+    program = args[index][1:-1]
+    if program.startswith("-"):  # quoted or not, awk reads it as an option
+        return False
+    program = _AWK_REGEX_RE.sub(r"\1x", program)
     return not _AWK_WRITES_RE.search(program) and _operands(args[index + 1:])
 
 
@@ -417,11 +447,12 @@ def _find_reads(args):
 
 
 def _sort_reads(args):
-    return not _bare_variable(args) and all(_SORT_RE.fullmatch(_bare_value(arg)) for arg in args)
+    return not _bare_variable(args) and _no_bare_wildcard(args) and all(_SORT_RE.fullmatch(_bare_value(arg)) for arg in args)
 
 
 def _column_reads(args):
-    return all(re.fullmatch(r"-t|-s[^\n]?", _bare_value(arg)) for arg in args) and not _bare_variable(args)
+    return all(re.fullmatch(r"-t|-s[^\n]?", _bare_value(arg)) for arg in args) and not _bare_variable(args) \
+        and _no_bare_wildcard(args)
 
 
 _CONFIG_CHECKS = {
@@ -436,20 +467,20 @@ def _config_reads(words, listed):
     """True when the raw `words` of one command only read. `listed` judges a program of the
     plain reader list from its raw words; it is asked about what `xargs`, `timeout` or a
     locale setting stands in front of."""
-    wrapped = False
-    while len(words) > 1:
-        if _PREFIX_RE.fullmatch(words[0]):
-            words = words[1:]
-        elif words[0] == "timeout" and re.fullmatch("[0-9]+[smh]?", words[1]):
-            words = words[2:]
+    at, size = 0, len(words)  # an index, not a slice for each word passed
+    while size - at > 1:
+        if _PREFIX_RE.fullmatch(words[at]):
+            at += 1
+        elif words[at] == "timeout" and re.fullmatch("[0-9]+[smh]?", words[at + 1]):
+            at += 2
         else:
             break
-        wrapped = True
+    wrapped, words = at > 0, words[at:]
     if words[:1] == ["xargs"]:
-        words = words[1:]
-        while words[:1] in (["-0"], ["-r"]):
-            words = words[1:]
-        return words[:1] != [] and words[0] in _XARGS_PROGRAMS and listed(words)
+        at = 1
+        while at < len(words) and words[at] in ("-0", "-r"):
+            at += 1
+        return at < len(words) and words[at] in _XARGS_PROGRAMS and listed(words[at:])
     check = _CONFIG_CHECKS.get(words[0]) if words else None
     if check and check(words[1:]):
         return True
@@ -457,10 +488,12 @@ def _config_reads(words, listed):
 
 
 # -- PowerShell ------------------------------------------------------------------------------
-# Words, plain strings, pipes and separators only: no `$`, parenthesis, brace, redirect, `&`,
-# `@` or backtick, so nothing is evaluated and nothing is written.
+# Only what is surely read here as PowerShell reads it: words, pipes, `;`, `&&` and newlines. A word is
+# bare, or all in one pair of quotes that holds no other quote: no quoted and bare text side by side, no
+# `$`, parenthesis, brace, redirect, `&`, `@`, backtick or carriage return (a new statement to PowerShell).
 _PS_TOKEN_RE = re.compile(
-    r"""(?P<gap>[ \t\r]+)|(?P<end>[;|\n]|&&)|(?P<word>(?:'[^'\n]*'|"[^$`"\n]*"|[\w./\\:~*?=,+^%!\[\]-])+)""",
+    r"""(?P<gap>[ \t]+)|(?P<end>[;|\n]|&&)|(?P<word>(?:'[^'"\n]*'|"[^$`"'\n]*"|[\w./\\:~*?=,+^%!\[\]-]+)"""
+    r"""(?=[ \t;|\n]|&&|\Z))""",
     re.ASCII)
 # No alias that is a native program on some system (`sort`, `cat`, `ls`).
 _PS_READERS = frozenset((
@@ -469,11 +502,21 @@ _PS_READERS = frozenset((
     "format-table", "format-list", "convertfrom-json", "out-string"))
 
 
+def _ps_native_word(word):
+    """PowerShell hands `git` or `rg` this word as it is read here. It splits an unquoted `a,b` and
+    `-x:y`, drops an empty string, and may re-quote a value that ends in a backslash."""
+    if word[:1] in ("'", '"'):
+        return len(word) > 2 and word[-2] != "\\"
+    return "," not in word and not (word.startswith("-") and ":" in word)
+
+
 def ps_only_reads(command):
     """True when every command of the PowerShell text `command` is a reading cmdlet, or a `git`
     or `rg` that the Bash reader list also accepts."""
+    if len(command) > TEXT_ONLY_LIMIT or "--%" in command or not command.isascii():
+        return False
     head = command[:200].split(None, 1)  # first: a long command that starts otherwise is not read again
-    if not head or head[0].lower() not in _PS_READERS | {"git", "rg"} or not command.isascii() or "--%" in command:
+    if not head or head[0].lower() not in _PS_READERS | {"git", "rg"}:
         return False
     stages, stage, pos = [], [], 0
     while pos < len(command):
@@ -489,9 +532,12 @@ def ps_only_reads(command):
     stages.append(stage)
     stages = [words for words in stages if words]
     for words in stages:
-        name, args = words[0].lower(), [_bare_value(word) for word in words[1:]]
-        native = name in ("git", "rg") and not any("," in _QUOTED_RE.sub("", word) for word in words[1:])
-        if not (name in _PS_READERS or native and _READING_COMMANDS[name](args)):  # `a,b` is two words
+        name = words[0].lower()
+        if name in _PS_READERS:
+            continue
+        if name not in ("git", "rg") or not all(map(_ps_native_word, words[1:])):
+            return False
+        if not _READING_COMMANDS[name]([_bare_value(word) for word in words[1:]]):
             return False
     return bool(stages)
 

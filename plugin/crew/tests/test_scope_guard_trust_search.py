@@ -117,6 +117,25 @@ BLOCKED = {
     "comment-hides-nothing": f"grep 'verifyTrust\n#' x; cp /tmp/a {_C}",
 }
 
+# Review of 3bd4008d0: a word awk reads as an option, however it is quoted, and its neighbours.
+BLOCKED.update({
+    "awk-quoted-inplace": f"awk '-i' inplace '/verifyTrust/' {_C}",
+    "awk-double-quoted-inplace": f"awk \"-i\" inplace '/verifyTrust/' {_C}",
+    "awk-quoted-source": "awk '-e' 'BEGIN{system(\"sh x\")}' /tmp/verifyTrust",
+    "awk-quoted-program-file": f"awk '-f' /tmp/verifyTrust.awk {_C}",
+    "awk-quoted-pretty-print": f"awk '-o{_C}' '/verifyTrust/' /tmp/a",
+    "awk-quoted-dump": f"awk '-d{_C}' '/verifyTrust/' /tmp/a",
+    "awk-quoted-profile": f"awk '-p{_C}' '/verifyTrust/' /tmp/a",
+    "awk-empty-then-option": f"awk ''-i inplace '/verifyTrust/' {_C}",
+    "awk-option-after-options": f"awk -F: '-i' inplace '/verifyTrust/' {_C}",
+    "awk-glob-variable": f"awk -v k=* '/verifyTrust/' {_C}",
+    "awk-glob-separator": f"awk -F * '/verifyTrust/' {_C}",
+    "sed-quoted-inplace": f"sed '-i' 's/a/verifyTrust/' {_C}",
+    "sed-quoted-inplace-late": f"sed -n '/verifyTrust/p' {_C} '-i'",
+    "find-quoted-delete": "find ~/.claude/crew -name verifyTrust '-delete'",
+    "sort-quoted-output": f"grep verifyTrust /tmp/a | sort '-o' {_C}",
+})
+
 PS_BLOCKED = {
     "set-content": f"Get-Content a | Set-Content {_C} # verifyTrust",
     "redirect": f"Select-String verifyTrust a > {_C}",
@@ -133,6 +152,26 @@ PS_BLOCKED = {
     "git-array-argument": f"git log -S verifyTrust,--output={_C}",
     "curly-quote": f"Select-String ‘verifyTrust’; Remove-Item {_C}",
 }
+
+# Review of 3bd4008d0: where PowerShell makes two words or two statements of what reads as one.
+PS_BLOCKED.update({
+    "bare-cr": f"Get-Content verifyTrust\rRemove-Item {_C}",
+    "space-then-cr": f"Get-Content verifyTrust \rRemove-Item {_C}",
+    "crlf": f"Get-Content verifyTrust\r\nRemove-Item {_C}",
+    "cr-in-a-pipeline": f"Get-Content verifyTrust |\rRemove-Item {_C}",
+    "vertical-tab": f"Get-Content verifyTrust\x0bRemove-Item {_C}",
+    "quoted-then-bare-git": f"git log -S verifyTrust 'x'--output={_C}",
+    "double-quoted-then-bare-git": f"git log -S verifyTrust \"x\"--output={_C}",
+    "quoted-then-bare-rg": f"rg 'verifyTrust'--pre=cp {_C}",
+    "bare-then-quoted": f"git log -S verifyTrust x'y' --output={_C}",
+    "two-quoted": f"git log -S 'verifyTrust''--output={_C}'",
+    "embedded-double-quote": f"git log -S verifyTrust 'x\\\" --output={_C}'",
+    "embedded-double-quote-rg": f"rg verifyTrust 'x\" --pre=cp' {_C}",
+    "embedded-single-quote": f"git log -S verifyTrust \"x' --output={_C}\"",
+    "trailing-backslash": f"git log -S 'verifyTrust \\' ' --output={_C}'",
+    "colon-option": f"git log -S:--output={_C} -S verifyTrust",
+    "empty-argument": f"git log -S '' verifyTrust --output={_C}",
+})
 
 
 @pytest.mark.parametrize("name", BLOCKED)
@@ -151,8 +190,34 @@ def test_a_powershell_command_that_may_change_it_is_refused(name, tmp_path):
     "sed -n '/" + "a/,/" * 10000 + "' verifyTrust",
     "\n".join(["# verifyTrust"] * 3000) + "\ngrep x y",
     "true; " * 3000 + "grep verifyTrust y",
-], ids=["awk-tildes", "awk-escapes", "sed-addresses", "comments", "stages"])
+    "awk '" + " " * 49000 + "x' verifyTrust",
+    "awk '$1" + " " * 49000 + "x' verifyTrust",
+    "awk '" + "~ " * 24000 + "x' verifyTrust",
+    "awk '" + "~" + " " * 24000 + "!" + " " * 24000 + "x' verifyTrust",
+    "LANG=C " * 7000 + "grep verifyTrust y",
+    "xargs " + "-r " * 16000 + "grep verifyTrust",
+], ids=["awk-tildes", "awk-escapes", "sed-addresses", "comments", "stages", "awk-blanks", "awk-field-blanks",
+        "awk-tilde-blanks", "awk-bang-blanks", "prefixes", "xargs-options"])
 def test_long_searches_are_judged_in_time(command, tmp_path):
     began = time.monotonic()
     refusal(command, tmp_path)
     assert time.monotonic() - began < 8
+
+
+@pytest.mark.parametrize("command", [
+    "awk '" + " " * 49000 + "x' y", "awk '$1" + " " * 49000 + "x' y",
+    "awk '" + "~" + " " * 24000 + "!" + " " * 24000 + "x' y",
+], ids=["blanks", "field-blanks", "bang-blanks"])
+def test_the_awk_regex_reading_is_linear(command):
+    began = time.monotonic()
+    scope_guard.scope_data.without_reads(command)
+    assert time.monotonic() - began < 1
+
+
+def test_an_apostrophe_in_double_quotes_hides_no_variable():
+    assert scope_guard.scope_data._bare_variable(['"\'"$O"\'"'])  # pylint: disable=protected-access
+    assert not scope_guard.scope_data._bare_variable(["'$O'"])  # pylint: disable=protected-access
+
+
+def test_a_very_long_powershell_command_is_not_read_for_an_allowance():
+    assert not scope_guard.scope_data.ps_only_reads("Select-String verifyTrust " + "a " * 30000)
