@@ -3618,13 +3618,75 @@ _LOOKUP_LEADS = frozenset(("if", "elif", "while", "until", "then", "else",
                            "do", "!", "{"))
 
 
+# CLDDEV-381: what a line may not hold for a lookup's output to stay unread on
+# a line with a `$`. `$_` is the last argument of the command before it; the
+# words are the builtins that redirect or run code in the current shell.
+_LAST_ARG_RE = re.compile(r"\$\{?[!#]?_(?![A-Za-z0-9_])")
+_CAPTURERS = frozenset((
+    "exec", "eval", "trap", "source", "read", "mapfile", "readarray",
+    "coproc", "builtin", "enable", "alias", "function", "case", "select",
+    "[[", "{"))
+_PLAIN_HEAD_RE = re.compile(r"^(?:\[|[A-Za-z0-9_./-]+)$")
+
+
+def _plain_lookup(words):
+    """True for raw `words` that are exactly `command -v|-V NAME...`."""
+    rest = words[1:]
+    asked = False
+    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
+        asked, rest = True, rest[1:]
+    return (words[:1] == ["command"] and asked and bool(rest)
+            and all(_LOOKUP_NAME_RE.match(w) for w in rest))
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _lookups_unconsumed(top):
+    """True when every `command` on line `top` is a lookup whose output nothing
+    on the line can take (CLDDEV-381): a command of its own at the top level,
+    outside every block, group and substitution, with no pipe, redirection,
+    heredoc or `&` on it, on a line with no `$_`, backquote, run-time command
+    word or builtin of `_CAPTURERS`. False when `top` cannot be split."""
+    if "`" in top or _LAST_ARG_RE.search(top) or _GATE_CONTROL_RE.search(top):
+        return False
+    splitter = _CommandSplitter(top)
+    try:
+        commands, _subs = splitter.split()
+    except _Unsure:
+        return False
+    depth, safe = 0, 0
+    for words, meta in zip(commands, splitter.metas):
+        if any(_dequote(w) in _CAPTURERS for w in words):
+            return False
+        head = _past_assignments(words)[:1]
+        if head and (head[0] == "." or not _PLAIN_HEAD_RE.match(head[0])):
+            return False
+        if meta["nest"] != 1:
+            continue
+        lead = 0
+        while lead < len(words) and words[lead] in _FALLBACK_RESERVED:
+            depth += (words[lead] in _FALLBACK_OPENERS) - \
+                (words[lead] in _FALLBACK_CLOSERS)
+            lead += 1
+        # `>f done` runs a program named `done`: the depth is then unknown.
+        if depth < 0 or lead and any(r["at"] == 0 for r in meta["redirs"]):
+            return False
+        if _plain_lookup(words):
+            if depth or meta["redirs"] or \
+                    meta["before"] not in (None, ";", "\n", "&&", "||") or \
+                    meta["after"] not in (None, ";", "\n", "&&", "||"):
+                return False
+            safe += 1
+    return depth == 0 and safe == _dequote(top).count("command")
+
+
 def _lookup_only(words, top):
     """True for `command -v NAME` / `command -V NAME`, which prints what NAME
     is and runs nothing: `_unwrap` strips `command` and its options, so
     `command -v php` read as `php` running its stdin. Only on a line `top`
-    that names terraform nowhere and holds no `$`, backquote or process
-    substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
-    what it found), with every NAME a literal."""
+    that names terraform nowhere and holds no process substitution, with
+    every NAME a literal, and either no `$` or backquote at all
+    (`$(command -v python3) -c ...` and `read P; $P ...` run what it found)
+    or every lookup's output unread (`_lookups_unconsumed`)."""
     while words and words[0] in _LOOKUP_LEADS:
         words = words[1:]
     if words[:1] != ["command"]:
@@ -3635,8 +3697,10 @@ def _lookup_only(words, top):
         asked, rest = True, rest[1:]
     return (asked and bool(rest)
             and all(_LOOKUP_NAME_RE.match(w) for w in rest)
-            and not any(mark in top for mark in ("$", "`", "<(", ">("))
-            and names_terraform(top, "bash") is None)
+            and not any(mark in top for mark in ("<(", ">("))
+            and names_terraform(top, "bash") is None
+            and (not any(mark in top for mark in ("$", "`"))
+                 or _lookups_unconsumed(top)))
 
 
 @functools.lru_cache(maxsize=_LINE_CACHE)
@@ -3938,6 +4002,187 @@ def _sed_runs(script):  # pylint: disable=too-many-branches
     return False
 
 
+# --- a line of readers with a variable in a sed program (CLDDEV-381) -----------
+#
+# A sed program that holds a variable is taken as made at run time, so it
+# counts as naming whatever the line names. `_reader_line` lifts that for one
+# closed shape only: every command on the line is a reader spelled below, and
+# every variable a sed program or an unquoted word holds has only plain literal
+# values the line itself gave it, which cannot end a field or add a flag.
+# Anything not listed keeps the old answer.
+_READER_VALUE = r"[A-Za-z0-9_][A-Za-z0-9_./-]*"
+_READER_LITERAL_RE = re.compile(r"^(?:[A-Za-z0-9_./:=,%+@^-]+|'[^']*'"
+                                r"|\"[^\"$`]*\")$")
+_READER_VALUE_RE = re.compile(f"^{_READER_VALUE}$")
+_READER_ASSIGN_RE = re.compile(r"^([A-Za-z])=(.*)$", re.DOTALL)
+_READER_REF = r"\$(?:\{([A-Za-z])\}|([A-Za-z])(?![A-Za-z0-9_]))"
+_READER_REF_RE = re.compile(_READER_REF)
+# `$R`, `$R:path`, unquoted: `R` must be proven.
+_READER_BARE_RE = re.compile(f"^{_READER_REF}(?::[A-Za-z0-9_./-]*)?$")
+# A double-quoted word whose only expansions are `$x` and `${x}`.
+_READER_QUOTED_RE = re.compile(
+    r"^\"(?:[^\"$`\\]|\$\{[A-Za-z]\}|\$[A-Za-z](?![A-Za-z0-9_]))*\"$")
+_READER_SWAP_RE = re.compile(
+    r"^(\"?)\$\{[A-Za-z]//[A-Za-z0-9%]+/[A-Za-z0-9 ]*\}\1$")
+_READER_SUB_RE = re.compile(r"^(\"?)\$\(.*\)\1$", re.DOTALL)
+_SED_PRINT_RE = re.compile(r"^'[0-9]+(?:,[0-9]+)?p'$")
+_SED_FIELD = (r"(?:[A-Za-z0-9 _.:%-]|\$\{[A-Za-z]\}"
+              r"|\$[A-Za-z](?![A-Za-z0-9_]))*")
+_SED_SWAP_RE = re.compile(f"^s([#/|]){_SED_FIELD}\\1{_SED_FIELD}\\1g?$")
+_GIT_GREP_OPTS = frozenset(("-n", "-i", "-l", "-c", "-E", "-F", "-w", "-h",
+                            "-I", "--"))
+
+
+def _reader_sed(words, proven):
+    """True for `sed [-n] PROGRAM` whose program prints a line range or only
+    substitutes, with every variable in it `proven` and free of its
+    delimiter."""
+    words = words[1:] if words[:1] == ["-n"] else words
+    if len(words) != 1:
+        return False
+    word = words[0]
+    if _SED_PRINT_RE.match(word):
+        return True
+    if len(word) < 2 or word[0] != '"' or word[-1] != '"':
+        return False
+    for command in word[1:-1].split(";"):
+        match = _SED_SWAP_RE.match(command)
+        if match is None:
+            return False
+        for ref in _READER_REF_RE.finditer(command):
+            values = proven.get(ref.group(1) or ref.group(2))
+            if values is None or any(match.group(1) in v for v in values):
+                return False
+    return True
+
+
+def _reader_word(word, proven):
+    """True for a literal word, or an unquoted `proven` variable."""
+    if _READER_LITERAL_RE.match(word):
+        return True
+    match = _READER_BARE_RE.match(word)
+    return match is not None and (match.group(1) or match.group(2)) in proven
+
+
+def _reader_command(words, proven):  # pylint: disable=too-many-return-statements
+    """True for one command of `words` that only reads and prints."""
+    head, rest = words[0], words[1:]
+    if head == "sed":
+        return _reader_sed(rest, proven)
+    if head == "echo":
+        return all(_READER_QUOTED_RE.match(w) or _reader_word(w, proven)
+                   for w in rest)
+    if head in ("cut", "grep"):
+        return all(_READER_LITERAL_RE.match(w) for w in rest)
+    if head == "cd":
+        return len(rest) == 1 and _READER_VALUE_RE.match(
+            rest[0].lstrip("/")) is not None
+    if head == "[":
+        return (len(rest) == 4 and rest[1] == "-gt" and rest[3] == "]"
+                and rest[2].isdigit()
+                and re.match(r'^"\$[A-Za-z]"$', rest[0]) is not None)
+    if head != "git" or not rest:
+        return False
+    if rest[0] == "grep":
+        return all(_reader_word(w, proven) and
+                   (not _dequote(w).startswith("-") or w in _GIT_GREP_OPTS)
+                   for w in rest[1:])
+    # `git show REV:PATH` prints a blob; without the `:` it may run a diff
+    # driver the repository names.
+    if rest[0] != "show" or len(rest) != 2 or ":" not in rest[1] or \
+            _dequote(rest[1]).startswith("-"):
+        return False
+    if _reader_word(rest[1], proven):
+        return True
+    start = re.match(r'^"\$([A-Za-z]):', rest[1])
+    return (start is not None and start.group(1) in proven
+            and _READER_QUOTED_RE.match(rest[1]) is not None)
+
+
+def _reader_values(commands):
+    """name -> True when every way the line sets it is a plain literal."""
+    literal = {}
+    for words in commands:
+        if words[:1] == ["for"] and len(words) > 1:
+            ok = all(_READER_VALUE_RE.match(w) for w in words[3:])
+            literal[words[1]] = ok and literal.get(words[1], True)
+        for word in words:
+            match = _READER_ASSIGN_RE.match(word)
+            if match and words[0] != "for":
+                ok = _READER_VALUE_RE.match(match.group(2)) is not None
+                literal[match.group(1)] = ok and \
+                    literal.get(match.group(1), True)
+    return literal
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _reader_line(top):  # pylint: disable=too-many-return-statements,too-many-branches
+    """True when line `top` is wholly the closed shape in the section comment
+    above, so it runs `cd`, `echo`, `cut`, `grep`, `sed`, `git grep`,
+    `git show REV:PATH` and `[` and nothing else."""
+    if _GATE_CONTROL_RE.search(top) or \
+            any(mark in top for mark in ("`", "((", "<(", ">(", "$'", '$"')):
+        return False
+    splitter = _CommandSplitter(top)
+    try:
+        commands, _subs = splitter.split()
+    except _Unsure:
+        return False
+    literal = _reader_values(commands)
+    # `loops`: each open `for`'s variable. `last`: the operator after the
+    # top-level command before (`x &&` then a newline keeps `&&`).
+    proven, loops, last = {}, [], None
+    for words, meta in zip(commands, splitter.metas):
+        before, after = meta["before"], meta["after"]
+        ops = (None, ";", "\n", "&&", "||", "|") + \
+            ((")",) if meta["nest"] > 1 else ())
+        if meta["redirs"] or meta["bodies"] or meta["here"] or \
+                before not in ops or after not in ops:
+            return False
+        own = meta["nest"] == 1 and before in (None, ";", "\n") and \
+            last in (None, ";", "\n")
+        if meta["nest"] == 1:
+            last = after
+        if words[0] == "for":
+            if not own or len(words) < 4 or words[2] != "in" or \
+                    not re.match(r"^[A-Za-z]$", words[1]) or \
+                    not all(_READER_VALUE_RE.match(w) or
+                            _READER_SUB_RE.match(w) and w[0] == "$"
+                            for w in words[3:]):
+                return False
+            loops.append(words[1])
+            proven.pop(words[1], None)
+            if literal[words[1]]:
+                proven[words[1]] = words[3:]
+            continue
+        if words == ["done"]:
+            if not loops or after in ("|", "&"):
+                return False
+            # The loop's variable is not relied on after its loop.
+            proven.pop(loops.pop(), None)
+            continue
+        words = words[1:] if words[0] == "do" else words
+        if not words:
+            continue
+        assigns = [_READER_ASSIGN_RE.match(w) for w in words]
+        if all(assigns):
+            for match in assigns:
+                name, value = match.groups()
+                if not (_READER_VALUE_RE.match(value)
+                        or _READER_SWAP_RE.match(value)
+                        or _READER_SUB_RE.match(value)):
+                    return False
+                if literal[name]:
+                    # Set for sure, in this shell, or not relied on at all.
+                    if not own or loops or after not in (None, ";", "\n"):
+                        return False
+                    proven.setdefault(name, []).append(value)
+            continue
+        if not _reader_command(words, proven):
+            return False
+    return not loops
+
+
 def _stream_editor_names(head, raw_words, line, resolved):
     """The word naming why an awk or sed command (`head`, its raw argument
     words; `busybox awk` too) may run the tool, or None: the rule in the
@@ -3965,7 +4210,7 @@ def _stream_editor_names(head, raw_words, line, resolved):
                 named = _code_mention(code, line.top) or found
         else:
             named = names_terraform(line.top, "bash") \
-                if index in unknown else None
+                if index in unknown and not _reader_line(line.top) else None
             if named is None and _sed_runs(code):
                 named = _code_mention(code, line.top) or head
         if named is not None:

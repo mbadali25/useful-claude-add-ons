@@ -578,6 +578,12 @@ destructive findings are added, under `_ADDED` so `evaluate` still takes the str
 Suite `plugin/crew/tests/test_cloud_guard_assigned.py`, mutations
 `plugin/crew/tests/cloud_assign_mutations.py`.
 
+**Two closed read-only shapes (CLDDEV-381, DERIVED on the ticket's commit, not re-anchored).**
+In `crew_guards.py`, `_reader_line` lets `_stream_editor_names` keep a `sed` program that holds a
+variable from counting as made at run time, and `_lookups_unconsumed` lets `_lookup_only` accept a
+`command -v` on a line that holds a `$`. Both answer true only for the shape their docstrings list.
+Suite `plugin/crew/tests/test_guard_reader_lines.py`.
+
 **Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
 `env_guard.findings` judges text that can hold a substitution twice: with `_BashReader(subshells=True)`, where
 `_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case` in

@@ -54,6 +54,11 @@ read entries under any `## [` heading.
 - crew 2.0.119: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a line-count correction in BUDGETS.md.
 - crew 2.0.120: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a documentation wording change.
 
+### Fixed - crew 2.0.122 - CLDDEV-381: two read-only shell lines are allowed
+
+- **Summary.** The cloud guard no longer refuses two kinds of read-only Bash line: a search piped to a `sed` substitution built from literal values on the line, and a `command -v` lookup on a line that also holds a `$`.
+- Both are lifted only for a closed, listed shape; every other line is judged as before. PowerShell is unchanged.
+
 ### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 
 - **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
