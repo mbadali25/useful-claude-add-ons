@@ -45,6 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
+
 ### Added - crew 2.0.114 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
 
 - `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
