@@ -228,8 +228,8 @@ def test_a_read_only_run_relays_the_answer(repo, tmp_path, kimi, capsys, role):
 
     lines = out.splitlines()
     assert code == cka.EXIT_OK, out
-    served = " (served k3)" if role == "security" else ""
-    assert lines[0] == f"KIMI OK: {role} ran on kimi kimi-code/k3{served}"
+    logged = " (requested model k3)" if role == "security" else ""
+    assert lines[0] == f"KIMI OK: {role} ran on kimi kimi-code/k3{logged}"
     assert "CLEAN" in lines[1:]
     assert _status(repo) == before
 
@@ -852,7 +852,7 @@ def test_a_scratch_dir_that_cannot_be_removed_is_never_kimi_ok(repo, tmp_path, k
     assert "KIMI OK" not in out
 
 
-# --- the served model (CLDDEV-392) ------------------------------------------
+# --- the requested model (CLDDEV-392) ------------------------------------------
 
 
 @pytest.mark.parametrize("role, pin, alias", [
@@ -874,14 +874,14 @@ def test_only_an_unset_security_model_defaults_to_k31_pro(repo, tmp_path, kimi, 
     assert argv[argv.index("-m") + 1] == alias
 
 
-@pytest.mark.parametrize("served, why", [
+@pytest.mark.parametrize("logged, why", [
     ("k2-fallback", "k2-fallback"),
     ("alias:kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding"),
     ("none", "session log"),
 ])
-def test_a_security_run_whose_served_model_is_not_confirmed_is_no_review(
-        repo, tmp_path, kimi, capsys, served, why):
-    kimi(FAKE_KIMI_SERVED=served)
+def test_a_security_run_whose_requested_model_is_not_confirmed_is_no_review(
+        repo, tmp_path, kimi, capsys, logged, why):
+    kimi(FAKE_KIMI_LOGGED=logged)
 
     code, out = _call(repo, tmp_path, role="security", args=("--authors", "claude"),
                       capsys=capsys)
@@ -907,11 +907,11 @@ _REPLY = json.dumps({"type": "turn.ended", "replyModel": {"model": "k3"}})
 
 
 @pytest.mark.parametrize("session", ["abc", "session_abc"])
-def test_the_served_model_is_read_from_the_session_log(tmp_path, session):
+def test_the_requested_model_is_read_from_the_session_log(tmp_path, session):
     home = kimi_home(tmp_path / "home")
     _log(home, "session_abc", _USED, _REPLY)
 
-    assert kimi_probe.served_model(_stream(session), "kimi-code/k3", str(home)) == ("k3", None)
+    assert kimi_probe.requested_model(_stream(session), "kimi-code/k3", str(home)) == ("k3", None)
 
 
 @pytest.mark.parametrize("stream, rows", [
@@ -928,6 +928,6 @@ def test_a_session_log_that_cannot_be_read_confirms_nothing(tmp_path, stream, ro
     home = kimi_home(tmp_path / "home")
     _log(home, "session_abc", *rows)
 
-    served, why = kimi_probe.served_model(stream, "kimi-code/k3", str(home))
+    logged, why = kimi_probe.requested_model(stream, "kimi-code/k3", str(home))
 
-    assert served is None and why
+    assert logged is None and why

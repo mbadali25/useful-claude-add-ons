@@ -607,7 +607,7 @@ that prints. The model in the table above is the dispatcher's and the Claude fal
 a fresh install pins nothing, so every role stays on Claude and the script answers `not-routed`. Set one
 with `/crew:model dev.roles.explorer '{"provider": "kimi", "model": "k3"}'`.
 
-**The first line is the contract.** `KIMI OK: <role> ran on kimi <alias>` (exit 0; `security` adds the served model) is followed by Kimi's
+**The first line is the contract.** `KIMI OK: <role> ran on kimi <alias>` (exit 0; `security` adds the requested model) is followed by Kimi's
 answer, secrets redacted, and the dispatcher relays it verbatim. `KIMI UNAVAILABLE: <state> - <reason>`
 (exit 3: `not-routed`, `barred`, `author-unknown`, the probe's `not-installed` / `not-authenticated` /
 `rate-limited` / `unknown`, `timed-out`, `failed`, `too-large` over a 64,000-character task,
@@ -622,12 +622,13 @@ have barred the run. Every contract line is one line; a newline in a reason or a
 **The diff goes to Moonshot.** A Kimi run sends the task, the diff bundle and whatever files Kimi reads to
 Moonshot's service. Pin it only on code you may send there.
 
-**`security` confirms which model answered (CLDDEV-392).** The stream names no model, so the script reads the
-run's Kimi session log (`<kimi home>/sessions/*/session_<id>/agents/main/wire.jsonl`) and prints
-`KIMI OK: security ran on kimi <alias> (served <model>)`. A missing or unreadable log, or an alias or reply
-model other than the one asked for, is `KIMI UNAVAILABLE: model-unconfirmed`, and the review runs on Claude.
-This is what Kimi recorded; whether Moonshot's server really ran that model cannot be checked from here.
-`explorer`, `researcher` and `/crew:review`'s Kimi round do not make this check.
+**`security` checks which model was requested (CLDDEV-392).** The stream names no model, so the script reads
+the run's Kimi session log (`<kimi home>/sessions/*/session_<id>/agents/main/wire.jsonl`) and prints
+`KIMI OK: security ran on kimi <alias> (requested model <model>)`. A missing or unreadable log, or a requested
+alias or model other than the configured one (or none), is `KIMI UNAVAILABLE: model-unconfirmed`, and the
+review runs on Claude, as it does on any Kimi error. **The log records what the client requested, not what the
+server used (Kimi Code 2.11.1), so a server-side substitution cannot be detected.** `explorer`, `researcher`
+and `/crew:review`'s Kimi round do not make this check.
 
 **The security review's model is `k3.1-pro` unless you set one.** `/crew:model dev.roles.security
 '{"provider": "kimi"}'` opts in and runs it; add `"model"` to choose another (`k3.2-flash` is the cheaper

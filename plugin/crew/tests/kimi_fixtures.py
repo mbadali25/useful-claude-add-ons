@@ -49,8 +49,8 @@ import textwrap
 #   FAKE_KIMI_PROBE_DETACHED  the same, started by the PROBE call
 #   FAKE_KIMI_ANSWER when set, a review call's assistant text, in place of the
 #                    READ lines and verdict
-#   FAKE_KIMI_SERVED the model id a review call's session log records as having
-#                    replied (default: the one -m's alias names). none writes
+#   FAKE_KIMI_LOGGED the model id a review call's session log records as
+#                    requested (default: the one -m's alias names). none writes
 #                    no log; alias:<a> records <a> as the alias used
 #   FAKE_KIMI_DUMP   when set, each call appends {argv, env, stdin, cwd,
 #                    agent_file, skills} as one JSON line to this file --
@@ -179,21 +179,21 @@ for git_argv in json.loads(os.environ.get("FAKE_KIMI_GIT") or "[]"):
 def session_log():
     # The record Kimi Code keeps per session (read from a 2.x probe session):
     # usage.record names the alias, turn.ended.replyModel the model id.
-    served = os.environ.get("FAKE_KIMI_SERVED")
+    logged = os.environ.get("FAKE_KIMI_LOGGED")
     home, alias = os.environ.get("KIMI_CODE_HOME"), flag("-m")
-    if served == "none" or not home or not alias:
+    if logged == "none" or not home or not alias:
         return
     used = alias
-    if served and served.startswith("alias:"):
-        used, served = served[len("alias:"):], None
-    served = served or alias.split("/", 1)[-1]
+    if logged and logged.startswith("alias:"):
+        used, logged = logged[len("alias:"):], None
+    logged = logged or alias.split("/", 1)[-1]
     where = os.path.join(home, "sessions", "wd_fake", "session_" + RESUME["session_id"],
                          "agents", "main")
     os.makedirs(where, exist_ok=True)
     with open(os.path.join(where, "wire.jsonl"), "w", encoding="utf-8") as fh:
         for row in ({"type": "metadata"},
                     {"type": "usage.record", "model": used},
-                    {"type": "turn.ended", "replyModel": {"model": served}}):
+                    {"type": "turn.ended", "replyModel": {"model": logged}}):
             fh.write(json.dumps(row) + "\n")
 session_log()
 text = prompt
@@ -243,7 +243,7 @@ def fake_kimi_bin(directory):
     return directory
 
 
-# The owner's three ids and the alias each is served under in a real
+# The owner's three ids and the alias each is logged under in a real
 # `~/.kimi-code/config.toml` (Kimi Code 2.1.1, structure read 2026-09-25).
 KIMI_ALIASES = {"kimi-code/k3": "k3",
                 "kimi-code/kimi-for-coding": "kimi-for-coding",

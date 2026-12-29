@@ -232,8 +232,8 @@ any Copilot `kimi-*` pin, and the reverse.
 
 ## Crew's agents on Kimi (L-0777)
 
-A `dev.roles.explorer`, `dev.roles.researcher` or `dev.roles.security` pin to kimi
-`k3` makes that agent dispatch to `hooks/scripts/crew_kimi_agent.py`, which reuses
+A `dev.roles.explorer` or `dev.roles.researcher` pin to kimi `k3`, or a
+`dev.roles.security` pin to kimi (`k3.1-pro` unless a model is set), makes that agent dispatch to `hooks/scripts/crew_kimi_agent.py`, which reuses
 `kimi_probe`'s probe, a read-only agent file per role and the review's tree
 fingerprint, and answers `KIMI OK`, `KIMI UNAVAILABLE: <state>` (the agent falls
 back to Claude and says so) or `KIMI CHANGED THE TREE` (it stops). `security` is

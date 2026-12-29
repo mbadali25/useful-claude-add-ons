@@ -14,8 +14,9 @@ THE CONTRACT. Line 1 of stdout is machine-readable, and the exit code says
 which of four things happened:
 
   0  `KIMI OK: <role> ran on kimi <alias>`, then Kimi's final message,
-     secrets redacted. `security` adds ` (served <model>)`, read from the
-     run's session log (CLDDEV-392).
+     secrets redacted. `security` adds ` (requested model <model>)`, read from
+     the run's session log (CLDDEV-392). That is the model the client asked
+     for; a server-side substitution cannot be detected.
   3  `KIMI UNAVAILABLE: <state> - <reason>`. Nothing Kimi could have run
      touched the tree (the probe's own tree check passed, or nothing was
      launched). The dispatcher falls back to Claude. States: not-routed,
@@ -382,14 +383,15 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return unavailable("failed", f"exit {code}: {detail}")
     if left:
         return unavailable("failed", left)
-    served = ""
+    requested = ""
     if args.role == "security":
-        # CLDDEV-392: a security review from a model nobody can name did not happen.
-        model, why = kimi_probe.served_model(stdout, probed["alias"])
+        # CLDDEV-392: a run whose log does not show the asked-for model is no review.
+        # The log holds the requested model only, not what the server ran.
+        model, why = kimi_probe.requested_model(stdout, probed["alias"])
         if model is None:
             return unavailable("model-unconfirmed", why)
-        served = f" (served {model})"
-    _say(f"KIMI OK: {args.role} ran on kimi {probed['alias']}{served}",
+        requested = f" (requested model {model})"
+    _say(f"KIMI OK: {args.role} ran on kimi {probed['alias']}{requested}",
          kimi_probe.redact(message))
     return EXIT_OK
 

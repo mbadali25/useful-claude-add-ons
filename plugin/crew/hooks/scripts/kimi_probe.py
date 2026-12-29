@@ -700,13 +700,16 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
     return _result(state, reason, alias=alias, exe=exe)
 
 
-# --- which model answered (CLDDEV-392) --------------------------------------
+# --- which model was requested (CLDDEV-392) ----------------------------------
 #
 # The stream-json output names no model. Kimi Code keeps one log per session,
 # `<home>/sessions/<workdir>/session_<id>/agents/main/wire.jsonl`, whose
-# `usage.record` rows name the alias used and whose `turn.ended` rows carry
-# `replyModel.model` (read from two probe sessions on this CLI's home). Anything
-# short of both matching what was asked is "not confirmed", never a match.
+# `usage.record` rows name the alias and whose `turn.ended` rows carry
+# `replyModel.model`. In Kimi Code 2.11.1 BOTH record what the client
+# REQUESTED, not what the server ran: a server-side substitution cannot be
+# detected from this log or from anything else the CLI writes. The check only
+# catches a run that requested a different or no model. Anything short of both
+# matching what was asked is "not confirmed", never a match.
 
 WIRE_CAP = 32 << 20
 _SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
@@ -736,10 +739,10 @@ def _session_log(stdout, home):
     return found[0], None
 
 
-def served_model(stdout, alias, home=None):
+def requested_model(stdout, alias, home=None):
     """(model id, None) when the session log of the run that printed `stdout`
-    records that `alias` was used and the model `alias` names replied; else
-    (None, why)."""
+    records that it requested `alias` and the model `alias` names; else
+    (None, why). Not proof of the model the server ran."""
     home = home or kimi_home()
     raw, why = _read_config(os.path.join(home, "config.toml"))
     if raw is None or _tomllib is None:
@@ -774,7 +777,7 @@ def served_model(stdout, alias, home=None):
         return None, "the session log records no model for this run"
     if used != {alias} or replied != {wanted}:
         return None, redact(f"asked for `{alias}` (model `{wanted}`), the session log records "
-                            f"alias {', '.join(sorted(used))} and reply model "
+                            f"a request for alias {', '.join(sorted(used))} and model "
                             f"{', '.join(sorted(replied))}")[:300]
     return wanted, None
 
