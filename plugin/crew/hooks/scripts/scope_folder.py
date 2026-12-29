@@ -166,7 +166,9 @@ class _Protected:
 class _Reader:
     def __init__(self, protected, end, dots):
         self.protected, self.end, self.dots = protected, end, dots
-        self.values = {}
+        # `extra` holds what a PowerShell line may also give a name. It is only ever added to, and read
+        # beside `values`, never in place of it.
+        self.values, self.extra = {}, {}
 
     def check(self):
         if time.monotonic() > self.end:
@@ -176,6 +178,15 @@ class _Reader:
 
     def _expand(self, text, folder):
         """What `text` may stand for once the variables that are known are put in."""
+        found = self._filled(text, folder, self.values)
+        if not self.extra:
+            return found
+        merged = dict(self.values)
+        for name, more in self.extra.items():
+            merged[name] = tuple(dict.fromkeys((*more, *merged.get(name, ()))))
+        return tuple(dict.fromkeys((*found, *self._filled(text, folder, merged))))
+
+    def _filled(self, text, folder, values):
         home = "/".join(("", *self.protected.home)) if not (
             self.protected.home and self.protected.home[0].endswith(":")) else "/".join(self.protected.home)
         here = None if folder is None else (
@@ -191,7 +202,7 @@ class _Reader:
             elif name == "pwd" and here is not None:
                 found = (here or "/",)
             else:
-                found = self.values.get(name) if not hit[3] else None
+                found = values.get(name) if not hit[3] else None
             found = found or (hit[0],)
             piece = text[at:hit.start()]
             results = [one + piece + value for one in results for value in found][:_VALUES]
@@ -295,17 +306,19 @@ class _Reader:
     def _program(self, words, powershell, assigned):
         """`(name, at)` of what a simple command runs; assignments before it are noted. In PowerShell the
         command an assignment takes its value from is run, so it is read: `words[at]` loses the head, and
-        `assigned` gets `(names, words)` to be noted once the command has been judged."""
+        `assigned` gets `(head, names, words)` to be noted once the command has been judged."""
         wrapper, at = False, 0
         while at < len(words):
             self.check()
             value, raw = words[at]
             if powershell and raw.lstrip("{")[:1] in ("$", "["):
-                names = []
+                following = words[at + 1][0] if at + 1 < len(words) else ""
+                plain = raw.startswith("$") and ("=" in value or following.startswith("="))
+                head, names = words[at:at + _VALUES] if plain else [], []
                 start = self._unassign(words, at, names)
                 if start is not None:
                     at = start
-                    assigned.append((names, words[at:at + _VALUES]))
+                    assigned.append((head, names, words[at:at + _VALUES]))
                     # A string, a variable, a type or a list is a value, not a command.
                     if at >= len(words) or words[at][1][:1] in ("'", '"', "$", "[", "@"):
                         break
@@ -313,6 +326,8 @@ class _Reader:
             name = re.split(r"[\\/]", value)[-1].lower().removesuffix(".exe") if value != "." else "."
             following = words[at + 1][0] if at + 1 < len(words) else ""
             if powershell and raw.startswith("$") and ("=" in value or following.startswith("=")):
+                if not assigned:
+                    assigned.append((words[at:at + _VALUES], [], []))
                 break
             if not powershell and scope_data.ASSIGNMENT_RE.match(value):
                 key, _, given = value.partition("=")
@@ -372,36 +387,47 @@ class _Reader:
         return at
 
     def _set(self, name, word, folder=None):
-        value, raw = word
-        if len(value) > _PATH_CHARS or len(self.values) > 64:
+        if len(word[0]) > _PATH_CHARS or len(self.values) > 64:
             return
-        if raw.startswith("'"):
-            found = (value,)
-        else:
-            found = self._expand(value, folder)
-            if value == "~" or value.startswith(("~/", "~\\")):
-                found = ("$HOME" + value[1:],)
-                found = self._expand(found[0], folder)
-        self.values[name.lower()] = tuple(found)
+        self.values[name.lower()] = self._stands_for(word, folder, lambda one, at: self._filled(one, at, self.values))
 
-    def _assign_ps(self, names, words):
-        """Note the value that `words` give to each of `names`."""
-        rest = [word for word in re.split(r"[ \t]+", " ".join(value for value, _ in words).strip()) if word]
-        if not rest:
-            return
-        added = _added(words)
-        if rest[0].lower() == "join-path":
-            plain = [word for word in rest[1:] if word[:1] != "-"]
-            if len(plain) < 2:
-                return
-            rest = [plain[0].rstrip("\\/") + "/" + plain[1]]
-        elif added is not None:  # a joined string is not its first part
-            rest = [added]
-        single =any(raw.startswith("'") and value == rest[0] for value, raw in words)
+    @staticmethod
+    def _stands_for(word, folder, expand):
+        value, raw = word
+        if raw.startswith("'"):
+            return (value,)
+        if value == "~" or value.startswith(("~/", "~\\")):
+            value = "$HOME" + value[1:]
+        return tuple(expand(value, folder))
+
+    def _note(self, head, names, given):
+        """Note one assignment line. `head`: the words of a plain `$name = value`, which sets the name.
+        `names` and `given`: every name the line may set and its value, which are only added."""
+        rest = _split(given)
+        word = _value_of(given, rest, _added(given))
+        found = ()
+        if word and len(word[0]) <= _PATH_CHARS:
+            found = self._stands_for(word, None, self._expand)
+        if head:
+            self._assign_ps(head)
         for name in names[-_VALUES:]:
             name = name.rstrip(",").lstrip("$").strip("{}").lower()
-            if name != "null":  # `$null` stays empty whatever is given to it
-                self._set(name, (rest[0], "'" if single and "$" in rest[0] else rest[0]))
+            if head and self.values.get(name) == found:
+                continue  # the plain reading already holds it, and a later one may replace it
+            if found and name != "null" and (name in self.extra or len(self.extra) <= 64):
+                self.extra[name] = tuple(dict.fromkeys((*self.extra.get(name, ()), *found)))[:_VALUES]
+
+    def _assign_ps(self, words):
+        name, equals, given = " ".join(value for value, _ in words[:_VALUES]).partition("=")
+        if not equals:
+            return
+        rest = [word for word in re.split(r"[ \t]+", given.strip()) if word]
+        added = None
+        if len(rest) > 1 and rest[1] == "+":  # a joined string is not its first part
+            added = "".join(word for word in rest if word != "+")
+        word = _value_of(words, rest, added)
+        if word:
+            self._set(name.strip().lstrip("$").lower(), word)
 
     def _refuse_each(self, word, folder, powershell, recursive, keep=None):
         value, raw = word
@@ -422,13 +448,18 @@ class _Reader:
                           for parts in self.paths(word, folder, powershell)]
             self.values[words[1][0].lower()] = tuple(found[:_VALUES])
             return folder
-        assigned = []
-        folder = self._run(words, powershell, folder, depth, listed, assigned)
-        for names, given in assigned:  # after the command, which read the values from before
-            self._assign_ps(names, given)
+        assigned, kept = [], dict(self.values) if powershell else None
+        after = self._run(words, powershell, folder, depth, listed, assigned)
+        if not assigned:
+            return after
+        # An assignment line moves no folder, and what it runs replaces no value.
+        self.values = kept
+        for one in assigned:  # after the command, which read the values from before
+            self._note(*one)
         return folder
 
     def _run(self, words, powershell, folder, depth, listed, assigned):
+        original = list(words) if powershell else words
         name, at = self._program(words, powershell, assigned)
         args = words[at + 1:]
         if name in _CHANGE:
@@ -441,9 +472,9 @@ class _Reader:
                 self._from_list(listed, recursive)
             return folder
         if listed and powershell:  # what an earlier stage listed, so this is read before this one lists
-            self._piped(words, listed)
-        if name in _LISTERS or any(value.lower() in ("where-object", "?") for value, _ in words[:1]):
-            self._list(name, words, args, folder, powershell, listed)
+            self._piped(original, listed)
+        if name in _LISTERS or any(value.lower() in ("where-object", "?") for value, _ in original[:1]):
+            self._list(name, original, args, folder, powershell, listed)
         if name in _REMOVE | _TRASH:
             self._remove(name, args, folder, powershell)
         elif name in _MOVE:
@@ -708,14 +739,19 @@ class _Reader:
 
     def _piped(self, words, listed):
         """A PowerShell command that removes or moves what the pipeline gives it."""
-        low = [_bare(value) for value, _ in words]  # a lone `{` is left empty
+        low = [value.lower().lstrip("{") for value, _ in words]  # a lone `{` is left empty
+        self._stage(words, low, listed, False)
+        self._stage(words, _bare_words(words), listed, True)
+
+    def _stage(self, words, low, listed, heads):
+        """One reading `low` of a stage. `heads`: `$name =` may come before its command."""
         at = next((index for index, one in enumerate(low) if one in _REMOVE | _MOVE), None)
-        # Only the stage's own command, past `% {` and `$name =`: a word it is given (`Select-String mv`)
-        # removes nothing.
-        if at is None or not all(one in ("", "%", "foreach-object", "foreach", "&") or one[:1] == "-"
-                                 or _OPERATOR_RE.fullmatch(one)
-                                 or _TARGET_RE.fullmatch(one) and _OPERATOR_RE.match(low[index + 1])
-                                 for index, one in enumerate(low[:at])):
+        # Only the stage's own command, past `% {`: a word it is given (`Select-String mv`) removes nothing.
+        if at is None or not all(
+                one in ("", "%", "foreach-object", "foreach", "&") or one[:1] == "-"
+                or heads and (_OPERATOR_RE.fullmatch(one)
+                              or _TARGET_RE.fullmatch(one) and _OPERATOR_RE.match(low[index + 1]))
+                for index, one in enumerate(low[:at])):
             return
         rest =[one for one in low[at + 1:] if one[:1] != "-" and one not in ("{", "}")]
         if low[at] in _MOVE:
@@ -724,8 +760,8 @@ class _Reader:
             self._from_list(listed, _recursive(words[at + 1:], True))
 
 
-def _bare(value):
-    """A word in lower case without the `{`, type casts and `$name=` heads it begins with."""
+def _head_end(value):
+    """Where a word goes on after the `{`, type casts and `$name=` heads it begins with."""
     pos = len(value) - len(value.lstrip("{"))
     while True:
         end = pos
@@ -734,8 +770,39 @@ def _bare(value):
         target = _TARGET_RE.match(value, end)
         operator = target and _OPERATOR_RE.match(value, target.end())
         if not operator:
-            return value[end:].lower()
+            return end
         pos = operator.end()
+
+
+def _bare_words(words):
+    """Each word in lower case without its heads; a quoted value is no command."""
+    found, value_next = [], False
+    for value, raw in words:
+        pos = _head_end(value)
+        quoted = (pos or value_next) and raw[pos:pos + 1] in ("'", '"')
+        found.append("\0" if quoted else value[pos:].lower())
+        value_next = bool(pos and pos == len(value) or _OPERATOR_RE.fullmatch(value))
+    return found
+
+
+def _split(words):
+    text = " ".join(value for value, _ in words).strip()
+    return [word for word in re.split(r"[ \t]+", text) if word]
+
+
+def _value_of(words, rest, added):
+    """The `(value, raw)` that `rest`, the words after an `=`, give; `added`: their sum, if they are one."""
+    if not rest:
+        return None
+    if rest[0].lower() == "join-path":
+        plain = [word for word in rest[1:] if word[:1] != "-"]
+        if len(plain) < 2:
+            return None
+        rest = [plain[0].rstrip("\\/") + "/" + plain[1]]
+    elif added is not None:
+        rest = [added]
+    single =any(raw.startswith("'") and value == rest[0] for value, raw in words)
+    return rest[0], "'" if single and "$" in rest[0] else rest[0]
 
 
 def _added(words):

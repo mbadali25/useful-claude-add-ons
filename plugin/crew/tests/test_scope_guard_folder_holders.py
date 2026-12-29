@@ -135,6 +135,12 @@ PS_REFUSED = {
     "typed-value": f"[string]$x = $HOME + \"\\{_DOT}\"; Remove-Item $x -Recurse",
     "typed-value-apart": f"[string] $x = \"$HOME\\{_DOT}\"; Remove-Item $x -Recurse",
     "typed-value-tight": f"[System.String]$x=\"$HOME\\{_DOT}\"; Remove-Item $x -Recurse",
+    "kept-many-targets": f"$d = \"$HOME\\{_DOT}\"; $e, $d = 1, $d; Remove-Item $d -Recurse",
+    "kept-tight-block": f"$d = \"$HOME\\{_DOT}\"; if ($false) {{$d = \"build\"}}; Remove-Item $d -Recurse",
+    "kept-tight-block-typed": f"$d = \"$HOME\\{_DOT}\"; if ($false) {{[string]$d = \"build\"}}; Remove-Item $d -r",
+    "kept-parameter": f"$d = \"$HOME\\{_DOT}\"; function f([string]$d = \"build\") {{ }}; Remove-Item $d -Recurse",
+    "kept-typed": f"$d = \"$HOME\\{_DOT}\"; [string] $d = \"build\"; Remove-Item $d -Recurse",
+    "kept-inner-shell": f"$d = \"$HOME\"; $x = pwsh -c '$d = 1'; cd $d; Remove-Item {_DOT} -Recurse",
 }
 
 ALLOWED = {
@@ -201,6 +207,13 @@ PS_ALLOWED = {
     "added-sibling": f"$x=$HOME+\"{_DOT}\"; Remove-Item $x -Recurse",
     "plus-in-name": "$x = \"$HOME\\a+b\"; Remove-Item $x -Recurse",
     "typed-subfolder": f"[string]$x = \"$HOME\\{_DOT}\\cache\"; Remove-Item $x -Recurse",
+    "reassigned": f"$d = \"$HOME\\{_DOT}\"; $d = \"build\"; Remove-Item $d -Recurse",
+    "reassigned-tight": f"$d=\"$HOME\\{_DOT}\"; $d=\"$HOME\\{_DOT}\\cache\"; Remove-Item $d -Recurse",
+    "word-in-each": f"gci $HOME\\{_DOT} | % {{ $x = \"move\" }}",
+    "word-in-each-short": f"gci $HOME\\{_DOT} | % {{ $x = \"del\" }}",
+    "word-in-each-tight": f"gci $HOME\\{_DOT} | % {{$x=\"del\"}}",
+    "word-in-each-half": f"gci $HOME\\{_DOT} | % {{ $x =\"move\" }}",
+    "word-in-each-typed": f"gci $HOME\\{_DOT} | % {{ [string]$x = 'ri' }}",
 }
 
 # Another rule already refuses these; the reader for holding folders must not be what does.
@@ -253,6 +266,11 @@ def test_the_folder_reader_adds_nothing_to_other_rules(tool, name, tmp_path):
     assert _reader_alone(command, _project(tmp_path), tool) is None
 
 
+def test_a_folder_change_on_an_assignment_line_keeps_the_folder(tmp_path):
+    command = f"$null = Set-Location work; Remove-Item {_DOT} -Recurse"
+    assert refusal(command, tmp_path / "home", "PowerShell")
+
+
 @pytest.mark.parametrize("command", (f"rm -rf {_DOT}", "rm -rf .", "rm -rf ..", "find . -delete"))
 def test_the_same_words_inside_the_home_folder_are_refused(command, tmp_path):
     cwd = tmp_path / "home"
@@ -293,10 +311,13 @@ def test_the_full_path_is_refused_in_both_shells(tmp_path):
     "$x = a" + "+a" * 100_000 + "; rm $x",
     "$x = " + "'" + " + a" * 40_000 + "; rm $x",
     "$a=" * 20_000 + "a" * 100_000 + "; rm x",
+    "[a]$a=x; " * 5_000 + "rm $a",
+    "".join(f"$v{n}=x; " for n in range(5_000)) + "rm " + "$v1" * 2_000,
 ), ids=("long-word", "many-stars", "many-parts", "many-ups", "many-words", "long-flag", "many-commands",
         "many-parens", "dotnet-spaces", "join-spaces", "many-variables", "growing-variable", "many-starts",
         "item-spaces", "many-excludes", "chain-tight", "chain-apart", "casts-tight", "casts-apart", "many-braces",
-        "long-name", "open-cast", "many-plus", "open-quote-plus", "chain-long-value"))
+        "long-name", "open-cast", "many-plus", "open-quote-plus", "chain-long-value", "many-assignments",
+        "many-names"))
 @pytest.mark.parametrize("tool", ("Bash", "PowerShell"))
 def test_long_and_repeated_input_is_judged_quickly(command, tool, tmp_path):
     start = time.monotonic()

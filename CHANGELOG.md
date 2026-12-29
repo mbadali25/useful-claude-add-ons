@@ -46,10 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-### crew 2.0.165: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
-
-- The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
-
+- crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.160: re-bump only - 2.0.163 follows open PRs #1077 and #1075 (CLDDEV-397)
 - crew 2.0.159: re-bump only - main took 2.0.159, so this change ships as 2.0.163 (CLDDEV-397)
 - crew 2.0.150: re-bump only - 2.0.159 follows main at 2.0.158 (CLDDEV-335)
@@ -57,6 +54,11 @@ read entries under any `## [` heading.
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+
+### crew 2.0.167: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
+
+- The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
+
 ### crew 2.0.163: the scope guard looks after the folders that hold the trust files (CLDDEV-397)
 
 - A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell. It is judged from the command's text. This only adds refusals.
