@@ -362,6 +362,14 @@ read entries under any `## [` heading.
 - Also newly refused: a line that hands `awk` more than crew reads. Field printing, sums, filters and
   programs read from a file are judged as before.
 
+### Changed - the pwsh private-cache launcher is Python (CLDDEV-361, first of two)
+
+- `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit
+  statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`. The verify map,
+  `_verify/smoke.sh`, `_verify/run-all.sh` and the gate runner call it with Python; no shim is kept.
+- On Windows, Git Bash `timeout` gives a Windows process no signal to handle, so a small watcher ends
+  pwsh and removes the directory. No plugin or skill version changes.
+
 ### crew 2.0.133 - `/crew:upgrade` removed (CLDDEV-394)
 
 - The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub. `/crew:migrate`

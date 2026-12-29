@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.135**: The cloud guard judges what `awk` is told to run. A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
-- Crew 2.0.133 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
+- The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
