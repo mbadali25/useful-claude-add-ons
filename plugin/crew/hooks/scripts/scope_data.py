@@ -472,7 +472,8 @@ _PS_READERS = frozenset((
 def ps_only_reads(command):
     """True when every command of the PowerShell text `command` is a reading cmdlet, or a `git`
     or `rg` that the Bash reader list also accepts."""
-    if not command.isascii() or "--%" in command:
+    head = command[:200].split(None, 1)  # first: a long command that starts otherwise is not read again
+    if not head or head[0].lower() not in _PS_READERS | {"git", "rg"} or not command.isascii() or "--%" in command:
         return False
     stages, stage, pos = [], [], 0
     while pos < len(command):
