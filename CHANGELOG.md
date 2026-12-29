@@ -50,6 +50,11 @@ read entries under any `## [` heading.
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+### Changed - crew 2.0.161: the sabotage tables are ready for the context watcher port (CLDDEV-335)
+
+- **Summary.** Tests only; nothing crew does on your machine changes.
+- The eight sabotage mutations aimed at `context-watch.sh` and at its handover to `auto-clear.sh` now come from `tests/sabotage_ported.py`, which aims them at `crew_context_watch.py` once that module exists. Until then they are the same mutations as before.
+
 ### Changed - crew 2.0.159: the handoff hooks do their work in Python (CLDDEV-335)
 
 - **Summary.** The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
