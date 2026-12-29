@@ -749,6 +749,18 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   own PATH, and a hash-approved repo is recognised without git.</p>
 </li>
 <li>
+<p><strong><code>verify trust: warning - not recorded by an approval command, still honoured</code></strong> (crew 2.0.118). The trust store or
+  <code>verifyTrust.autoOwners</code> holds a grant that <code>approve</code> or <code>allow-owner</code> did not note: you edited it by hand, an older
+  crew version still loaded in a session wrote it, or something else did. Nothing is blocked and the verdict is
+  unchanged: this reports, it does not prevent. <code>verify_trust.py status</code> lists every such grant. If you recognise them,
+  run <code>verify_trust.py accept-grants</code> in your own terminal; if not, remove them.</p>
+</li>
+<li>
+<p><strong><code>verify trust: warning - the approval record could not be checked</code></strong>. The record under <code>.claude/crew/trust-seals/</code>
+  in your account's home is damaged or unreadable, or the home cannot be determined. Grants are honoured as before. A
+  damaged record is rebuilt by the next <code>approve</code> or by <code>accept-grants</code>.</p>
+</li>
+<li>
 <p><strong>Your own checkout still says UNTRUSTED.</strong> Check <code>verifyTrust.autoOwners</code> in
   <code>.claude/crew/config.json</code> under your OS account's home directory. The gate ignores
   <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code> and <code>USERPROFILE</code> for this lookup. Check every fetch and push URL, the checkout's
@@ -1316,7 +1328,7 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   reading closely — the keyword may genuinely sit outside every literal reading.</p>
 </li>
 <li>
-<p><strong>A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.116).</strong> <code>$x = &lt;command&gt;</code>
+<p><strong>A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.119).</strong> <code>$x = &lt;command&gt;</code>
   and <code>. &lt;command&gt;</code> run the command, so the guard judges a destructive one as it judges the command
   on its own. This covers <code>aws</code>, <code>az</code>, <code>Remove-Az*</code>, the listed AWS PowerShell removals, the SQL
   clients and <code>gh pr merge --admin</code>. A read-only call, a quoted value (<code>$x = 'az group delete'</code>), a

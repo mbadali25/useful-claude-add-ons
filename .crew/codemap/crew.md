@@ -1072,6 +1072,16 @@ receipt by rename before judging it. The prompt reaches the hook through two
 pre-filters that now name `crew:allow-run`:
 `plugin/crew/hooks/scripts/crew_hook.py:485` (`_approval_wanted`) and
 `plugin/crew/hooks/scripts/approval-hook.sh:23`.
+**Verify trust approval record (CLDDEV-390, report only).** DERIVED:
+`verify_trust.adopt_existing`, `_unrecorded` and `_report_record`
+(`plugin/crew/hooks/scripts/verify_trust.py`). `evaluate` does not read the
+record; `cmd_check` prints at most one line about it after the verdict, and the
+writers note grants through `_note_grant`, which never changes an exit code.
+`cmd_accept_grants` is the hand repair. `gate_trust_note`
+(`plugin/crew/hooks/scripts/verify-gate.sh`) passes that line on from the check's
+output, on stderr and as a `systemMessage`. JUDGEMENT: it detects a grant made by
+another route and prevents nothing.
+
 JUDGEMENT: default off and not usable from a prompt yet. The keys are read
 raw from the machine file and are not in `crew_keys`; no `commands/allow-run.md`
 exists (a command file drags `crew_help.GROUPS`, the install scripts and three

@@ -45,6 +45,30 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
+- crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
+- crew 2.0.115: re-bump only - 2.0.116 follows review fixes
+- crew 2.0.116: re-bump only - 2.0.117 follows merging main (crew 2.0.114)
+- crew 2.0.117: re-bump only - 2.0.118 follows review fixes (guard unchanged from main)
+- crew 2.0.116: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.119 after merging main.
+
+### Changed - crew 2.0.119: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
+
+- **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
+- The AWS global flag `--cli-error-format` and its value may stand before the service name.
+- Read-only calls, quoted and commented text, dot-sourced scripts and help, dry-run and `-WhatIf` forms are not held. `git` is not read this way. The shapes are listed in `docs/crew/reference/11-configuration-reference.md`.
+
+### Added - crew 2.0.118 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
+
+- `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
+  noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and
+  the record does not. New `verify_trust.py accept-grants` records such grants after confirmation.
+- Report only: it detects and does not prevent. Unrecorded grants are honoured as before, no verdict or exit code
+  changes, and a missing or damaged record adds at most one line.
+- The verify gate shows the warning on stderr and, so a passing run shows it too, as a `systemMessage`.
+- `accept-grants` refuses inside a Claude Code session and without a terminal unless `--yes`, as `approve` does.
+  The scope guard is unchanged: it has no rule for `accept-grants` or for the record files.
+
 - crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
 - crew 2.0.112: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
 - crew 2.0.113: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
@@ -317,12 +341,6 @@ read entries under any `## [` heading.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
-
-### Changed - crew 2.0.116: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
-
-- **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
-- The AWS global flag `--cli-error-format` and its value may stand before the service name.
-- Read-only calls, quoted and commented text, dot-sourced scripts and help, dry-run and `-WhatIf` forms are not held. `git` is not read this way. The shapes are listed in `docs/crew/reference/11-configuration-reference.md`.
 
 ### Changed - crew 2.0.114: the cloud guard judges more AWS operations (CLDDEV-377)
 
