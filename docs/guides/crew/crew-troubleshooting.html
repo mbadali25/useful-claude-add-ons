@@ -1328,6 +1328,21 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   reading closely — the keyword may genuinely sit outside every literal reading.</p>
 </li>
 <li>
+<p><strong>A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.121).</strong> <code>$x = &lt;command&gt;</code>
+  and <code>. &lt;command&gt;</code> run the command, so the guard judges a destructive one as it judges the command
+  on its own. This covers <code>aws</code>, <code>az</code>, <code>Remove-Az*</code>, the listed AWS PowerShell removals, the SQL
+  clients and <code>gh pr merge --admin</code>. A read-only call, a quoted value (<code>$x = 'az group delete'</code>), a
+  comment, a dot-sourced script (<code>. .\build.ps1</code>) and each tool's own help and preview forms are
+  not held:</p>
+</li>
+<li><code>aws</code>: <code>--help</code>, <code>help</code> after the operation, <code>--generate-cli-skeleton</code>, <code>--dry-run</code> and
+    <code>--dryrun</code>;</li>
+<li><code>az</code>: <code>--help</code> and <code>-h</code>;</li>
+<li><code>gh</code>: <code>--help</code>;</li>
+<li>
+<p><code>Remove-Az*</code> and the listed AWS PowerShell removals: <code>-?</code> and <code>-WhatIf</code>.</p>
+</li>
+<li>
 <p><strong>Some help and dry-run forms are allowed, and some are still classified as destructive.</strong>
   Allowed:</p>
 </li>
