@@ -986,11 +986,13 @@
     ]
    }
   ],
-  "mutations_total": 4620,
+  "mutations_total": 4627,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
    "docs/guides/crew/archive/crew-progress-report-2026-09-20.html",
+   "hooks/scripts/scope_folder.py",
+   "hooks/scripts/scope_moves.py",
    "plugin/crew/README.md",
    "plugin/crew/commands/brainstorm.md",
    "plugin/crew/commands/fix.md",

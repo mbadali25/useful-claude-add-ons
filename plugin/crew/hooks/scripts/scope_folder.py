@@ -1,0 +1,711 @@
+"""The folders that hold the verify gate's trust files, judged from a command's text (CLDDEV-397).
+
+`refusal` answers for a command that every other rule allowed: it is refused when it removes, moves or
+empties such a folder (the user-level `.claude` folder, and each folder above it). It only adds refusals.
+It reads words once, left to right, with string tests and patterns that cannot backtrack. It runs nothing.
+"""
+import fnmatch
+import os
+import re
+import time
+
+import scope_data
+import verify_trust
+
+_SECONDS = 4.0
+_DEPTH = 3
+_PATH_CHARS = 4096
+_PARTS = 64
+_NAME_CHARS = 255
+_VALUES = 16
+
+_REASON = ("it removes, moves or empties a folder that holds the verify gate's trust files; only a person at a "
+           "terminal may do that")
+_LATE = ("the trust check ran out of time reading what this command removes or moves, and a command it cannot "
+         "judge is refused; split it into smaller commands")
+
+_TOKEN = (r"""(?P<single>'[^']*(?:'|\Z))|(?P<double>"(?:ESC[\s\S]|[^"ESC])*(?:"|\Z))|(?P<joined>ESC\r?\n)"""
+          r"""|(?P<escaped>ESC[\s\S]?)|(?P<comment>(?<![^\s;&|()])#[^\n]*)"""
+          r"""|(?P<redirect>(?:(?<![0-9])[0-9]+)?&?>>?&?[0-9-]?|<+)|(?P<sep>[;&|()\n])|(?P<blank>[ \t\r]+)"""
+          r"""|(?P<plain>[^'"ESC;&|()<>\s#0-9]+|[\s\S])""")
+_BASH_TOKEN_RE = re.compile(_TOKEN.replace("ESC", r"\\"))
+_PS_TOKEN_RE = re.compile(_TOKEN.replace("ESC", "`"))
+
+_LEADING = frozenset((
+    "do", "then", "else", "elif", "if", "while", "until", "time", "!", "{", "}", "sudo", "doas", "env", "command",
+    "exec", "nohup", "nice", "ionice", "timeout", "stdbuf", "setsid", "busybox", "winpty", "builtin", "export",
+    "local", "declare", "readonly", "&", "."))
+_WRAPPERS = frozenset(("sudo", "doas", "env", "nice", "ionice", "timeout", "stdbuf", "xargs", "parallel"))
+_REMOVE = frozenset(("rm", "rmdir", "rd", "del", "erase", "ri", "remove-item", "unlink", "shred", "truncate"))
+_TRASH = frozenset(("trash", "trash-put"))
+_MOVE = frozenset(("mv", "move", "move-item", "mi", "ren", "rename", "rni", "rename-item"))
+_SHELLS = frozenset(("sh", "bash", "zsh", "dash", "ksh"))
+_PS_SHELLS = frozenset(("pwsh", "powershell"))
+_CHANGE = frozenset(("cd", "pushd", "popd", "chdir", "sl", "set-location", "push-location", "pop-location"))
+_LISTERS = frozenset(("ls", "dir", "gci", "get-childitem", "get-item", "gi", "find"))
+_KNOWN = (_REMOVE | _TRASH | _MOVE | _SHELLS | _PS_SHELLS | _CHANGE | _LISTERS
+          | {"find", "rsync", "robocopy", "tar", "cmd", "eval", "awk", "gawk", "mawk", "nawk", "xargs"})
+# A command without any of these (quotes and escapes dropped) is not read at all.
+_HINTS = ("rm", "mv", "move", "ren", "rni", "ri", "del", "rd", "erase", "find", "rsync", "robocopy", "shred",
+          "trash", "truncate", "mi ", "unlink", "--remove-files", "delete")
+_HIDING = str.maketrans("", "", "\"'\\`^")
+
+# Parameters of the PowerShell commands read here whose next word is their value.
+_PS_VALUED = ("-path", "-literalpath", "-destination", "-filter", "-include", "-exclude", "-erroraction", "-ea",
+              "-warningaction", "-errorvariable", "-newname", "-credential", "-stream", "-depth")
+
+_VARIABLE_RE = re.compile(r"\$(?:\{((?:[Ee][Nn][Vv]:)?\w+)\}|((?:[Ee][Nn][Vv]:)?\w+))|%(\w+)%")
+_JOIN_RE = re.compile(r"""\(\s*Join-Path\s+(?:-Path\s+)?([^\s()]+)\s+(?:-ChildPath\s+)?([^\s()]+)\s*\)""", re.I)
+_PROFILE_RE = re.compile(r"""\[(?:System\.)?Environment\]::GetFolderPath\(\s*['"]UserProfile['"]\s*\)""", re.I)
+_DOTNET_RE = re.compile(r"""\[(?:System\.)?IO\.Directory\]::(?:Delete|Move)\(\s*([^,()\n]+)""", re.I)
+_METHOD_RE = re.compile(r"""\(\s*(?:Get-Item|gi)\s+([^()\s][^()\n]*)\)\s*\.(?:Delete|MoveTo)\(""", re.I)
+_DRIVE_RE = re.compile(r"/(?:mnt/|cygdrive/)?([a-z])(?=/|\Z)")
+
+
+class _Late(Exception):
+    pass
+
+
+class _Found(Exception):
+    pass
+
+
+def _norm(path, folder):
+    """`path` as a tuple of lower-case names from the root, or None where it cannot be placed."""
+    if len(path) > _PATH_CHARS:
+        return None
+    path = path.replace("\\", "/").lower()
+    if path.startswith("//?/"):
+        path = path[4:]
+    if os.name == "nt":
+        hit = _DRIVE_RE.match(path)
+        if hit:
+            path = hit[1] + ":/" + path[hit.end():]
+    if path.startswith("/"):
+        parts = []
+    elif path[1:2] == ":":
+        parts, path = [path[:2]], path[2:]
+    elif folder is None:
+        return None
+    else:
+        parts = list(folder)
+    for name in path.split("/"):
+        if os.name == "nt" and name not in (".", ".."):
+            name = name.rstrip(". ")
+        if name in ("", "."):
+            continue
+        if name == "..":
+            if parts and not parts[-1].endswith(":"):
+                parts.pop()
+        elif len(parts) > _PARTS:
+            return None
+        else:
+            parts.append(name)
+    return tuple(parts)
+
+
+def _name_matches(pattern, name, dots):
+    """Whether one name of a path, which may hold wildcards, may be `name`. `dots`: a leading wildcard
+    also takes a name that begins with a dot."""
+    if pattern == name:
+        return True
+    if len(pattern) > _NAME_CHARS:
+        return False
+    if re.fullmatch(r"claude~[0-9]+", pattern):
+        return name == "." + "claude"
+    if "*" not in pattern and "?" not in pattern and "[" not in pattern:
+        return False
+    if name.startswith(".") and not dots and not pattern.startswith("."):
+        return False
+    while "**" in pattern:
+        pattern = pattern.replace("**", "*")
+    if pattern.count("*") > 6:
+        pattern = "*"
+    return fnmatch.fnmatchcase(name, pattern)
+
+
+class _Protected:
+    """The trust files and every folder above them."""
+
+    def __init__(self):
+        paths = []
+        try:
+            paths.append(verify_trust.store_path())
+        except verify_trust.TrustError:
+            paths.append(os.path.join(os.path.expanduser("~"), "." + "claude", "cr" + "ew", "verify-trust.json"))
+        machine = verify_trust.optional_machine_config_path()
+        if machine:
+            paths.append(machine)
+        self.home = _norm(os.path.expanduser("~"), ()) or ()
+        files, folders = {}, {}
+        for path in paths:
+            for one in (path, os.path.realpath(path)):
+                parts = _norm(os.path.abspath(one), ())
+                if not parts:
+                    continue
+                files[parts] = None
+                if parts[-1] == "verify-trust.json":
+                    files[(*parts[:-1], "verify-trust.json.lock")] = None
+                for count in range(len(parts)):
+                    folders[parts[:count]] = None
+        self.files, self.folders = tuple(files), tuple(folders)
+
+    @staticmethod
+    def may_be(parts, items, dots):
+        """The members of `items` that the path `parts` may name."""
+        return [item for item in items
+                if len(item) == len(parts) and all(map(_name_matches, parts, item, (dots,) * len(parts)))]
+
+
+class _Reader:
+    def __init__(self, protected, end, dots):
+        self.protected, self.end, self.dots = protected, end, dots
+        self.values, self.seen = {}, set()
+
+    def check(self):
+        if time.monotonic() > self.end:
+            raise _Late
+
+    # words
+
+    def _expand(self, text, folder):
+        """What `text` may stand for once the variables that are known are put in."""
+        home = "/".join(("", *self.protected.home)) if not (
+            self.protected.home and self.protected.home[0].endswith(":")) else "/".join(self.protected.home)
+        here = None if folder is None else (
+            "/".join(folder) if folder and folder[0].endswith(":") else "/".join(("", *folder)))
+        results, at = [""], 0
+        for hit in _VARIABLE_RE.finditer(text):
+            self.check()
+            name = (hit[1] or hit[2] or hit[3]).lower().removeprefix("env:")
+            if name in ("home", "userprofile", "homepath"):
+                found = (home,)
+            elif name == "homedrive":
+                found = ("",)
+            elif name == "pwd" and here is not None:
+                found = (here or "/",)
+            else:
+                found = self.values.get(name) if not hit[3] else None
+            found = found or (hit[0],)
+            piece = text[at:hit.start()]
+            results = [one + piece + value for one in results for value in found][:_VALUES]
+            at = hit.end()
+            if len(results[0]) > _PATH_CHARS:
+                return ()
+        return tuple(one + text[at:] for one in results)
+
+    def paths(self, word, folder, powershell):
+        """The paths, each a tuple of names, that the word `(value, raw)` may name."""
+        value, raw = word
+        if len(value) > _PATH_CHARS:
+            return []
+        texts = (value,) if raw.startswith("'") else self._expand(value, folder)
+        found = []
+        for text in texts:
+            if text == "~" or text.startswith(("~/", "~\\")):
+                text = "/".join(self.protected.home) + text[1:]
+                if not (self.protected.home and self.protected.home[0].endswith(":")):
+                    text = "/" + text
+            elif raw.startswith("~+"):
+                continue
+            spellings = [text]
+            if "{" in text and not powershell:
+                spellings = _braces(text)
+            for spelled in spellings:
+                self.check()
+                parts = _norm(spelled, folder)
+                if parts is not None:
+                    found.append(parts)
+        return found
+
+    def takes(self, parts, recursive, keep=None):
+        """True when removing or moving `parts` takes a trust file with it. `keep`: a test of a name
+        that the command's own filters leave in place."""
+        files = self.protected.may_be(parts, self.protected.files, self.dots)
+        folders = self.protected.may_be(parts, self.protected.folders, self.dots) if recursive else []
+        if keep is None:
+            return bool(files or folders)
+        last = parts[-1] if parts else ""
+        if "*" in last or "?" in last:
+            return any(not keep(item[-1:]) for item in files + folders if item)
+        return bool(files) or any(not keep(item[len(folder):]) for folder in folders
+                                  for item in self.protected.files if item[:len(folder)] == folder)
+
+    # commands
+
+    def judge(self, text, powershell, folder, depth=0):
+        """Raises `_Found` when `text`, run from `folder`, removes or moves a protected folder."""
+        if powershell:
+            text = _PROFILE_RE.sub("$HOME", text)
+            text = _JOIN_RE.sub(lambda hit: _joined(hit[1], hit[2]), text)
+            for pattern in (_DOTNET_RE, _METHOD_RE):
+                for hit in pattern.finditer(text):
+                    self.check()
+                    for words, _ in self._commands("x " + hit[1].strip(), True):
+                        for word in words[1:2]:
+                            self._refuse_each(word, folder, True, True)
+        folders, listed = [], []
+        for words, separator in self._commands(text, powershell):
+            self.check()
+            if words:
+                folder = self._command(words, powershell, folder, depth, listed)
+            if separator == "(":
+                folders.append(folder)
+            elif separator == ")" and folders:
+                before = folders.pop()
+                folder = folder if powershell else before
+            elif separator in (";", "\n", "&"):
+                listed.clear()
+
+    def _commands(self, text, powershell):
+        """`(words, separator)` for each simple command of `text`; a word is `(value, raw)`."""
+        words, value, raw, skip = [], [], [], False
+        for hit in (_PS_TOKEN_RE if powershell else _BASH_TOKEN_RE).finditer(text):
+            kind, token = hit.lastgroup, hit[0]
+            if kind == "joined":
+                continue
+            if kind in ("single", "double", "escaped", "plain"):
+                raw.append(token)
+                if kind in ("single", "double"):
+                    token = token[1:-1] if len(token) > 1 and token[-1] == token[0] else token[1:]
+                elif kind == "escaped":
+                    token = token[1:]
+                value.append(token)
+                continue
+            self.check()
+            if raw:
+                if not skip:
+                    words.append(("".join(value), "".join(raw)))
+                value, raw, skip = [], [], False
+            if kind == "redirect":
+                skip = not token[-1].isdigit() and token[-1] != "-"
+            elif kind == "sep":
+                yield words, token
+                words, skip = [], False
+        if raw and not skip:
+            words.append(("".join(value), "".join(raw)))
+        yield words, "\n"
+
+    def _program(self, words, powershell):
+        """`(name, at)` of what a simple command runs; assignments before it are noted."""
+        wrapper = False
+        for at, (value, raw) in enumerate(words):
+            self.check()
+            name = re.split(r"[\\/]", value)[-1].lower().removesuffix(".exe") if value != "." else "."
+            following = words[at + 1][0] if at + 1 < len(words) else ""
+            if powershell and raw.startswith("$") and ("=" in value or following.startswith("=")):
+                self._assign_ps(words[at:])
+                return "", len(words)
+            if not powershell and scope_data.ASSIGNMENT_RE.match(value):
+                key, _, given = value.partition("=")
+                self._set(key.rstrip("+"), (given, raw.partition("=")[2]))
+                continue
+            if name in _LEADING or name.startswith("{") and len(name) == 1:
+                wrapper = wrapper or name in _WRAPPERS
+                continue
+            if wrapper and name not in _KNOWN:
+                continue
+            wrapper = wrapper or name in _WRAPPERS
+            return name.lstrip("{"), at
+        return "", len(words)
+
+    def _set(self, name, word, folder=None):
+        value, raw = word
+        if len(value) > _PATH_CHARS or len(self.values) > 64:
+            return
+        if raw.startswith("'"):
+            found = (value,)
+        else:
+            found = self._expand(value, folder)
+            if value == "~" or value.startswith(("~/", "~\\")):
+                found = ("$HOME" + value[1:],)
+                found = self._expand(found[0], folder)
+        self.values[name.lower()] = tuple(found)
+
+    def _assign_ps(self, words):
+        joined = " ".join(value for value, _ in words[:_VALUES])
+        name, found, given = joined.partition("=")
+        if not found:
+            return
+        name = name.strip().lstrip("$").lower()
+        rest = [word for word in re.split(r"[ \t]+", given.strip()) if word]
+        if not rest:
+            return
+        if rest[0].lower() == "join-path":
+            plain = [word for word in rest[1:] if word[:1] != "-"]
+            if len(plain) < 2:
+                return
+            rest = [plain[0].rstrip("\\/") + "/" + plain[1]]
+        single = any(raw.startswith("'") and value == rest[0] for value, raw in words)
+        self._set(name, (rest[0], "'" if single and "$" in rest[0] else rest[0]))
+
+    def _refuse_each(self, word, folder, powershell, recursive, keep=None):
+        value, raw = word
+        pieces = [word]
+        if powershell and "," in value and raw[:1] not in ("'", '"'):
+            pieces = [(piece, piece) for piece in value.split(",") if piece]
+        for piece in pieces:
+            for parts in self.paths(piece, folder, powershell):
+                if self.takes(parts, recursive, keep):
+                    raise _Found
+
+    def _command(self, words, powershell, folder, depth, listed):
+        """Judge one simple command and give the folder that the next one runs from."""
+        if words[0][0].lower() == "for" and len(words) > 3 and words[2][0] == "in":
+            found = []
+            for word in words[3:3 + _VALUES]:
+                found += ["/".join(("", *parts)) if not (parts and parts[0].endswith(":")) else "/".join(parts)
+                          for parts in self.paths(word, folder, powershell)]
+            self.values[words[1][0].lower()] = tuple(found[:_VALUES])
+            return folder
+        name, at = self._program(words, powershell)
+        args = words[at + 1:]
+        if name in _CHANGE:
+            return self._moved(name, args, folder, powershell)
+        if name in ("xargs", "parallel"):
+            inner = next((index for index, (value, _) in enumerate(args)
+                          if re.split(r"[\\/]", value)[-1] in _REMOVE | _MOVE | _TRASH), None)
+            if inner is not None:
+                recursive = args[inner][0].endswith(tuple(_MOVE)) or _recursive(args[inner + 1:], False)
+                self._from_list(listed, recursive)
+            return folder
+        if name in _LISTERS or any(value.lower() in ("where-object", "?") for value, _ in words[:1]):
+            self._list(name, words, args, folder, powershell, listed)
+        if listed and powershell:
+            self._piped(words, listed)
+        if name in _REMOVE | _TRASH:
+            self._remove(name, args, folder, powershell)
+        elif name in _MOVE:
+            self._move(args, folder, powershell)
+        elif name == "find":
+            self._find(args, folder, powershell)
+        elif name in ("rsync", "robocopy", "tar"):
+            self._sync(name, args, folder, powershell)
+        elif depth < _DEPTH:
+            self._nested(name, args, folder, powershell, depth)
+        return folder
+
+    def _moved(self, name, args, folder, powershell):
+        if name in ("popd", "pop-location"):
+            return None
+        plain = [word for word in args if word[0][:1] != "-" and word[0].lower() != "/d"]
+        if not plain:
+            return None if args else self.protected.home
+        found = self.paths(plain[0], folder, powershell)
+        return found[0] if found else None
+
+    def _nested(self, name, args, folder, powershell, depth):
+        inner, shell = None, powershell
+        if name in _SHELLS or name in _PS_SHELLS:
+            shell = name in _PS_SHELLS
+            for index, (value, _) in enumerate(args):
+                if re.fullmatch(r"-[a-z]{0,8}c|-com[a-z]{0,8}", value, re.I):
+                    rest = args[index + 1:]
+                    inner = rest[0][0] if len(rest) == 1 or not shell else " ".join(raw for _, raw in rest)
+                    break
+        elif name == "eval" or name in ("iex", "invoke-expression"):
+            inner = " ".join(value for value, _ in args)
+        elif name == "cmd":
+            at = next((index for index, (value, _) in enumerate(args)
+                       if value.lower().lstrip("/") in ("c", "k")), None)
+            if at is not None:
+                rest = args[at + 1:]
+                inner = rest[0][0] if len(rest) == 1 else " ".join(raw for _, raw in rest)
+                # cmd keeps a backslash as it is, which the PowerShell reading does too.
+                shell = True
+        elif name in ("awk", "gawk", "mawk", "nawk"):
+            self._awk(args, folder, depth)
+        if inner:
+            self.judge(inner, shell, folder, depth + 1)
+
+    def _awk(self, args, folder, depth):
+        """Each text that an awk program hands to `system` as one literal string."""
+        for value, _ in args:
+            at = value.find("system(")
+            while at >= 0:
+                self.check()
+                start = at + len("system(")
+                if value[start:start + 1] == '"':
+                    end = value.find('"', start + 1)
+                    if end > 0:
+                        self.judge(value[start + 1:end], False, folder, depth + 1)
+                at = value.find("system(", start)
+
+    def _remove(self, name, args, folder, powershell):
+        operands, recursive, filters, excludes, ended = [], name in _TRASH, [], [], False
+        valued = None
+        for value, raw in args:
+            self.check()
+            low = value.lower()
+            if valued:
+                if valued in ("-filter", "-include"):
+                    filters += low.split(",")
+                elif valued == "-exclude":
+                    excludes += low.split(",")
+                elif valued in ("-path", "-literalpath"):
+                    operands.append((value, raw))
+                valued = None
+            elif not ended and value == "--":
+                ended = True
+            elif not ended and value[:1] == "-" and len(value) > 1:
+                flag, _, given = low.partition(":")
+                recursive = recursive or _recursive([(value, raw)], powershell)
+                if powershell:
+                    full = next((one for one in _PS_VALUED if len(flag) > 2 and one.startswith(flag)), None)
+                    if full and not given:
+                        valued = full
+            elif re.fullmatch(r"/[a-z?](?::.*)?", low) and name in ("rd", "rmdir", "del", "erase"):
+                recursive = recursive or low == "/s"
+            else:
+                operands.append((value, raw))
+        keep = None
+        if filters or excludes:
+            keep = _keeper(filters, excludes)
+        for word in operands:
+            self._refuse_each(word, folder, powershell, recursive, keep)
+
+    def _move(self, args, folder, powershell):
+        operands, named, into, valued = [], [], False, None
+        for value, raw in args:
+            low = value.lower()
+            if valued:
+                if valued in ("-path", "-literalpath"):
+                    named.append((value, raw))
+                valued = None
+            elif value[:1] == "-" and len(value) > 1:
+                if powershell:
+                    flag = low.partition(":")[0]
+                    valued = next((one for one in _PS_VALUED if len(flag) > 2 and one.startswith(flag)), None)
+                    into = into or valued == "-destination"
+                elif low.startswith("--target-directory") or re.fullmatch(r"-[a-z]{0,6}t", low):
+                    into = True
+                    valued = None if "=" in value else "-destination"
+            elif not re.fullmatch(r"/-?[a-z]", low):
+                operands.append((value, raw))
+        if named:
+            sources = named
+        elif into or len(operands) < 2:
+            sources = operands
+        else:
+            sources = operands[:1] if powershell else operands[:-1]
+        for word in sources:
+            self._refuse_each(word, folder, powershell, True)
+
+    def _sync(self, name, args, folder, powershell):
+        values = [value.lower() for value, _ in args]
+        plain = [word for word in args if word[0][:1] != "-"]
+        if name == "tar":
+            if "--remove-files" in values:
+                for word in plain:
+                    self._refuse_each(word, folder, powershell, True)
+            return
+        if name == "robocopy":
+            plain = [word for word in args if not re.fullmatch(r"/[A-Za-z]+(?::.*)?", word[0])]
+            spared = values[values.index("/xd") + 1:] if "/xd" in values else []
+            keep = _keeper([], spared) if spared else None
+            if "/mir" in values or "/purge" in values:
+                for word in plain[1:2]:
+                    self._refuse_each(word, folder, powershell, True, keep)
+            if "/move" in values or "/mov" in values:
+                for word in plain[:1]:
+                    self._refuse_each(word, folder, powershell, "/move" in values)
+            return
+        spared = []
+        for index, value in enumerate(values):
+            if value == "--exclude":
+                spared += values[index + 1:index + 2]
+            elif value.startswith("--exclude="):
+                spared.append(value[10:])
+        spared = {one.strip("/") for one in spared}
+        plain =[word for word in plain if word[0].lower().strip("/") not in spared]
+        if any(value.startswith("--delete") or value == "--del" for value in values) and len(plain) > 1:
+            keep = _keeper([], sorted(spared)) if spared else None
+            self._refuse_each(plain[-1], folder, powershell, True, keep)
+        if "--remove-source-files" in values:
+            for word in plain[:-1]:
+                self._refuse_each(word, folder, powershell, True)
+
+    def _find(self, args, folder, powershell):
+        """Raises `_Found` when a `find` with `args` removes or moves a trust file or a folder above one."""
+        at = 0
+        while at < len(args) and re.fullmatch(r"-[HLP]|-O[0-9]?|-D", args[at][0]):
+            at += 2 if args[at][0] == "-D" else 1
+        starts = []
+        while at < len(args) and not args[at][0].startswith(("-", "(", "!")):
+            starts.append(args[at])
+            at += 1
+        expression = [value for value, _ in args[at:]]
+        removes, trees, run = "-delete" in expression, False, None
+        for value in expression:
+            self.check()
+            if run is None:
+                run = [] if value in ("-exec", "-execdir", "-ok", "-okdir") else None
+            elif value in (";", "+"):
+                program = next((re.split(r"[\\/]", one)[-1] for one in run
+                                if re.split(r"[\\/]", one)[-1] in _REMOVE | _MOVE | _TRASH), None)
+                if program and run and re.split(r"[\\/]", run[0])[-1] not in ("echo", "printf", "grep"):
+                    removes = True
+                    trees = trees or program in _MOVE | _TRASH or _recursive([(one, one) for one in run], False)
+                run = None
+            else:
+                run.append(value)
+        if removes and self._reaches(starts or [(".", ".")], expression, folder, powershell, trees):
+            raise _Found
+
+    def _reaches(self, starts, expression, folder, powershell, trees):
+        """Whether a `find` from `starts` takes a trust file, or with `trees` a folder above one."""
+        simple = not {"-o", "-or", "!", "-not", "(", ","} & set(expression)
+        options = {}
+        for flag, value in zip(expression, expression[1:]):
+            options.setdefault(flag, []).append(value)
+        kinds = set(options.get("-type", []) + options.get("-xtype", []))
+        if simple and ("-empty" in expression or kinds == {"l"}):
+            return False
+        names = [one.lower() for one in options.get("-name", []) + options.get("-iname", [])]
+        paths = [one.lower() for flag in ("-path", "-ipath", "-wholename") for one in options.get(flag, [])]
+        low = max((int(one) for one in options.get("-mindepth", []) if one.isdigit() and len(one) < 6), default=0)
+        high = min((int(one) for one in options.get("-maxdepth", []) if one.isdigit() and len(one) < 6),
+                   default=_PARTS)
+        items = [(item, True) for item in self.protected.files]
+        if trees:
+            items += [(item, False) for item in self.protected.folders]
+        for word in starts:
+            for start in self.paths(word, folder, powershell):
+                for item, is_file in items:
+                    self.check()
+                    depth = len(item) - len(start)
+                    if depth < 0 or not self.protected.may_be(start, (item[:len(start)],), self.dots):
+                        continue
+                    if simple:
+                        if not low <= depth <= high:
+                            continue
+                        if kinds == {"f"} and not is_file or kinds == {"d"} and (is_file or not trees):
+                            continue
+                        name = item[-1] if item else ""
+                        if any(len(one) <= _NAME_CHARS and not fnmatch.fnmatchcase(name, one) for one in names):
+                            continue
+                        shown = "/".join((word[0].rstrip("/").lower(), *item[len(start):]))
+                        if any(len(one) <= _NAME_CHARS and one.count("*") <= 6
+                               and not fnmatch.fnmatchcase(shown, one) for one in paths):
+                            continue
+                    return True
+        return False
+
+    # pipelines
+
+    def _list(self, name, words, args, folder, powershell, listed):
+        """Note what a listing names, for a later command of the same pipeline that removes what it reads."""
+        if name == "find":
+            expression = [value for value, _ in args]
+            starts = []
+            for word in args:
+                if word[0].startswith(("-", "(", "!")):
+                    break
+                starts.append(word)
+            if self._reaches(starts or [(".", ".")], expression, folder, powershell, True):
+                listed.append((True, False))
+            return
+        if name not in _LISTERS:
+            text = " ".join(value.lower() for value, _ in words)
+            if ".name" in text or ".extension" in text:
+                listed.clear()
+            return
+        flags = [value.lower() for value, _ in args if value[:1] == "-"]
+        if powershell:
+            if any(one.startswith(("-filt", "-inc", "-exc", "-na")) for one in flags):
+                return
+            deep = any(one.startswith("-r") or one.startswith("-s") for one in flags)
+            files = any(one.startswith("-file") for one in flags)
+        else:
+            deep = any("r" in one[1:] for one in flags if not one.startswith("--"))
+            files = False
+        if files and not deep:
+            return
+        operands = [word for word in args if word[0][:1] != "-"] or [(".", ".")]
+        for word in operands:
+            value, raw = word
+            own = name in ("gi", "get-item") or not powershell and any("d" in one for one in flags)
+            if not own and not value.rstrip("/\\").endswith("*"):
+                word = (value.rstrip("/\\") + "/*", raw)
+            for parts in self.paths(word, folder, powershell):
+                if self.takes(parts, True):
+                    listed.append((True, files))
+
+    def _from_list(self, listed, recursive):
+        if any(recursive or files for _, files in listed):
+            raise _Found
+
+    def _piped(self, words, listed):
+        """A PowerShell command that removes or moves what the pipeline gives it."""
+        low = [value.lower().lstrip("{") for value, _ in words]
+        at = next((index for index, one in enumerate(low) if one in _REMOVE | _MOVE), None)
+        if at is None:
+            return
+        rest = [one for one in low[at + 1:] if one[:1] != "-" and one not in ("{", "}")]
+        if low[at] in _MOVE:
+            raise _Found
+        if all(one.startswith("$_") or one in ("silentlycontinue", "stop", "ignore") for one in rest):
+            self._from_list(listed, _recursive(words[at + 1:], True))
+
+
+def _recursive(args, powershell):
+    for value, _ in args:
+        low = value.lower().partition(":")[0]
+        if not low.startswith("-"):
+            continue
+        if low in ("--recursive", "-rf", "-fr") or len(low) > 1 and "-recurse".startswith(low):
+            return True
+        letters = low[1:]
+        if not powershell and letters.isascii() and letters.isalpha() and "r" in letters:
+            return True
+    return False
+
+
+def _keeper(filters, excludes):
+    """A test of the names that lead to an item: True when `-Filter`/`-Include`/`--exclude` leave it."""
+    spared = [one.strip("/\"'") for one in excludes[:64] if len(one) <= _NAME_CHARS]
+    wanted = [one.strip("\"'") for one in filters[:64] if len(one) <= _NAME_CHARS]
+
+    def keep(names):
+        if any(fnmatch.fnmatchcase(name, one) for name in names for one in spared):
+            return True
+        return bool(wanted) and not any(fnmatch.fnmatchcase(names[-1], one) for one in wanted)
+    return keep
+
+
+def _braces(text):
+    """The words a brace list gives; a long one reads as a wildcard."""
+    begin = text.find("{")
+    end = text.find("}", begin + 1)
+    if begin < 0 or end < 0:
+        return [text]
+    inner = text[begin + 1:end]
+    if "{" in inner or "," not in inner or text.count("{") > 3 or inner.count(",") > 32:
+        return [text[:begin] + "*" + text[end + 1:]]
+    return [one for piece in inner.split(",") for one in _braces(text[:begin] + piece + text[end + 1:])]
+
+
+def _joined(first, second):
+    return f'"{first.strip(chr(34) + chr(39)).rstrip(chr(92) + "/")}/{second.strip(chr(34) + chr(39))}"'
+
+
+def refusal(data, guard):
+    """Why a payload is refused for what it does to a folder that holds the trust files, or None. `guard`
+    holds scope_guard.py's own names. Past the time limit, or on any error, it is refused."""
+    command = data["tool_input"]["command"]
+    try:
+        plain = command.translate(_HIDING).lower()
+        if not any(hint in plain for hint in _HINTS):
+            return None
+        powershell = data["tool_name"] != "Bash"
+        reader = _Reader(_Protected(), time.monotonic() + _SECONDS, powershell or "dotglob" in plain)
+        cwd = str(data.get("cwd") or os.getcwd())
+        reader.judge(guard["_strip_heredocs"](command, data["tool_name"], "prose"), powershell, _norm(cwd, None))
+    except _Found:
+        return _REASON
+    except _Late:
+        return _LATE
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read what this command removes or moves ({type(exc).__name__}), and a "
+                "command it cannot judge is refused; run that command by itself")
+    return None

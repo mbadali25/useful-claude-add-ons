@@ -56,6 +56,10 @@ read entries under any `## [` heading.
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
 
+### crew 2.0.159: the scope guard looks after the folders that hold the trust files (CLDDEV-397)
+
+- A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell. It is judged from the command's text. This only adds refusals.
+
 ### crew 2.0.158: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
 
 - **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.

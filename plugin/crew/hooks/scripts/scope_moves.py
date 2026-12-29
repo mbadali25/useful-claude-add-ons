@@ -25,6 +25,7 @@ import re
 import time
 
 import scope_data
+import scope_folder
 import scope_spelled
 from scope_data import (  # pylint: disable=protected-access
     _ELSEWHERE, _MAX_FOLDER, _MOVES_TO, _SECOND_IS_WRITTEN, _UNKNOWN, _WORKING, _HOME_VARIABLE_RE,
@@ -228,7 +229,9 @@ def refusal(readings, data, first, guard):
                                 for reading in readings)), None)
     reason = reason or given_refusal(readings, data, first, guard) or listed_refusal(readings, data, first, guard)
     reason = reason or fetched_refusal(readings, data, first, guard)
-    return reason or reach_refusal(data, first, guard)
+    reason = reason or reach_refusal(data, first, guard)
+    # Not on the text `reach_refusal` writes out: its own reading of the command is the one that counts.
+    return reason or (None if data.get("derived") else scope_folder.refusal(data, guard))
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -2015,7 +2018,8 @@ def reach_refusal(data, first, guard):
             return _TOO_MUCH
         if shown == command:
             return None
-        return guard["trust_refusal"]({**data, "tool_name": "Bash", "tool_input": {"command": shown}}, first)
+        return guard["trust_refusal"]({**data, "tool_name": "Bash", "tool_input": {"command": shown},
+                                       "derived": True}, first)
     except _Spent:
         return ("the trust check ran out of time reading what awk or find would change, and a command it cannot "
                 "judge is refused; split it into smaller commands")
