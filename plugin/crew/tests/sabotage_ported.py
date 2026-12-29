@@ -1,8 +1,8 @@
-"""The handoff mutations whose target moves when the shell hooks move to Python
+"""The sabotage mutations whose target moves when the shell hooks move to Python
 (CLDDEV-335).
 
-Five mutations in `sabotage_resume.py` and `sabotage_autocycle.py` anchor on
-exact lines of `handoff-read.sh` and `handoff-write.sh`. A port is feature
+Mutations in `sabotage_resume.py` and `sabotage_autocycle.py` anchor on exact
+lines of the hook scripts that are moving. A port is feature
 work and a sabotage table is harness, so the two cannot land together
 (scripts/check-tooling-pr.py). This module lets the port land without editing
 a table: each `Port` below holds the mutation used while its Python module
@@ -152,22 +152,26 @@ WATCH_ESTIMATE = Port(
     ("bash trusts an estimate", WATCH_SH,
      "trusted = 1 if why == \"measured\" else 0\n",
      "trusted = 1\n",
-     _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted[estimated-estimated-from-transcript-size-sh]"),
+     _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted["
+     "estimated-estimated-from-transcript-size-sh]"),
     (("the watcher trusts an estimate", WATCH_PY,
       'trusted = 1 if why == "measured" else 0\n',
       'trusted = 1\n',
-      _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted[estimated-estimated-from-transcript-size-sh]"),))
+      _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted["
+      "estimated-estimated-from-transcript-size-sh]"),))
 
 WATCH_COMPACTION = Port(
     WATCH_PY,
     ("bash trusts a reading from before a compaction", WATCH_SH,
      "elif boundary_at > last_at:\n",
      "elif False:" + _OFF,
-     _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted[stale-stale-reading-before-compaction-sh]"),
+     _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted["
+     "stale-stale-reading-before-compaction-sh]"),
     (("the watcher trusts a reading from before a compaction", WATCH_PY,
       'elif boundary_at > last_at:\n',
       'elif False:' + _OFF,
-      _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted[stale-stale-reading-before-compaction-sh]"),))
+      _CYCLE + "test_the_marker_records_whether_the_reading_can_be_trusted["
+      "stale-stale-reading-before-compaction-sh]"),))
 
 SENDER_STDOUT = Port(
     WATCH_PY,
