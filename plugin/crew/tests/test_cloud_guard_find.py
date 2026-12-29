@@ -2,7 +2,9 @@
 
 Every line here is text handed to `cloud_guard.scan`; nothing is run."""
 # pylint: disable=missing-function-docstring
+import json
 import os
+import subprocess
 import sys
 import time
 
@@ -217,7 +219,15 @@ LARGE = [
     "find . " + "-exec psql \\; -exec sh \\; " * 2000 + "<<E\n" + "select 1;\n" * 5000 + "E",
     "find . -exec aws s3 ls '" + "x " * 100000,
     "find . -exec aws \"" * 5000,
+    "fd -x " * 20000 + "ls",
+    "fd " + "-x aws s3 ls \\; " * 10000,
+    "find . " + "".join(f"-name a{n}* " for n in range(5000)) + "-exec {} x \\; " * 2000,
 ]
+
+
+def test_fd_inside_fd_is_refused_not_read_for_ever():
+    assert cloud_guard.UNREADABLE_RULE in {f.rule for f in cloud_guard.scan("bash", "fd -x " * 30 + "ls")}
+    assert not _destructive("fd -x fd -x ls")
 
 
 @pytest.mark.parametrize("line", LARGE, ids=[str(n) for n in range(len(LARGE))])
@@ -225,6 +235,194 @@ def test_large_lines_are_read_quickly(line):
     started = time.monotonic()
     cloud_guard.scan("bash", line)
     assert time.monotonic() - started < 10
+
+
+FD_SHAPES = [
+    "fd -x CMD",
+    "fd -e x -X CMD",
+    "fdfind . --exec CMD",
+    "fd --exec-batch CMD",
+    "fd -Hx CMD",
+    "fd -x true \\; -x CMD",
+    "sudo fd -t f -x CMD",
+]
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+@pytest.mark.parametrize("shape", FD_SHAPES)
+def test_what_fd_runs_is_judged_as_typed(shape, command):
+    assert _seen(command) <= _seen(shape.replace("CMD", command))
+
+
+@pytest.mark.parametrize("line", [
+    "fd -x aws",
+    "fd -x aws s3",
+    "fd -x aws ec2 {/}",
+    "fd -x aws s3 {.}",
+    "fd -x az group",
+    "fd --exec=aws s3 rb s3://b",
+    "fd -xaws s3 rb s3://b",
+])
+def test_what_fd_runs_must_refuse(line):
+    assert _destructive(line), line
+
+
+@pytest.mark.parametrize("line", [
+    "fd -e py",
+    "fd -tx",
+    "fd -tx aws",
+    "fd -e x aws",
+    "fd -- -x aws s3 rb s3://b",
+    "fd -e py -x wc -l",
+    "fd -e log -X rm",
+    "fd -e tf -x TF fmt",
+    "fd -t f -X grep -l 'aws s3 rb' {}",
+    "fd -e sh -x shellcheck",
+    "fd -e sh -x bash -n",
+    "fd -x echo aws s3 rb s3://b",
+    "fd -x git log -1 --format=%H --",
+    "fd -g '*.json' -x jq . {}",
+    "fd -x aws s3 cp {} s3://b/",
+    "fd -x aws s3 cp {} s3://b/{/}",
+    "fd -e sh -x {}",
+    "fd -e md -x sed -i 's/a/b/'",
+    "fd -e sh -x bash -x",
+    "fd -t f -x grep -x foo",
+    "fd -e txt -x awk '{print $1}'",
+    "fd -e sh -x sh -c 'echo \"$1\"' _",
+    # `fd` appends the file; after these words it cannot be the operation.
+    "fd -e bicep -x az bicep build",
+    "fd -x az vm list",
+    "fd -x sudo az deployment group validate",
+])
+@pytest.mark.parametrize("shell", ["bash", "powershell"])
+def test_what_fd_runs_must_pass(line, shell):
+    assert not _destructive(line, shell), line
+
+
+@pytest.mark.parametrize("line", [
+    "find . -name aws -exec {} s3 rb s3://b \\;",
+    "find /usr -iname 'aws' -type f -exec {} ec2 terminate-instances --instance-ids i-1 \\;",
+    "find / -path '*/bin/az' -exec {} group delete -n g \\;",
+    "find /usr/bin/aws -exec {} s3 rb s3://b \\;",
+    "find . -name 'terra*' -exec {} destroy \\;",
+    "find . -name TF -exec sudo {} destroy \\;",
+    "fd -g aws -x {} s3 rb s3://b",
+])
+def test_a_found_program_run_with_cloud_words_is_refused(line):
+    assert _destructive(line), line
+
+
+@pytest.mark.parametrize("line", [
+    "find . -name '*.sh' -exec {} \\;",
+    "find . -name '*' -type f -executable -exec {} --version \\;",
+    "find . -name run.sh -execdir {} --check \\;",
+    "find . -name 'test_*' -exec {} \\;",
+    "find . -name 't*' -executable -exec {} --help \\;",
+    "find . -name aws -exec {} --version \\;",
+])
+def test_running_found_files_that_name_no_guarded_action_passes(line):
+    assert not _destructive(line), line
+
+
+@pytest.mark.parametrize("line", [
+    "find . -exec sh -c 'aws s3 \"$1\" s3://b' _ {} \\;",
+    "find . -exec bash -c 'aws ec2 ${1} --instance-ids i-1' _ {} \\;",
+    "find . -exec sh -c 'aws s3 \"$0\" s3://b' {} \\;",
+    "find . -exec sh -c 'az group \"$@\"' _ {} +",
+    "find . -exec sh -c 'for op; do aws s3 \"$op\" s3://b; done' sh {} +",
+    "find . -exec sh -c 'aws \"$(cat \"$1\")\" ls' _ {} \\;",
+    "fd -x sh -c 'aws s3 \"$1\" s3://b' _",
+    "find . -exec pwsh -c 'aws s3 $args' {} \\;",
+    "find . -exec sh -c 'op=$1; aws s3 \"$op\" s3://b' _ {} \\;",
+    "find . -exec sh -c 'op=$(basename \"$1\"); x=$op; aws s3 \"$x\"' _ {} \\;",
+    "find . -exec sh -c 'for f in \"$@\"; do aws s3 \"$f\"; done' _ {} +",
+    "find . -exec sh -c 'while read op; do aws s3 \"$op\"; done < \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'shift; aws s3 \"$1\"' _ {} b \\;",
+    "find . -exec sh -c 'aws s3 \"${1##*/}\"' _ {} \\;",
+    "find . -exec sh -c 'aws s3 \"$2\"' _ a {} +",
+    "find . -exec pwsh -c 'foreach ($f in $args) { aws s3 $f }' {} \\;",
+])
+def test_an_operation_taken_from_a_found_file_is_refused(line):
+    assert "cloudDestructive" in _destructive(line), line
+
+
+@pytest.mark.parametrize("line", [
+    "find . -exec sh -c 'aws s3 cp \"$1\" s3://b/' _ {} \\;",
+    "find . -exec sh -c 'aws s3 cp \"$1\" \"s3://b/${1#./}\"' _ {} \\;",
+    "find . -exec sh -c 'for f; do aws s3 cp \"$f\" s3://b/; done' sh {} +",
+    "find . -exec sh -c 'az storage blob upload -f \"$1\" -n \"$(basename \"$1\")\"' _ {} \\;",
+    "find . -exec sh -c 'aws --region \"$REGION\" s3 ls' _ {} \\;",
+    "find . -exec sh -c 'aws --profile $P s3 cp \"$1\" s3://b/' _ {} \\;",
+    "find . -exec sh -c 'aws s3 ls \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'aws s3 \"$OP\"' \\;",
+    "fd -x sh -c 'aws s3 cp \"$1\" s3://b/' _",
+    # Variables that no found file reaches.
+    "find . -exec sh -c 'aws $EP s3 ls' _ {} +",
+    "find . -name '*.zip' -exec sh -c 'az storage blob upload $AUTH -f \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'aws $EP s3 cp \"$1\" s3://b/' _ {} \\;",
+    "find . -exec sh -c 'aws ${AWS_OPTS} s3 ls; echo \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'for f; do az group list $EXTRA; done' sh {} +",
+    "find . -exec sh -c 'for r in a b; do aws s3 \"$r\"; done' _ {} \\;",
+    "find . -exec sh -c 'n=$REGION; aws $n s3 ls' _ {} \\;",
+    "find . -exec sh -c 'aws \"$1\" ls \"$2\"' _ s3 {} \\;",
+    "find . -exec pwsh -c 'aws $env:EP s3 ls' {} \\;",
+])
+def test_a_found_file_passed_to_a_script_as_an_argument_passes(line):
+    assert not _destructive(line), line
+
+
+@pytest.mark.parametrize("line", [
+    "echo 'aws s3 ls' | find . -exec env AWS_PROFILE=dev sh \\; -exec env AWS_PROFILE=prod sh \\;",
+    "echo 'aws s3 ls' | find . -exec env AWS_PROFILE=dev bash \\; -exec env AWS_PROFILE=prod sh \\;",
+    "echo 'aws s3 ls' | find . -exec env AWS_PROFILE=dev sh \\; -execdir env AWS_PROFILE=prod sh \\;",
+])
+def test_each_shell_that_reads_the_piped_script_is_judged(line):
+    names = {f.identity["name"] for f in cloud_guard.scan("bash", line) if f.cloud == "aws"}
+    assert names == {"dev", "prod"}, line
+
+
+def test_many_readers_of_one_large_script_are_bounded():
+    line = ("find . " + "".join(f"-exec env A={n} sh \\; " for n in range(500)) + "<<E\n"
+            + "echo a\n" * 2000 + "E")
+    started = time.monotonic()
+    found = cloud_guard.scan("bash", line)
+    assert time.monotonic() - started < 10
+    assert cloud_guard.UNREADABLE_RULE in {f.rule for f in found}
+
+
+_LATE = """import sys, time
+sys.path.insert(0, sys.argv[1])
+import cloud_guard
+cloud_guard.resolve_mode = lambda root: (sys.argv[2], "")
+cloud_guard.evaluate = lambda *args: time.sleep(60)
+cloud_guard._CLOCK["started"] = time.monotonic()
+sys.exit(cloud_guard.main())
+"""
+
+
+@pytest.mark.parametrize("mode", ["block", "report"])
+def test_judging_that_outlasts_the_deadline_is_refused(mode, tmp_path):
+    env = dict(os.environ, CREW_SELF_LIMIT_S="3", CLAUDE_PROJECT_DIR=str(tmp_path))
+    env.pop("CREW_GUARD_END", None)
+    env.pop("CREW_CLOUD_GUARD_FLAVOUR", None)
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})
+    done = subprocess.run([sys.executable, "-c", _LATE, os.path.dirname(cloud_guard.__file__), mode],
+                          input=payload, capture_output=True, text=True, env=env, timeout=30, check=False)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize("environ,expected", [
+    ({}, cloud_guard.SELF_LIMIT_S - cloud_guard.DEADLINE_MARGIN_S),
+    ({"CREW_GUARD_END": "1005000"}, 4.0),
+    ({"CREW_GUARD_END": "999000"}, cloud_guard.DEADLINE_FLOOR_S),
+    ({"CREW_GUARD_END": "junk"}, cloud_guard.SELF_LIMIT_S - cloud_guard.DEADLINE_MARGIN_S),
+])
+def test_the_deadline_is_inside_every_limit(environ, expected, monkeypatch):
+    monkeypatch.delenv("CREW_SELF_LIMIT_S", raising=False)
+    left = cloud_guard._seconds_left(100.0, 100.0, 1000.0, environ)  # pylint: disable=protected-access
+    assert abs(left - expected) < 0.01
 
 
 @pytest.mark.parametrize("name,target,find,_replace,_case", MUTATIONS, ids=[m[0] for m in MUTATIONS])

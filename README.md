@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.167**: The scope guard reads more of a PowerShell line that assigns a value. The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings.
-- **crew 2.0.163**: The scope guard looks after the folders that hold the trust files. A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell.
+- **crew 2.0.171**: The scope guard reads more of a PowerShell line that assigns a value. The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings.
+- **crew 2.0.170**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
