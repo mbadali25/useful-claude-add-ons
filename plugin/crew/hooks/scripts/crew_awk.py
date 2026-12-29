@@ -8,9 +8,12 @@ runs is written as `$awk_value`, so the caller judges it as that command typed
 with a variable in that place.
 
 Every pass is over the tokens once; reading the expressions shares one token
-budget, so the work stays in proportion to the program.
+budget, so the work stays in proportion to the program. A budget may also carry
+a `deadline`: every loop here asks it, and a reading that runs past it is
+refused.
 """
 import re
+import time
 
 from crew_guards import _awk_literal_end, _awk_program, _verb_on_line
 
@@ -68,11 +71,12 @@ _UNQUOTABLE_RE = re.compile(r"(?<![\w.-])(?:sh|bash|dash|zsh|ksh|eval|ssh|su|tra
                             r"|\$\(|`|<<|\$'")
 
 
-def _quoted_heads(text):
+def _quoted_heads(text, budget):
     """Where the commands of `text` start, a separator inside quotes or a
     comment starting none; None when a quote is left open."""
     heads, quote, pos = [0], "", 0
     while True:
+        _tick(budget)
         found = _QUOTED_RE.search(text, pos)
         if found is None:
             return None if quote else heads
@@ -91,22 +95,56 @@ def _quoted_heads(text):
             heads.append(pos)
 
 
-def _heads(text):
-    heads = None if _UNQUOTABLE_RE.search(text) else _quoted_heads(text)
-    return heads if heads is not None else [0] + [found.end() for found in _SPLIT_RE.finditer(text)]
+def _heads(text, budget):
+    heads = None if _UNQUOTABLE_RE.search(text) else _quoted_heads(text, budget)
+    if heads is None:
+        heads = [0]
+        for found in _SPLIT_RE.finditer(text):
+            _tick(budget)
+            heads.append(found.end())
+    return heads
 
 
-def _made_head(text, heads):
+def _made_head(text, heads, budget):
     """True when the program a command of `text` runs is made while awk runs."""
     if UNKNOWN not in text:
         return False
     if _RUNNERS_RE.match(text, _BLANKS_RE.match(text).end()):
         return True
-    return any(UNKNOWN in _WORD_RE.match(text, _BLANKS_RE.match(text, head).end()).group(0) for head in heads)
+    for head in heads:
+        _tick(budget)
+        if UNKNOWN in _WORD_RE.match(text, _BLANKS_RE.match(text, head).end()).group(0):
+            return True
+    return False
+
+
+def _bare_shell(text, heads, budget):
+    for head in heads:
+        _tick(budget)
+        if _BARE_SHELL_RE.match(text, head):
+            return True
+    return False
 
 
 class _Stop(Exception):
     """The program asks for more reading than crew does."""
+
+
+class _Late(_Stop):
+    """The time the line has for reading awk is up."""
+
+
+_clock = time.monotonic
+LATE = "more program than crew reads in the time crew allows"
+
+
+def awk_late(deadline):
+    return deadline is not None and _clock() >= deadline
+
+
+def _tick(budget):
+    if awk_late(budget.get("deadline")):
+        raise _Late()
 
 
 def _unescape(found):
@@ -118,12 +156,13 @@ def _unescape(found):
     return _ESCAPES.get(code, code)
 
 
-def _literal_end(program, pos):
+def _literal_end(program, pos, budget):
     """The index after the regex constant opening at `pos`, or None. A `/`
     inside a bracket expression is part of it: an awk that ended the constant
     there would reject the program for its open bracket and run nothing."""
     bracket, pos, size = False, pos + 1, len(program)
     while pos < size:
+        _tick(budget)
         char = program[pos]
         if char == "\n":
             return None
@@ -148,12 +187,13 @@ def _literal_end(program, pos):
     return None
 
 
-def _tokens(program):
+def _tokens(program, budget):
     """`program` as `(kind, text)` pairs, or None when it is not read."""
     out, pos, size = [], 0, len(program)
     # For each open `(`, whether it heads an `if`, `while`, `for` or `switch`.
     parens, after_head = [], False
     while pos < size:
+        _tick(budget)
         char = program[pos]
         if char in " \t\r":
             pos += 1
@@ -167,7 +207,7 @@ def _tokens(program):
             end = program.find("\n", pos)
             pos = size if end == -1 else end
         elif char == '"' or char == "/" and _regex_here(out, after_head):
-            end = (_awk_literal_end if char == '"' else _literal_end)(program, pos)
+            end = _awk_literal_end(program, pos) if char == '"' else _literal_end(program, pos, budget)
             if end is None:
                 return None
             body = program[pos + 1:end - 1]
@@ -223,12 +263,17 @@ class _Program:
     def refuse(self, why):
         self.opaque = self.opaque or why
 
+    def tick(self):
+        _tick(self.budget)
+
     def spend(self, count):
+        self.tick()
         self.left -= count
         if self.left < 0:
             raise _Stop()
 
     def spell(self, text):
+        self.tick()
         self.budget["spelled"] -= len(text)
         if self.budget["spelled"] < 0:
             raise _Stop()
@@ -240,6 +285,7 @@ class _Program:
         toks = self.toks
         params = False
         for at, token in enumerate(toks):
+            self.tick()
             text = _word(token)
             if text in _OPEN:
                 stack.append(at)
@@ -266,18 +312,16 @@ class _Program:
 
     def end_of(self, at, stops):
         """The index ending the expression that starts at `at`."""
-        first, size = at, len(self.toks)
+        size = len(self.toks)
         while at < size:
+            self.spend(1)  # each step, so no way out is free
             text = _word(self.toks[at])
             if text in _OPEN:
-                if at not in self.match:
-                    return size
-                at = self.match[at] + 1
+                at = self.match[at] + 1 if at in self.match else size
                 continue
             if text in _CLOSE or text in stops:
                 break
             at += 1
-        self.spend(at - first + 1)
         return at
 
     def text_of(self, start, end, depth):
@@ -301,7 +345,8 @@ class _Program:
             elif kind == "name" and following == "(" and at + 1 in self.match:
                 close = self.match[at + 1]
                 if text == "sprintf" and at + 2 < close and toks[at + 2][0] == "str":
-                    out.append(_FORMAT_RE.sub(lambda f: "%" if f.group(0) == "%%" else UNKNOWN, toks[at + 2][1]))
+                    out.append(self.spell(_FORMAT_RE.sub(lambda f: "%" if f.group(0) == "%%" else UNKNOWN,
+                                                         self.spell(toks[at + 2][1]))))
                 else:
                     out.append(UNKNOWN)
                 at = close
@@ -344,6 +389,7 @@ class _Program:
         else:
             texts = [self.text_of(start, end, 0)]
         for text in texts:
+            self.tick()
             if len(self.commands) > _MAX_COMMANDS:
                 break
             if (text, fed) in self.seen:
@@ -352,10 +398,10 @@ class _Program:
             if len(text) > _MAX_COMMAND:
                 self.commands[text] = None
                 continue
-            heads = _heads(text)
-            if _made_head(text, heads):
+            heads = _heads(text, self.budget)
+            if _made_head(text, heads, self.budget):
                 self.refuse("it runs a command made while it reads its input")
-            elif any(_BARE_SHELL_RE.match(text, head) for head in heads):
+            elif _bare_shell(text, heads, self.budget):
                 self.refuse("it hands a shell text to run")
             elif fed and _SQL_HEAD_RE.match(text):
                 printed = " ".join(value for kind, value in self.toks if kind == "str")
@@ -371,6 +417,7 @@ class _Program:
         toks, size = self.toks, len(self.toks)
         starts, at = [0], 0
         for here, token in enumerate(toks):
+            self.tick()
             text = _word(token)
             following = _word(toks[here + 1]) if here + 1 < size else ""
             if text == "system" and following == "(" and here + 1 in self.match:
@@ -394,10 +441,11 @@ class _Program:
                 starts[-1] = here + 1
 
 
-def _operands(words):
+def _operands(words, budget):
     """`name -> [value]` for `-v name=value` and `name=value` operands."""
     values = {}
     for index, word in enumerate(words):
+        _tick(budget)
         if word.startswith("--assign="):
             word = word[len("--assign="):]
         elif word.startswith("-v") and len(word) > 2:
@@ -424,6 +472,15 @@ def may_run(words):
 def awk_executes(words, stdin=None, budget=None):
     """`(commands, opaque)` for awk's argument `words` (quotes removed).
     `budget` is shared by every awk of one line."""
+    budget = {"spelled": MAX_SPELLED} if budget is None else budget
+    try:
+        return _executes(words, stdin, budget)
+    except _Late:
+        return [], LATE
+
+
+def _executes(words, stdin, budget):
+    _tick(budget)
     codes, hidden = _awk_program(words)
     programs = [code for _index, code in codes]
     if hidden and stdin:
@@ -437,14 +494,16 @@ def awk_executes(words, stdin=None, budget=None):
     if _LONE_RE.match(program):
         named = _verb_on_line(" ".join(words))
         return [], None if named is None else "the whole program is made while the line runs"
-    tokens = _tokens(program)
+    tokens = _tokens(program, budget)
     if tokens is None:
         risky = _RISK_RE.search(program) or "print" in program and _RISK_PIPE_RE.search(program)
         return [], "a program crew cannot read that may start a command" if risky else None
-    reading = _Program(tokens, _operands(words), {"spelled": MAX_SPELLED} if budget is None else budget)
+    reading = _Program(tokens, _operands(words, budget), budget)
     try:
         reading.index()
         reading.walk()
+    except _Late:
+        raise
     except _Stop:
         reading.refuse("more program than crew reads")
     return list(reading.commands), reading.opaque

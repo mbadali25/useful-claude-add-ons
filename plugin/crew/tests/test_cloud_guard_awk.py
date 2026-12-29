@@ -339,6 +339,95 @@ def test_the_spelled_text_cap_starts_again_for_each_line():
         assert not _rules(line)
 
 
+def _unclosed(opener, size):
+    return "awk 'BEGIN{system(a)} END{" + "a=1 " * (size // 4) + opener + "'"
+
+
+UNCLOSED = {
+    "paren-32k": _unclosed("(", 32_000),
+    "bracket-32k": _unclosed("[", 32_000),
+    "paren-160k": _unclosed("(", 160_000),
+    "bracket-160k": _unclosed("[", 160_000),
+    "appends-160k": "awk 'BEGIN{system(a)} END{" + "a=a 1 " * 26_000 + "('",
+    "pipes-160k": "awk '{" + "print | x (" * 14_000 + "}'",
+    "many-programs": "; ".join([_unclosed("(", 3_500)] * 45),
+    "sprintf-long": "awk 'BEGIN{" + "system(sprintf(\"" + "a" * 100_000 + "\"));" * 1 + "system(x);" * 5000 + "}'",
+    "sprintf-repeated": "awk 'BEGIN{c=sprintf(\"" + "a" * 90_000 + "\"); " + "c=sprintf(\"%s\",c);" * 3000
+                        + "system(c)}'",
+}
+
+
+@pytest.mark.parametrize("name", list(UNCLOSED))
+def test_an_unclosed_bracket_does_not_multiply(name):
+    started = time.monotonic()
+    rules = _rules(UNCLOSED[name] + "; TF destroy")
+    assert time.monotonic() - started < 8
+    assert "terraformApply" in rules
+
+
+@pytest.mark.parametrize("opener", ["(", "["])
+def test_reading_past_an_unclosed_bracket_is_charged(opener):
+    program = "BEGIN{system(a)} END{" + "a=1 " * 200 + opener
+    assert crew_awk.awk_executes([program])[1] == "more program than crew reads"
+
+
+def _whats(line):
+    return [f.what for f in cloud_guard.scan("bash", line.replace("TF", TF)) if f.destructive]
+
+
+@pytest.mark.parametrize("line", [
+    "awk 'BEGIN{system(\"date\")}'",
+    "awk '{print $1 | \"sort\"}' f",
+    "awk \"$PROG\" f TF",
+    "find . -exec awk 'BEGIN{system(\"date\")}' {} +",
+])
+def test_no_time_left_refuses(monkeypatch, line):
+    monkeypatch.setattr(cloud_guard, "_AWK_SECONDS", 0.0)
+    rules = _rules(line + "; TF destroy")
+    assert {"cloudGuard", "terraformApply"} <= rules
+    assert any("in the time crew allows" in what for what in _whats(line))
+
+
+@pytest.mark.parametrize("program", [
+    "BEGIN{" + "x=1;" * 400 + "system(\"date\")}",
+    "BEGIN{x=\"" + "a;" * 400 + "\"; system(x)}",
+    "BEGIN{system(\"echo " + "a;" * 400 + "\")}",
+    "/" + "a" * 2000 + "/ {system(\"date\")}",
+], ids=["tokens", "variable", "heads", "regex"])
+def test_time_running_out_part_way_refuses(monkeypatch, program):
+    ticks = [0.0]
+
+    def clock():
+        ticks[0] += 0.01
+        return ticks[0]
+    monkeypatch.setattr(crew_awk, "_clock", clock)
+    commands, opaque = crew_awk.awk_executes([program], None, {"spelled": 10**6, "deadline": 1.0})
+    assert not commands and "in the time crew allows" in opaque
+
+
+def test_a_deadline_that_passes_between_commands_refuses(monkeypatch):
+    monkeypatch.setattr(cloud_guard, "awk_late", lambda deadline: True)
+    assert any("in the time crew allows" in what for what in _whats("awk 'BEGIN{system(\"date\")}'"))
+
+
+def test_a_nested_awk_keeps_the_outer_deadline(monkeypatch):
+    seen = []
+
+    def spy(words, stdin=None, budget=None):
+        seen.append(budget["deadline"])
+        return crew_awk.awk_executes(words, stdin, budget)
+    monkeypatch.setattr(cloud_guard, "awk_executes", spy)
+    _rules("awk 'BEGIN{system(\"awk \\\"BEGIN{system(1)}\\\"\")}'")
+    assert len(seen) == 2 and seen[0] == seen[1]
+
+
+@pytest.mark.parametrize("line", MUST_PASS)
+def test_everyday_commands_are_far_under_the_deadline(line):
+    started = time.monotonic()
+    cloud_guard.scan("bash", line.replace("TF", TF))
+    assert time.monotonic() - started < cloud_guard._AWK_SECONDS / 4  # pylint: disable=protected-access
+
+
 def test_text_spelled_from_variables_stops_the_reading():
     commands, opaque = crew_awk.awk_executes(["-v", "c=" + "a" * 90_000, "BEGIN{system(c c c c c)}"])
     assert not commands and opaque == "more program than crew reads"

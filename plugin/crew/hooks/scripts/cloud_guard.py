@@ -139,7 +139,7 @@ import crew_preprod
 import crew_psreread
 import crew_selflimit
 import crew_state
-from crew_awk import MAX_SPELLED as _AWK_SPELLED, awk_executes, may_run as awk_may_run
+from crew_awk import LATE as _AWK_LATE, MAX_SPELLED as _AWK_SPELLED, awk_executes, awk_late, may_run as awk_may_run
 from crew_guards import _head_name as _guards_head_name
 from crew_guards import _AWK_NAMES_RE
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
@@ -2392,7 +2392,11 @@ _FIND_RUNS = frozenset(("-exec", "-execdir", "-ok", "-okdir"))
 # than the line. Past a cap the line is refused; the rest of it is still judged.
 _SED_CHARS = 200_000
 _SED_COMMAND_CHARS = 16_384
-_SED_LEFT = {"chars": _SED_CHARS, "commands": _SED_COMMAND_CHARS, "spelled": _AWK_SPELLED}
+# Reading and judging what awk runs also has this long on one line, well under
+# the hook's 30 seconds; past it the line is refused.
+_AWK_SECONDS = 8.0
+_SED_LEFT = {"chars": _SED_CHARS, "commands": _SED_COMMAND_CHARS, "spelled": _AWK_SPELLED,
+             "seconds": _AWK_SECONDS, "deadline": None}
 
 
 def _find_seds(args, is_tool=_SEDS.__contains__):
@@ -2439,13 +2443,25 @@ def _awk_findings(args, stdin, text, env, depth, ctx, seq):
     _SED_LEFT["chars"] -= sum(len(word) + 1 for word in args) + len(stdin or "")
     if _SED_LEFT["chars"] < 0:  # the cap the two share
         return [_sed_too_long(text, "awk")]
-    commands, opaque = awk_executes(args, stdin, _SED_LEFT)
-    return _told_to_run("awk", commands, opaque, text, env, depth, ctx, seq)
+    # An awk that awk starts keeps the outer one's deadline, so nesting adds no time.
+    outer = _SED_LEFT["deadline"]
+    deadline = _SED_LEFT["deadline"] = outer or time.monotonic() + _SED_LEFT["seconds"]
+    try:
+        commands, opaque = awk_executes(args, stdin, _SED_LEFT)
+        return _told_to_run("awk", commands, opaque, text, env, depth, ctx, seq, deadline)
+    finally:
+        _SED_LEFT["deadline"] = outer
+        if outer is None:
+            _SED_LEFT["seconds"] = max(0.0, deadline - time.monotonic())
 
 
-def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq):
+def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq, deadline=None):
     out = []
     for command in commands:
+        if deadline is not None and awk_late(deadline):
+            out.append(Finding(UNREADABLE_RULE, text, f"{tool} runs text crew cannot read: {_AWK_LATE}",
+                               None, True, None))
+            break
         _SED_LEFT["commands"] -= len(command) + 1
         if _SED_LEFT["commands"] < 0:
             out.append(_sed_too_long(text, tool))
@@ -3417,7 +3433,8 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     unsure = []
     if depth == 0:
         _READING["left"] = READ_FACTOR * len(text) + READ_FLOOR
-        _SED_LEFT.update(chars=_SED_CHARS, commands=_SED_COMMAND_CHARS, spelled=_AWK_SPELLED)
+        _SED_LEFT.update(chars=_SED_CHARS, commands=_SED_COMMAND_CHARS, spelled=_AWK_SPELLED,
+                         seconds=_AWK_SECONDS, deadline=None)
     try:
         cmds, subs = _split(shell, text, depth, unsure)
     except _TooMuchToRead:

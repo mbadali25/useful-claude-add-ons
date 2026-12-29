@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.138**: The cloud guard judges what `awk` is told to run. A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
+- **crew 2.0.139**: The cloud guard judges what `awk` is told to run. A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
 - The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
