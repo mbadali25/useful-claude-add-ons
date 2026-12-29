@@ -158,6 +158,8 @@ PS_ALLOWED = {
     "pipe-top-files": f"gci $HOME\\{_DOT} -File | Remove-Item",
     "pipe-named": f"gci $HOME\\{_DOT} | Where-Object {{ $_.Name -like 'tmp*' }} | Remove-Item -Recurse",
     "list": f"Get-ChildItem $HOME\\{_DOT}",
+    "pipe-search": f"Get-ChildItem $HOME\\{_DOT} -Recurse | Select-String mv",
+    "find-searching": f"find {_U} -type f -exec grep -c mv {{}} +",
     "message": f"Write-Output 'Remove-Item -Recurse $HOME\\{_DOT}'",
     "dotnet-other": "[IO.Directory]::Delete(\".\\build\", $true)",
 }

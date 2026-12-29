@@ -24,7 +24,7 @@ _REASON = ("it removes, moves or empties a folder that holds the verify gate's t
 _LATE = ("the trust check ran out of time reading what this command removes or moves, and a command it cannot "
          "judge is refused; split it into smaller commands")
 
-_TOKEN = (r"""(?P<single>'[^']*(?:'|\Z))|(?P<double>"(?:ESC[\s\S]|[^"ESC])*(?:"|\Z))|(?P<joined>ESC\r?\n)"""
+_TOKEN = (r"""(?P<single>'[^']*(?:'|\Z))|(?P<double>"[^"ESC]*(?:ESC[\s\S][^"ESC]*)*(?:"|ESC?\Z))|(?P<joined>ESC\r?\n)"""
           r"""|(?P<escaped>ESC[\s\S]?)|(?P<comment>(?<![^\s;&|()])#[^\n]*)"""
           r"""|(?P<redirect>(?:(?<![0-9])[0-9]+)?&?>>?&?[0-9-]?|<+)|(?P<sep>[;&|()\n])|(?P<blank>[ \t\r]+)"""
           r"""|(?P<plain>[^'"ESC;&|()<>\s#0-9]+|[\s\S])""")
@@ -45,9 +45,10 @@ _CHANGE = frozenset(("cd", "pushd", "popd", "chdir", "sl", "set-location", "push
 _LISTERS = frozenset(("ls", "dir", "gci", "get-childitem", "get-item", "gi", "find"))
 _KNOWN = (_REMOVE | _TRASH | _MOVE | _SHELLS | _PS_SHELLS | _CHANGE | _LISTERS
           | {"find", "rsync", "robocopy", "tar", "cmd", "eval", "awk", "gawk", "mawk", "nawk", "xargs"})
-# A command without any of these (quotes and escapes dropped) is not read at all.
-_HINTS = ("rm", "mv", "move", "ren", "rni", "ri", "del", "rd", "erase", "find", "rsync", "robocopy", "shred",
-          "trash", "truncate", "mi ", "unlink", "--remove-files", "delete")
+# A command without one of these, as a word once quotes and escapes are dropped, is not read at all.
+_HINT_RE = re.compile(r"(?<![\w-])(?:rm|rmdir|rd|mv|move|mi|ren|rni|rename|ri|del|erase|find|rsync|robocopy|shred|"
+                      r"trash|trash-put|truncate|unlink|remove-item|move-item|rename-item)(?![\w-])")
+_METHOD_HINTS = ("--remove-files", "io.directory", ".delete(", ".moveto(")
 _HIDING = str.maketrans("", "", "\"'\\`^")
 
 # Parameters of the PowerShell commands read here whose next word is their value.
@@ -160,7 +161,7 @@ class _Protected:
 class _Reader:
     def __init__(self, protected, end, dots):
         self.protected, self.end, self.dots = protected, end, dots
-        self.values, self.seen = {}, set()
+        self.values = {}
 
     def check(self):
         if time.monotonic() > self.end:
@@ -369,10 +370,10 @@ class _Reader:
                 recursive = args[inner][0].endswith(tuple(_MOVE)) or _recursive(args[inner + 1:], False)
                 self._from_list(listed, recursive)
             return folder
+        if listed and powershell:  # what an earlier stage listed, so this is read before this one lists
+            self._piped(words, listed)
         if name in _LISTERS or any(value.lower() in ("where-object", "?") for value, _ in words[:1]):
             self._list(name, words, args, folder, powershell, listed)
-        if listed and powershell:
-            self._piped(words, listed)
         if name in _REMOVE | _TRASH:
             self._remove(name, args, folder, powershell)
         elif name in _MOVE:
@@ -637,11 +638,13 @@ class _Reader:
 
     def _piped(self, words, listed):
         """A PowerShell command that removes or moves what the pipeline gives it."""
-        low = [value.lower().lstrip("{") for value, _ in words]
+        low = [value.lower().lstrip("{") for value, _ in words]  # a lone `{` is left empty
         at = next((index for index, one in enumerate(low) if one in _REMOVE | _MOVE), None)
-        if at is None:
+        # Only the stage's own command, past `% {`: a word it is given (`Select-String mv`) removes nothing.
+        if at is None or not all(one in ("", "%", "foreach-object", "foreach", "&") or one[:1] == "-"
+                                 for one in low[:at]):
             return
-        rest = [one for one in low[at + 1:] if one[:1] != "-" and one not in ("{", "}")]
+        rest =[one for one in low[at + 1:] if one[:1] != "-" and one not in ("{", "}")]
         if low[at] in _MOVE:
             raise _Found
         if all(one.startswith("$_") or one in ("silentlycontinue", "stop", "ignore") for one in rest):
@@ -695,12 +698,14 @@ def refusal(data, guard):
     command = data["tool_input"]["command"]
     try:
         plain = command.translate(_HIDING).lower()
-        if not any(hint in plain for hint in _HINTS):
+        if not (_HINT_RE.search(plain) or any(hint in plain for hint in _METHOD_HINTS)):
             return None
         powershell = data["tool_name"] != "Bash"
         reader = _Reader(_Protected(), time.monotonic() + _SECONDS, powershell or "dotglob" in plain)
         cwd = str(data.get("cwd") or os.getcwd())
-        reader.judge(guard["_strip_heredocs"](command, data["tool_name"], "prose"), powershell, _norm(cwd, None))
+        if "<<" in command:
+            command = guard["_strip_heredocs"](command, data["tool_name"], "prose")
+        reader.judge(command, powershell, _norm(cwd, None))
     except _Found:
         return _REASON
     except _Late:
