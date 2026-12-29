@@ -492,6 +492,13 @@ Since crew 1.3.312 reading the machine config beside `git ls-tree`, or a `git gr
 
 **PowerShell text whose quoting is in doubt is judged once more (CLDDEV-367).** crew reads a PowerShell command with a reader of its own, and in a few places it cannot be sure that a string or a comment ends where PowerShell ends it. When the cloud guard would let a command through, it judges it once more with comments blanked and that quoting made plain, for the PowerShell tool and for a script a Bash line hands to PowerShell. That second judgement can only make the verdict stricter. It has a short time and work budget of its own; if the budget runs out or it fails, the first verdict stands. Some long or unusual commands are judged as written only. No config key (`docs/crew/reference/11-configuration-reference.md`).
 
+**What `sed` is told to run is judged (crew 2.0.128, CLDDEV-385).** A command written after `sed`'s
+`e` is judged as that command typed on its own. A script whose command crew cannot read, such as an
+`s` with the `e` flag, is refused. A script built from variables that does not read as
+sed can be refused when the same `sed` command also names a tool or operation the guard judges. A
+line that hands `sed` more text than crew reads is refused. Other reads, ranges and substitutions are
+judged as before.
+
 **Assigned and dot-sourced PowerShell calls are judged (crew 2.0.121, CLDDEV-387).** `$x = <command>` and `. <command>` are judged as the command is on its own, for `aws`, `az`, `Remove-Az*`, the listed AWS PowerShell removals, the SQL clients and `gh pr merge --admin`. Read-only calls, quoted and commented text, dot-sourced `.ps1` scripts and help, dry-run and `-WhatIf` forms are not held. The guard also reads past the value of `aws --cli-error-format`. No config key.
 
 **A dispatch's `environment` input selects the environment (crew 1.3.133, L-0948).** `_promote_dispatch.py` used to allow extra inputs on a declared workflow dispatch without exception, so `gh workflow run deploy.yml -f environment=development` fitted a production declared as `... -f website=x` (no `environment`) and the gate demanded production's rows. A command that gives `environment` where the declared dispatch does not list it now fits only the environment of that name (case ignored); with none declared it is could-not-tell, naming the selected environment. Other extra inputs are still allowed. Known limit, unchanged: the containment match still hits a production declared without `environment` as a substring of a longer command, so declare `-f environment=<name>` for every environment (`docs/crew/reference/23-promotion-development-to-qa-to-production.md`). No config key.
@@ -619,16 +626,11 @@ A line starting `crew-kimi-agent:` (exit 2: no task, an unreadable crew config l
 type, an `--authors` or `--diff-base` value it cannot use, a role file without its marker) stops the dispatcher too: a broken config could be hiding the pin or the author that should
 have barred the run. Every contract line is one line; a newline in a reason or a path is folded to ` / `.
 
-**The diff goes to Moonshot.** A Kimi run sends the task, the diff bundle and whatever files Kimi reads to
-Moonshot's service. Pin it only on code you may send there.
+**The diff goes to Moonshot.** A Kimi run sends the task, the diff bundle and whatever files Kimi reads to Moonshot's service. Pin it only on code you may send there.
 
-**`security` checks which model was requested (CLDDEV-392).** The stream names no model, so the script reads
-the run's Kimi session log (`<kimi home>/sessions/*/session_<id>/agents/main/wire.jsonl`) and prints
-`KIMI OK: security ran on kimi <alias> (requested model <model>)`. A missing or unreadable log, or a requested
-alias or model other than the configured one (or none), is `KIMI UNAVAILABLE: model-unconfirmed`, and the
-review runs on Claude, as it does on any Kimi error. **The log records what the client requested, not what the
-server used (Kimi Code 2.11.1), so a server-side substitution cannot be detected.** `explorer`, `researcher`
-and `/crew:review`'s Kimi round do not make this check.
+**`security` checks which model was requested (CLDDEV-392).** The stream names no model, so the script reads the run's Kimi session log (`<kimi home>/sessions/*/session_<id>/agents/main/wire.jsonl`) and prints
+`KIMI OK: security ran on kimi <alias> (requested model <model>)`. A missing or unreadable log, or a requested alias or model other than the configured one (or none), is `KIMI UNAVAILABLE: model-unconfirmed`, and the review runs on Claude,
+as it does on any Kimi error. **The log records what the client requested, not what the server used (Kimi Code 2.11.1), so a server-side substitution cannot be detected.** `explorer`, `researcher` and `/crew:review`'s Kimi round do not make this check.
 
 **The security review's model is `k3.1-pro` unless you set one.** `/crew:model dev.roles.security
 '{"provider": "kimi"}'` opts in and runs it; add `"model"` to choose another (`k3.2-flash` is the cheaper

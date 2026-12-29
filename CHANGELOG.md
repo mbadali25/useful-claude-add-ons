@@ -45,9 +45,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.127: re-bump only - 2.0.128 corrects the remaining descriptions of the Kimi agents and models
+- crew 2.0.128: re-bump only - CLDDEV-385 took this number on main, so CLDDEV-392 ships as 2.0.130
+- crew 2.0.127: re-bump only - 2.0.130 corrects the remaining descriptions of the Kimi agents and models
 - crew 2.0.126: re-bump only - 2.0.127 shortens commands/model.md under its size allowance
 - crew 2.0.122: re-bump only - 2.0.126 follows review wording fixes on CLDDEV-392, above the other open pull requests
+- crew 2.0.123: re-bump only - an earlier number on the CLDDEV-385 branch, replaced by 2.0.128
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
 - crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
 - crew 2.0.115: re-bump only - 2.0.116 follows review fixes
@@ -347,11 +349,19 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
-### Changed - crew 2.0.128: the Kimi security review checks which model was requested (CLDDEV-392)
+### Changed - crew 2.0.130: the Kimi security review checks which model was requested (CLDDEV-392)
 
 - A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`. Kimi stays opt-in, a set model still wins, and other roles are unchanged.
 - The security run reads the requested model from the Kimi session log and prints it. A missing log, or a wrong or missing requested model, is `KIMI UNAVAILABLE: model-unconfirmed`, and the Claude security reviewer runs instead. The log records what the client requested, not what the server used, so a server-side substitution cannot be detected.
 - The docs now say that a Kimi run sends the diff to Moonshot.
+
+### Changed - crew 2.0.128: the cloud guard judges what `sed` is told to run (CLDDEV-385)
+
+- **Summary.** A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
+- A `sed` script whose command cannot be read is refused.
+- Also newly refused: a line that hands `sed` more text than crew reads, and a script built from
+  variables that does not read as `sed` when the same command names a tool or operation the guard
+  judges. Other reads, ranges and substitutions are judged as before.
 
 ### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 
