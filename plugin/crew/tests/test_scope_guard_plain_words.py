@@ -1,7 +1,7 @@
 """scope_guard false refusals seen in the field on 2026-12-28 and 2026-12-29, and what stays refused beside them.
 
 Three spellings are read as what the shell makes of them: a PowerShell property or the AWS CLI's
-`--query` that holds `.P...`, the `\\(` of a `find`, and a name set to a folder under Documents. Each relief has
+`--query` that holds `.P...`, and the `\\(` of a `find`. Each relief has
 neighbours here that must stay refused. Every case calls `scope_guard.trust_refusal` in-process: it
 reads the command text and starts nothing.
 """
@@ -32,8 +32,6 @@ def refusal(tool, command, cwd=f"{DRIVE}/work"):
 
 _FIND = ("for d in certs install Install; do [ -d \"$H/$d\" ] && { find \"$H/$d\" \\( -ipath '*/node_modules/*' "
          "-o -ipath '*/lib/*' \\) -prune -o -type f \\( -iname '*.pfx' -o -iname '*.key' \\) -print; }; done")
-_MODULES = "$m = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\\Modules'\n"
-_COPY = "Get-ChildItem $stage -Force | Copy-Item -Destination $m -Recurse -Force"
 
 ALLOWED = [
     # -- `.P...` in a property or a query is no `.py`
@@ -43,14 +41,12 @@ ALLOWED = [
     ("PowerShell", "Get-ADUser -Filter $f | ForEach-Object { '{0} {1}' -f $_.Properties['mail'], $t }",
      "property-by-name"),
     ("Bash", "aws ec2 describe-vpcs --query 'Vpcs[].[VpcId,Tags.Purpose]' $q", "aws-by-name"),
-    ("Bash", "A=\"/c/Program Files/Amazon/AWSCLIV2/aws.exe\"; q='--output text'\nZ=$(\"$A\" route53 list-hosted-zones --query 'Zones[0].Id' $q)\n\"$A\" route53 list-hosted-zones "
+    ("Bash", "A=\"/c/Program Files/Amazon/AWSCLIV2/aws.exe\"; q='--output text'\n"
+             "Z=$(\"$A\" route53 list-hosted-zones --query 'Zones[0].Id' $q)\n\"$A\" route53 list-hosted-zones "
              "--max-items 2 --query 'HostedZones[].[Id,Name,Config.PrivateZone]' $q 2>&1", "aws-query"),
     # -- the groups of a `find`
     ("Bash", _FIND, "find-groups-beside-the-word-install"),
     ("Bash", "echo install; find src \\( -name a -o -name b \\) -print", "find-group"),
-    # -- a folder under Documents
-    ("PowerShell", _MODULES + _COPY, "modules-into-documents"),
-    ("PowerShell", _MODULES.replace("[Environment]", "[System.Environment]") + _COPY, "system-environment"),
 ]
 
 _SCRIPT = "/t/[v]erify_trust.py"
@@ -96,7 +92,8 @@ BLOCKED = [
         ("$p = (gcm p*n3)[0].Source; Set-Alias q $p; q $a.Paths[0] $v", "property-to-an-alias"),
         ("$p = (gcm p*n3)[0].Source; if(1){}. $p $a.Paths[0] $v", "property-sourced-after-a-block"),
         ("$p = (gcm p*n3)[0].Source; <##>. $p $a.Paths[0] $v", "property-sourced-after-a-comment"),
-        ("pyth`on $a.Paths[0] $v", "property-to-an-escaped-name"), ("pyth''on $a.Paths[0] $v", "property-to-a-split-name"),
+        ("pyth`on $a.Paths[0] $v", "property-to-an-escaped-name"),
+        ("pyth''on $a.Paths[0] $v", "property-to-a-split-name"),
         ("i`ex \"pyth`on $($a.Paths[0]) $v\"", "property-evaluated-escaped"),
         ("cmd /c $a.Paths[0] $v", "property-to-cmd"), ("wsl $a.Paths[0] $v", "property-to-wsl"))),
     ("PowerShell", "Get-Item x | ForEach-Object { q $_.Paths[0] $v }", "property-to-a-program-in-a-block"),
@@ -111,30 +108,17 @@ BLOCKED = [
     ("PowerShell", "(Copy-Item -Recurse ./Users \\)", "powershell-root"),
     ("Bash", "cp /t/x ~/.claude/crew/config.json; find . \\( -name a \\)", "config-beside-a-group"),
     ("Bash", "eval \\(cd ~/.claude/crew\\; cp /t/x config.json\\)", "evaluated-group"),
-    # -- a name that may be another folder
-    ("PowerShell", _MODULES.replace("PowerShell\\Modules", "..") + _COPY, "documents-parent"),
-    ("PowerShell", _MODULES.replace("PowerShell\\Modules", "x\\..\\..\\.claude") + _COPY, "documents-dots"),
-    ("PowerShell", _MODULES.replace("PowerShell\\Modules", ".claude") + _COPY, "documents-hidden"),
-    ("PowerShell", _MODULES.replace("MyDocuments", "UserProfile") + _COPY, "home-folder"),
-    ("PowerShell", _MODULES.replace("MyDocuments", "ApplicationData") + _COPY, "home-hidden"),
-    ("PowerShell", _MODULES.replace("'PowerShell\\Modules'", "$x") + _COPY, "documents-variable-child"),
-    ("PowerShell", _MODULES + "$m = $HOME\n" + _COPY, "set-again"),
-    ("PowerShell", _MODULES + "$m += $x\n" + _COPY, "added-to"),
-    ("PowerShell", _MODULES + "Set-Variable $n $HOME\n" + _COPY, "set-by-a-cmdlet"),
-    ("PowerShell", _MODULES + "Copy-Item /t/x -Destination $HOME -Recurse", "another-destination"),
-    ("PowerShell", _MODULES + "cd $m; cd ../../..; Copy-Item /t/* . -Recurse", "left-again"),
-    ("PowerShell", _MODULES + "Copy-Item /t/x $HOME/.claude/crew/config.json", "config-beside-documents"),
-    # -- Documents may be moved to another folder below home, and `Join-Path` may be another command
-    ("PowerShell", _MODULES + "Copy-Item C:/t/tree/* \"$m/../../../.claude\" -Recurse -Force", "documents-climb"),
-    ("PowerShell", _MODULES + "cd $m; cd ../../../.claude; Copy-Item C:/t/tree/* . -Recurse -Force", "documents-climb-by-cd"),
-    ("PowerShell", "$x = '.'\n" + _MODULES + "Copy-Item C:/t/tree/* \"$m/$x$x/$x$x/$x$x/.claude\" -Recurse", "documents-climb-by-name"),
-    ("PowerShell", "function Join-Path { [Environment]::GetFolderPath('UserProfile') }\n" + _MODULES + _COPY, "joined-by-a-function"),
-    ("PowerShell", "function q { $HOME }; Set-Alias Join-Path q\n" + _MODULES + _COPY, "joined-by-an-alias"),
-    ("PowerShell", ". ./tools.ps1\n" + _MODULES + _COPY, "joined-after-a-script"),
+    # -- a string that ends sooner or later than it looks
+    ("PowerShell", "$t | ForEach-Object { \"$x '\"; cmd /c $_.Paths[0] $v; \"' $x\" }", "command-between-mixed-quotes"),
+    ("PowerShell", "$t | ForEach-Object { 'a\u2019; cmd /c $_.Paths[0] $v; \u2018b' }", "command-between-curly-quotes"),
+    ("Bash", "ln -s $PY /usr/bin/aws; aws -W --query 'a[b].private' $V", "aws-as-a-link"),
+    ("Bash", "ha\"s\"h -p $PY aws; aws -W --query 'a[b].private' $V", "aws-as-a-hashed-name"),
+    ("Bash", "$X -W '\naws x --query 'a[b].private' $V", "query-in-an-open-string"),
 ]
 
 # From a folder below home, a folder whose name holds a parenthesis leads to `~/.claude`.
-CLIMBS = ["mkdir -p \\(x\\); mv /t/crew \\(x\\)/../../.claude/", "mkdir -p \\(x\\); cp -r /t/tree/. \\(x\\)/../../.claude",
+CLIMBS = ["mkdir -p \\(x\\); mv /t/crew \\(x\\)/../../.claude/",
+          "mkdir -p \\(x\\); cp -r /t/tree/. \\(x\\)/../../.claude",
           "mkdir -p \\(x\\); tar xf /t/a.tar -C \\(x\\)/../../.claude",
           "mkdir -p \\(x\\); cp -r /t/.claude \\(x\\)/../../../account",
           "cd \\(x\\)/../../.claude && cp -r /t/tree/* .", "mkdir \\( ; cp -r /t/tree/. \\( /../../.claude"]
@@ -158,8 +142,10 @@ def test_blocked(tool, command):
 # Text in which `\(` is not surely the group of a `find` that runs nothing: read as it was.
 LEFT = ["pwsh -c '(cp -r ./Users \\)'", 'pwsh -c "(cp -r ./Users \\)"', 'echo "$(echo "a")"; find . \\( -name a',
         "find $'it\\'s' \\( a", "find a # it's\nfind \\( a", "cat <<'E'\nfind \\( a\nE", "find a \\\\ \\( b",
-        "find `echo '` \\(", "find ' \\(", "echo \\'; pwsh -c '(cp a \\)'; find \\( a; echo \\'", "cp -r a \\( b", "find a \\(b",
-        "find a \\( -name b \\) -exec cp -r c {} +", "find() { cp -r \"$@\"; }; find a \\( b", "find . \\( -name a \\); cp -r x \\( y"]
+        "find `echo '` \\(", "find ' \\(", "echo \\'; pwsh -c '(cp a \\)'; find \\( a; echo \\'",
+        "cp -r a \\( b", "find a \\(b",
+        "find a \\( -name b \\) -exec cp -r c {} +",
+        "find() { cp -r \"$@\"; }; find a \\( b", "find . \\( -name a \\); cp -r x \\( y"]
 
 
 @pytest.mark.parametrize("command", LEFT)
@@ -181,8 +167,7 @@ SLOW = [
     ("Bash", "find " + "\\( " * 10000, "many-find-groups"),
     ("Bash", "A=aws;" + " \"$A\" x --query 'a[].private' $q;" * 2000, "many-aws-queries"),
     ("PowerShell", "Get-Item " + "-a Get-Item " * 4000 + "$a.Paths[0] ? $v", "many-readers"),
-    ("PowerShell", "$x = 'a'\n" * 4000 + _MODULES + _COPY, "many-plain-names"),
-    ("PowerShell", "$m = Join-Path " * 3000 + _COPY, "many-joins"),
+    ("Bash", "".join(f"A{i}=aws\n\"$A{i}\" x --query 'a[].private' $q\n" for i in range(2000)), "many-aws-names"),
 ]
 
 

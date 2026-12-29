@@ -344,6 +344,13 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Fixed - crew 2.0.129: three false trust refusals in the scope guard
+
+- **Summary.** The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
+- A PowerShell property such as `$_.Properties[0].Value` passes in a command made only of listed readers, and the single-quoted text after `--query` passes for `aws` or a variable set once to it.
+- The groups of a `find` without `-exec` or `-ok` are not the root folder.
+- Unchanged: text that mentions a copy and holds a lone `/`, such as a here-document of prose, is still refused. Write such a file with the Write or Edit tool. A copy into a folder taken from `GetFolderPath` is refused as before; name it with `$HOME`.
+
 ### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 
 - **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.

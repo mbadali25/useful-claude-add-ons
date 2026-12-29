@@ -102,16 +102,6 @@ _SET_RE = re.compile(rf"(?<![\w$./{{?&%:-])([A-Za-z_]\w*)(\+?)=({_VALUE})")
 _SET_OR_QUOTED_RE = re.compile(rf""""(?:[^"\\]|\\.)*"|'[^']*'|{_SET_RE.pattern}""")  # in quotes nothing is set
 _PS_SET_RE = re.compile(
     r"""\$([A-Za-z_]\w*)[ \t]*(=)[ \t]*("(?:[^"`]|`.)*"|'[^']*'|[^\s;|"'(]+)[ \t]*(?=[;\r\n]|\Z)""")
-# `$m = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'a\b'` is a folder below Documents, wherever that
-# is. No part of the name may lead up or be hidden, and nothing may come before it but names set to plain text: a
-# function named `Join-Path` would run instead. Documents may be any folder below home, so a command that could
-# climb out of it, or that writes anything after `$m`, is not known.
-_PS_DOCUMENTS_RE = re.compile(
-    r"""(?<![^\n;])\$([A-Za-z_]\w*)[ \t]*=[ \t]*Join-Path[ \t]+\(\[(?:System\.)?Environment\]::GetFolderPath\("""
-    r"""(['"])MyDocuments\2\)\)[ \t]+'((?:[A-Za-z0-9][\w-]*[\\/])*[A-Za-z0-9][\w-]*)'(?=[ \t]*(?:[;\r\n]|\Z))""",
-    re.ASCII | re.IGNORECASE)
-_PS_PLAIN_SET_RE = re.compile(r"""[ \t]*(?:\$[A-Za-z_]\w*[ \t]*=[ \t]*(?:'[^']*'|"[^"$`]*")[ \t]*)?""", re.ASCII)
-_PS_LEAVES_RE = re.compile(r"\.\.|`|\b(?:cd|chdir|sl|pushd|popd|(?:Set|Push|Pop)-Location)\b", re.IGNORECASE)
 _PS_CHANGES_RE = re.compile(r"\$(?:\w+:)?([A-Za-z_]\w*)[ \t]*(?:[-+*/%?]*=(?!=)|,|\+\+|--)|\$([A-Za-z_]\w*)[ \t]+in\b")
 _SETTER_RE = re.compile(
     r"(?<![\w-])(?:read|unset|declare|typeset|local|export|readonly|printf[ \t]+-v|mapfile|readarray|getopts|wait|for"
@@ -137,17 +127,6 @@ _PAIRS = ((r"\(", r"\)"), (r"\{", r"\}"), (r"\bif\b", r"\bfi\b"), (r"\bcase\b", 
           (r"\b(?:for|while|until|select)\b", r"\bdone\b"))
 
 
-def _with_documents(command):
-    """The PowerShell text `command` with a name set to a folder below Documents set to plain folders instead."""
-    hit = _PS_DOCUMENTS_RE.search(command)
-    if (not hit or _PS_LEAVES_RE.search(command)
-            or not all(map(_PS_PLAIN_SET_RE.fullmatch, re.split(r"[;\r\n]", command[:hit.start()])))
-            or re.search(rf"\$(?:{hit[1]}\b|\{{{hit[1]}\}})(?![ \t]*(?:[\s;|)]|\Z))", command, re.IGNORECASE)):
-        return command
-    name, tail = hit[1], hit[3]
-    return f"{command[:hit.start()]}${name} = '~/Documents/{tail}'; ${name} = '~/{tail}'{command[hit.end():]}"
-
-
 class _Values:  # pylint: disable=too-few-public-methods
     """The names a command sets, each with the values it may have: UNKNOWN for one that is not read
     here, and empty where the command may use it unset."""
@@ -155,8 +134,6 @@ class _Values:  # pylint: disable=too-few-public-methods
     def __init__(self, command, powershell, budget):
         self.budget, self.chained = budget, bool(_CHAIN_RE.fullmatch(command))
         self.names, self.values, self.reordered = {}, [], bool(_REORDERS_RE.search(command))
-        if powershell:
-            command = _with_documents(command)
         elsewhere = _set_elsewhere(command)
         if elsewhere is None:
             return

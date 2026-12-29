@@ -1479,10 +1479,11 @@ def without_cmd_switches(text):
 
 
 # `find a \( -name b \)`: bash hands `find` the words `(` and `)`, and no `\` is a folder's separator. They are
-# dropped, so the line is judged as the same `find` without its groups. Only as whole words of a `find` that runs
-# nothing; whatever could make this reading lose its place in the quotes leaves the text as it was.
+# dropped, so the line is judged as the same `find` without its groups. Only as whole words of a `find` with no
+# `-exec` or `-ok`; whatever could make this reading lose its place in the quotes leaves the text as it was.
 _GROUP_TOKEN_RE = re.compile(
-    r"""'[^']*'|"(?:[^"\\$`]|\\.|\$(?!\())*"|(?P<group>(?<=[ \t])\\[()](?=\s|\Z))|(?P<cut>[;|&\n])|(?P<unsure>['"`#\\]|\$['"]|<<)""",
+    r"""'[^']*'|"(?:[^"\\$`]|\\.|\$(?!\())*"|(?P<group>(?<=[ \t])\\[()](?=\s|\Z))"""
+    r"""|[<>]&|&>|(?P<cut>[;|&\n])|(?P<unsure>['"`#\\]|\$['"]|<<)""",
     re.DOTALL)
 _FIND_HEAD_RE = re.compile(r"[ \t]*(?:(?:do|then|else|\{|!)[ \t]+){0,4}(?:timeout[ \t]+[0-9]+[ \t]+)?find[ \t]")
 _FIND_OTHER_RE = re.compile(r"\(\s*\)|\b(?:function|alias)\b|[ \t]['\"]?-(?:exec|ok)")
@@ -1505,27 +1506,36 @@ def without_find_groups(command):
 
 
 # A word with `.p` and a bracket reads as a wildcard Python script. Two are none: the value of a PowerShell property
-# (`$_.Properties[0].Value`) where every command of the text is on the short list of readers below, and the text in
-# single quotes after `--query` of the AWS CLI. Any other command, call or spelling leaves the text as it was.
+# (`$_.Properties[0].Value`) where the text holds nothing but the readers and words listed below, and the text in
+# single quotes after `--query` of a program named `aws`, or held in a name set once to it. Text with a character
+# outside ASCII is left as it was: PowerShell ends a string at a curly quote.
 _MEMBER_RE = re.compile(
     r"(?<![^\s({,=;])\$[A-Za-z_]\w*(?:\.(?!py)[A-Za-z_]\w*|\[[0-9]{1,6}\]|\['[A-Za-z][\w-]*'\])+(?=[\s,;)}]|\Z)",
     re.ASCII | re.IGNORECASE)
-_PS_LITERAL_RE = re.compile(r"""(?<![\w'"])(?:'[^']*'|"[^"$`]*")(?![\w'"])""")
+_PS_DASH_FIRST_RE = re.compile(r"(?:\A|[;|{(\n=,])\s*-|-(?:not|and|or|xor|Action)\b", re.IGNORECASE)
+_PS_STRING_RE = re.compile(r"""'[^']*'|"[^"$`]*"|['"]""")
 _PS_READS_RE = re.compile(
-    r"""(?:[\s,;|{}()='"]+|-[A-Za-z]+[ \t]+[A-Za-z][\w-]*(?![\w.(:\\/-])|-[A-Za-z]+(?![\w-])|[0-9]+(?![\w.])"""
-    r"""|\$[A-Za-z_]\w*(?:\.[A-Za-z_]\w*(?![\w(])|\[(?:[0-9]+|'')\])*(?![\w.\[(:])"""
+    r"""(?:[\s,;|{}()=]+|-[A-Za-z]+[ \t]+[A-Za-z][\w-]*(?![\w.(:\\/-])|-[A-Za-z]+(?![\w-])|[0-9]+(?![\w.])"""
+    r"""|\$[A-Za-z_]\w*(?:\.[A-Za-z_]\w*(?![\w(])|\[[0-9]+\])*(?![\w.\[(:])"""
     r"""|(?:ForEach|Where)-Object(?=[ \t]*\{)"""
     r"""|(?:Get-(?:WinEvent|ChildItem|Item|Process|Service|CimInstance|AD(?:User|Group|Computer|Object))"""
     r"""|(?:Select|Sort|Group|Measure)-Object|Format-(?:Table|List)|Out-String|Write-Output)(?![\w.(:\\/-]))""",
     re.ASCII | re.IGNORECASE)
 # No `.py`, no `.p` that a bracket could end, and after a `]` only a dot or the end: `.[p]y` is a pattern.
 _QUERY_RE = re.compile(
-    r"""((?:\A|[;|\n]|&&|\|\||\$\()[ \t]*(?:aws(?:\.exe)?|"?\$(?P<name>[A-Za-z_]\w*)"?)[ \t][^;|&\n`'"<>()#\\]*[ \t]--query )"""
+    r"""((?:\A|[;|\n]|&&|\|\||\$\()[ \t]*(?:aws(?:\.exe)?|"?\$(?P<name>[A-Za-z_]\w*)"?)[ \t]"""
+    r"""[^;|&\n`'"<>()#\\]*[ \t]--query )"""
     r"""'(?![^'\n]*(?:\.p(?:y|[^a-z])|\][^.']))[\w.,: \[\]-]*'(?=[\s;|)]|\Z)""", re.ASCII | re.IGNORECASE)
 _AWS_SET = r"""(?:\A|[;\n])[ \t]*%s=(["']?)(?:[\w:/. ()-]*/Amazon/AWSCLIV2/)?aws(?:\.exe)?\1[ \t]*(?=[;\n])"""
 _BASH_OTHER_RE = re.compile(
-    r"""\(\s*\)|\\|`|<<|\$\{!|\w(?:''|"")\w|(?<![^\s;&|(])\.[ \t]|\bexport[ \t]+["'$]|\balias\b(?!["'])|\b(?:function|eval|trap|command"""
-    r"""|env|exec|source|read|readarray|mapfile|declare|typeset|local|printf|let|hash|enable|getopts|PATH|BASH_ENV)\b""")
+    r"""\(\s*\)|\\|`|<<|\$\{!|\w['"]+\w|(?<![^\s;&|(])\.[ \t]|\bexport[ \t]+["'$]|\balias\b(?!["'])"""
+    r"""|\b(?:function|eval|trap|command|ln|cp|mv|install|env|exec|source"""
+    r"""|read|readarray|mapfile|declare|typeset|local|printf|let|hash|enable|getopts|PATH|BASH_ENV)\b""")
+
+
+def _whole_lines(text):
+    """Does every quote of this Bash text close on its own line?"""
+    return not any(re.search("['\"]", re.sub(r"""'[^']*'|"[^"]*\"""", "", line)) for line in text.split("\n"))
 
 
 def _is_aws(name, text):
@@ -1535,8 +1545,10 @@ def _is_aws(name, text):
 
 
 def _only_reads(text):
-    """Is every word of this PowerShell text on the list above? Each is read once, first match first."""
-    at, text = 0, _PS_LITERAL_RE.sub("''", text)
+    """Is this PowerShell text made of the words listed above and plain strings? Read once, left to right."""
+    at, text = 0, _PS_STRING_RE.sub(lambda hit: "0" if len(hit[0]) > 1 else hit[0], text)
+    if _PS_DASH_FIRST_RE.search(text):  # a word after such a dash may be a command
+        return False
     while at < len(text):
         hit = _PS_READS_RE.match(text, at)
         if not hit:
@@ -1547,16 +1559,19 @@ def _only_reads(text):
 
 def without_plain_members(text, tool):
     """`text` with each such property or query as a plain word. The caller has seen no runner's name in it."""
+    if not text.isascii():
+        return text
     if tool == "PowerShell" and "[" in text and _only_reads(text):
         return _MEMBER_RE.sub("_", text)
-    if tool == "Bash" and "--query" in text and not _BASH_OTHER_RE.search(text.replace("\\`", "")):
+    bare = text.replace("\\`", "")
+    if tool == "Bash" and "--query" in text and not _BASH_OTHER_RE.search(bare) and _whole_lines(bare):
         known = {}
 
         def plain(hit):
             name = hit["name"]
-            if name and name not in known:
+            if name and name not in known and len(known) < 8:
                 known[name] = _is_aws(name, text)
-            return hit[1] + "_" if not name or known[name] else hit[0]
+            return hit[1] + "_" if not name or known.get(name) else hit[0]
         return _QUERY_RE.sub(plain, text)
     return text
 

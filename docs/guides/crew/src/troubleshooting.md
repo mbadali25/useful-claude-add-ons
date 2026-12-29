@@ -658,9 +658,9 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
   `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
   The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The `\(` of a `find` that runs nothing is not such a `/`.
-  In PowerShell, `$m = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Name\Sub'` is read as that folder,
-  when only names set to plain text come before it and the command neither changes folder nor holds `..`.
+  script file by its path. The `\(` of a `find` without `-exec` or `-ok` is not such a `/`.
+  A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
+  know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
 - “A wildcard script path is given a variable” means a word with `*`, `?` or `[` that may name a Python script
   stands before a variable. A PowerShell property (`$_.Properties[0].Value`) is not such a word in a command made
   only of common readers such as `Get-WinEvent` and `ForEach-Object {`, and neither is the text in single quotes
