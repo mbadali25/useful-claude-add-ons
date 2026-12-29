@@ -183,6 +183,53 @@ _LOOKUP_REFUSED = tuple(
     "n=$(date); command -v terraform; terraform destroy",
 )
 
+# Review round: text beside a `$( )`, a command word or `$_` split by a
+# backslash-newline, a redirection with no command, `git show` with no REV.
+_REVIEW_REFUSED = tuple(
+    f"y=$(echo 'a[$(terraform apply)]'); {line}; R=a; {_TAIL}" for line in (
+        'g="$(echo a)${y@P}$(echo b)"',
+        "g=$(echo a)$[y]$(echo b)",
+        'g="$(echo a)${!y}$(echo b)"',
+        'g="$(echo a)${g:y}$(echo b)"',
+        'g="$(echo a)${R:=x}$(echo b)"',
+        "g=$(echo a)$(echo b)",
+        "g=$(echo a)x",
+        "g=x$(echo a)",
+        "for g in $(echo a)${y@P}$(echo b); do echo; done",
+        "for g in $(echo a)$(echo b); do echo; done",
+        'echo "${y@P}"',
+    )
+) + tuple(
+    f"R=a; git show {rev}; {_TAIL}" for rev in (
+        "':/x'", '":/x"', ":/x", ":path", "'HEAD^{/x}:p'", "a:", "$R:",
+        '"$R:"', '"$y:p"')
+) + tuple(
+    f"R=a; {_TAIL}; {extra}" for extra in (
+        "> f", "< f", "<<E\n${y@P}\nE", "echo a\\\nb")
+) + tuple(
+    f"{line}; php t.txt" for line in (
+        "n=$(date); ( comm\\\nand -v php ) | sh",
+        "n=$(date); ! comm\\\nand -v php | sh",
+        'echo "$(comm\\\nand -v php) t.php" | sh',
+        'sh -c "$(comm\\\nand -v php) t.php"',
+        "n=$(date); $(comm\\\nand -v php) t.php",
+        "n=$(date); if true; then comm\\\nand -v php > run.sh; fi; sh run.sh",
+        "command -v php; sh -c $\\\n_",
+        'command -v php; echo x | sh -c "$\\\n_ t.php"',
+        "command -v php; sh -c $_",
+        "n=$(date); command -v php; echo a\\\nb",
+        "n=$(date); x=_; command -v php; sh -c ${!x}",
+        "n=$(date); declare -n r=_; command -v php; sh -c $r",
+        "n=$(date); command -v php; echo $[1]",
+        "n=$(date); command -v php; echo $BASH_COMMAND",
+    )
+)
+
+
+@pytest.mark.parametrize("command", _REVIEW_REFUSED)
+def test_review_round_shapes_stay_refused(command):
+    assert _judged("bash", command) != [], command
+
 
 @pytest.mark.parametrize("command", _ALLOWED)
 def test_reported_read_only_shapes_are_allowed(command):

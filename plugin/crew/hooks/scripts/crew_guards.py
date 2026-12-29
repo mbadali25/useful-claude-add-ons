@@ -3619,14 +3619,17 @@ _LOOKUP_LEADS = frozenset(("if", "elif", "while", "until", "then", "else",
 
 
 # CLDDEV-381: what a line may not hold for a lookup's output to stay unread on
-# a line with a `$`. `$_` is the last argument of the command before it; the
-# words are the builtins that redirect or run code in the current shell.
-_LAST_ARG_RE = re.compile(r"\$\{?[!#]?_(?![A-Za-z0-9_])")
+# a line with a `$`. The words are the builtins that redirect, run code or
+# rename a variable in the current shell.
 _CAPTURERS = frozenset((
     "exec", "eval", "trap", "source", "read", "mapfile", "readarray",
     "coproc", "builtin", "enable", "alias", "function", "case", "select",
+    "declare", "typeset", "local", "export", "readonly", "set", "shopt",
     "[[", "{"))
 _PLAIN_HEAD_RE = re.compile(r"^(?:\[|[A-Za-z0-9_./-]+)$")
+# Any `$` but `$NAME`, `${NAME}` and `$(`, and any `BASH...` name.
+_ODD_DOLLAR_RE = re.compile(
+    r"\$(?!\(|[A-Za-z]|\{[A-Za-z][A-Za-z0-9_]*\})|BASH")
 
 
 def _plain_lookup(words):
@@ -3644,9 +3647,11 @@ def _lookups_unconsumed(top):
     """True when every `command` on line `top` is a lookup whose output nothing
     on the line can take (CLDDEV-381): a command of its own at the top level,
     outside every block, group and substitution, with no pipe, redirection,
-    heredoc or `&` on it, on a line with no `$_`, backquote, run-time command
-    word or builtin of `_CAPTURERS`. False when `top` cannot be split."""
-    if "`" in top or _LAST_ARG_RE.search(top) or _GATE_CONTROL_RE.search(top):
+    heredoc or `&` on it, on a line with no backslash-newline, backquote,
+    expansion of `_ODD_DOLLAR_RE`, run-time command word or builtin of
+    `_CAPTURERS`. False when `top` cannot be split."""
+    if "`" in top or "\\\n" in top or _ODD_DOLLAR_RE.search(top) or \
+            _GATE_CONTROL_RE.search(top):
         return False
     splitter = _CommandSplitter(top)
     try:
@@ -4024,7 +4029,16 @@ _READER_QUOTED_RE = re.compile(
     r"^\"(?:[^\"$`\\]|\$\{[A-Za-z]\}|\$[A-Za-z](?![A-Za-z0-9_]))*\"$")
 _READER_SWAP_RE = re.compile(
     r"^(\"?)\$\{[A-Za-z]//[A-Za-z0-9%]+/[A-Za-z0-9 ]*\}\1$")
-_READER_SUB_RE = re.compile(r"^(\"?)\$\(.*\)\1$", re.DOTALL)
+# The only `$` a reader line may hold: `$x`, `${x}`, `${x//a/b}` and `$(`.
+_READER_DOLLAR_RE = re.compile(
+    r"\$(?!\(|[A-Za-z](?![A-Za-z0-9_])|\{[A-Za-z]\}"
+    r"|\{[A-Za-z]//[A-Za-z0-9%]+/[A-Za-z0-9 ]*\})")
+# `REV:PATH` as written; `:/text` and `:path` name no revision.
+_READER_BLOB_RE = re.compile(
+    r"^[A-Za-z0-9_][A-Za-z0-9_./~^-]*:[A-Za-z0-9_./-]+$")
+_READER_QUOTED_BLOB_RE = re.compile(
+    r"^\"\$([A-Za-z]):(?:\$[A-Za-z](?![A-Za-z0-9_])|\$\{[A-Za-z]\}"
+    r"|[A-Za-z0-9_./-])+\"$")
 _SED_PRINT_RE = re.compile(r"^'[0-9]+(?:,[0-9]+)?p'$")
 _SED_FIELD = (r"(?:[A-Za-z0-9 _.:%-]|\$\{[A-Za-z]\}"
               r"|\$[A-Za-z](?![A-Za-z0-9_]))*")
@@ -4064,6 +4078,21 @@ def _reader_word(word, proven):
     return match is not None and (match.group(1) or match.group(2)) in proven
 
 
+def _reader_sub(word):
+    """True when raw `word` is one `$( )`, quoted whole or not, and nothing
+    else."""
+    if len(word) > 1 and word[0] == word[-1] == '"':
+        word = word[1:-1]
+    if not word.startswith("$("):
+        return False
+    splitter = _CommandSplitter(word)
+    try:
+        splitter._dollar_or_tick()  # pylint: disable=protected-access
+    except _Unsure:
+        return False
+    return splitter.pos == len(word)
+
+
 def _reader_command(words, proven):  # pylint: disable=too-many-return-statements
     """True for one command of `words` that only reads and prints."""
     head, rest = words[0], words[1:]
@@ -4089,14 +4118,16 @@ def _reader_command(words, proven):  # pylint: disable=too-many-return-statement
                    for w in rest[1:])
     # `git show REV:PATH` prints a blob; without the `:` it may run a diff
     # driver the repository names.
-    if rest[0] != "show" or len(rest) != 2 or ":" not in rest[1] or \
-            _dequote(rest[1]).startswith("-"):
+    if rest[0] != "show" or len(rest) != 2:
         return False
-    if _reader_word(rest[1], proven):
+    if _READER_BLOB_RE.match(rest[1]):
         return True
-    start = re.match(r'^"\$([A-Za-z]):', rest[1])
-    return (start is not None and start.group(1) in proven
-            and _READER_QUOTED_RE.match(rest[1]) is not None)
+    bare = _READER_BARE_RE.match(rest[1])
+    if bare is not None:
+        return ((bare.group(1) or bare.group(2)) in proven
+                and re.search(r":[A-Za-z0-9_./-]+$", rest[1]) is not None)
+    quoted = _READER_QUOTED_BLOB_RE.match(rest[1])
+    return quoted is not None and quoted.group(1) in proven
 
 
 def _reader_values(commands):
@@ -4119,9 +4150,10 @@ def _reader_values(commands):
 def _reader_line(top):  # pylint: disable=too-many-return-statements,too-many-branches
     """True when line `top` is wholly the closed shape in the section comment
     above, so it runs `cd`, `echo`, `cut`, `grep`, `sed`, `git grep`,
-    `git show REV:PATH` and `[` and nothing else."""
-    if _GATE_CONTROL_RE.search(top) or \
-            any(mark in top for mark in ("`", "((", "<(", ">(", "$'", '$"')):
+    `git show REV:PATH` and `[` and nothing else. No `<` or `>` at all: the
+    splitter keeps no command that is only a redirection."""
+    if _GATE_CONTROL_RE.search(top) or _READER_DOLLAR_RE.search(top) or \
+            any(mark in top for mark in ("`", "((", "<", ">", "\\\n")):
         return False
     splitter = _CommandSplitter(top)
     try:
@@ -4147,7 +4179,7 @@ def _reader_line(top):  # pylint: disable=too-many-return-statements,too-many-br
             if not own or len(words) < 4 or words[2] != "in" or \
                     not re.match(r"^[A-Za-z]$", words[1]) or \
                     not all(_READER_VALUE_RE.match(w) or
-                            _READER_SUB_RE.match(w) and w[0] == "$"
+                            w[0] == "$" and _reader_sub(w)
                             for w in words[3:]):
                 return False
             loops.append(words[1])
@@ -4170,7 +4202,7 @@ def _reader_line(top):  # pylint: disable=too-many-return-statements,too-many-br
                 name, value = match.groups()
                 if not (_READER_VALUE_RE.match(value)
                         or _READER_SWAP_RE.match(value)
-                        or _READER_SUB_RE.match(value)):
+                        or _reader_sub(value)):
                     return False
                 if literal[name]:
                     # Set for sure, in this shell, or not relied on at all.
