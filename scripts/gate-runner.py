@@ -299,6 +299,7 @@ TABLE = (
     _py_suite("bootstrap-port", "scripts/_test/bootstrap-port.py", timeout=900),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
     _bash_suite("pwsh-isolated", "scripts/_test/pwsh-isolated.sh", "marketplace.yml"),
+    _py_suite("cloud-env-setup", "scripts/_test/cloud-env-setup.py"),
     _bash_suite("ps-install-keys", "scripts/_test/ps-install-keys.sh", "marketplace.yml"),
     _bash_suite("uv-install", "scripts/_test/uv-install.sh", "marketplace.yml"),
     _bash_suite("smoke", "_verify/smoke.sh", "marketplace.yml"),

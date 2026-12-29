@@ -371,6 +371,17 @@ read entries under any `## [` heading.
 - The hook dispatcher runs `crew_notify.py` and `crew_platform.py` itself; `CREW_HOOK_DIRECT=0` takes the old `.sh` route, and Linux and macOS are unchanged.
 - Neither is run a second time once its Python has started, so one notification is still sent once (CLDDEV-335).
 
+### Changed - the cloud environment setup script is Python (CLDDEV-361, second of two)
+
+- **Summary.** The cloud environment setup script's logic is Python; the environment setting that runs
+  it does not change.
+- `scripts/cloud_env_setup.py` holds the steps, order, messages, version pins, download bounds and exit
+  statuses of `scripts/cloud-env-setup.sh`, which now only execs it. It needs `python3` in the image
+  before it starts. A new suite, `scripts/_test/cloud-env-setup.py`, drives it with fake commands and
+  installs nothing. No plugin or skill version changes.
+- `scripts/check-powershell.ps1` stays in PowerShell: it reads the PowerShell syntax tree and calls
+  `Get-Command`, which Python cannot do.
+
 ### Changed - the pwsh private-cache launcher is Python (CLDDEV-361, first of two)
 
 - `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit
