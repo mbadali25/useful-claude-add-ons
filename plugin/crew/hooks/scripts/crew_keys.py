@@ -147,7 +147,8 @@ KEY_META = {
     "qa.copilot.model": _unv("Copilot model for review; null uses the CLI default.",
                              "0.14.6", "commands/review.md", "string or null"),
     "qa.kimi.model": _unv("Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); "
-                          "null uses the CLI's own default.", "1.0.39",
+                          "null uses the CLI's own default. Review only; crew's Kimi "
+                          "agents read the `dev` keys.", "1.0.39",
                           "commands/review.md", "string or null"),
     "qa.roles": _row("Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a "
                      "pin beats the provider block for that role.", "open-table",
@@ -167,7 +168,9 @@ KEY_META = {
                                       "0.14.6", "commands/review.md"),
     "dev.copilot.model": _unv("Copilot model for implementation.", "0.14.6",
                               "skills/crew-providers/SKILL.md", "string or null"),
-    "dev.kimi.model": _unv("Kimi Code model id for implementation, as `qa.kimi.model`.",
+    "dev.kimi.model": _unv("Kimi Code model id for implementation and crew's Kimi agents; "
+                           "null uses the CLI's own default, except `security`, which "
+                           "requests `k3.1-pro`.",
                            "1.0.39", "skills/crew-providers/SKILL.md", "string or null"),
     "dev.roles": _row("Per-role dev pins, as `qa.roles`.", "open-table", since="0.16.6",
                       source=_S + "crew_config.py",

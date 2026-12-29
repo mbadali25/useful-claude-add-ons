@@ -107,7 +107,7 @@ measured.
 |---|---|
 | **Source** | [`crew/`](crew) |
 | **Operating mode** | `/crew:init` offers to save `guided` when the machine has no `mode`. Only the machine owner may opt in to `directive`. The setting has no effect on decisions yet. |
-| **Version** | 2.0.128<!-- claim: plugin-version:crew --> |
+| **Version** | 2.0.130<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |
 | **Registers** | 4 agents plus the `session-relay` transport agent, 40 commands, 33 skills<!-- claim: plugin-skills:crew -->, 8 hook entries<!-- claim: plugin-hooks:crew --> (a bash launcher per event, running 14 scripts) across 8 events, and the `wave` workflow (`/crew:wave`, in `workflows/`) |
@@ -305,7 +305,10 @@ when `dev.roles.<agent>` pins `kimi`, one Bash call hands the task to
 per-role allowlist with no Bash, Write or Edit, and the working tree checked
 before and after) and falls back to the Claude model above when Kimi cannot
 run. Nothing ships pinned. `security` is family-guarded: a Kimi pin is barred
-on Kimi-authored work.
+on Kimi-authored work. With no model set it requests `k3.1-pro` (the others keep
+the Kimi CLI's default), and it falls back as `model-unconfirmed` when the Kimi
+session log does not show that request; what the server ran cannot be detected.
+A Kimi run sends the task and the diff to Moonshot.
 
 ### Bundled skills — 29
 

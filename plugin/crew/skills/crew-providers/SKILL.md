@@ -355,10 +355,10 @@ The Kimi Code CLI is a first-class provider (`kimi` in `QA_PROVIDERS` and
 it. Then `kimi login` once (OAuth; crew never reads the credential).
 
 Model ids (owner-supplied): `k3`, `kimi-for-coding`, `kimi-for-coding-highspeed`.
-Set `qa.kimi.model` / `dev.kimi.model` to one, or null for the CLI's
-`default_model`; crew resolves the id to the config.toml alias (`-m` takes an
-alias) served by a `type = "kimi"` provider. No `reasoningEffort`: effort lives
-in the alias's `default_effort` in `~/.kimi-code/config.toml`.
+Set `qa.kimi.model` / `dev.kimi.model` to one, or null for the CLI's `default_model` (except the Kimi
+`security` agent: no model on its pin or in `dev.kimi.model` requests `k3.1-pro`). crew resolves the id to the
+config.toml alias (`-m` takes an alias) served by a `type = "kimi"` provider. No `reasoningEffort`: effort
+lives in the alias's `default_effort` in `~/.kimi-code/config.toml`.
 
 **The probe.** `kimi_probe.py` answers `ok`, `not-installed`, `not-authenticated`,
 `rate-limited` or `unknown`; only `ok` is launchable, and could-not-tell (an

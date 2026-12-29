@@ -720,7 +720,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>null</code></td>
 <td>not validated - read by <code>plugin/crew/commands/review.md</code> (expects string or null)</td>
 <td>1.0.39</td>
-<td>Kimi Code model id for review (<code>k3</code>, <code>kimi-for-coding</code>, ...); null uses the CLI's own default.</td>
+<td>Kimi Code model id for review (<code>k3</code>, <code>kimi-for-coding</code>, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the <code>dev</code> keys.</td>
 </tr>
 <tr>
 <td><code>qa.roles</code></td>
@@ -791,7 +791,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>null</code></td>
 <td>not validated - read by <code>plugin/crew/skills/crew-providers/SKILL.md</code> (expects string or null)</td>
 <td>1.0.39</td>
-<td>Kimi Code model id for implementation, as <code>qa.kimi.model</code>.</td>
+<td>Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except <code>security</code>, which requests <code>k3.1-pro</code>.</td>
 </tr>
 <tr>
 <td><code>dev.roles</code></td>
