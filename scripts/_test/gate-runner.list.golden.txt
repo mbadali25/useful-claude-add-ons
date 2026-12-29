@@ -34,6 +34,7 @@ cheap    installer-python-isolated    timeout=  300s  {python} scripts/_test/ins
 cheap    bootstrap-port               timeout=  900s  {python} scripts/_test/bootstrap-port.py
 cheap    check-powershell-suite       timeout=  300s  bash scripts/_test/check-powershell.sh
 cheap    pwsh-isolated                timeout=  300s  bash scripts/_test/pwsh-isolated.sh
+cheap    cloud-env-setup              timeout=  300s  {python} scripts/_test/cloud-env-setup.py
 cheap    ps-install-keys              timeout=  300s  bash scripts/_test/ps-install-keys.sh
 cheap    uv-install                   timeout=  300s  bash scripts/_test/uv-install.sh
 cheap    smoke                        timeout=  300s  bash _verify/smoke.sh
