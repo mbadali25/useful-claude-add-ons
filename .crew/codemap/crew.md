@@ -323,7 +323,7 @@ verify-gate) that is only wasted latency and both flavours still run — a
 claim would let whichever flavour lost its python decide alone, which is
 worse than the duplicate cost. For a hook that only **emits** (a chat ping,
 a handoff skeleton), it is a visible duplicate, so `crew_notify.py` (`_claim`) and
-`handoff-write.sh` (confirmed by `grep -rl event_claim`) take a claim before
+`crew_handoff_write.py` (`claim`, CLDDEV-335; confirmed by `grep -rl event_claim`) take a claim before
 emitting: one atomic `O_CREAT|O_EXCL` file per generation
 (`plugin/crew/hooks/scripts/event_claim.py:29-38`), so both flavours racing
 for the same event have exactly one winner.
@@ -945,7 +945,8 @@ citations taken with `grep -n` there.
   `context-watch.ps1` flavour was deleted in L-0867), and in the marker branch escalates a failed
   check once through `.crew/.wrapup-escalated-<key>` (`context-watch.sh:70`, check at `:523-524`);
   the CLI verbs are `_wrapup_cli` (`crew_autocycle.py:1339`).
-  SessionStart removes the claim (`plugin/crew/hooks/scripts/handoff-read.sh:20`; `handoff-read.ps1` deleted in L-0867).
+  SessionStart removes the claim (`plugin/crew/hooks/scripts/crew_handoff_read.py:103` `reset`, and the same reset at
+  `plugin/crew/hooks/scripts/handoff-read.sh:24` when no python runs, CLDDEV-335).
 - DERIVED: `/crew:handoff --wrap-up` (`plugin/crew/commands/handoff.md:39`) is the one wrap-up
   procedure; `/crew:autopilot`'s context-watch step names it (`plugin/crew/commands/autopilot.md:106`).
 - JUDGEMENT: the only enforcement is the clear. Crew checks the commit and the handoff's fields,
@@ -973,13 +974,14 @@ hook. `crew_context.py`'s SessionStart branch calls it through
 staleness VERDICT on rather than whether the archive move succeeded, and a
 rule that raises as stale; `resume_line` (`:800`) renders the one injected
 line. Nothing starts on its own - the command is named, never sent as
-`initialUserMessage`. On `PreCompact` both `handoff-write` flavours call its
-`precompact` CLI (since L-0867 only `handoff-write.sh` remains; `handoff-write.ps1` was deleted) (`write_precompact_record`,
-`plugin/crew/hooks/scripts/crew_resume.py:655`); `decide` trusts a `manual`
+`initialUserMessage`. On `PreCompact` `crew_handoff_write.py` (`record`, CLDDEV-335) calls
+`write_precompact_record` directly; with no python the shell route writes no record (`write_precompact_record`,
+`plugin/crew/hooks/scripts/crew_resume.py:676`); `decide` trusts a `manual`
 record for 600 s and never one it could not have replaced
 (`_compact_was_manual`, `:742`). A record a later PreCompact could neither remove nor empty
 is MARKED, not predicted: `precompact-<key>.stuck` (`stuck_path` `:651`, `_mark_stuck` `:659`;
-the shell hook writes the same marker, `plugin/crew/hooks/scripts/handoff-write.sh:64-65`), and a compact is not manual while that
+`crew_handoff_write.drop_previous_record` and the shell route write the same marker,
+`plugin/crew/hooks/scripts/handoff-write.sh:49-50`), and a compact is not manual while that
 marker exists or cannot be stat'ed; `crew_context.prune_precompact` ages it out with the records.
 
 A handoff resumes only in the session that wrote it (T-0042). On an armed machine every
@@ -2101,11 +2103,11 @@ was discarded before the next call regardless.
   exception.** Grepping every `.sh` under `plugin/crew/hooks/scripts/` for
   `crew_py_strict` (excluding its own definition in `_common.sh`, and counting only call sites
   that run it, `$(crew_py_strict)`) finds it in **11** scripts (12 at bdde58724; `notify.sh` left with CLDDEV-335): `handoff-write.sh` (as
-  `CLAIM_PY`), `context-watch.sh`, `approval-hook.sh`, `crew-context.sh`, `cloud-guard.sh`, `env-guard.sh`,
+  `HANDOFF_PY`), `context-watch.sh`, `approval-hook.sh`, `crew-context.sh`, `cloud-guard.sh`, `env-guard.sh`,
   `platform-sync.sh`, `scope-guard.sh`, `auto-clear.sh`, `verify-gate.sh`
   (two call sites, `PY` at `:1322` and `SHIM_PY` at `:2262`), and
   `completion-audit.sh:71`; `role-write-guard.sh` keeps its own private copy. **Three scripts still call plain
-  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:14` and `handoff-write.sh:103` (`handoff-read.sh` calls neither now), plus
+  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:14` and `handoff-read.sh:8` (`handoff-write.sh:11` falls back to it after the strict one), plus
   four more plain call sites *within* `verify-gate.sh` itself
   (`PRICE_PY` at `:37`, `REPORT_PY` at `:793`, `FP_PY` at `:919`,
   `SCOPE_PY` at `:1260`) that degrade to a no-op or a narrower error rather
@@ -5938,7 +5940,7 @@ to that branch's content commits. This section does not move the file's `anchor:
   does (T-0051), and its dedupe state is written to `<git-common-dir>/crew/notify`, shared by every
   worktree, not kept in the lane.
 - **DERIVED.** handoff-write keeps the literal own-or-unknown gate in its non-`main` branch
-  (`plugin/crew/hooks/scripts/handoff-write.sh:20-24`): there the resolved directory is the own
+  (`plugin/crew/hooks/scripts/handoff-write.sh:28-32`, and `crew_handoff_write.config_file`): there the resolved directory is the own
   `.crew/`, and `plugin/crew/tests/sabotage_resume.py` (a harness path) anchors on that text.
   The `.ps1` flavour's Int64/BigInteger `keepTranscripts` handling went with `handoff-write.ps1`
   (L-0867); at bdde58724 `handoff-write.sh` no longer reads a `keepTranscripts` config value at all (the key is one of the
@@ -5953,7 +5955,7 @@ to that branch's content commits. This section does not move the file's `anchor:
 - **DERIVED, re-read at bdde58724: the review-round-1 text this bullet carried is superseded.** The handoff path is no
   longer configurable: `crew_handoff_path` and the inherited-absolute-or-`..` handling are gone from `_common.sh`, and
   the hooks use the fixed `.work/HANDOFF.md` (`crew_state.CONTEXT_HANDOFF_PATH`; `plugin/crew/hooks/scripts/context-watch.sh:263-264`
-  `HANDOFF_NOTE`, `plugin/crew/hooks/scripts/handoff-write.sh:94` `HANDOFF`). The `.ps1` `Get-CrewHandoffPath` copies went
+  `HANDOFF_NOTE`, `plugin/crew/hooks/scripts/handoff-write.sh:66` and `crew_handoff_write.py:32` `HANDOFF`). The `.ps1` `Get-CrewHandoffPath` copies went
   with their files in L-0867. Held by `plugin/crew/tests/test_worktree_config_shell.py:687`
   (`test_handoff_path_is_constant`) and `:703` (`test_context_watch_names_the_fixed_handoff_path`).
 - **JUDGEMENT.** Still own-file only: the harness readers `verify-gate.*`, `scope-guard.*`,
@@ -6022,7 +6024,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   dispatch through `EXTRA_ACTIONS` in `plugin/crew/hooks/scripts/crew_autopilot.py`.
   `crew_autopilot_backlog.goal_run` marks `running`/`stopped`/`done` itself (`_marked`).
 - DERIVED. The PreCompact skeleton asks it and takes only an exact goal line:
-  `plugin/crew/hooks/scripts/handoff-write.sh:110-113` (the `handoff-write.ps1` flavour was deleted in L-0867).
+  `plugin/crew/hooks/scripts/crew_handoff_write.py:162` (`goal_line`, CLDDEV-335; the shell route adds no goal line).
 - JUDGEMENT. The function lives outside `crew_autopilot.py` (the spec names it
   `crew_autopilot.handoff_resume`) because that module sits at pylint's 3400-line limit.
 

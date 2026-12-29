@@ -38,6 +38,8 @@ _DYNAMIC_JOINS = {
     ("crew_migrate.py", "name"): ("pm-journal.md", "pm-standing.md"),  # JOURNAL_FILES
     ("crew_status.py", "name"): ("metrics.jsonl", "metrics.md"),  # _metrics_line, a read
     ("crew_autoclear_setup.py", "name"): ("config.json", "crew.json"),  # _REPO_CONFIG_NAMES, a read
+    # reset() and _age_out(): the per-session markers, removed at SessionStart
+    ("crew_handoff_read.py", "name"): (".handoff-requested-*", ".autoclear-sent-*", ".wrapup-escalated-*"),
     ("crew_ticket.py", "name"): ("config.json", "crew.json"),  # CONFIG_NAMES, an existence check
 }
 

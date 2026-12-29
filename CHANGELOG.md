@@ -45,6 +45,16 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.150: re-bump only - 2.0.159 follows main at 2.0.158 (CLDDEV-335)
+- crew 2.0.149: re-bump only - 2.0.150 carries the review fixes (CLDDEV-335)
+- crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
+- crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
+- crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+### Changed - crew 2.0.159: the handoff hooks do their work in Python (CLDDEV-335)
+
+- **Summary.** The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
+- `handoff-read.sh` and `handoff-write.sh` stay the hook entries and run `crew_handoff_read.py` / `crew_handoff_write.py`. The files written, the empty output and the exit code are the same as before.
+- The shell route covers a host where no Python can run the module, or a module that fails before its record step. It writes no PreCompact record and takes no claim.
 - crew 2.0.157: re-bump only - 2.0.158 bounds the reading of long words for the same change (CLDDEV-397)
 - crew 2.0.156: re-bump only - 2.0.157 follows the merge of main at 2.0.154 (CLDDEV-397)
 - crew 2.0.155: re-bump only - 2.0.157 makes the first check cheaper for the same change (CLDDEV-397)
