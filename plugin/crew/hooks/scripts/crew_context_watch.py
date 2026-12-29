@@ -4,8 +4,8 @@ context-watch.sh).
 
 context-watch.sh is still the hook entry. It decides whether this repo is one
 it acts in, keeps the route for a host with no python, and runs this with the
-hook payload on stdin and the arguments `root session stop_active config bash`:
-the shell's `$PWD`, the session id its own match read, whether its match saw
+hook payload on stdin, the repo root as its directory and the arguments
+`session stop_active config bash`: the session id its own match read, whether its match saw
 `stop_hook_active`, the repo config it resolved, and its `$BASH`.
 
 The exit status is the answer, and the shell turns it into the hook's own:
@@ -32,6 +32,10 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 ALLOW, BLOCK, MALFORMED = 0, 42, 43
 # The handoff path is fixed (crew_state.CONTEXT_HANDOFF_PATH).
 HANDOFF = ".work/HANDOFF.md"
+# Git Bash re-parses the arguments a native process hands it (an apostrophe or a
+# brace in a path is eaten), so the paths and the session travel in the
+# environment and the command line stays this one fixed text.
+_SEND = 'exec "$BASH" "$CW_SENDER" --root "$PWD" --session "$CW_SESSION"'
 _NO_CONFIG_READ = ("crew context-watch: python resolved but produced no config read (an unexpected interpreter "
                    "failure, not a malformed config) - context warnings are OFF this turn")
 
@@ -146,12 +150,14 @@ def log_trouble(message):
         say(b"context-watch: " + message)
 
 
-def run_auto_clear(bash, root, session_id):
+def run_auto_clear(bash, session_id):
     """auto-clear.sh writes its stdout (the `notify` JSON) straight to this
     hook's; only its stderr is captured."""
-    cmd = [crew_handoff_read._native(bash),  # pylint: disable=protected-access
-           os.path.join(SCRIPTS, "auto-clear.sh").replace("\\", "/"),
-           "--root", root, "--session", session_id]
+    cmd = [crew_handoff_read._native(bash), "-c", _SEND]  # pylint: disable=protected-access
+    os.environ["CW_SENDER"] = os.path.join(SCRIPTS, "auto-clear.sh").replace("\\", "/")
+    os.environ["CW_SESSION"] = session_id
+    if os.name == "nt":
+        os.environ.pop("PWD", None)  # inherited as G:/x; bash then spells it /g/x, as the shell did
     sys.stdout.flush()
     try:
         done = subprocess.run(cmd, stdout=None, stderr=subprocess.PIPE, check=False)
@@ -228,9 +234,10 @@ def marker_record(session_id, used, budget, source, trusted, why):
 
 
 def main(argv):
-    root, session_id, stop_active, config, bash = argv
+    session_id, stop_active, config, bash = argv
     sys.stderr.reconfigure(newline="\n")  # the shell's line ends, on Windows too
-    root = crew_handoff_read._native(root)  # pylint: disable=protected-access
+    # Asked of the OS, not passed in: nothing can re-parse it on the way.
+    root = os.getcwd()
     if os.name == "nt":
         root = root.replace("\\", "/")
     stop_active = stop_active == "1"
@@ -250,7 +257,7 @@ def main(argv):
     # on. Hand over to auto-clear, ask for nothing.
     if stop_active:
         if os.path.isfile(marker):
-            run_auto_clear(bash, root, session_id)
+            run_auto_clear(bash, session_id)
         return ALLOW
     if parsed_stop in ("True", "true"):
         return ALLOW
@@ -271,7 +278,11 @@ def main(argv):
     except OverflowError:
         say(_NO_CONFIG_READ)
         return ALLOW
-    if str(block.get("enabled", True)).lower() == "false":
+    enabled = str(block.get("enabled", True)).lower()
+    # The shell split "warnAt enabled reserve" on blanks and read the second
+    # field off the first line, so a padded "false " is still off.
+    words = f'{block.get("warnAt", 0.4)} {enabled} {reserve}'.replace("\r", "").split("\n")[0]
+    if enabled == "false" or re.findall(r"[^ \t]+", words)[1:2] == ["false"]:
         return ALLOW
     try:
         used, source, budget, over, pct, trusted, why = scan(
@@ -296,7 +307,7 @@ def main(argv):
                     + b". Fix exactly that, run /crew:handoff --wrap-up again, end the turn.")
                 return BLOCK
         # Already asked about. Never block twice for one crossing.
-        run_auto_clear(bash, root, session_id)
+        run_auto_clear(bash, session_id)
         return ALLOW
     if over == 0:
         return ALLOW

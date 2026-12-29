@@ -43,14 +43,16 @@ def _scripts(tmp_path, module=None):
     return scripts
 
 
-def _run(tmp_path, root, scripts, active=False, env_extra=None):
-    payload = {"session_id": "s1", "cwd": str(root), "transcript_path": str(tmp_path / "t.jsonl"),
+def _run(tmp_path, root, scripts, active=False, env_extra=None, session="s1"):
+    payload = {"session_id": session, "cwd": str(root), "transcript_path": str(tmp_path / "t.jsonl"),
                "stop_hook_active": active}
     env = crew_fixtures.isolated_home_env(tmp_path / "home")
     env["CLAUDE_PROJECT_DIR"] = str(root)
     env.pop("CREW_PYTHON", None)
     env.update(env_extra or {})
-    return subprocess.run([_BASH, str(scripts / "context-watch.sh").replace("\\", "/")], cwd=str(root),
+    # In the environment, not argv: Git Bash re-parses the arguments python hands it.
+    env["CW_HOOK"] = str(scripts / "context-watch.sh").replace("\\", "/")
+    return subprocess.run([_BASH, "-c", 'exec "$BASH" "$CW_HOOK"'], cwd=str(root),
                           env=env, input=json.dumps(payload).encode("utf-8"), capture_output=True,
                           check=False, timeout=120)
 
@@ -97,3 +99,38 @@ def test_a_malformed_context_value_names_the_file(tmp_path):
 
     assert done.returncode == 0, done.stderr
     assert done.stderr.startswith(b"crew context-watch: .crew/config.json's \"context\" value is malformed")
+
+
+# Git Bash re-parses the arguments a native process hands it: an apostrophe or a
+# brace in one is eaten or expanded on the way (Windows).
+_RECORDER = '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > .crew/asked\n'
+
+
+@pytest.mark.parametrize("name", ["o'brien", "a{b,c}d", "{x}"])
+@pytest.mark.parametrize("active", [True, False], ids=["continuation", "asked-already"])
+def test_auto_clear_gets_an_awkward_root_session_and_script_path_intact(tmp_path, name, active):
+    base = tmp_path / name
+    base.mkdir()
+    root = _repo(base)
+    scripts = _scripts(base)
+    (scripts / "auto-clear.sh").write_text(_RECORDER, encoding="utf-8", newline="\n")
+    session = "s'{1,2}"
+    key = "s__1_2_"
+    (root / ".crew" / f".handoff-requested-{key}").write_text("{}", encoding="utf-8")
+
+    done = _run(base, root, scripts, active=active, session=session)
+
+    assert (done.returncode, done.stderr) == (0, b"")
+    args = (root / ".crew" / "asked").read_text(encoding="utf-8").split("\n")
+    assert (args[0], args[2], args[3]) == ("--root", "--session", session), args
+    assert args[1].endswith(f"{name}/repo"), args
+
+
+@pytest.mark.parametrize("value", ["false", "false ", " false", "False\t", "false\n"])
+def test_a_padded_false_still_turns_the_watcher_off(tmp_path, value):
+    root = _repo(tmp_path, config=json.dumps({"context": {"enabled": value, "warnAt": 0.8}}))
+
+    done = _run(tmp_path, root, _scripts(tmp_path))
+
+    assert (done.returncode, done.stderr) == (0, b"")
+    assert not (root / ".crew" / _MARKER).exists()

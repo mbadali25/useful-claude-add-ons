@@ -174,7 +174,7 @@ cd "${CWD_RAW:-${CLAUDE_PROJECT_DIR:-.}}" 2>/dev/null || exit 0
 # python can run.
 cw_python() {  # $1 = stop_active, $2 = the repo config; stdin is the payload
   crew_py_script "$DIR/crew_context_watch.py" CW_SCRIPT
-  "$PY" -I -X utf8 "$CW_SCRIPT" "$PWD" "$SESSION_ID" "$1" "$2" "$BASH"
+  "$PY" -I -X utf8 "$CW_SCRIPT" "$SESSION_ID" "$1" "$2" "$BASH"
 }
 
 if [ "$STOP_ACTIVE" = 1 ]; then

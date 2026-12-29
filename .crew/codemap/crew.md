@@ -357,7 +357,7 @@ rounds reason fires only through autopilot.
 
 **Context-watch's forced-continuation marker is now session-scoped, not
 repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68` defines
-`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:246-247` the
+`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:253-254` the
 `marker` and `sent` names — all keyed on
 the session key, so two concurrent sessions on the same repo no longer share
 one marker (a correction to the previous anchor's description, which had a
@@ -940,10 +940,10 @@ citations taken with `grep -n` there.
   binding or the sender's claim; `plugin/crew/hooks/scripts/auto-clear.sh:260` also prints it as a
   `systemMessage` (the `auto-clear.ps1` flavour that read `wrapUp` natively was deleted in L-0867).
 - DERIVED: context-watch sends `wrapup_message` (`crew_autocycle.py:510`) instead of the one
-  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:307-310`; the `autoWrapUp` switch
+  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:318-321`; the `autoWrapUp` switch
   is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the watcher has a single text left; the
   `context-watch.ps1` flavour was deleted in L-0867), and in the marker branch escalates a failed
-  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:248`, check at `:291-294`);
+  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:255`, check at `:302-305`);
   the CLI verbs are `_wrapup_cli` (`crew_autocycle.py:1339`).
   SessionStart removes the claim (`plugin/crew/hooks/scripts/crew_handoff_read.py:103` `reset`, and the same reset at
   `plugin/crew/hooks/scripts/handoff-read.sh:24` when no python runs, CLDDEV-335).
