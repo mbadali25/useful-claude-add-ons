@@ -39,12 +39,12 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 import sabotage_bound
+import sabotage_ported
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 WATCH_SH = os.path.join(SCRIPTS, "context-watch.sh")
 CLEAR_SH = os.path.join(SCRIPTS, "auto-clear.sh")
-READ_SH = os.path.join(SCRIPTS, "handoff-read.sh")
 CYCLE = os.path.join(SCRIPTS, "crew_autocycle.py")
 CONTEXT = os.path.join(SCRIPTS, "crew_context.py")
 _T = "tests/test_auto_cycle.py::"
@@ -60,10 +60,8 @@ AUTOCYCLE_MUTATIONS = (
      "  local key=\"${1//[^A-Za-z0-9_-]/_}\"\n",
      "  local key=\"${1//[^A-Za-z0-9_]/_}\"\n",
      _T + "test_the_session_key_is_the_same_in_every_flavour[sh]"),
-    ("one bash SessionStart re-arms every session", READ_SH,
-     "rm -f \".crew/.handoff-requested-${KEY}\" \".crew/.autoclear-sent-${KEY}\"\n",
-     "rm -f .crew/.handoff-requested-* .crew/.autoclear-sent-*\n",
-     _T + "test_one_sessions_start_does_not_rearm_another[sh]"),
+    # handoff-read's reset, shell today and python once ported (CLDDEV-335).
+    *sabotage_ported.READ_RESET.entries(),
     # --- once per crossing, stop_hook_active ---------------------------------
     ("bash re-arms without the reading ever dropping", WATCH_SH,
      "  if [ \"${OVER:-0}\" -eq 0 ] && [ \"$SOURCE\" = \"exact\" ]; then\n",
