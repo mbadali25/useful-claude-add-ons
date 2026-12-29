@@ -124,7 +124,6 @@ import base64
 import collections
 import fnmatch
 import hashlib
-import itertools
 import json
 import os
 import re
@@ -2507,27 +2506,71 @@ def _find_commands(args):
         yield moves, words
 
 
-def _find_fills(argv, env):
-    """The finding for `aws` or `az` whose operation is a name `find` fills in, or None."""
+# The options `az` takes between any two words of a command; the valued ones take the next word.
+_AZ_SWITCHES = ("--debug", "--verbose", "--only-show-errors")
+_AZ_VALUED = ("--output", "--query", "--subscription")
+
+
+def _abbreviates(word, options):
+    return len(word) > 3 and any(option.startswith(word) for option in options)
+
+
+def _operation_words(cloud, args):
+    """The words of `aws` or `az` that name the operation, in one pass: each CLI's options that may stand
+    among them are stepped over, abbreviated ones too. `az`'s end at the first option of the command's own."""
+    valued = _AWS_VALUE_OPTS | {"--cli-error-format"} if cloud == "aws" else _AZ_VALUED
+    words, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif not arg.startswith("-"):
+            words.append(arg)
+            if cloud == "aws" and len(words) == 2:
+                break
+        elif arg == "-o" and cloud == "az" or _abbreviates(arg, valued):
+            skip = True
+        elif cloud == "az" and not (_abbreviates(arg, _AZ_SWITCHES) or arg.startswith("-o")
+                                    or "=" in arg and _abbreviates(arg.partition("=")[0], _AZ_VALUED)):
+            break
+    return words
+
+
+# What `{}` is called in PowerShell text, where braces are a script block and would be read away.
+_FOUND = "crew-found-file"
+
+
+def _filled_by_find(finding, argv):
+    """`finding`, made destructive when its `aws` or `az` operation is written as `{}`, which `find` fills
+    with a file name. `argv` is what `find` runs; a command read out of its script text has its own words."""
+    if finding.cloud not in ("aws", "az") or finding.destructive:
+        return finding
+    words = argv if finding.text == " ".join(argv) else finding.text.split()
+    if not any("{}" in word or _FOUND in word for word in _operation_words(finding.cloud, words[1:])):
+        return finding
+    text = finding.text.replace(_FOUND, "{}")
+    return finding._replace(rule="cloudDestructive", destructive=True,
+                            what=f"{text} (run by find, which fills in the operation from a file name, "
+                                 "so it is not known)")
+
+
+def _stdin_reader(argv):
+    """A name for the kind of shell or SQL client that would read the line's stdin, or None for any other
+    program. One reading of a kind judges the text for every other of that kind."""
     head, args = _head_name(argv[0]), argv[1:]
-    if head == "aws":
-        words = _aws_words(args)[:2]
-    elif head == "az":
-        words = list(itertools.takewhile(lambda word: not word.startswith("-"), args))
-    else:
-        return None
-    if not any("{}" in word for word in words):
-        return None
-    text = " ".join(argv)
-    identity = (_aws_identity if head == "aws" else _az_identity)(args, env)
-    return Finding("cloudDestructive", text, f"{text} (run by find, which fills in the operation from a file name, "
-                   "so it is not known)", head, True, identity)
+    if head == "busybox" and args:
+        head, args = _head_name(args[0]), args[1:]
+    if head in _SHELLS:
+        has_c, positional = _shell_args(args)
+        return None if has_c or positional else "shell"
+    if head in _PWSH:
+        return "pwsh" if _pwsh_payload(args) in (None, "-") else None
+    return head if head in SQL_CLIENTS else None
 
 
 def _find_findings(args, stdin, env, shell, depth, ctx, seq):
     """What `find` is told to run, each command judged as one typed on the line.
     `sed` and `awk` named outright are `_find_seds`' to read."""
-    out, seen = [], set()
+    out, seen, read = [], set(), set()
     for moves, words in _find_commands(args):
         _tick()
         head = _head_name(words[0])
@@ -2539,15 +2582,20 @@ def _find_findings(args, stdin, env, shell, depth, ctx, seq):
         argv = _unwrap(words, local_env, fed, ctx)
         if not argv:
             continue
-        found = _classify(argv, None if fed else stdin, local_env, shell, depth, ctx, seq,
+        # The script on stdin is read once per kind of reader, so many readers cost no more than one.
+        kind = _stdin_reader(argv)
+        if _head_name(argv[0]) in _PWSH:
+            argv = [word.replace("{}", _FOUND) for word in argv]
+        found = _classify(argv, None if fed or kind in read else stdin, local_env, shell, depth, ctx, seq,
                           fed[-1] if fed else False)
-        extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed else _find_fills(argv, local_env)
+        if kind and not fed:
+            read.add(kind)
+        extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed else None
         if extra is not None and not any(f.destructive for f in found):
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
-        if found:
-            stdin = None  # read once, however many commands could read it
-            if moves:
-                _moved(ctx)
+        found = [_filled_by_find(f, argv) for f in found]
+        if found and moves:
+            _moved(ctx)
         out.extend(found)
     return out
 
@@ -4009,6 +4057,20 @@ def _log(root, row):
         pass
 
 
+# The most of one command `guard.log` repeats over that command's rows, in characters (CLDDEV-396: a line
+# of many commands has as many rows, and each held the whole line).
+LOG_COMMAND_CHARS = 1_000_000
+
+
+def _log_rows(root, now, rows, command):
+    """One row per finding. The first always holds the command; later ones while the budget lasts."""
+    left = LOG_COMMAND_CHARS
+    for number, (rule, policy, decision, target) in enumerate(rows):
+        left -= len(command)
+        shown = command if not number or left >= 0 else "(command in this call's first row)"
+        _log(root, (now, rule, policy, decision, target, shown))
+
+
 def _emit(decision, reason, message=""):
     """ONE JSON object on stdout, or nothing. `allow` and None both print no
     decision; `message` is a `systemMessage` the user sees, which carries no
@@ -4169,8 +4231,7 @@ def main():
                       "refusing rather than letting it through unjudged.")
         return 0
     now = str(int(time.time()))
-    for rule, policy, decision, target in result["rows"]:
-        _log(root, (now, rule, policy, decision, target, command))
+    _log_rows(root, now, result["rows"], command)
     for line in result["audit"]:
         sys.stderr.write(f"{line}\n")  # beside the on-screen note and the guard.log row
     reason = result["reason"]

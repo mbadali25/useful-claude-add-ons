@@ -124,6 +124,67 @@ def test_must_pass(line, shell):
 
 
 @pytest.mark.parametrize("line", [
+    "find . -exec az group --debug {} -n g \\;",
+    "find . -exec az --debug group {} -n g \\;",
+    "find . -exec az group --only-show-errors {} \\;",
+    "find . -exec az group --verb {} \\;",
+    "find . -exec az group --subscription s {} \\;",
+    "find . -exec az -o table group {} \\;",
+    "find . -exec az group --query=x {} \\;",
+    "find . -exec sudo az group --debug {} \\;",
+    "find . -exec aws --debug s3 {} \\;",
+    "find . -exec aws s3 --region r {} \\;",
+    "find . -exec aws s3 --reg r {} \\;",
+    "find . -exec aws s3 --cli-error-format x {} \\;",
+    "find . -exec sh -c 'aws s3 {} s3://b' \\;",
+    "find . -exec bash -c 'az group --debug {}' \\;",
+    "find . -exec pwsh -c 'aws ec2 {}' \\;",
+])
+def test_an_operation_written_as_braces_is_refused(line):
+    assert "cloudDestructive" in _destructive(line), line
+
+
+# A script on the line's stdin is judged whatever `find` ran before the command that reads it.
+@pytest.mark.parametrize("earlier", [
+    "aws s3 ls", "bash -n {}", "sh -c 'aws s3 ls'", "psql -c 'select 1'", "az vm list", "ssh host true",
+    "git push --force",
+])
+@pytest.mark.parametrize("reader", ["sh", "bash", "busybox sh", "sudo sh"])
+def test_a_piped_script_is_judged_after_an_earlier_command(earlier, reader):
+    line = f"echo 'aws s3 rb s3://b' | find . -exec {earlier} \\; -exec {reader} \\;"
+    assert any(f.what.startswith("aws s3 rb") or f.text.startswith("aws s3 rb")
+               for f in cloud_guard.scan("bash", line)), line
+
+
+def test_piped_sql_is_judged_after_an_earlier_client():
+    line = "echo 'drop table t' | find . -exec mysql -e 'select 1' \\; -exec psql db \\;"
+    assert "sqlDestructive" in _destructive(line)
+
+
+def test_a_long_command_is_not_repeated_into_every_log_row(tmp_path):
+    (tmp_path / ".crew").mkdir()
+    command = "find . " + "".join(f"-exec aws s3 rm s3://b/k{n} \\; " for n in range(5000))
+    rows = [("cloudDestructive", "-", "deny", "aws s3 rm")] * 5000
+    cloud_guard._log_rows(str(tmp_path), "1", rows, command)  # pylint: disable=protected-access
+    log = (tmp_path / ".crew" / "guard.log").read_text(encoding="utf-8")
+    assert len(log.splitlines()) == 5000 and command in log.splitlines()[0]
+    assert len(log) < 2 * cloud_guard.LOG_COMMAND_CHARS
+
+
+def test_an_ordinary_command_is_in_every_log_row(tmp_path):
+    (tmp_path / ".crew").mkdir()
+    rows = [("cloudDestructive", "-", "deny", "aws s3 rm")] * 3
+    cloud_guard._log_rows(str(tmp_path), "1", rows, "aws s3 rm x")  # pylint: disable=protected-access
+    assert (tmp_path / ".crew" / "guard.log").read_text(encoding="utf-8").count("aws s3 rm x") == 3
+
+
+@pytest.mark.parametrize("line", [
+    "find . -exec az storage blob upload --debug -f {} -n {} \\;",
+    "find . -exec az deployment group create --verbose -f {} \\;",
+    "find . -exec az vm list -o table --query {} \\;",
+    "find . -exec aws s3 cp --debug {} s3://b/ \\;",
+    "find . -exec aws s3 cp --region r {} s3://b/ \\;",
+    "find . -exec sh -c 'aws s3 cp {} s3://b/' \\;",
     "find . -exec aws s3 cp {} s3://b/{} \\;",
     "find . -exec aws s3 cp {} s3://b/ \\;",
     "find . -exec az storage blob upload -f {} -n {} \\;",

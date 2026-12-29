@@ -496,7 +496,7 @@ Since crew 1.3.312 reading the machine config beside `git ls-tree`, or a `git gr
 
 **What `awk` is told to run is judged (crew 2.0.143, CLDDEV-393).** A command an `awk` program hands to the shell, through `system` or a pipe, is judged as that command typed on its own; a part made while `awk` runs counts as a variable. It is refused when the command itself is made that way, when a shell is handed text to run, or when crew cannot read a program that may start a command. A line that hands `awk` more than crew reads, or than it reads in the time it allows, is refused. Field printing, sums, filters and programs read from a file are judged as before.
 
-**What `find` is told to run is judged (crew 2.0.150, CLDDEV-396).** A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own. An `aws` or `az` operation that is a found file's name is refused. Running the found files themselves is not judged.
+**What `find` is told to run is judged (crew 2.0.154, CLDDEV-396).** A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own. An `aws` or `az` operation written as `{}` is refused.
 
 **Assigned and dot-sourced PowerShell calls are judged (crew 2.0.121, CLDDEV-387).** `$x = <command>` and `. <command>` are judged as the command is on its own, for `aws`, `az`, `Remove-Az*`, the listed AWS PowerShell removals, the SQL clients and `gh pr merge --admin`. Read-only calls, quoted and commented text, dot-sourced `.ps1` scripts and help, dry-run and `-WhatIf` forms are not held. The guard also reads past the value of `aws --cli-error-format`. No config key.
 

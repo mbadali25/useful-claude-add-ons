@@ -45,15 +45,17 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.150: re-bump only - follows open PR #1074, so CLDDEV-396 ships as 2.0.154
 - crew 2.0.146: re-bump only - main took 2.0.147, so CLDDEV-370 ships as 2.0.148
 - crew 2.0.145: re-bump only - 2.0.146 follows the merge of main at 2.0.144 (CLDDEV-370)
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
 
-### crew 2.0.150: the cloud guard judges what `find` runs (CLDDEV-396)
+### crew 2.0.154: the cloud guard judges what `find` runs (CLDDEV-396)
 
 - A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own.
-- An `aws` or `az` operation that is a found file's name is refused.
+- An `aws` or `az` operation written as `{}` is refused.
+- `guard.log` no longer repeats a very long command in every row.
 
 ### crew 2.0.148: searching for the verify trust settings is not changing them (CLDDEV-370)
 
