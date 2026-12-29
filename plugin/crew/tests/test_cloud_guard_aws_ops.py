@@ -7,13 +7,18 @@ driver only: the wrappers are `test_cloud_guard.py`'s subject. Nothing here runs
 aws or PowerShell -- the guard only reads the command text.
 """
 # pylint: disable=protected-access
+import json
 import os
+import sys
 
 import pytest
 
 import test_cloud_guard as base
 
 import cloud_ops_mutations
+
+sys.path.insert(0, base._SCRIPTS)
+import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
 
 CMDLETS = (
     "Remove-S3Object", "Remove-S3Bucket", "Remove-EC2Instance", "Remove-EC2Volume",
@@ -171,8 +176,19 @@ def test_an_added_operation_fed_by_xargs_is_refused_under_block(tmp_path, comman
     base._block("python", tmp_path, ("", "Bash", command, "cloudDestructive"))
 
 
+def _flag_cases():
+    block, allow = [], []
+    for tool in TOOLS:
+        for service, verb in OPERATIONS:
+            real = f"aws {service} {verb}"
+            allow += [(tool, f"{real} --help"), (tool, f"{real} --x y --help"),
+                      (tool, f"{real} --help --x y")]
+            block += [(tool, f"{real} --x=--help"), (tool, f"{real} --help; {real} --x y")]
+    return block, allow
+
+
 BLOCK, ALLOW = _cases()
-for _more in (_whatif_cases(), _help_cases()):
+for _more in (_whatif_cases(), _help_cases(), _flag_cases()):
     BLOCK += _more[0]
     ALLOW += _more[1]
 
@@ -212,6 +228,64 @@ def test_an_added_operation_is_never_judged_more_leniently(tmp_path, name, tool,
                                                           config, want):
     base._identity("python", tmp_path, (name, tool, command, config, base.PERMISSIVE_GLOBAL,
                                         {}, want, "cloudIdentity"))
+
+
+# A question about an added operation must not stop the second read, which
+# finds the refusal that stands behind a PowerShell comment.
+BEHIND = "Write-Output ${b}#; git push --force origin main"
+
+
+@pytest.mark.parametrize("policy", ("ask", "allow"))
+@pytest.mark.parametrize("first", ("aws ec2 deregister-image --image-id ami-1",
+                                   "Remove-S3Object -BucketName b -Key k"))
+def test_an_added_question_does_not_skip_the_second_read(tmp_path, first, policy):
+    config = {"guards": {"cloudGuard": "block", "cloudDestructive": policy}}
+    base._identity("python", tmp_path, ("", "PowerShell", f"{first}\n{BEHIND}", config,
+                                        base.PERMISSIVE_GLOBAL, {}, "deny", "forcePush"))
+
+
+def _corpus():
+    rows = set(BLOCK) | set(ALLOW) | {("Bash", command) for command in FED + FED_PLAIN}
+    for table in (base.MUST_BLOCK, base.MUST_ALLOW, base.IDENTITY):
+        rows |= {(row[1], row[2]) for row in table}
+    for first in ("aws ec2 deregister-image --image-id a", "Remove-S3Object -Key k"):
+        for other in (BEHIND, "git push --force origin main", "terraform destroy",
+                      "aws s3 rb s3://b --force", "Write-Output (1)#'\ngit push -f\n# '"):
+            rows |= {("PowerShell", f"{first}\n{other}"), ("Bash", f"{first}; {other}"),
+                     ("PowerShell", f"{other}\n{first}")}
+    return sorted(rows)
+
+
+@pytest.mark.parametrize("policy", ("block", "ask", "allow"))
+def test_no_command_is_judged_more_leniently_than_without_the_additions(tmp_path, monkeypatch,
+                                                                       policy):
+    guard = cloud_guard
+    for name in [n for n in os.environ if n.startswith(("AWS_", "AZURE_", "CREW_")) or n == "CI"]:
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(guard.crew_config, "GLOBAL_CONFIG_PATH", str(tmp_path / "none.json"))
+    repos = []
+    for name, cloud in (("open", {}), ("pinned", {"awsProfiles": ["dev"], "awsRegions": ["eu-*"]})):
+        (tmp_path / name / ".crew").mkdir(parents=True)
+        (tmp_path / name / ".crew" / "config.json").write_text(json.dumps(
+            {"guards": {"cloudGuard": "block", "cloudDestructive": policy,
+                        "terraformApply": policy, "sqlDestructive": policy},
+             "cloud": cloud}), encoding="utf-8")
+        repos.append(str(tmp_path / name))
+    modes = (("block", "default"), ("block", "bypassPermissions"), ("report", "default"))
+    weaker = []
+    for tool, command in _corpus():
+        for root in repos:
+            for mode, permission in modes:
+                data = {"cwd": root, "permission_mode": permission}
+                got = guard.evaluate(root, tool, command, data, mode)
+                if not guard._ADDED["seen"]:
+                    continue  # nothing added was read: this is the only verdict there is
+                monkeypatch.setitem(guard._ADDED, "on", False)
+                without = guard._evaluate_read(root, tool, command, data, mode)
+                monkeypatch.setitem(guard._ADDED, "on", True)
+                if guard._strictness(got) < guard._strictness(without):
+                    weaker.append((tool, command, mode, permission))
+    assert not weaker, weaker[:5]
 
 
 def test_every_mutation_names_one_place_in_the_guard():

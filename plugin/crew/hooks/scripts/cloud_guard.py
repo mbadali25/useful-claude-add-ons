@@ -1559,6 +1559,10 @@ _AWSPS_REMOVES = frozenset((
     "request-kmskeydeletion", "remove-rdsdbinstance", "remove-rdsdbcluster",
     "remove-ddbtable", "remove-cfnstack", "remove-lmfunction",
     "remove-secsecret"))
+# CLDDEV-377's additions. `evaluate` reads a command with them `on` and, when
+# one was read (`seen`), again with them off -- which is the guard as it was
+# without them -- and answers with the stricter of the two.
+_ADDED = {"on": True, "seen": False}
 # The CLI takes its global flags out from anywhere on the line, so any of them
 # may stand beside `<operation> help`. A valued one takes the next word with it.
 _AWS_HELP_VALUED = _AWS_VALUE_OPTS | frozenset(("--cli-error-format",))
@@ -1588,15 +1592,18 @@ def _aws_added(args):
     if len(words) < 2:
         return False
     service, verb = words[0].lower(), words[1].lower()
-    return (verb.startswith(_AWS_BATCH_PREFIX)
-            or (service, verb) in _AWS_OTHER_DESTRUCTIVE)
+    added = _ADDED["on"] and (verb.startswith(_AWS_BATCH_PREFIX)
+                              or (service, verb) in _AWS_OTHER_DESTRUCTIVE)
+    _ADDED["seen"] = _ADDED["seen"] or added
+    return added
 
 
 def _aws_only_prints(args):
-    """True when the CLI prints and calls nothing: a skeleton, or one `help`
-    after the operation with nothing but global flags around it.
-    `--image-id help` and `--region help` are values, and those run."""
-    if "--" not in args and any(a.split("=", 1)[0] == "--generate-cli-skeleton"
+    """True when the CLI prints and calls nothing: a skeleton, a `--help`
+    word, or one `help` after the operation with nothing but global flags
+    around it. `--image-id help` and `--region help` are values, and those
+    run."""
+    if "--" not in args and any(a == "--help" or a.split("=", 1)[0] == "--generate-cli-skeleton"
                                 for a in args):
         return True
     seen, helps, index = 0, 0, 0
@@ -2487,8 +2494,6 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     if head == "aws":
         what = _aws_destructive(args)
         identity = _aws_identity(args, env)
-        if what and _aws_added(args):
-            identity = dict(identity, added=True)
         out.append(Finding("cloudDestructive" if what else IDENTITY_RULE,
                            text, what or "aws " + " ".join(_aws_words(args)[:2]),
                            "aws", bool(what), identity))
@@ -2510,7 +2515,8 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
                                        "context, which this guard does not "
                                        "read"}))
         return out
-    if head in _AWSPS_REMOVES:
+    if _ADDED["on"] and head in _AWSPS_REMOVES:
+        _ADDED["seen"] = True
         if _awsps_runs_nothing(args):
             return out
         out.append(Finding("cloudDestructive", text, argv[0], "awsps", True,
@@ -2610,13 +2616,6 @@ _TF_WORKSPACE_READS = frozenset(("list", "show"))
 # else in the executable position under `xargs`/`parallel` -- `%`, a quote-
 # built word, a variable -- is not known to name a harmless command.
 _LITERAL_EXE_RE = re.compile(r"^[A-Za-z0-9_./~\\][A-Za-z0-9_.+:/\\~-]*$")
-
-
-def _added_finding(finding):
-    """True for a finding CLDDEV-377 introduced: an AWS operation it added to
-    the destructive ones, or an AWS cmdlet. Such a finding may only add a
-    refusal, so it never stands in for another one."""
-    return finding.cloud == "awsps" or bool((finding.identity or {}).get("added"))
 
 
 def _fed_finding(argv, env, via, placeholders, ctx=None):
@@ -2868,14 +2867,6 @@ def identity_verdict(finding, pins, problem):
     ident = finding.identity or {}
     if problem:
         return "unknown", f"crew could not read the identity pins: {problem}"
-    if ident.get("added"):
-        # Never more lenient than before the operation was listed: a region
-        # or profile that was refused stays refused, not asked about.
-        earlier = identity_verdict(
-            finding._replace(destructive=False, identity=dict(ident, added=False)),
-            pins, problem)
-        if earlier[0] == "deny":
-            return earlier
     if finding.cloud in ("azps", "awsps"):
         return "unknown", ident.get("unknown", "")
     pinned_any = any(pins[key] for key in pins)
@@ -3299,7 +3290,7 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # cmdlet's name in a list or a hashtable removes nothing.
             found = [f for f in found if f.cloud != "awsps"]
         if extra is not None and not any(
-                f.destructive and not _added_finding(f) and (f.scope or {}).get("op")
+                f.destructive and (f.scope or {}).get("op")
                 != OP_UNREADABLE_LINE for f in found):
             # The fed finding carries the identity too, so the read-only
             # identity row it replaces would only say the same thing twice.
@@ -3528,6 +3519,36 @@ def _read_again(judge, command, seen, started):
 
 
 def evaluate(root, tool_name, command, data=None, mode="block"):
+    """The verdict on one tool call: the stricter of the one without CLDDEV-377's
+    additions and the one with them, so an addition can only tighten. A command
+    that names none of them is read once."""
+    _ADDED.update(on=True, seen=False)
+    full = _evaluate_read(root, tool_name, command, data, mode)
+    if not _ADDED["seen"]:
+        return full
+    _ADDED["on"] = False
+    try:
+        base = _evaluate_read(root, tool_name, command, data, mode)
+    finally:
+        _ADDED["on"] = True
+    return _stricter(base, full)
+
+
+def _stricter(base, full):
+    """The stricter result (deny, then ask, then allow). On a refusal or a
+    question both reach, what each said is kept, so neither goes unread."""
+    if _strictness(base) != _strictness(full):
+        return max(base, full, key=_strictness)
+    if not _strictness(full):
+        return full
+    merged = dict(full, rows=full["rows"] + [row for row in base["rows"] if row not in full["rows"]])
+    for key in ("reason", "note"):
+        if base[key] not in full[key]:
+            merged[key] = " | ".join(part for part in (full[key], base[key]) if part)
+    return merged
+
+
+def _evaluate_read(root, tool_name, command, data, mode):
     """`_judged`'s verdict. Where it lets a command through, the command is
     judged once more with PowerShell comments blanked, and a stricter verdict
     of that judgement is the answer: it can only add."""

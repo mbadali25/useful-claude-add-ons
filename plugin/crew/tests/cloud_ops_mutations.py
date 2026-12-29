@@ -14,7 +14,6 @@ GUARD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _T = "tests/test_cloud_guard_aws_ops.py"
 _BLOCK = _T + "::test_must_block"
 _ALLOW = _T + "::test_must_allow"
-_IDENT = _T + "::test_an_added_operation_is_never_judged_more_leniently"
 
 CLOUD_OPS_MUTATIONS = (
     ('cloud guard: aws batch-delete-* no longer destructive', GUARD,
@@ -35,9 +34,6 @@ CLOUD_OPS_MUTATIONS = (
     ('cloud guard: aws skeleton destructive', GUARD,
      '"--generate-cli-skeleton"',
      '"--generate-cli-skeleton-x"', _ALLOW),
-    ('cloud guard: an added operation judged looser than before', GUARD,
-     '        if earlier[0] == "deny":\n',
-     '        if False:\n', _IDENT),
     ('cloud guard: a quoted cmdlet name read as a call', GUARD,
      '            found = [f for f in found if f.cloud != "awsps"]\n',
      '            pass\n', _ALLOW),
@@ -51,7 +47,7 @@ CLOUD_OPS_MUTATIONS = (
      '        if plain == "--" or plain.startswith("--%"):\n',
      '        if False:\n', _BLOCK),
     ('cloud guard: AWS PowerShell removals no longer recognised', GUARD,
-     '    if head in _AWSPS_REMOVES:\n',
+     '    if _ADDED["on"] and head in _AWSPS_REMOVES:\n',
      '    if head in ():\n', _BLOCK),
     ('cloud guard: AWS PowerShell -WhatIf destructive', GUARD,
      '        if _awsps_runs_nothing(args):\n',
@@ -80,7 +76,10 @@ CLOUD_OPS_MUTATIONS = (
     ('cloud guard: -WhatIf: $true written apart not read', GUARD,
      '            value = args[index + 1].lower() if index + 1 < len(args) else ""\n',
      '            pass\n', _ALLOW),
-    ('cloud guard: an added finding hides an unreadable fed line', GUARD,
-     'f.destructive and not _added_finding(f) and',
-     'f.destructive and', _T + "::test_an_unreadable_fed_line_stays_refused"),
+    ('cloud guard: the verdict without the additions is not asked', GUARD,
+     '    return _stricter(base, full)\n',
+     '    return full\n',
+     _T + "::test_an_added_question_does_not_skip_the_second_read"),
+    ('cloud guard: aws --help destructive', GUARD,
+     'a == "--help" or ', '', _ALLOW),
 )

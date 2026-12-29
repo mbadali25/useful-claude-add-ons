@@ -99,7 +99,7 @@ literal `--help` is not judged.
 Not destructive, so not refused: `aws … --dry-run` / `--dryrun`, `Remove-Az*
 -WhatIf`, and `terraform apply -help`. For the added AWS operations also `help`
 after the operation (global flags may stand beside it) and
-`--generate-cli-skeleton`; for the added AWS cmdlets `-?`, `-WhatIf` (shortened
+`--help` or `--generate-cli-skeleton`; for the added AWS cmdlets `-?`, `-WhatIf` (shortened
 spellings and `:$true` included, `:$false` is not) and the name written as a
 quoted string. SQL is read in the client's own dialect —
 PostgreSQL for `psql` (a backslash is a plain character except in `E'…'`),
