@@ -10,7 +10,7 @@ that; everything else here is ordinary unit coverage.
 
 The rest of this file covers the three things the guided-config work added:
 `explain_config` (the value AND the layer that decided it), `inspect_global`
-(what `/crew:upgrade` reports, writing nothing), and the global writer, whose
+(what the config upgrade reports, writing nothing), and the global writer, whose
 three guarantees -- merge, refuse a repo key, mark a widening of
 `pm.authority` -- are enforced in code and tested here rather than trusted to
 prose.
@@ -561,7 +561,7 @@ def test_an_upgraded_repo_with_no_global_file_still_resolves_the_default(
     assert resolved["qa"]["order"] == crew_state.QA_DEFAULTS["order"]
     assert resolved["dev"]["provider"] == crew_state.DEV_DEFAULTS["provider"]
 
-    # And the trigger that would send someone back to `/crew:upgrade` does
+    # And the trigger that would send someone back to the config upgrade does
     # not fire on a config this migration already brought current --
     # `upgradeNeeded` is `schema < SCHEMA_CURRENT` alone, never a key-set
     # comparison, so a globally-settable leaf this run chose not to write
@@ -780,7 +780,7 @@ def test_explain_credits_no_layer_for_a_value_the_filter_dropped(
 
 def test_an_empty_dict_in_the_repo_does_not_claim_a_global_value(
         tmp_path, monkeypatch):
-    """The live defect. `/crew:upgrade` writes `dev.roles: {}` into every
+    """The live defect. The config upgrade writes `dev.roles: {}` into every
     repo it migrates, so the repo MENTIONS the key while supplying nothing:
     `merge_defaults` iterates `supplied.items()`, and an empty dict
     contributes no keys, so the global value survives untouched.
@@ -1029,7 +1029,7 @@ def test_explain_works_with_no_repo_at_all(tmp_path, monkeypatch):
     assert got["pm.authority"] == ("act", "global")
 
 
-# --- inspect_global: what /crew:upgrade reports -----------------------------
+# --- inspect_global: what the config upgrade reports -----------------------------
 
 
 def _kinds(root, path):
@@ -1060,7 +1060,7 @@ def test_inspect_reports_repo_keys_and_an_inert_schema(tmp_path, monkeypatch):
 
 
 def test_inspect_never_writes_anything(tmp_path, monkeypatch):
-    """upgrade.md's step 5 is "Report - do not resolve", and this is the
+    """The config upgrade's rule is "Report - do not resolve", and this is the
     strongest version of that rule: the file is outside the repo."""
     path = _global(tmp_path, monkeypatch, contents={"pm": {"authority": "act"}})
     before = path.read_bytes()
@@ -1315,7 +1315,7 @@ def test_cli_refuses_a_repo_key_with_exit_two(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_reporting_exits_zero_even_with_findings(tmp_path, monkeypatch, capsys):
-    """A machine with no global config is a normal machine. /crew:upgrade
+    """A machine with no global config is a normal machine. The config upgrade
     reads this output, not its status."""
     path = _global(tmp_path, monkeypatch, contents=None)
     root = crew_fixtures.make_repo(tmp_path, config=None, git=False)

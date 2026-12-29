@@ -633,7 +633,7 @@ def upgrade_config(cfg, accept_dropped=()):
         migration: bumping `SCHEMA_CURRENT` makes every crew repo on the
         machine report `upgradeNeeded`, so this migration is mandatory, and a
         mandatory migration that silently re-routed someone's development work
-        to a different model would be indefensible. `/crew:upgrade` OFFERS the
+        to a different model would be indefensible. The config upgrade OFFERS the
         pins afterwards; it never writes them here.
       * **Schema 8 (L-0725) rewrites `guards` and removes the 60 dropped keys.**
         The twelve per-guard keys become `guards.profile` plus the fewest
@@ -1044,7 +1044,7 @@ def _config_lines(notes):
         )
     if notes["pinnedAtDefault"]:
         lines.append(
-            "- may be pinned by an earlier /crew:upgrade; delete from "
+            "- may be pinned by an earlier config upgrade; delete from "
             ".crew/config.json to let the global file decide: "
             + ", ".join(notes["pinnedAtDefault"])
         )
@@ -1056,7 +1056,7 @@ def _config_lines(notes):
 # carried forward verbatim rather than regenerated -- see `_carried_conflicts`.
 # T-0065 (item 8): every run puts its report on top of UPGRADE.md and keeps
 # the earlier file, byte for byte, below this line. Newest on top keeps
-# `/crew:upgrade`'s "opens with" and `_carried_conflicts`'s first
+# the config upgrade's "opens with" and `_carried_conflicts`'s first
 # `## Contradictions` section true without either being rewritten.
 UPGRADE_HISTORY_MARKER = ("<!-- crew_upgrade: earlier runs below, newest first; "
                           "nothing below this line is rewritten -->")
@@ -1130,8 +1130,8 @@ def _absent_global_headline(notes):
 
     Every OTHER `--check-global` finding (`unreadable`, `missing-keys`,
     `repo-keys`, `inert-schema`) lives in `/crew:config`, which runs
-    `crew_config.py --check-global` directly (upgrade.md step 4b went when
-    T-0038 folded `/crew:upgrade` into `/crew:migrate`). This is the one
+    `crew_config.py --check-global` directly (T-0038 folded that step
+    into `/crew:migrate`). This is the one
     finding an upgrade run has a stake of its own in, because it is the run
     that just decided whether `pm.authority` survives in the repo file at all
     (see `_prune_unsupplied_global_leaves`) -- worth leading the report with,

@@ -1,6 +1,6 @@
 """The crew 1.0 roster has one definition in code and one description in prose.
 
-`crew_state.ROLE_TIERS` is what `/crew:upgrade` computes a tier from and what
+`crew_state.ROLE_TIERS` is what the config upgrade computes a tier from and what
 `crew_upgrade` checks a config's `roles` against. `README.md`'s agent table is
 what a human reads. No markdown table is parsed at runtime, so a test is the
 only thing keeping the two honest -- and every `agents/*.md` is checked back
@@ -46,7 +46,7 @@ def test_every_ladder_role_has_an_agent_definition():
 
 def test_every_agent_definition_is_a_role_crew_knows():
     """The file -> code direction. An `agents/<name>.md` nobody registered
-    dispatches nothing, and `/crew:upgrade` would call it unrecognised."""
+    dispatches nothing, and the config upgrade would call it unrecognised."""
     for name in sorted(_agent_files() - set(crew_state.TRANSPORT_AGENTS)):
         assert crew_state.known_role(name) is True, (
             f"agents/{name}.md is not in ROLE_TIERS, so nothing dispatches it")

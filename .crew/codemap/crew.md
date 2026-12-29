@@ -847,8 +847,8 @@ accepted keys listed in the backup manifest). `--global` (`main` `:1316`, `_main
 `build_global_plan` `:791`) applies the same two rewrites to the machine file
 (`global_config_path` `:786`): backed up under `backups/` beside it (`GLOBAL_BACKUP_DIR` `:204`),
 replaced atomically, and `rollback(root, backup, scope="global")` (`:1177`) restores it
-byte-identically. `crew_migrate.py` is 1381 lines at bdde58724 (1329 before); `/crew:upgrade` is no longer a separate command
-(its code, `crew_upgrade.py`, lives under `plugin/crew/skills/crew-graph/scripts/` and
+byte-identically. `crew_migrate.py` is 1381 lines at bdde58724 (1329 before); the config upgrade has no command of its own
+(`crew_upgrade.py` lives under `plugin/crew/skills/crew-graph/scripts/` and
 `crew_config.py` imports it at `:102`).
 
 ## Auto-clear

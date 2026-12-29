@@ -16,7 +16,7 @@ Three things read this module and must never disagree with each other:
 The `pm` and `graph` blocks are not hand-copied here either. `pm` comes from
 `crew_state.PM_DEFAULTS` -- the same object the SessionStart brief merges a
 config's `pm` block onto -- and `graph` comes from `crew_upgrade.GRAPH_BLOCK`,
-the same object `/crew:upgrade` merges a v1 config's `graph` block onto. A
+the same object the config upgrade merges a v1 config's `graph` block onto. A
 freshly created repo and a freshly upgraded one must land on identical
 defaults; sourcing both blocks from the modules that already own them is what
 makes that true by construction rather than by two authors remembering to
@@ -68,7 +68,7 @@ and the write.
 
 `explain_config` answers the question the incident behind this work could
 not: for every globally-settable key, what is the effective value and WHICH
-layer decided it. `inspect_global` is the reporting-only view `/crew:upgrade`
+layer decided it. `inspect_global` is the reporting-only view the config upgrade
 prints.
 
 `model_report` is the third reporting view and the one `/crew:model` prints:
@@ -865,7 +865,7 @@ def filter_global(global_cfg):
     layer may SUPPLY.** Two rules, one definition.
 
     `ignored` is not decoration. `inspect_global` prints it, and
-    `/crew:upgrade` and `/crew:config` read it out, because a key that
+    the config upgrade and `/crew:config` read it out, because a key that
     silently does nothing is worse than one that is refused out loud.
     """
     kept, ignored = _prune(global_cfg, default_global_config())
@@ -1044,7 +1044,7 @@ def resolve_config(root):
     `SCHEMA_CURRENT`. Reading `schema` from an earlier draft of this
     function's result meant a global config carrying `{"schema": 2}` would
     leak into an unmigrated v1 repo's resolved config and hide the fact that
-    it needs `/crew:upgrade` -- correct only for as long as every caller
+    it needs the config upgrade -- correct only for as long as every caller
     remembered to read the repo file directly instead. This function now
     enforces it once, here, so no caller can get it wrong.
 
@@ -2080,7 +2080,7 @@ def _layer_supplies(layer, parts, defaults):
       merge_defaults, so the layer did not supply it.
     * An EMPTY DICT supplies nothing either. merge_defaults iterates
       `supplied.items()`, so `{}` contributes no keys and whatever the layer
-      below holds survives intact. This one shipped: `/crew:upgrade` writes
+      below holds survives intact. This one shipped: the config upgrade writes
       `dev.roles: {}` into every repo it migrates, so every migrated repo
       MENTIONED the key while supplying none of it, and the column credited
       `repo` for pins that came from the machine-global file. Mentioning a
@@ -2418,7 +2418,7 @@ def explain_findings(root, path=None):
 
 
 def inspect_global(root, path=None):
-    """Findings about the machine-global config, for `/crew:upgrade` to report.
+    """Findings about the machine-global config, for the config upgrade to report.
 
     Reporting only. Nothing here writes, and nothing here decides -- `upgrade.
     md` §5 is "Report — do not resolve", and the global file is the user's own
@@ -5148,7 +5148,7 @@ def main(argv=None):
     """Report the config layering, or write the global file.
 
     Reporting exits 0 even when it has findings: a machine with no global
-    config is a normal machine, and `/crew:upgrade` reads this output rather
+    config is a normal machine, and the config upgrade reads this output rather
     than its status. Exit 2 is reserved for a usage error or a refused write.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

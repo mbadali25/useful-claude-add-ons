@@ -45,6 +45,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.122: re-bump only - 2.0.123 follows the standards export fix; PR #1057 takes 2.0.122 (CLDDEV-394)
+- crew 2.0.123: re-bump only - 2.0.129 follows open PRs #1057 and #1060 claiming 2.0.128 (CLDDEV-394)
+- crew 2.0.129: re-bump only - 2.0.131 follows PR #1057 moving to 2.0.130 (CLDDEV-394)
+- crew 2.0.131: re-bump only - 2.0.133 follows merging main after #1057; PR #1063 takes 2.0.132 (CLDDEV-394)
+
 - crew 2.0.128: re-bump only - CLDDEV-385 took this number on main, so CLDDEV-392 ships as 2.0.130
 - crew 2.0.127: re-bump only - 2.0.130 corrects the remaining descriptions of the Kimi agents and models
 - crew 2.0.126: re-bump only - 2.0.127 shortens commands/model.md under its size allowance
@@ -348,6 +353,11 @@ read entries under any `## [` heading.
 - localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
+
+### crew 2.0.133 - `/crew:upgrade` removed (CLDDEV-394)
+
+- The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub. `/crew:migrate`
+  upgrades a pre-0.20 `.crew/config.json` in the same run. crew now ships 39 commands.
 
 ### Changed - crew 2.0.130: the Kimi security review checks which model was requested (CLDDEV-392)
 
