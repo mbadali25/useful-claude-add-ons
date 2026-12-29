@@ -7,8 +7,8 @@ stdin, and keeps its own route for a host where no python can run it: the old
 record is removed, the transcript copied and a skeleton written.
 
 Exit 0 once the PreCompact record step is past, whatever the writes after it
-did; anything else makes the shell take its own route. Prints nothing, but for one stderr line when the handoff
-cannot be written.
+did; anything else makes the shell take its own route. Prints nothing on stdout; a directory it cannot make, a
+copy it cannot prune and a handoff it cannot write are said on stderr.
 Standard library only; the shell starts it with `-I -X utf8`, so it puts its
 own directory on sys.path.
 """
@@ -87,11 +87,11 @@ def drop_previous_record(raw):
     directory = f"{common}/crew" if common else ".work/crew"
     if not session:
         for path in glob.glob(os.path.join(glob.escape(directory), "precompact-*.json")):
-            crew_handoff_read.remove(path)
+            crew_handoff_read.remove(path, say=False)
         return
     key = re.sub(r"[^A-Za-z0-9_-]", "_", session)[:100]
     record = f"{directory}/precompact-{key}.json"
-    crew_handoff_read.remove(record)
+    crew_handoff_read.remove(record, say=False)
     if os.path.lexists(record):
         try:
             with open(f"{directory}/precompact-{key}.stuck", "wb"):
@@ -182,6 +182,8 @@ def _open_rows():
     except OSError:
         lines = []
     rows = [line for line in lines if b"| open |" in line][:5]
+    if os.name == "nt":  # Git Bash's grep reads text: the CR of a CRLF index goes
+        rows = [row.rstrip(b"\r") for row in rows]
     return b"".join(row + b"\n" for row in rows) or b"(none recorded)\n"
 
 
@@ -233,8 +235,9 @@ def save(config, raw, token):
         for directory in (".crew/transcripts", ".work"):
             try:
                 os.makedirs(directory, exist_ok=True)
-            except OSError:
-                pass
+            except OSError as error:
+                reason = "File exists" if os.path.exists(directory) else error.strerror
+                print(f"mkdir: cannot create directory '{directory}': {reason}", file=sys.stderr)
         trigger = crew_handoff_read.field(raw, "trigger")
         copied = copy_transcript(crew_handoff_read.field(raw, "transcript_path"), trigger)
         landed = write_skeleton(trigger) and copied

@@ -45,14 +45,26 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.149: re-bump only - 2.0.150 carries the review fixes (CLDDEV-335)
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
-### Changed - crew 2.0.149: the handoff hooks do their work in Python (CLDDEV-335)
+### Changed - crew 2.0.150: the handoff hooks do their work in Python (CLDDEV-335)
 
 - **Summary.** The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
 - `handoff-read.sh` and `handoff-write.sh` stay the hook entries and run `crew_handoff_read.py` / `crew_handoff_write.py`. The files written, the empty output and the exit code are the same as before.
 - The shell route covers a host where no Python can run the module, or a module that fails before its record step. It writes no PreCompact record and takes no claim.
+- crew 2.0.146: re-bump only - main took 2.0.147, so CLDDEV-370 ships as 2.0.148
+- crew 2.0.145: re-bump only - 2.0.146 follows the merge of main at 2.0.144 (CLDDEV-370)
+- crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
+- crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
+
+### crew 2.0.148: searching for the verify trust settings is not changing them (CLDDEV-370)
+
+- **Summary.** The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
+- An option is read only where it stands bare, and a PowerShell word only when it is bare or in one pair of quotes. Anything the guard does not understand in full is judged as before.
+
+
 
 - crew 2.0.145: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.146 after review fixes
 - crew 2.0.146: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.147 after review fixes

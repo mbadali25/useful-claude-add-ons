@@ -62,21 +62,31 @@ def enter(raw):
     return True
 
 
-def remove(path):
+def remove(path, say=True):
     """`rm -f`: a missing file is fine, a read-only one still goes, and a
-    failure changes nothing else."""
+    failure changes nothing else. `say` is off where the shell discarded rm's
+    stderr."""
     try:
         os.unlink(path)
-    except PermissionError:
+    except FileNotFoundError:
+        pass
+    except PermissionError as error:
         try:
-            if not stat.S_ISREG(os.lstat(path).st_mode):
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+                os.unlink(path)
                 return
-            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
-            os.unlink(path)
         except OSError:
             pass
-    except OSError:
-        pass
+        _cannot_remove(path, error, say)
+    except OSError as error:
+        _cannot_remove(path, error, say)
+
+
+def _cannot_remove(path, error, say):
+    if say:
+        reason = "Is a directory" if os.path.isdir(path) else error.strerror
+        print(f"rm: cannot remove '{path.replace(os.sep, '/')}': {reason}", file=sys.stderr)
 
 
 def _age_out(now):
@@ -96,7 +106,7 @@ def _age_out(now):
         except OSError:
             continue
         if age >= _AGED_SECONDS:
-            remove(path)
+            remove(path, say=False)  # `find ... 2>/dev/null`
 
 
 def reset(session):

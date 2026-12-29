@@ -67,12 +67,15 @@ def _skeleton(route, tmp_path, index):
 
 @pytest.mark.parametrize("index", [
     None, b"# nothing open\n", b"".join(b"T-%d | open | x\n" % n for n in range(7)) + b"T-9 | open | last",
-], ids=["no-index", "none-open", "more-than-five"])
+    b"| T | status |\r\nT-1 | open | x\r\nT-2 | open | y\r\n",
+], ids=["no-index", "none-open", "more-than-five", "crlf-index"])
 def test_both_routes_write_the_same_skeleton(tmp_path, index):
     python, shell = (_skeleton(route, tmp_path, index) for route in ROUTES)
 
     assert python == shell
-    assert b"\r" not in python and b"untracked.txt\n" in python
+    assert b"untracked.txt\n" in python
+    if os.name == "nt" or b"\r" not in (index or b""):
+        assert b"\r" not in python
 
 
 @pytest.mark.parametrize("route", ROUTES)
@@ -83,6 +86,30 @@ def test_a_handoff_that_cannot_be_written_is_reported(tmp_path, route):
     done = _hook(route, "handoff-write", root, {"hook_event_name": "PreCompact", "session_id": "s1"})
 
     assert b".work/HANDOFF.md: Is a directory" in done.stderr
+
+
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize("taken", [".crew/transcripts", ".work"])
+def test_a_directory_that_cannot_be_made_is_reported(tmp_path, route, taken):
+    root = _project(tmp_path)
+    if taken == ".work":
+        (root / ".work").rmdir()
+    (root / taken).write_text("a file", encoding="utf-8")
+
+    done = _hook(route, "handoff-write", root, {"hook_event_name": "PreCompact", "session_id": "s1"})
+
+    assert b"mkdir: " in done.stderr and taken.encode() in done.stderr, done.stderr
+
+
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize("marker", [".handoff-requested-nosession", ".deploy-in-flight"])
+def test_a_marker_that_cannot_be_removed_is_reported(tmp_path, route, marker):
+    root = _project(tmp_path)
+    (root / ".crew" / marker).mkdir()
+
+    done = _hook(route, "handoff-read", root, {"hook_event_name": "SessionStart", "source": "startup"})
+
+    assert b"rm: cannot remove" in done.stderr and marker.encode() in done.stderr, done.stderr
 
 
 def test_the_python_route_copies_the_transcript_and_keeps_five(tmp_path):
