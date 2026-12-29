@@ -54,7 +54,10 @@ never turn off a machine-global `block` (the `guards` ratchet).
 
 What each recognised command gets is the existing per-rule key, `block` by
 default: `guards.cloudDestructive` for `aws … delete-*/terminate-*/purge-*`,
-`aws s3 rm|rb`, `aws s3 sync --delete`, `az … delete|purge` and `Remove-Az*`;
+`aws s3 rm|rb`, `aws s3 sync --delete`, `az … delete|purge` and `Remove-Az*`,
+plus `aws … batch-delete-*`, `aws ec2 deregister-image`/`release-address`/
+`release-hosts`, `aws kms schedule-key-deletion` and the AWS PowerShell cmdlets
+listed in `docs/crew/reference/11-configuration-reference.md`;
 `guards.sqlDestructive` for `DROP`/`TRUNCATE` sent to `psql`, `mysql`, `sqlcmd`,
 `sqlite3` or `Invoke-Sqlcmd`; `guards.terraformApply` for `terraform`/`tofu`
 `apply`/`destroy`; `guards.forcePush` and `guards.adminMerge` for git and gh.
@@ -94,7 +97,11 @@ one exact command at a time by the marker the refusal names. Write
 literal `--help` is not judged.
 
 Not destructive, so not refused: `aws … --dry-run` / `--dryrun`, `Remove-Az*
--WhatIf`, and `terraform apply -help`. SQL is read in the client's own dialect —
+-WhatIf`, and `terraform apply -help`. For the added AWS operations also `help`
+after the operation (global flags may stand beside it) and
+`--help` or `--generate-cli-skeleton`; for the added AWS cmdlets `-?`, `-WhatIf` (shortened
+spellings and `:$true` included, `:$false` is not) and the name written as a
+quoted string. SQL is read in the client's own dialect —
 PostgreSQL for `psql` (a backslash is a plain character except in `E'…'`),
 MySQL for `mysql`/`mariadb` (`#` comments, `\'` escapes, `/*! … */` runs),
 T-SQL for `sqlcmd`/`Invoke-Sqlcmd` — so a correct literal is not misread as a

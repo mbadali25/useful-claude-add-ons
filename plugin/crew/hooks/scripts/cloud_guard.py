@@ -23,7 +23,10 @@ WHAT IT RECOGNISES, and which existing `guards.*` key decides each:
     gh workflow run, gh api .../dispatches (T-0009) guards.deployWorkflow
     aws delete-*/terminate-*/purge-*, s3 rm|rb,
       s3 sync --delete; az ... delete|purge;
-      Remove-Az*                                    guards.cloudDestructive
+      aws batch-delete-*, ec2 deregister-image|
+      release-address|release-hosts, kms
+      schedule-key-deletion; Remove-Az* and the
+      AWS cmdlets in `_AWSPS_REMOVES`               guards.cloudDestructive
     DROP / TRUNCATE handed to psql, mysql, mariadb,
       sqlcmd, sqlite3, Invoke-Sqlcmd                guards.sqlDestructive
     a SQL client aimed at production.databases      guards.prodDatabase
@@ -277,6 +280,7 @@ class _Cmd:
         self.or_next = False
         # PowerShell: run by `&`; the words opening with a quote or group.
         self.called, self.opens, self.groups = False, set(), set()
+        self.after_amp = False  # follows a single `&` that ended a statement
 
     def has_content(self):
         return bool(self.words) or self.stdin is not None or self.writes
@@ -804,6 +808,13 @@ class _Bare(str):
     __slots__ = ()
 
 
+class _Listing(str):
+    """A PowerShell word that ends in a comma written outside any quote or
+    escape (`'a',`): the list goes on, so the next word is one of its items."""
+
+    __slots__ = ()
+
+
 _PS_REDIRECT_RE = re.compile(r"^(?:\d|\*)?>>?(?:&\d)?$|^\d?>&\d$")
 _PS_REDIRECT_TO_RE = re.compile(r"^(?:\d|\*)?>>?([^&>].*)$", re.DOTALL)
 # A bare word that, with `&N` after it, is a stream merge (`2>&1`, `*>&1`).
@@ -917,12 +928,16 @@ def _lex_ps(text, split_assign=False):
     if _WORK["left"] < 0:
         raise _OutOfTime()
     cmds, subs = [], []
-    state = {"cur": _Cmd(), "word": None, "bare": True}
+    state = {"cur": _Cmd(), "word": None, "bare": True, "listing": False}
 
     def end_word():
         if state["word"] is not None:
             value = "".join(state["word"])
-            state["cur"].words.append(_Bare(value) if state["bare"] else value)
+            if state["bare"]:
+                value = _Bare(value)
+            elif state["listing"]:
+                value = _Listing(value)
+            state["cur"].words.append(value)
             state["word"] = None
 
     def finish(pipe=False):
@@ -939,6 +954,7 @@ def _lex_ps(text, split_assign=False):
             state["cur"].opens |= {len(state["cur"].words)} if opens else set()
         state["word"].append(chars)
         state["bare"] = state["bare"] and bare
+        state["listing"] = bare and chars.endswith(",")
 
     i, n = 0, len(text)
     while i < n:
@@ -1026,6 +1042,8 @@ def _lex_ps(text, split_assign=False):
                 i += 1
                 continue
             finish()
+            # `$r=&'Remove-S3Object'`: what follows may still be a call.
+            state["cur"].after_amp = True
             i += 1
             continue
         if c in " \t\r":
@@ -1537,6 +1555,32 @@ _AWS_VALUE_OPTS = frozenset((
     "--color", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout",
     "--cli-binary-format"))
 _AWS_DESTRUCTIVE_PREFIXES = ("delete-", "terminate-", "purge-")
+# CLDDEV-377: operations that destroy or give up a resource under another word.
+# Named pair by pair: `deregister-*` and `release-*` as prefixes would also
+# refuse routine, reversible deployment steps (`elbv2 deregister-targets`).
+_AWS_BATCH_PREFIX = "batch-delete-"
+_AWS_OTHER_DESTRUCTIVE = frozenset((
+    ("ec2", "deregister-image"), ("ec2", "release-address"),
+    ("ec2", "release-hosts"), ("kms", "schedule-key-deletion")))
+# AWS Tools for PowerShell, by exact name: a `Remove-S3*` pattern would also
+# refuse a script's own function.
+_AWSPS_REMOVES = frozenset((
+    "remove-s3object", "remove-s3bucket", "remove-ec2instance",
+    "remove-ec2volume", "remove-ec2snapshot", "remove-ec2address",
+    "unregister-ec2image", "remove-ecrimagebatch", "remove-ecrrepository",
+    "request-kmskeydeletion", "remove-rdsdbinstance", "remove-rdsdbcluster",
+    "remove-ddbtable", "remove-cfnstack", "remove-lmfunction",
+    "remove-secsecret"))
+# CLDDEV-377's additions. `evaluate` reads a command with them `on` and, when
+# one was read (`seen`), again with them off -- which is the guard as it was
+# without them -- and answers with the stricter of the two.
+_ADDED = {"on": True, "seen": False}
+# The CLI takes its global flags out from anywhere on the line, so any of them
+# may stand beside `<operation> help`. A valued one takes the next word with it.
+_AWS_HELP_VALUED = _AWS_VALUE_OPTS | frozenset(("--cli-error-format",))
+_AWS_HELP_SWITCHES = frozenset((
+    "--no-cli-pager", "--no-paginate", "--no-verify-ssl", "--no-sign-request",
+    "--cli-auto-prompt", "--no-cli-auto-prompt", "--debug"))
 
 
 def _aws_words(args):
@@ -1552,6 +1596,43 @@ def _aws_words(args):
         words.append(arg)
         index += 1
     return words
+
+
+def _aws_added(args):
+    """True for an operation CLDDEV-377 added to the destructive ones."""
+    words = _aws_words(args)
+    if len(words) < 2:
+        return False
+    service, verb = words[0].lower(), words[1].lower()
+    added = _ADDED["on"] and (verb.startswith(_AWS_BATCH_PREFIX)
+                              or (service, verb) in _AWS_OTHER_DESTRUCTIVE)
+    _ADDED["seen"] = _ADDED["seen"] or added
+    return added
+
+
+def _aws_only_prints(args):
+    """True when the CLI prints and calls nothing: a skeleton, a `--help`
+    word, or one `help` after the operation with nothing but global flags
+    around it. `--image-id help` and `--region help` are values, and those
+    run."""
+    if "--" not in args and any(a == "--help" or a.split("=", 1)[0] == "--generate-cli-skeleton"
+                                for a in args):
+        return True
+    seen, helps, index = 0, 0, 0
+    while index < len(args):
+        arg = args[index]
+        name, inline = arg.split("=", 1)[0], "=" in arg
+        if name in _AWS_HELP_VALUED:
+            index += 1 if inline else 2
+            continue
+        if seen < 2:
+            seen += not arg.startswith("-")
+        elif arg == "help":
+            helps += 1
+        elif arg not in _AWS_HELP_SWITCHES:
+            return False
+        index += 1
+    return helps == 1
 
 
 def _aws_destructive(args):
@@ -1570,6 +1651,8 @@ def _aws_destructive(args):
     if verb.startswith(_AWS_DESTRUCTIVE_PREFIXES) or verb in ("delete",
                                                              "terminate"):
         return f"aws {service} {verb}"
+    if _aws_added(args):
+        return None if _aws_only_prints(args) else f"aws {service} {verb}"
     if service == "s3" and verb in ("rm", "rb"):
         return f"aws s3 {verb}"
     if service == "s3" and verb == "sync" and "--delete" in args:
@@ -2444,6 +2527,16 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
                                        "context, which this guard does not "
                                        "read"}))
         return out
+    if _ADDED["on"] and head in _AWSPS_REMOVES:
+        _ADDED["seen"] = True
+        if _awsps_runs_nothing(args):
+            return out
+        out.append(Finding("cloudDestructive", text, argv[0], "awsps", True,
+                           {"name": None,
+                            "unknown": "AWS PowerShell picks its credentials "
+                                       "from its own session and parameters, "
+                                       "which this guard does not read"}))
+        return out
     if head in SQL_CLIENTS:
         payloads = _sql_payloads(head, args, stdin)
         if any(sql_is_destructive(p, _SQL_DIALECT[head]) for p in payloads):
@@ -2492,6 +2585,44 @@ def _whatif_requested(args):
         if ":" in prev or prev.lower() in _AZPS_SWITCHES:
             return True
     return False
+
+
+_PS_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-", "\u2015": "-"})
+# Every spelling PowerShell binds to -WhatIf: its unambiguous prefixes, and the
+# `-wi` alias. `-w` is ambiguous and is not one.
+_PS_WHATIF = frozenset(("-wi", "-wh", "-wha", "-what", "-whati", "-whatif"))
+
+
+def _awsps_runs_nothing(args):
+    """True when an AWS cmdlet only shows help (`-?`) or what it would do
+    (`-WhatIf`, shortened or not). A bare one is always read as a parameter:
+    written after a parameter that wants a value it is an error, not that value.
+    The exceptions hand it over as a value and the removal runs: after a
+    parameter written `-Name:`, after a comma outside quotes, and after `--` or
+    `--%`. Any -WhatIf given a value other than `$true` removes."""
+    exempt = False
+    for index, arg in enumerate(args):
+        plain = arg.translate(_PS_DASHES).lower()
+        if plain == "--" or plain.startswith("--%"):
+            break  # what follows is text, not a parameter
+        name, colon, value = plain.partition(":")
+        if name in _PS_WHATIF and colon and not value:
+            value = args[index + 1].lower() if index + 1 < len(args) else ""
+        if name in _PS_WHATIF and colon and value != "$true":
+            return False
+        if (isinstance(arg, _Bare) and (name in _PS_WHATIF or plain == "-?")
+                and not (index and _awsps_takes_next(args[index - 1]))):
+            exempt = True
+    return exempt
+
+
+def _awsps_takes_next(word):
+    """True when the word after `word` is its value: `word` is a parameter
+    written `-Name:`, or a list still open at its comma."""
+    if word.endswith(","):
+        return isinstance(word, (_Bare, _Listing))
+    plain = word.translate(_PS_DASHES)
+    return isinstance(word, _Bare) and plain.startswith("-") and plain.endswith(":")
 
 
 # `workspace` is NOT here (T-0005): `new`, `delete` and `select -or-create`
@@ -2757,7 +2888,7 @@ def identity_verdict(finding, pins, problem):
     ident = finding.identity or {}
     if problem:
         return "unknown", f"crew could not read the identity pins: {problem}"
-    if finding.cloud == "azps":
+    if finding.cloud in ("azps", "awsps"):
         return "unknown", ident.get("unknown", "")
     pinned_any = any(pins[key] for key in pins)
     if ident.get("unknown") and not finding.destructive:
@@ -3174,6 +3305,11 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed \
             else None
         _track(argv, ctx, seq, bool(fed), shell)
+        if shell == "powershell" and 0 in cmd.opens \
+                and not (cmd.called or cmd.after_amp):
+            # A statement that opens with a quote is a string, not a call: a
+            # cmdlet's name in a list or a hashtable removes nothing.
+            found = [f for f in found if f.cloud != "awsps"]
         if extra is not None and not any(
                 f.destructive and (f.scope or {}).get("op")
                 != OP_UNREADABLE_LINE for f in found):
@@ -3404,6 +3540,36 @@ def _read_again(judge, command, seen, started):
 
 
 def evaluate(root, tool_name, command, data=None, mode="block"):
+    """The verdict on one tool call: the stricter of the one without CLDDEV-377's
+    additions and the one with them, so an addition can only tighten. A command
+    that names none of them is read once."""
+    _ADDED.update(on=True, seen=False)
+    full = _evaluate_read(root, tool_name, command, data, mode)
+    if not _ADDED["seen"]:
+        return full
+    _ADDED["on"] = False
+    try:
+        base = _evaluate_read(root, tool_name, command, data, mode)
+    finally:
+        _ADDED["on"] = True
+    return _stricter(base, full)
+
+
+def _stricter(base, full):
+    """The stricter result (deny, then ask, then allow). On a refusal or a
+    question both reach, what each said is kept, so neither goes unread."""
+    if _strictness(base) != _strictness(full):
+        return max(base, full, key=_strictness)
+    if not _strictness(full):
+        return full
+    merged = dict(full, rows=full["rows"] + [row for row in base["rows"] if row not in full["rows"]])
+    for key in ("reason", "note"):
+        if base[key] not in full[key]:
+            merged[key] = " | ".join(part for part in (full[key], base[key]) if part)
+    return merged
+
+
+def _evaluate_read(root, tool_name, command, data, mode):
     """`_judged`'s verdict. Where it lets a command through, the command is
     judged once more with PowerShell comments blanked, and a stricter verdict
     of that judgement is the answer: it can only add."""

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.114**: The cloud guard judges more AWS operations. With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - **crew 2.0.107 - CLDDEV-334**: Two dead PowerShell twin entries removed from the hook table. No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
-- **crew 2.0.103 - CLDDEV-378**: An edited verification map with no environments section no longer refuses every command. On Windows, editing or deleting a verification map that has no `environments` section, without committing it, no longer makes the PowerShell promotion gate refuse every command.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
