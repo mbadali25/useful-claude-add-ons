@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.135: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.138 after review fixes
 - crew 2.0.134: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.135 after review fixes
 - crew 2.0.122: re-bump only - 2.0.123 follows the standards export fix; PR #1057 takes 2.0.122 (CLDDEV-394)
 - crew 2.0.123: re-bump only - 2.0.129 follows open PRs #1057 and #1060 claiming 2.0.128 (CLDDEV-394)
@@ -355,7 +356,7 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
-### Changed - crew 2.0.135: the cloud guard judges what `awk` is told to run (CLDDEV-393)
+### Changed - crew 2.0.138: the cloud guard judges what `awk` is told to run (CLDDEV-393)
 
 - **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
 - An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.

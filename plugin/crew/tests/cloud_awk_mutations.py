@@ -47,7 +47,7 @@ MUTATIONS = (
     ("cloud awk: what a database client is fed is not judged", AWK,
      "            elif fed and _SQL_HEAD_RE.match(text):\n", "            elif False:\n", _BLOCK),
     ("cloud awk: spelled text is not capped", AWK,
-     "        if self.spelled < 0:\n", "        if False:\n",
+     "        if self.budget[\"spelled\"] < 0:\n", "        if False:\n",
      _T + "test_text_spelled_from_variables_stops_the_reading"),
     ("cloud awk: a quoted separator starts a command", AWK,
      "    heads = None if _UNQUOTABLE_RE.search(text) else _quoted_heads(text)\n", "    heads = None\n", _PASS),

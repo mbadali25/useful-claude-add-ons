@@ -303,6 +303,42 @@ def test_a_made_command_is_judged_in_linear_time(program):
     assert "terraformApply" in rules
 
 
+def _many(piece, count=11000):
+    return "".join(piece.replace("@", str(i)) for i in range(count))
+
+
+# Two large counts on one line: each pair must cost their sum, not their product.
+PRODUCTS = {
+    "values-calls": "awk 'BEGIN{" + _many("x=d @;") + "system(x);" * 9000 + "}'",
+    "shell-values-calls": "awk 'BEGIN{" + _many("x=\"sh >@\";", 6000) + "system(x);" * 9000 + "}'",
+    "values-pipes": "awk '{" + _many("x=d @;") + "print | x;" * 9000 + "}'",
+    "values-input-pipes": "awk '{" + _many("x=d @;") + "x | getline;" * 6000 + "}'",
+    "sql-values-strings": "awk '{" + _many("x=\"psql -d @\";", 3000) + "a=\"q\";" * 15000 + "print | x}'",
+    "sql-pipes-strings": "awk '{" + _many("print | \"psql -d @\";", 3000) + "a=\"q\";" * 15000 + "}'",
+    "many-variables": "awk 'BEGIN{" + _many("v@=\"d\";system(v@);", 6000) + "}'",
+    "variables-values": "awk 'BEGIN{" + _many("x=d @;", 6000) + _many("y@=x x;system(y@);", 4000) + "}'",
+    "given-values-calls": "awk " + "-v x=d " * 9000 + "'BEGIN{" + "system(x);" * 9000 + "}'",
+    "appends-values": "awk 'BEGIN{" + _many("x=d @;", 5000) + "x=x \"a\";" * 5000 + "system(x)}'",
+    # Many programs, each spelling out as much as one is allowed.
+    "programs-spelled": "; ".join(["awk 'BEGIN{c=\"" + ";" * 1000 + "\"; "
+                                   + _many("system(c c c c c c c c c c c c c @);", 30) + "}'"] * 110),
+}
+
+
+@pytest.mark.parametrize("name", list(PRODUCTS))
+def test_two_large_counts_do_not_multiply(name):
+    started = time.monotonic()
+    rules = _rules(PRODUCTS[name] + "; TF destroy")
+    assert time.monotonic() - started < 8
+    assert "terraformApply" in rules
+
+
+def test_the_spelled_text_cap_starts_again_for_each_line():
+    line = "awk 'BEGIN{c=\"" + "a" * 4000 + "\"; system(\"echo \" c)}'"
+    for _ in range(120):
+        assert not _rules(line)
+
+
 def test_text_spelled_from_variables_stops_the_reading():
     commands, opaque = crew_awk.awk_executes(["-v", "c=" + "a" * 90_000, "BEGIN{system(c c c c c)}"])
     assert not commands and opaque == "more program than crew reads"

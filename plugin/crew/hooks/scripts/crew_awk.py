@@ -33,8 +33,8 @@ _RISK_RE = re.compile(r"\bsystem\s*\(|\|&?\s*getline\b|@[A-Za-z_]")
 _RISK_PIPE_RE = re.compile(r"(?<!\|)\|(?!\|)\s*[\"A-Za-z_]")
 # A longer command is past what the guard judges, so it is not looked into here.
 _MAX_COMMAND = 16_384
-# The characters the expressions may spell out between them.
-_MAX_SPELLED = 400_000
+# The characters one line's expressions may spell out between them.
+MAX_SPELLED = 400_000
 # The programs whose standard input is what they run, or the statements they send.
 _SHELL = r"(?:[^\s;&|()`]*/)?(?:sh|bash|dash|zsh|ksh|pwsh|powershell)"
 # The three patterns below are matched at the start of a command (`_heads`),
@@ -207,10 +207,10 @@ def _word(token):
 
 
 class _Program:
-    def __init__(self, tokens, operands):
+    def __init__(self, tokens, operands, budget):
         self.toks = tokens
         self.left = 4 * len(tokens) + 400
-        self.spelled = _MAX_SPELLED
+        self.budget = budget  # `spelled`: what is left for the whole line
         self.commands = {}
         self.opaque = None
         self.values = operands  # name -> texts given on the command line
@@ -218,6 +218,7 @@ class _Program:
         self.match = {}
         self.memo = {}
         self.seen = set()
+        self.ran = set()  # (variable, fed) whose values are already judged
 
     def refuse(self, why):
         self.opaque = self.opaque or why
@@ -228,8 +229,8 @@ class _Program:
             raise _Stop()
 
     def spell(self, text):
-        self.spelled -= len(text)
-        if self.spelled < 0:
+        self.budget["spelled"] -= len(text)
+        if self.budget["spelled"] < 0:
             raise _Stop()
         return text
 
@@ -335,10 +336,16 @@ class _Program:
     def run(self, start, end, fed=False):
         """Tokens `start:end` are handed to the shell; `fed` when awk writes to it."""
         if end == start + 1 and self.toks[start][0] == "name":
-            texts = self.resolve(self.toks[start][1])
+            name = self.toks[start][1]
+            if (name, fed) in self.ran:
+                return
+            self.ran.add((name, fed))
+            texts = self.resolve(name)
         else:
             texts = [self.text_of(start, end, 0)]
         for text in texts:
+            if len(self.commands) > _MAX_COMMANDS:
+                break
             if (text, fed) in self.seen:
                 continue
             self.seen.add((text, fed))
@@ -414,8 +421,9 @@ def may_run(words):
     return "-" in words or any(word in ("-f-", "--file=-", "-f/dev/stdin") for word in words)
 
 
-def awk_executes(words, stdin=None):
-    """`(commands, opaque)` for awk's argument `words` (quotes removed)."""
+def awk_executes(words, stdin=None, budget=None):
+    """`(commands, opaque)` for awk's argument `words` (quotes removed).
+    `budget` is shared by every awk of one line."""
     codes, hidden = _awk_program(words)
     programs = [code for _index, code in codes]
     if hidden and stdin:
@@ -433,7 +441,7 @@ def awk_executes(words, stdin=None):
     if tokens is None:
         risky = _RISK_RE.search(program) or "print" in program and _RISK_PIPE_RE.search(program)
         return [], "a program crew cannot read that may start a command" if risky else None
-    reading = _Program(tokens, _operands(words))
+    reading = _Program(tokens, _operands(words), {"spelled": MAX_SPELLED} if budget is None else budget)
     try:
         reading.index()
         reading.walk()
