@@ -8,9 +8,11 @@ Then: the line names a grant no approval command noted; nothing is named for a
 grant one did; existing grants are noted once with no person; `status` writes
 nothing; `accept-grants` notes exactly what it listed, after a person confirms.
 """
+import io
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -514,11 +516,11 @@ def test_an_older_approve_is_honoured_and_a_newer_one_clears_the_line(tmp_path, 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 @pytest.mark.parametrize("command", [
+    "python3 hooks/scripts/verify_trust.py accept-grants",
     "python3 hooks/scripts/verify_trust.py accept-grants --yes",
     "python3 hooks/scripts/verify_trust.py accept''-grants",
+    "python3 -m verify_trust accept-grants",
     'python3 -c "import verify_trust; verify_trust.cmd_accept_grants(None)"',
-    "cp planted.json ~/.claude/crew/trust-seals/auto.json",
-    "echo x > ~/.claude/crew/trust-seals/auto.json",
 ])
 def test_the_guard_refuses_a_model_recording_grants(tmp_path, tool, command):
     reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command},
@@ -536,23 +538,43 @@ def test_the_guard_refuses_the_new_verb_handed_to_a_copy_of_the_script(tmp_path)
     assert reason
 
 
-@pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit"])
-def test_the_guard_refuses_a_write_of_a_record(tmp_path, tool):
-    target = str(tmp_path / ".claude" / "crew" / "trust-seals" / "auto.json")
-
-    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"file_path": target},
-                                        "cwd": str(tmp_path)})
-
-    assert reason == scope_guard._RECORD_REFUSAL  # pylint: disable=protected-access
-
-
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 @pytest.mark.parametrize("command", [
+    "sed -n '1,20p' ~/.claude/crew/trust-seals/auto.json",
+    "rm old.json && grep -rn trust-seals docs",
+    "git mv docs/trust-seals.md docs/trust-record.md",
+    "python -m pytest plugin/crew/tests -k trust-seals",
     "cat ~/.claude/crew/trust-seals/auto.json",
-    "grep -rn trust-seals docs",
     "grep -n accept-grants hooks/scripts/verify_trust.py",
 ])
-def test_the_guard_allows_reading_about_the_record(tmp_path, command):
-    reason = scope_guard.trust_refusal({"tool_name": "Bash", "tool_input": {"command": command},
+def test_the_guard_allows_ordinary_commands_about_the_record(tmp_path, tool, command):
+    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command},
                                         "cwd": str(tmp_path)})
 
     assert reason is None
+
+
+@pytest.mark.parametrize("failure", ["cp1252", "print-raises"])
+def test_the_warning_never_raises_or_changes_the_exit_code(tmp_path, home, monkeypatch, failure):
+    root = _planted(tmp_path, home)
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+    monkeypatch.setattr(verify_trust, "__file__", os.path.join(str(tmp_path), "\u0141ukasz", "verify_trust.py"))
+    if failure == "print-raises":
+        real = out.write
+
+        def write(value):
+            if "warning" in value:
+                raise OSError("no room")
+            return real(value)
+        monkeypatch.setattr(out, "write", write)
+    monkeypatch.setattr(sys, "stdout", out)
+
+    code = verify_trust.main(["check", "--root", str(root)])
+    out.flush()
+
+    assert code == 0
+    assert raw.getvalue().startswith(b"verify trust: trusted")
+    if failure == "cp1252":
+        assert _WARN.encode("ascii") in raw.getvalue()
+        assert b"\\u0141ukasz" in raw.getvalue()

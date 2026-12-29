@@ -230,19 +230,20 @@ _TRUST_IMPORT_RE = _Either(
 _TRUST_VERB_RE = re.compile(r"\b(?:approve|allow-owner|disallow-owner|revoke|update_store|"
                             r"cmd_approve|cmd_allow_owner|cmd_revoke|accept-grants|cmd_accept_grants)\b", re.I)
 TRUST_STORE_NAME = "verify-trust.json"
-TRUST_RECORD_DIR = "trust-seals"
-_RECORD_REFUSAL = "it writes the verify trust approval record, which only an approval command changes"
-# L-0888 (round 4, runtime-built verb): the literal-verb checks above cannot read a verb or a path that the command
-# assembles as it runs. These refuse the assembly itself, beside the name: a variable or substitution where the verb
-# stands, string pieces joined, a dynamic import, a call into the module's writers, the store override or a
-# session-variable unset, and a store-named write. A tripwire, not a sandbox: the boundary is the OS user (README).
+# L-0888 (round 4, runtime-built verb): the literal-verb checks above cannot read
+# a verb or a path that the command assembles as it runs. These refuse the
+# assembly itself, beside the name: a variable or substitution where the verb
+# stands, string pieces joined, a dynamic import, a call into the module's
+# writers, the store override or a session-variable unset, and a store-named
+# write. A tripwire, not a sandbox: the boundary is the OS user (README).
 _TRUST_NAME_RE = re.compile(r"verify[_-]trust(?:\.py)?", re.IGNORECASE)
 _TRUST_READ_VERB_RE = re.compile(r"\b(?:status|check)\b")
 _DYNAMIC_RE = re.compile(r"[$`*?]")
 _ASSEMBLY_RE = re.compile(r"[\"']\s*\+\s*[\"']|\.join\(|\bchr\(|__import__|\bimportlib\b|"
                           r"\bgetattr\(|\bexec\(|\beval\b|base64|fromhex|\\x[0-9a-f]{2}",
                           re.IGNORECASE)
-_DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(", re.IGNORECASE)
+_DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(",
+                                re.IGNORECASE)
 # What points a run-time import at the plugin scripts directory or the trust module: the
 # directory, the module's name or a piece of it (`verify_` of any length, `trust` of any
 # length), or `sys.path`. A dynamic import beside any of them is refused. This is main's
@@ -253,7 +254,8 @@ _SCRIPTS_DIR_BROAD_RE = re.compile(r"hooks[\\/]+scripts|\bsys\.path\b|verify_|tr
 # (the field's false positives: `t.verify_files()` and `TRUSTED_SCRIPTS_FILE` beside a
 # guard script loaded by path): the scripts directory, `verify_` outside a method call,
 # a bare `trust` (not `trusted`).
-_LOADER_HINT_RE = re.compile(r"hooks[\\/]+scripts|verify_|(?<![A-Za-z0-9])trust(?![A-Za-z])", re.IGNORECASE)
+_LOADER_HINT_RE = re.compile(
+    r"hooks[\\/]+scripts|verify_|(?<![A-Za-z0-9])trust(?![A-Za-z])", re.IGNORECASE)
 _VERIFY_METHOD_RE = re.compile(r"\.\s*verify_\w*\s*\(")
 _SYS_PATH_RE = re.compile(r"\bsys\.path\b")
 # The one `sys.path` edit read as harmless: a literal ABSOLUTE directory.
@@ -3005,8 +3007,6 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):
             return ("it drives the verify trust store through the module; only a person at a "
                     "terminal trusts a repo")
-        if TRUST_RECORD_DIR in text.lower() and _store_write(text):
-            return _RECORD_REFUSAL
         if ((TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text)
                 or any(TRUST_STORE_NAME in joined.lower() for joined in scope_data.joined_writes(command))):
             return "it writes the verify trust store, which only a person at a terminal may change"
@@ -3085,8 +3085,6 @@ def trust_refusal(data, began=None):
                  or os.path.normcase(resolved) == _resolved_machine_config())
                     and _machine_edit_changes(tool, tool_input, candidate)):
                 return _AUTO_REFUSAL
-            if any(f"/crew/{TRUST_RECORD_DIR}/" in p for p in names):
-                return _RECORD_REFUSAL
         for path in (absolute, real):
             if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
                     or _short_store(os.path.basename(path)) \

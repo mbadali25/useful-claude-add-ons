@@ -47,15 +47,17 @@ read entries under any `## [` heading.
 
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
 - crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
+- crew 2.0.115: re-bump only - 2.0.116 follows review fixes
 
-### Added - crew 2.0.115 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
+### Added - crew 2.0.116 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
 
 - `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
   noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and
   the record does not. New `verify_trust.py accept-grants` records such grants after confirmation.
 - Report only: it detects and does not prevent. Unrecorded grants are honoured as before, no verdict or exit code
   changes, and a missing or damaged record adds at most one line.
-- The scope guard also refuses a model-run `accept-grants` and writes into the record directory.
+- The verify gate shows the warning on stderr and, so a passing run shows it too, as a `systemMessage`.
+- The scope guard counts `accept-grants` among the trust verbs a model may not run. The record files are not guarded.
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
 ### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 

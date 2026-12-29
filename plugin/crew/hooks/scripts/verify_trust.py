@@ -1554,7 +1554,9 @@ def _shown(text):
 
 
 def _accept_hint():
-    return f"python3 {os.path.abspath(__file__)} accept-grants"
+    """The command to type, in ASCII: the install path may not fit the console's code page."""
+    path = "".join(c if " " <= c <= "~" else _shown(c) for c in os.path.abspath(__file__))
+    return f"python3 {path} accept-grants"
 
 
 def _record_line(path, root):
@@ -1605,7 +1607,10 @@ def _report_record(root, first_pin):
     except Exception:  # noqa: BLE001  pylint: disable=broad-exception-caught
         line = "verify trust: warning - the approval record could not be checked."
     if line:
-        print(line)
+        try:
+            print(line, flush=True)
+        except Exception:  # noqa: BLE001  pylint: disable=broad-exception-caught
+            pass  # The verdict is already printed, and its exit code stands.
 
 
 def _adopt_before_writing(path, root):

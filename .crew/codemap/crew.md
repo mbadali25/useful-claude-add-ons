@@ -1070,7 +1070,9 @@ pre-filters that now name `crew:allow-run`:
 (`plugin/crew/hooks/scripts/verify_trust.py`). `evaluate` does not read the
 record; `cmd_check` prints at most one line about it after the verdict, and the
 writers note grants through `_note_grant`, which never changes an exit code.
-`cmd_accept_grants` is the hand repair. JUDGEMENT: it detects a grant made by
+`cmd_accept_grants` is the hand repair. `gate_trust_note`
+(`plugin/crew/hooks/scripts/verify-gate.sh`) passes that line on from the check's
+output, on stderr and as a `systemMessage`. JUDGEMENT: it detects a grant made by
 another route and prevents nothing.
 
 JUDGEMENT: default off and not usable from a prompt yet. The keys are read
