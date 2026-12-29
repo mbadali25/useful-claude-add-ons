@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.122: re-bump only - 2.0.123 follows the standards export fix; PR #1057 takes 2.0.122 (CLDDEV-394)
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
 - crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
 - crew 2.0.115: re-bump only - 2.0.116 follows review fixes
