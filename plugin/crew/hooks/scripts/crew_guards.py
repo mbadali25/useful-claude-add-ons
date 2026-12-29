@@ -1587,13 +1587,16 @@ def _dangling_backslash(raw):
     return (len(raw) - len(raw.rstrip("\\"))) % 2 == 1
 
 
-def _continuation_in_fd_prefix(text, pos, word):
+def _continuation_in_fd_prefix(text, pos, parts):
     """Raise `_Unsure` for a backslash-newline at `pos` that bash would join
     into a redirection's fd prefix: the word read so far looks like a
     descriptor and a `<` or `>` follows the continuation (`2\\<NL>>&1` is
     `2>&1`, but the raw text before the `>` is a newline, so `_fd_prefix`
-    would read `2` as an argument; PR #769 review round 6)."""
-    if word and _FD_WORD_RE.match(word) and text[pos + 2:pos + 3] in ("<", ">"):
+    would read `2` as an argument; PR #769 review round 6). `parts` is that
+    word's pieces, joined only when a `<` or `>` follows: joining them at
+    every continuation took time square in the word's length (CLDDEV-395)."""
+    if parts and text[pos + 2:pos + 3] in ("<", ">") \
+            and _FD_WORD_RE.match("".join(parts)):
         raise _Unsure("a line continuation inside a redirection's fd prefix")
 
 
@@ -1663,7 +1666,7 @@ class _GateReader:
         while self.pos < len(self.text):
             char = self.text[self.pos]
             if self._peek(2) == "\\\n":
-                _continuation_in_fd_prefix(self.text, self.pos, "".join(word))
+                _continuation_in_fd_prefix(self.text, self.pos, word)
                 self.pos += 2
             elif char in " \t":
                 end_word()
@@ -2075,7 +2078,7 @@ class _CommandSplitter:
         while self.pos < len(text):
             char = text[self.pos]
             if text.startswith("\\\n", self.pos):
-                _continuation_in_fd_prefix(text, self.pos, "".join(word))
+                _continuation_in_fd_prefix(text, self.pos, word)
                 self.pos += 2
             elif char == "\\":
                 word.append(text[self.pos:self.pos + 2])

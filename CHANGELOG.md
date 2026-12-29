@@ -45,6 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.145: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.146 after review fixes
+- crew 2.0.146: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.147 after review fixes
 - crew 2.0.139: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.140 after merging main
 - crew 2.0.140: re-bump only - 2.0.143 after merging main; 2.0.141 and 2.0.142 are claimed by other branches (CLDDEV-393)
 - crew 2.0.138: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.139 after review fixes
@@ -361,6 +363,10 @@ read entries under any `## [` heading.
 - crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
 - crew 2.0.137: re-bump only - 2.0.138 after merging main (#1066) into the branch (CLDDEV-335)
 - crew 2.0.142: re-bump only - 2.0.144 after merging main (#1065 set 2.0.143) (CLDDEV-335)
+
+### Fixed - crew 2.0.147: one more cloud guard reading (CLDDEV-395)
+
+- **Summary.** The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
 
 ### Changed - crew 2.0.144: the handoff sabotage mutations can follow the Python port (CLDDEV-335)
 
