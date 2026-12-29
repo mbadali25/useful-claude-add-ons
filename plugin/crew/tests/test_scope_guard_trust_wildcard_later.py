@@ -1,0 +1,109 @@
+"""CLDDEV-388: a wildcard script of a Python run is given a variable anywhere after it.
+
+Rows for the rule wherever the variable stands after the script, and for the everyday commands
+around it, which stay allowed.
+
+Every case calls `scope_guard.trust_refusal` in-process; nothing is started.
+"""
+import pytest
+
+import context  # noqa: F401  pylint: disable=unused-import
+import scope_guard
+
+
+def refusal(tool, command, cwd):
+    return scope_guard.trust_refusal(
+        {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)})
+
+
+_PARSE = "[System.Management.Automation.Language.Parser]::ParseFile("
+_B = "[void]" + _PARSE + "$f,[ref]$t,[ref]$e)"
+_A = '"{' + "[void]" + _PARSE + '$v,[ref]$t,[ref]$e)}"'
+
+BOTH = [
+    (f"python *.pr* {_A}", "later-in-a-quoted-argument"),
+    (f"python *.pr* '{{{_PARSE}'$v',[ref]$t,[ref]$e)}}'", "single-quoted-argument"),
+    (f"python *.pr* -Command {_A}", "after-an-option"),
+    (f"python *.pr* \"; pwsh -Command '{_B}'\"", "separator-inside-the-argument"),
+    (f"$x -Command '{_B}'; python *.pr* {_A}", "second-command"),
+    (f"$(echo python) *.pr* -Command {_A}", "host-from-a-substitution"),
+    (f"pwsh -Command 'python *.pr* \"a; {_B}\"'", "inside-a-powershell-string"),
+    (f"echo \\'; python *.pr* {_A}", "after-an-escaped-quote"),
+    ('python *.pr* "x $v"', "text-before-dollar"),
+    ("python *.pr* x $v", "second-operand"),
+    ('python *.py "x $v"', "py-text-before-dollar"),
+    ("python *.py x $v", "py-second-operand"),
+    ('python verify_tr*.py "x $v"', "trust-script-wildcard"),
+    ("python3 -B -X utf8 tools/v?rify_*.py x y $v", "host-options-and-two-words"),
+    ("python.exe scripts/*.py x ${v}", "exe-host-braced-variable"),
+    ("timeout 5 python *.py x $v", "behind-a-wrapper"),
+    ("uv run python *.py x $v", "behind-a-runner"),
+    ("cd d && python *.py x $v", "after-cd"),
+    ("if true; then python *.py x $v; fi", "inside-a-condition"),
+    ("python *.py > out.txt x $v", "after-a-redirect"),
+    ('python *.py --root="$r" x $v', "after-an-attached-value"),
+    ('python *.py --root="${a[@]}"', "attached-value-that-splits"),
+]
+BASH = [
+    ('"$PY" *.py x $v', "host-from-a-variable"),
+    ("./tools/*.py x $v", "wildcard-is-the-command"),
+    ("bash -c 'python *.py x $v'", "inside-a-bash-string"),
+    ("out=$(python *.py x $v)", "inside-a-substitution"),
+]
+POWERSHELL = [
+    ("& python *.py x $v", "call-operator"),
+    ("$r = python *.py x $v", "assigned"),
+    ("if ($a) {python *.py x $v}", "inside-a-block"),
+]
+
+REFUSED = ([pytest.param(tool, command, id=f"{tool}-{case}")
+            for tool in ("Bash", "PowerShell") for command, case in BOTH]
+           + [pytest.param("Bash", command, id=f"Bash-{case}") for command, case in BASH]
+           + [pytest.param("PowerShell", command, id=f"PowerShell-{case}") for command, case in POWERSHELL])
+
+
+@pytest.mark.parametrize("tool,command", REFUSED)
+def test_a_variable_anywhere_after_a_wildcard_script_is_refused(tool, command, tmp_path):
+    assert refusal(tool, command, tmp_path) is not None
+
+
+ORDINARY = [
+    ("python tests/test_*.py", "no-variable"),
+    ("python tests/test_*.py -v -k name", "options-only"),
+    ("python tests/test_*.py > \"$LOG\"", "redirect-to-a-variable"),
+    ("python tests/test_*.py >$LOG 2>&1", "redirect-glued"),
+    ("python tests/test_*.py 2>>$LOG && echo $?", "status-in-the-next-command"),
+    ("python tests/test_*.py | tee \"$LOG\"", "pipe-to-tee"),
+    ("python tests/test_*.py # reads $HOME", "comment"),
+    ("python tests/test_*.py --basetemp=\"$T\"", "attached-quoted-value"),
+    ("PYTHONPATH=$R python tests/test_*.py", "variable-before"),
+    ("python -m pytest tests/test_*.py -q --basetemp \"$T\"", "module-run"),
+    ("python -m py_compile scripts/*.py && git diff $BASE -- '*.py'", "compile-then-diff"),
+    ("\"$PY\" -m pytest plugin/*/test_*.py -x --rootdir $R", "variable-host-module-run"),
+    ("python scripts/lint.py src/*.py --out \"$OUT\" x $v", "wildcard-is-an-argument"),
+    ("python -c \"import sys\" *.py x $v", "program-string"),
+    ("pytest tests/test_*.py --basetemp $T", "not-a-python-host"),
+    ("ruff check scripts/*.py --config $CFG", "linter"),
+    ("ls *.py x $v", "listing"),
+    ("for f in tests/*.py; do python \"$f\" x $v; done", "loop-over-files"),
+    ("echo \"run python *.py then $X\"", "prose-in-a-string"),
+    ("git commit -m \"run python *.py for $X\"", "commit-message"),
+    ("\"$RG\" -g '*.py' -e pat \"$DIR\"", "variable-that-is-not-a-host"),
+]
+ORDINARY_POWERSHELL = [
+    ("python tests\\test_*.py > $log", "redirect"),
+    ("python tests\\test_*.py; $LASTEXITCODE", "status"),
+    ("$rows | ? { $_.name -like 'x' }", "where-alias"),
+    ("[System.IO.File]::ReadAllText($p)", "type-call"),
+    ("Get-ChildItem *.py | ForEach-Object { python $_.FullName x $v }", "pipeline"),
+]
+
+
+@pytest.mark.parametrize(
+    "tool,command",
+    [pytest.param(tool, command, id=f"{tool}-{case}")
+     for tool in ("Bash", "PowerShell") for command, case in ORDINARY]
+    + [pytest.param("Bash", "grep -rn python *.py $DIR", id="Bash-search")]
+    + [pytest.param("PowerShell", command, id=f"PowerShell-{case}") for command, case in ORDINARY_POWERSHELL])
+def test_an_everyday_command_near_the_rule_is_allowed(tool, command, tmp_path):
+    assert refusal(tool, command, tmp_path) is None

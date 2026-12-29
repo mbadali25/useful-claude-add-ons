@@ -41,6 +41,7 @@ _OPEN_ = "tests/test_scope_guard_trust_openers.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
 _JOIN_ = "tests/test_scope_guard_trust_joined.py::"
+_LATER_ = "tests/test_scope_guard_trust_wildcard_later.py::"
 BUILT = os.path.join(CREW, "hooks", "scripts", "scope_built.py")
 FOLD = os.path.join(CREW, "hooks", "scripts", "scope_fold.py")
 DISPATCH = os.path.join(CREW, "hooks", "scripts", "crew_hook.py")
@@ -1550,6 +1551,26 @@ TRUST_MUTATIONS = (
     ("trust guard: redirects after a probe leave it inert", GUARD,
      'if re.search(r"[<>|]", rest):', 'if False:',
      _MENTIONS + "test_probe_redirect_blocked[fsmonitor-status]"),
+    # CLDDEV-388: a variable anywhere after the wildcard script of a Python run.
+    ("scope guard: only the word beside a wildcard script is read for a variable (CLDDEV-388)", GUARD,
+     "if scope_data.later_variable(shaped, tool, _may_name_python) else None)", "if False else None)",
+     _LATER_ + "test_a_variable_anywhere_after_a_wildcard_script_is_refused[Bash-second-operand]"),
+    ("scope guard: a quoted command handed to a shell is not read (CLDDEV-388)", DATA,
+     "        if depth >= _STRING_DEPTH:\n", "        if True:\n",
+     _LATER_ + "test_a_variable_anywhere_after_a_wildcard_script_is_refused[Bash-inside-a-bash-string]"),
+    ("scope guard: a separator inside quotes ends the statement (CLDDEV-388)", DATA,
+     'r\"\"\"|\"[^\"`]*(?:`.[^\"`]*)*\")\"\"\"', 'r\"\"\")\"\"\"',
+     _LATER_ + "test_a_variable_anywhere_after_a_wildcard_script_is_refused"
+     "[PowerShell-separator-inside-the-argument]"),
+    ("scope guard: a redirect target counts as a later variable (CLDDEV-388)", DATA,
+     "            target = True\n", "            target = False\n",
+     _LATER_ + "test_an_everyday_command_near_the_rule_is_allowed[Bash-redirect-to-a-variable]"),
+    ("scope guard: an attached quoted value counts as a later variable (CLDDEV-388)", DATA,
+     "and not _ATTACHED_RE.match(word)\n", "\n",
+     _LATER_ + "test_an_everyday_command_near_the_rule_is_allowed[Bash-attached-quoted-value]"),
+    ("scope guard: any variable command word is read as a Python host (CLDDEV-388)", DATA,
+     " and \"py\" in command.lower()\n", "\n",
+     _LATER_ + "test_an_everyday_command_near_the_rule_is_allowed[Bash-variable-that-is-not-a-host]"),
     # crew 1.3.291 (CLDDEV-242): a literal `sys.argv[N]` is not a wildcard.
     ("scope guard: a literal sys.argv index is read as a wildcard again (CLDDEV-242)", GUARD,
      '            before = _ARGV_INDEX_RE.sub("sys.argv", before)\n', "",

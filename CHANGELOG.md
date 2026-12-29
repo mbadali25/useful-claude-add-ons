@@ -45,6 +45,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
+### Changed - crew 2.0.108 - CLDDEV-388: the scope guard refuses more wildcard script runs
+
+- **Summary.** When Python is given a script by a wildcard, a variable anywhere after the script is now refused, not only in the next word.
+- Give the exact script path, or write an option and its value as one quoted word such as `--basetemp="$T"`. Redirect targets and anything after `-m` or `-c` are not counted.
+
 ### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 
 - **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.

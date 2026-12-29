@@ -883,6 +883,168 @@ def calls_wildcard(text, may_name_python):
     return False
 
 
+# CLDDEV-388: the wildcard script of a Python run, given a variable anywhere after it.
+_PY_HOST_RE = re.compile(r"(?:^|[/\\])(?:python[0-9.]*|py|pypy[0-9.]*)(?:\.exe)?\Z", re.IGNORECASE)
+# Hosts whose quoted argument is itself a command, and the shell that argument is read as.
+_STRING_HOSTS = {"bash": "Bash", "sh": "Bash", "zsh": "Bash", "dash": "Bash", "ksh": "Bash", "eval": "Bash",
+                 "pwsh": "PowerShell", "powershell": "PowerShell", "iex": "PowerShell",
+                 "invoke-expression": "PowerShell"}
+# Words that may stand in front of the command word of one statement.
+_BEFORE_COMMAND = frozenset({"&", ".", "!", "{", "}", "then", "do", "else", "elif", "if", "while", "until",
+                             "env", "sudo", "command", "exec", "nohup", "time", "nice", "builtin", "timeout",
+                             "stdbuf", "setsid", "uv", "poetry", "pipenv", "run"})
+_BEFORE_VALUE = frozenset({"-u", "-g", "-n"})
+_DURATION_RE = re.compile(r"\d+(?:\.\d+)?[smhd]?\Z")
+# `--name="value"`: its expansion starts with `--` and is one word, so it is no verb. An `@` may split it.
+_ATTACHED_RE = re.compile(r"--[\w-]+=\"[^\"@]*\"\Z")
+_STRING_DEPTH = 3
+
+
+# One token of a statement. A quoted string and a run of ordinary characters are one token each, so
+# the work grows with the number of tokens and not with the length of the text.
+_TOKEN_RES = {
+    "Bash": re.compile(r"""(?P<word>[^\\"'`()#<>&\n;|{}\s]+|\\.|'[^']*'"""
+                       r"""|"[^"\\]*(?:\\.[^"\\]*)*"|`[^`\\]*(?:\\.[^`\\]*)*`)"""
+                       r"""|(?P<blank>[^\S\n]+)|(?P<open>["'`])|(?P<mark>.)""", re.DOTALL),
+    "PowerShell": re.compile(r"""(?P<word>[^`"'()#<>&\n;|{}\s]+|`.|'[^']*'"""
+                             r"""|"[^"`]*(?:`.[^"`]*)*")"""
+                             r"""|(?P<blank>[^\S\n]+)|(?P<open>["'])|(?P<mark>.)""", re.DOTALL),
+}
+
+
+def _statements(text, tool):
+    """`text` as statements of words, each word as written: quotes, `$( )` and escapes keep a
+    word whole, a comment and a redirect with its target are dropped. None when a quote stays
+    open, so the words cannot be told."""
+    statements, words, word = [], [], []
+    depth, target, index, size = 0, False, 0, len(text)
+    pattern = _TOKEN_RES.get(tool, _TOKEN_RES["Bash"])
+
+    def close(end):
+        nonlocal target
+        if word:
+            if not target:
+                words.append("".join(word))
+            word.clear()
+            target = False
+        if end and words:
+            statements.append(list(words))
+            words.clear()
+
+    while index < size:
+        token = pattern.match(text, index)
+        kind, char = token.lastgroup, token.group()
+        index = token.end()
+        after = text[index:index + 1]
+        if kind == "open":
+            return None
+        if kind == "word":
+            word.append(char)
+        elif char == "(" and (depth or "".join(word[-1:]).endswith("$")):
+            depth += 1
+            word.append(char)
+        elif depth:
+            depth -= char == ")"
+            word.append(char)
+        elif kind == "blank":
+            close(False)
+        elif char == "#" and not word:
+            end = text.find("\n", index)
+            index = size if end < 0 else end
+        elif char in "<>" and after != "(":
+            if word and ("".join(word).isdigit() or "".join(word) == "*"):
+                word.clear()
+            close(False)
+            while text[index:index + 1] in ("<", ">", "&", "|"):
+                index += 1
+            target = True
+        elif char == "&" and after == ">":
+            close(False)
+        elif char in "\n;|" or (char == "&" and not (tool == "PowerShell" and not words and not word)):
+            close(True)
+        elif char in "{}" and not word and (not words or words[-1].endswith(")") or words[-1] in ("do", "else")):
+            close(True)
+        else:
+            word.append(char)
+    close(True)
+    return statements
+
+
+def _command_at(words):
+    """The index of the command word of one statement, or len(words)."""
+    index = 0
+    while index < len(words):
+        word = words[index].lstrip("({")
+        if not word or word.lower() in _BEFORE_COMMAND or ASSIGNMENT_RE.match(word) \
+                or _DURATION_RE.match(word) or word.startswith("-"):
+            index += 2 if word in _BEFORE_VALUE else 1
+        elif words[index + 1:index + 2] in (["="], ["+="]):
+            index += 2
+        else:
+            break
+    return index
+
+
+def _script_at(words, start):
+    """The index of the script operand of the Python host at `start`, or None."""
+    index = start + 1
+    while index < len(words):
+        word = words[index].strip("\"'")
+        if word in ("-m", "-c"):
+            return None
+        if word in ("-W", "-X", "-Q"):
+            index += 2
+        elif word.startswith("-"):
+            index += 1
+        else:
+            return index
+    return None
+
+
+def later_variable(text, tool, may_name_python, depth=0):
+    """True when a Python run names its script by a wildcard and a variable or substitution
+    stands anywhere after it in the same statement, in the same word or a later one. The host
+    is `python`, `py`, `pypy`, a variable or substitution naming one, or the wildcard path run
+    as the command itself. A quoted command handed to a shell is read the same way."""
+    low = text.lower()
+    if not (_GLOB_RE.search(text) and ("$" in text or "`" in text)
+            and ("py" in low or ".p" in low or ".*" in low)):
+        return False
+    statements = _statements(text, tool)
+    if statements is None:
+        statements = [part.split() for part in re.split(r"[\n;&|]", text)]
+    for words in statements:
+        start = _command_at(words)
+        command = re.sub(r"[\"']", "", "".join(words[start:start + 1])).strip("(){}")
+        name = re.split(r"[\\/]", command)[-1].lower()
+        name = name[:-4] if name.endswith(".exe") else name
+        computed = ("$" in command or "`" in command) and "py" in command.lower()
+        script = _script_at(words, start) if computed or _PY_HOST_RE.search(command) else None
+        if script is None and re.search(r"[\\/]", command) and not command.startswith(("[", "$")):
+            script = start
+        if script is not None:
+            path = words[script].strip("\"'(){}")
+            if _GLOB_RE.search(path) and (".p" in path.lower() or may_name_python(path)) and any(
+                    ("$" in word or "`" in word) and not _ATTACHED_RE.match(word)
+                    for word in words[script + 1:]):
+                return True
+        if depth >= _STRING_DEPTH:
+            continue
+        for word in words:
+            inner = tool
+            if word[:1] in ("\"", "'") and name in _STRING_HOSTS:
+                inner, body = _STRING_HOSTS[name], word[1:-1]
+                if word[0] == "\"" and tool == "Bash":
+                    body = re.sub(r"\\([\"\\$`])", r"\1", body)
+            elif "$(" in word and not word.startswith("'"):
+                body = word[word.index("$(") + 2:word.rfind(")")]
+            else:
+                continue
+            if later_variable(body, inner, may_name_python, depth + 1):
+                return True
+    return False
+
+
 # CLDDEV-306: PowerShell's parser returns a tree that holds the text of the file it read. Read
 # in one pass over the tokens below, each once; no token pattern looks behind or ahead of itself.
 _PARSE_CALL_RE = re.compile(r"::\s*[\"']?Parse(?:File|Input)\b", re.IGNORECASE)
