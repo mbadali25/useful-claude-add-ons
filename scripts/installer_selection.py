@@ -2,8 +2,10 @@
 """Works out what install-prerequisites.{sh,ps1} would install, for both of them.
 
 Both installers call it, in a clone of this repository only (CLDDEV-336): with
---all, --select or a non-interactive run, and a Python that starts, the selection is
-read back from `--plan`. From one downloaded file, without Python, or on any doubt
+--all, --select, a non-interactive run or an answer typed at the numbered menu, and a
+Python that starts, the selection is read back from `--plan` (the typed answer goes in
+as `--answer`, and its plan has no `pick` records: the group ticks stay as the
+installer has them). From one downloaded file, without Python, or on any doubt
 they run their own selection code, so that code stays; the two are held together by
 scripts/_test/installer-selection.py, which compares every line.
 INSTALL_SHELL_SELECTION=1 makes an installer use its own code.
@@ -30,7 +32,7 @@ purpose, because each is a slip in one shell and not a choice worth carrying ove
   * a number too large for the shell is out of range here; both shells raise an
     error of their own;
   * '*' is an unknown name here and in the .ps1; the .sh expands it to file names.
-The interactive menu is not here: with no choice given this exits 2.
+Neither menu is drawn here: with no choice and no answer given this exits 2.
 """
 import argparse
 import re
@@ -180,6 +182,10 @@ class ShStyle:
     def fold(name):
         return name
 
+    @staticmethod
+    def trim(answer):
+        return answer.strip(" \t")    # what `read` takes off
+
 
 class Ps1Style:
     read = staticmethod(read_ps1)
@@ -193,6 +199,10 @@ class Ps1Style:
     @staticmethod
     def fold(name):
         return name.lower()
+
+    @staticmethod
+    def trim(answer):
+        return answer.strip()
 
 
 def style_for(path):
@@ -288,7 +298,7 @@ class Planner:
             self.expand_menu(select)
             self.say(f"Selecting from {style.select_flag} {quote}{select}{quote}.")
         else:
-            self.selected.update(entry.key for entry in self.catalogue.menu if entry.on)
+            self.select_defaults()
             self.say(f"Selecting the default set ({style.default_flag}).")
         # Naming items inside a row asks for that row too, unless none of them is ticked.
         for group in given:
@@ -297,15 +307,35 @@ class Planner:
                 self.say(f"Also selecting {quote}{group.menu_key}{quote} "
                          f"- {group.flag} names items inside it.")
         if narrow:
-            self.selected &= {"prereqs", "cli"}
-            self.say(f"Narrowed to prerequisites + CLI ({style.narrow_flag}).")
+            self.narrow()
 
-    def plan(self):
+    def select_defaults(self):
+        self.selected.update(entry.key for entry in self.catalogue.menu if entry.on)
+
+    def narrow(self):
+        self.selected &= {"prereqs", "cli"}
+        self.say(f"Narrowed to prerequisites + CLI ({self.style.narrow_flag}).")
+
+    def answer(self, text, narrow=False):
+        """What was typed at the numbered menu. It names rows and nothing else: no line
+        says where the selection came from, and no group adds its row."""
+        text = self.style.trim(text) or "D"
+        word = text.lower()
+        if word in ("a", "all"):
+            self.selected.update(entry.key for entry in self.catalogue.menu)
+        elif word in ("d", "default", "defaults"):
+            self.select_defaults()
+        elif word not in ("n", "none"):
+            self.expand_menu(text)
+        if narrow:
+            self.narrow()
+
+    def plan(self, picks=True):
         records = [("out" if stream == "stdout" else "err", text) for stream, text in self.lines]
         records += [("row", entry.key) for entry in self.catalogue.menu
                     if entry.key in self.selected]
         records += [("pick", group.menu_key, "".join("1" if e.on else "0" for e in group.entries))
-                    for group in self.catalogue.groups]
+                    for group in self.catalogue.groups if picks]
         return ["\t".join(record) for record in records]
 
     def show(self):
@@ -347,12 +377,16 @@ def main(argv=None):
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--select", default="")
     parser.add_argument("--non-interactive", action="store_true")
+    parser.add_argument("--answer", metavar="TEXT", help="typed at the numbered menu")
     parser.add_argument("--skip-bootstrap", action="store_true")
     parser.add_argument("--plan", action="store_true", help="print records for an installer")
     parser.add_argument("--group", action="append", default=[], metavar="MENU-KEY=LIST")
     args = parser.parse_args(argv)
-    if not (args.all or args.select or args.non_interactive):
-        parser.error("the interactive menu is not here: give --all, --select or --non-interactive")
+    flags = args.all or args.select or args.non_interactive
+    if args.answer is None and not flags:
+        parser.error("no menu is drawn here: give --all, --select, --non-interactive or --answer")
+    if args.answer is not None and (flags or args.group):
+        parser.error("--answer goes with no other choice")
     try:
         planner = load(args.installer)
     except (CatalogueError, OSError, UnicodeDecodeError) as error:
@@ -362,9 +396,12 @@ def main(argv=None):
     unknown = set(specs) - {group.menu_key for group in planner.catalogue.groups}
     if unknown:
         parser.error(f"no such group: {', '.join(sorted(unknown))}")
-    planner.select(specs, args.all, args.select, args.skip_bootstrap)
+    if args.answer is None:
+        planner.select(specs, args.all, args.select, args.skip_bootstrap)
+    else:
+        planner.answer(args.answer, args.skip_bootstrap)
     if args.plan:
-        for record in planner.plan():
+        for record in planner.plan(picks=args.answer is None):
             print(record)
         print("end")
         return 0
