@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4627,
+  "mutations_total": 4629,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1049,6 +1049,8 @@
    "plugin/crew/hooks/scripts/crew_goal_state.py",
    "plugin/crew/hooks/scripts/crew_graph_ignore.py",
    "plugin/crew/hooks/scripts/crew_guards.py",
+   "plugin/crew/hooks/scripts/crew_handoff_read.py",
+   "plugin/crew/hooks/scripts/crew_handoff_write.py",
    "plugin/crew/hooks/scripts/crew_hook.py",
    "plugin/crew/hooks/scripts/crew_humanonly.py",
    "plugin/crew/hooks/scripts/crew_instructions.py",

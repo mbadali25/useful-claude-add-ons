@@ -111,7 +111,9 @@ CALLERS = {
     "auto-clear-plan": ("auto-clear.sh", ["--session", "s1"], "", ["crew_autocycle.py"]),
     "auto-clear-resume-plan": ("auto-clear.sh", ["--resume", "--session", "s1", "--source", "compact"], "",
                                ["crew_autocycle.py"]),
-    "handoff-write-claim": ("handoff-write.sh", [], _PRECOMPACT, ["event_claim.py"]),
+    # CLDDEV-335: crew_handoff_*.py import event_claim.py and crew_resume.py.
+    "handoff-write": ("handoff-write.sh", [], _PRECOMPACT, ["crew_handoff_write.py"]),
+    "handoff-read": ("handoff-read.sh", [], _CLEAR, ["crew_handoff_read.py"]),
     # CLDDEV-335: crew_notify.py imports event_claim.py, so that path is no longer handed to python.
     "notify-claim": ("notify.sh", ["hook"], _NOTIFY, ["crew_notify.py"]),
     "notify-by-hand": ("notify.sh", ["gate", "why"], "", ["crew_notify.py"]),
@@ -132,7 +134,6 @@ def test_caller_hands_python_a_native_script_path(tmp_path, case, pathconv):
     run = Run(tmp_path, pathconv)
 
     done, scripts, rejected = run.run(script, args, stdin)
-    rejected = [path for path in rejected if (script, os.path.basename(path)) not in _DEFERRED]
 
     assert rejected == [], f"python was handed a POSIX script path: {rejected}\n{done.stderr}"
     for name in expected:
@@ -158,7 +159,6 @@ def test_caller_hands_python_native_path_arguments(tmp_path, case, pathconv):
     run = Run(tmp_path, pathconv)
 
     done, _, rejected = run.run(script, args, stdin)
-    rejected = [path for path in rejected if (script, os.path.basename(path)) not in _DEFERRED]
     expected = f"{DRIVE}{run.root}" if want == "root" else f"{DRIVE}{SCRIPTS}"
 
     assert rejected == [], f"python was handed a POSIX path argument: {rejected}\n{done.stderr}"
@@ -252,32 +252,24 @@ _NON_HARNESS = ["auto-clear.sh", "handoff-write.sh", "notify.sh", "context-watch
                 "crew-context.sh", "platform-sync.sh", "cloud-guard.sh", "env-guard.sh", "role-write-guard.sh",
                 "promote-gate.sh"]
 _SCRIPT_PATH = re.compile(r'(\$DIR|\$\(dirname [^)]*\))/\w+\.py')
-# handoff-write.sh's `crew_resume.py precompact` call is the one deliberate gap:
-# tests/sabotage_resume.py (a HARNESS path, T-0087) anchors on that line's exact
-# text, so wrapping it belongs to the separate tooling PR that moves the anchor.
-_DEFERRED = {("handoff-write.sh", "crew_resume.py")}
-
-
-
 # `crew_py_script` wraps `crew_native_path` and refuses an empty or missing
 # script (crew 1.2.109), so it is as good as the bare helper at a call site.
 _ALLOWED_HELPERS = ('crew_native_path "', 'crew_py_script "')
 
 
-def _unwrapped_script_paths(name, line):
+def _unwrapped_script_paths(line):
     """The `$DIR`-derived script paths on `line` that no allowed helper wraps."""
     if line.lstrip().startswith("#"):
         return []
     return [found.group(0) for found in _SCRIPT_PATH.finditer(line)
-            if not any(found.group(0).endswith("/" + script) and name == hook for hook, script in _DEFERRED)
-            and not line[:found.start()].endswith(_ALLOWED_HELPERS)]
+            if not line[:found.start()].endswith(_ALLOWED_HELPERS)]
 
 
 @pytest.mark.parametrize("name", _NON_HARNESS)
 def test_every_script_path_in_a_non_harness_hook_goes_through_the_helper(name):
     offenders = []
     for number, line in enumerate((SCRIPTS / name).read_text(encoding="utf-8").splitlines(), 1):
-        if _unwrapped_script_paths(name, line):
+        if _unwrapped_script_paths(line):
             offenders.append(f"{name}:{number}: {line.strip()}")
 
     assert offenders == []
@@ -289,7 +281,7 @@ def test_every_script_path_in_a_non_harness_hook_goes_through_the_helper(name):
     '"$PY" "$(crew_native_path "$DIR/x.py")"',
 ], ids=["py-script-dir", "py-script-dirname", "native-path"])
 def test_an_allowed_helper_wrapping_a_script_path_is_not_flagged(line):
-    assert _unwrapped_script_paths("cloud-guard.sh", line) == []
+    assert _unwrapped_script_paths(line) == []
 
 
 @pytest.mark.parametrize("line", [
@@ -299,7 +291,7 @@ def test_an_allowed_helper_wrapping_a_script_path_is_not_flagged(line):
     'GUARD_PY=$(crew_py_script_not "$DIR/cloud_guard.py")',
 ], ids=["bare-dir", "assigned-bare", "bare-dirname", "lookalike-helper"])
 def test_a_bare_script_path_is_still_flagged(line):
-    assert _unwrapped_script_paths("cloud-guard.sh", line) != []
+    assert _unwrapped_script_paths(line) != []
 
 
 @pytest.mark.parametrize("name", _NON_HARNESS)
@@ -315,10 +307,3 @@ def test_every_root_and_data_path_argument_goes_through_the_helper(name):
             offenders.append(f"{name}:{number}: {line.strip()}")
 
     assert offenders == []
-
-
-def test_the_deferred_caller_is_still_the_unwrapped_line():
-    source = (SCRIPTS / "handoff-write.sh").read_text(encoding="utf-8")
-
-    assert '"$CLAIM_PY" "$(dirname "${BASH_SOURCE[0]}")/crew_resume.py" precompact' in source, (
-        "handoff-write.sh now wraps crew_resume.py: delete _DEFERRED and the filter in the two tests above")
