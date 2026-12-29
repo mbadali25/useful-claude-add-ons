@@ -1602,6 +1602,17 @@ def _build_repo(root):
     _git(root, "commit", "-q", "-m", "fixture")
 
 
+def no_working_python(directory):
+    """Env that leaves a hook no python it can run, on Linux and on Windows: a
+    `python3` that only exits 1, named as CREW_PYTHON, which `_common.sh`'s
+    resolvers take without walking PATH."""
+    directory.mkdir(parents=True, exist_ok=True)
+    stub = directory / "python3"
+    stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+    return {"CREW_PYTHON": str(stub)}
+
+
 def make_repo(tmp_path, config=None, metrics=None, codemap=None,
               work_ticket=None, handoff=False, graph=False, git=True,
               graph_sha="head"):

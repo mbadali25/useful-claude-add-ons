@@ -653,6 +653,23 @@ def test_a_crew_json_only_repo_still_records_a_manual_compact(tmp_path, flavor):
 
 
 @pytest.mark.parametrize("flavor", FLAVORS)
+def test_with_no_python_a_crew_json_only_repo_drops_the_old_record(tmp_path, flavor):
+    """CLDDEV-335: the shell route keeps the gate. A crew.json-only repo with no
+    python still loses its old `manual` record."""
+    root = _repo(tmp_path)
+    (root / ".crew" / "config.json").unlink()
+    (root / ".crew" / "crew.json").write_text(json.dumps({}), encoding="utf-8")
+    crew_resume.write_precompact_record(str(root), {"session_id": "s1", "trigger": "manual"})
+    env = dict(_env(root), **crew_fixtures.no_working_python(tmp_path / "nopy"))
+
+    done = subprocess.run([_BASH, os.path.join(_SCRIPTS, "handoff-write.sh")], cwd=str(root), env=env,
+                          capture_output=True, text=True, input=json.dumps(_precompact(root, "s1", "auto")),
+                          check=False, timeout=120)
+
+    assert (done.returncode, os.path.exists(_record_path(root, "s1"))) == (0, False), done.stderr
+
+
+@pytest.mark.parametrize("flavor", FLAVORS)
 def test_a_repo_with_neither_config_file_gets_no_record(tmp_path, flavor):
     root = _repo(tmp_path)
     (root / ".crew" / "config.json").unlink()

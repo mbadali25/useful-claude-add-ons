@@ -440,6 +440,28 @@ def test_one_sessions_start_does_not_rearm_another(flavor, tmp_path):
     assert not (root / ".crew" / (".autoclear-sent-" + SESSION_B)).exists()
 
 
+@by_flavor
+def test_with_no_python_one_sessions_start_does_not_rearm_another(flavor, tmp_path):
+    """CLDDEV-335: the shell route keeps the reset. With no python the payload
+    cannot be read, so only the unkeyed and `nosession` markers go."""
+    root = _repo(tmp_path)
+    for session in (SESSION_A, SESSION_B):
+        _write_marker(root, session)
+        (root / ".crew" / (".autoclear-sent-" + session)).write_text("", encoding="utf-8")
+    (root / ".crew" / ".autoclear-sent").write_text("", encoding="utf-8")
+
+    done = _invoke(flavor, "handoff-read", root,
+                   {"session_id": SESSION_B, "source": "startup", "cwd": str(root),
+                    "hook_event_name": "SessionStart"},
+                   env_extra=crew_fixtures.no_working_python(tmp_path / "nopy"))
+
+    assert done.returncode == 0, done.stderr
+    assert not (root / ".crew" / ".autoclear-sent").exists()  # the shell route ran
+    for session in (SESSION_A, SESSION_B):
+        assert _marker_path(root, session).exists()
+        assert (root / ".crew" / (".autoclear-sent-" + session)).exists()
+
+
 # --- what the marker says about the reading ---------------------------------
 
 @by_flavor_matrix
