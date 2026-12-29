@@ -354,6 +354,17 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Changed - the cloud environment setup script is Python (CLDDEV-361, second of two)
+
+- **Summary.** The cloud environment setup script's logic is Python; the environment setting that runs
+  it does not change.
+- `scripts/cloud_env_setup.py` holds the steps, order, messages, version pins, download bounds and exit
+  statuses of `scripts/cloud-env-setup.sh`, which now only execs it. It needs `python3` in the image
+  before it starts. A new suite, `scripts/_test/cloud-env-setup.py`, drives it with fake commands and
+  installs nothing. No plugin or skill version changes.
+- `scripts/check-powershell.ps1` stays in PowerShell: it reads the PowerShell syntax tree and calls
+  `Get-Command`, which Python cannot do.
+
 ### Changed - the pwsh private-cache launcher is Python (CLDDEV-361, first of two)
 
 - `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit
