@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.110 - CLDDEV-388**: The scope guard refuses more wildcard script runs. A command that starts with Python and names its script by a wildcard is now refused for a variable later in the command, not only in the next word.
+- **crew 2.0.111 - CLDDEV-388**: The scope guard refuses more wildcard script runs. One more command shape is refused: Python as the command, a script named with a literal `*` or `?`, and a variable in a plain word after the script and before the first word that starts with `-`.
 - **crew 2.0.107 - CLDDEV-334**: Two dead PowerShell twin entries removed from the hook table. No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

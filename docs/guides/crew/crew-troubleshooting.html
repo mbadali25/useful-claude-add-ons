@@ -962,11 +962,11 @@ else but read. After a <code>cd</code>, inside a loop or beside another program 
 It accepts any wildcard, such as <code>grep -nE 'a|b' "$d"/*.py</code>, when every program in the command is one of
 the readers listed above; <code>cd</code> and loops are fine there.
 PowerShell commands get none of these allowances.</p>
-<p>When a command starts with <code>python</code>, <code>py</code> or <code>pypy</code> (by name or path) and gives it a script by a
-wildcard, a variable or substitution later in the same command is refused. Give the script's exact
-path, or pass the variable as an option's value, such as <code>--basetemp "$T"</code>. A redirect target is not
-counted, neither is anything after <code>-m</code> or <code>-c</code>, and a command holding a here-document is not read
-by this rule.</p>
+<p>A command is also refused when all of this holds: <code>python</code>, <code>py</code> or <code>pypy</code> (by name or path) is the
+command; the script it is given is named with a literal <code>*</code> or <code>?</code> and has no <code>$</code>, backtick, bracket
+or parenthesis in it; and a plain word after the script, before the first word that starts with <code>-</code>,
+holds a variable or substitution. Give the script's exact path, or pass the variable as an option.
+Anything outside this shape is judged as before.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>

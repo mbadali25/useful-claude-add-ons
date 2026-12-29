@@ -1,6 +1,6 @@
 """CLDDEV-388: a wildcard script of a Python run is given a variable anywhere after it.
 
-Rows for the rule wherever the variable stands after the script, and for the everyday commands
+Rows for a variable as a later positional argument of the script, and for the everyday commands
 around it, which stay allowed.
 
 Every case calls `scope_guard.trust_refusal` in-process; nothing is started.
@@ -26,7 +26,6 @@ _A = '"{' + "[void]" + _PARSE + '$v,[ref]$t,[ref]$e)}"'
 BOTH = [
     (f"python *.pr* {_A}", "later-in-a-quoted-argument"),
     (f"python *.pr* '{{{_PARSE}'$v',[ref]$t,[ref]$e)}}'", "single-quoted-argument"),
-    (f"python *.pr* -Command {_A}", "after-an-option"),
     (f"python *.pr* \"; pwsh -Command '{_B}'\"", "separator-inside-the-argument"),
     (f"$x -Command '{_B}'; python *.pr* {_A}", "second-command"),
     (f"echo \\'; python *.pr* {_A}", "after-an-escaped-quote"),
@@ -35,20 +34,18 @@ BOTH = [
     ('python *.py "x $v"', "py-text-before-dollar"),
     ("python *.py x $v", "py-second-operand"),
     ('python verify_tr*.py "x $v"', "trust-script-wildcard"),
-    ("python3 -B -X utf8 tools/v?rify_*.py x y $v", "host-options-and-two-words"),
+    ("python3 tools/v?rify_*.py x y $v", "question-mark-and-two-words"),
     ("python.exe scripts/*.py x ${v}", "exe-host-braced-variable"),
     ("cd d && python *.py x $v", "after-cd"),
     ("if true; then python *.py x $v; fi", "inside-a-condition"),
     ("python *.py > out.txt x $v", "after-a-redirect"),
-    ('python *.py --root="$r" x $v', "after-an-attached-value"),
-    ('python *.py --root="${a[@]}"', "attached-value-that-splits"),
+    ("python *.py x $v --flag", "before-an-option"),
 ]
 BASH = [
     ("(python *.py x $v)", "in-a-subshell"),
     ("! python *.py x $v", "negated"),
     ("A=1 python *.py x $v", "after-an-assignment"),
     ("echo $((1<<2)); python *.py x $v", "after-arithmetic"),
-    ("python3 -u *.py x $v", "host-option"),
     ("python *.py x $(date)", "later-substitution"),
 ]
 POWERSHELL = [
@@ -64,7 +61,7 @@ REFUSED = ([pytest.param(tool, command, id=f"{tool}-{case}")
 
 
 @pytest.mark.parametrize("tool,command", REFUSED)
-def test_a_variable_anywhere_after_a_wildcard_script_is_refused(tool, command, tmp_path):
+def test_a_positional_variable_after_a_wildcard_script_is_refused(tool, command, tmp_path):
     assert refusal(tool, command, tmp_path) is not None
 
 
@@ -94,8 +91,21 @@ ORDINARY = [
     ("python tests/test_*.py --cov=$C", "attached-value"),
     ("python -Im pytest tests/test_*.py -k \"$K\"", "grouped-module-option"),
     ("cat <<EOF\npython *.py x $v\nEOF", "here-document-body"),
+    ('python tests/test_*.py --out "$DIR/report.xml"', 'option-then-path'),
+    ('python tests/test_*.py --out=$DIR/x', 'attached-path'),
+    ('python tests/test_*.py -o"$X"', 'glued-option-value'),
+    ('python tests/test_*.py -k "not $SKIP"', 'option-then-expression'),
+    ('python tests/test_*.py -v x "$T"', 'positional-after-an-option'),
+    ('/usr/bin/python3 "$(dirname "${BASH_SOURCE[0]}")/tool.py" --root "$ROOT"', 'script-from-a-substitution'),
+    ('python3 "$(dirname "${BASH_SOURCE[0]}")/tool.py" x "$ROOT"', 'substituted-script-positional'),
+    ('python "${DIRS[0]}/tool.py" x $v', 'script-from-an-array'),
+    ('python tool[1].py x $v', 'bracket-only-script'),
+    ('rg "*.py" x "$DIR"', 'search-tool'),
+    ('python "$DIR"/test_*.py x $v', 'variable-directory'),
+    ('python tests/test_[ab]*.py x $v', 'bracket-class'),
 ]
 ORDINARY_POWERSHELL = [
+    ('python tests\\\\test_*.py x "a`tb"', 'escape-in-a-positional'),
     ("python tests\\test_*.py > $log", "redirect"),
     ("python tests\\test_*.py; $LASTEXITCODE", "status"),
     ("$rows | ? { $_.name -like 'x' }", "where-alias"),

@@ -808,11 +808,11 @@ It accepts any wildcard, such as `grep -nE 'a|b' "$d"/*.py`, when every program 
 the readers listed above; `cd` and loops are fine there.
 PowerShell commands get none of these allowances.
 
-When a command starts with `python`, `py` or `pypy` (by name or path) and gives it a script by a
-wildcard, a variable or substitution later in the same command is refused. Give the script's exact
-path, or pass the variable as an option's value, such as `--basetemp "$T"`. A redirect target is not
-counted, neither is anything after `-m` or `-c`, and a command holding a here-document is not read
-by this rule.
+A command is also refused when all of this holds: `python`, `py` or `pypy` (by name or path) is the
+command; the script it is given is named with a literal `*` or `?` and has no `$`, backtick, bracket
+or parenthesis in it; and a plain word after the script, before the first word that starts with `-`,
+holds a variable or substitution. Give the script's exact path, or pass the variable as an option.
+Anything outside this shape is judged as before.
 
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with

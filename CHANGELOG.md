@@ -44,13 +44,14 @@ still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-update
 read entries under any `## [` heading.
 
 ## [Unreleased]
-- crew 2.0.108: re-bump only - first number on the CLDDEV-388 branch; the change is recorded under crew 2.0.110.
-- crew 2.0.109: re-bump only - second number on the CLDDEV-388 branch; the change is recorded under crew 2.0.110.
+- crew 2.0.108: re-bump only - first number on the CLDDEV-388 branch; the change is recorded under crew 2.0.111.
+- crew 2.0.109: re-bump only - second number on the CLDDEV-388 branch; the change is recorded under crew 2.0.111.
+- crew 2.0.110: re-bump only - third number on the CLDDEV-388 branch; the change is recorded under crew 2.0.111.
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
-### Changed - crew 2.0.110 - CLDDEV-388: the scope guard refuses more wildcard script runs
+### Changed - crew 2.0.111 - CLDDEV-388: the scope guard refuses more wildcard script runs
 
-- **Summary.** A command that starts with Python and names its script by a wildcard is now refused for a variable later in the command, not only in the next word.
-- Give the exact script path, or pass the variable as an option value such as `--basetemp "$T"`. Redirect targets, anything after `-m` or `-c`, and commands holding a here-document are not counted. Python behind a wrapper, a variable or a quoted command string is not covered by this change.
+- **Summary.** One more command shape is refused: Python as the command, a script named with a literal `*` or `?`, and a variable in a plain word after the script and before the first word that starts with `-`.
+- The script word must hold no `$`, backtick, bracket or parenthesis. Give the exact script path, or pass the variable as an option. Everything outside this shape is judged as before.
 
 ### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 
