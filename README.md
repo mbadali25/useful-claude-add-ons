@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.146**: One more cloud guard reading. The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
+- **crew 2.0.147**: One more cloud guard reading. The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
 - **crew 2.0.144**: The handoff sabotage mutations can follow the Python port. Tests only: nothing crew does at run time changes; this prepares the move of the two handoff hooks to Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
