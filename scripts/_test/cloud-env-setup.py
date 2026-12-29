@@ -93,6 +93,9 @@ class Box:
 
     def __init__(self, world):
         self.world = world
+        self.path = self.home = self.repo = ""
+        self.saved_env = {}
+        self.saved = ()
 
     def __enter__(self):
         self.path = tempfile.mkdtemp()
