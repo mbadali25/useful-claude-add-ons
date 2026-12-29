@@ -1587,6 +1587,12 @@ def _aws_words(args):
     words, index = [], 0
     while index < len(args):
         arg = args[index]
+        # CLDDEV-387: a global flag missing from the list above; its value was
+        # read as the service. Off with the other additions (`_ADDED`).
+        if _ADDED["on"] and arg == "--cli-error-format" and index + 1 < len(args):
+            _ADDED["seen"] = True
+            index += 2
+            continue
         if arg.split("=", 1)[0] in _AWS_VALUE_OPTS and "=" not in arg:
             index += 2
             continue
@@ -1646,6 +1652,8 @@ def _aws_destructive(args):
     dry = [a for a in args if a in ("--dry-run", "--no-dry-run", "--dryrun",
                                     "--no-dryrun")]
     if dry and dry[-1] in ("--dry-run", "--dryrun"):
+        return None
+    if _ADDED["on"] and "--cli-error-format" in args and _aws_only_prints(args):
         return None
     service, verb = words[0].lower(), words[1].lower()
     if verb.startswith(_AWS_DESTRUCTIVE_PREFIXES) or verb in ("delete",
@@ -3003,6 +3011,96 @@ def _ps_statement_assignment(words, env, variables):
     return False
 
 
+# CLDDEV-387: `$x = <command>` and `. <command>` run the command, and neither
+# was judged. Only these written shapes are read, and only for these tools;
+# anything else is judged as it was. `git` is not among them (CLDDEV-371).
+_PS_LHS = (r"(?:\[[A-Za-z_][\w.\[\]]*\])?"
+           r"\$(?:(?:env|global|script|local|private):)?[A-Za-z_]\w*")
+_PS_OP = r"(?:[-+*/%]|\?\?)?="
+_PS_LHS_AT_RE = re.compile(rf"^{_PS_LHS}(?=$|[-+*/%?=])", re.IGNORECASE)
+_PS_OP_AT_RE = re.compile(rf"^{_PS_OP}")
+_PS_TYPE_RE = re.compile(r"^\[[A-Za-z_][\w.\[\]]*\]$")
+_PS_WRAPPED_RULES = ("cloudDestructive", "sqlDestructive", "adminMerge")
+
+
+def _ps_wrapped_command(cmd):
+    """`(word, index)`: the command word of a statement that assigns a
+    command's output, or dot-sources it, and where its arguments start in
+    `cmd.words`; `(None, 0)` for every other statement. The assignment or dot
+    must be written bare. A quoted command word is a string unless it is
+    called (`&`) or dot-sourced."""
+    words = cmd.words
+    index, token, assigned = 0, words[0] if words else "", False
+    while isinstance(token, _Bare):
+        if _PS_TYPE_RE.match(token) and index + 1 < len(words) and words[index + 1].startswith("$"):
+            index += 1
+            token = words[index]
+            continue
+        lhs = _PS_LHS_AT_RE.match(token)
+        if not lhs:
+            break
+        rest = token[lhs.end():]
+        if not rest:
+            index += 1
+            rest = words[index] if index < len(words) and isinstance(words[index], _Bare) else ""
+        operator = _PS_OP_AT_RE.match(rest)
+        if not operator:
+            return None, 0
+        assigned = True
+        rest = rest[operator.end():]
+        if rest:
+            token = _Bare(rest)
+            continue
+        index += 1
+        token = words[index] if index < len(words) else ""
+    source, dotted = token, False
+    if token == "." and isinstance(token, _Bare):
+        index += 1
+        source = words[index] if index < len(words) else ""
+        dotted = True
+    if not source or not (assigned or dotted):
+        return None, 0
+    if not (isinstance(source, _Bare) or cmd.called or dotted):
+        return None, 0
+    return source, index + 1
+
+
+def _only_shows(head, args):
+    """True when the call only prints help or says what it would do."""
+    if head == "aws":
+        return _aws_only_prints(args)
+    if head in ("az", "gh"):
+        return "--" not in args and ("--help" in args or (head == "az" and "-h" in args))
+    if head.startswith("remove-az"):
+        return _whatif_requested(args) or _awsps_runs_nothing(args)
+    return head in _AWSPS_REMOVES and _awsps_runs_nothing(args)
+
+
+def _ps_wrapped_findings(cmd, words, env, variables, depth):
+    """The destructive findings of the command an assignment or a dot wraps.
+    Destructive ones only: an assigned read adds nothing, not even the identity
+    row the bare call would have."""
+    source, start = _ps_wrapped_command(cmd)
+    if source is None:
+        return []
+    low = source.lower()
+    # `. .\aws.ps1` runs a script of that name, not the tool.
+    if low.endswith(".ps1") or (("/" in low or "\\" in low) and not low.endswith((".exe", ".cmd"))):
+        return []
+    head = _head_name(source)
+    if not (head in ("aws", "az", "gh") or head in _AWSPS_REMOVES or head in SQL_CLIENTS
+            or head.startswith("remove-az")):
+        return []
+    argv = [source] + [variables.get(w[1:].lower(), w) if w.startswith("$") else w
+                       for w in words[start:]]
+    if _only_shows(head, argv[1:]):
+        return []
+    found = _classify(argv, cmd.stdin, dict(env), "powershell", depth)
+    found = [f for f in found if f.destructive and f.rule in _PS_WRAPPED_RULES]
+    _ADDED["seen"] = _ADDED["seen"] or bool(found)
+    return found
+
+
 def _note_cmd(cmd, ctx):
     """Count one simple command toward `ctx["commands"]` -- every depth,
     redirect-only commands and assignment statements included -- and record
@@ -3251,6 +3349,8 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         if not words:
             continue
         if shell == "powershell":
+            if _ADDED["on"]:
+                findings.extend(_ps_wrapped_findings(cmd, words, env, variables, depth))
             if _ps_statement_assignment(words, env, variables):
                 continue
             words = [variables.get(w[1:].lower(), w)

@@ -571,6 +571,13 @@ first verdict stands. A text left unclosed gets no copy. `crew_psreread.wanted` 
 `plugin/crew/tests/test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py` (every tracked `.ps1`
 gets no refusal the ordinary reading does not give), mutations `plugin/crew/tests/reread_mutations.py`.
 
+**Assigned and dot-sourced calls (CLDDEV-387, DERIVED on the ticket's commit, not re-anchored).**
+`cloud_guard.scan` hands each PowerShell statement to `_ps_wrapped_findings` before the assignment
+handler: `_ps_wrapped_command` picks the command word of a bare `$x =` or `.` statement, and only
+destructive findings are added, under `_ADDED` so `evaluate` still takes the stricter verdict.
+`git` is not read this way. Suite `plugin/crew/tests/test_cloud_guard_assigned.py`, mutations
+`plugin/crew/tests/cloud_assign_mutations.py`.
+
 **Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
 `env_guard.findings` judges text that can hold a substitution twice: with `_BashReader(subshells=True)`, where
 `_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case` in

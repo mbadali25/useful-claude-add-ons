@@ -318,6 +318,12 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
+### Changed - crew 2.0.116: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
+
+- **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
+- The AWS global flag `--cli-error-format` and its value may stand before the service name.
+- Read-only calls, quoted and commented text, dot-sourced scripts and help, dry-run and `-WhatIf` forms are not held. `git` is not read this way. The shapes are listed in `docs/crew/reference/11-configuration-reference.md`.
+
 ### Changed - crew 2.0.114: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.

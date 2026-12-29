@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.116**: The cloud guard judges assigned and dot-sourced PowerShell calls. With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
 - **crew 2.0.114**: The cloud guard judges more AWS operations. With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
-- **crew 2.0.107 - CLDDEV-334**: Two dead PowerShell twin entries removed from the hook table. No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
