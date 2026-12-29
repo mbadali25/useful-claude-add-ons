@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 2.0.139: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.140 after merging main
+- crew 2.0.140: re-bump only - 2.0.143 after merging main; 2.0.141 and 2.0.142 are claimed by other branches (CLDDEV-393)
 - crew 2.0.138: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.139 after review fixes
 - crew 2.0.135: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.138 after review fixes
 - crew 2.0.134: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.135 after review fixes
@@ -360,16 +361,16 @@ read entries under any `## [` heading.
 - crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
 - crew 2.0.137: re-bump only - 2.0.138 after merging main (#1066) into the branch (CLDDEV-335)
 
-### Changed - crew 2.0.138 - the notify and platform skill text names the direct route (CLDDEV-335)
-
-- **Summary.** The notification and platform setup skills now say how Windows starts these two hooks.
-
-### Changed - crew 2.0.140: the cloud guard judges what `awk` is told to run (CLDDEV-393)
+### Changed - crew 2.0.143: the cloud guard judges what `awk` is told to run (CLDDEV-393)
 
 - **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
 - An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.
 - Also newly refused: a line that hands `awk` more than crew reads, or than it reads in the time it allows. Field printing, sums, filters and
   programs read from a file are judged as before.
+
+### Changed - crew 2.0.138 - the notify and platform skill text names the direct route (CLDDEV-335)
+
+- **Summary.** The notification and platform setup skills now say how Windows starts these two hooks.
 
 ### Changed - crew 2.0.136 - the Notification hook and platform sync start Python directly on Windows (CLDDEV-335)
 
