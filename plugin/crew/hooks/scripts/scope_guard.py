@@ -242,7 +242,16 @@ _DYNAMIC_RE = re.compile(r"[$`*?]")
 _ASSEMBLY_RE = re.compile(r"[\"']\s*\+\s*[\"']|\.join\(|\bchr\(|__import__|\bimportlib\b|"
                           r"\bgetattr\(|\bexec\(|\beval\b|base64|fromhex|\\x[0-9a-f]{2}",
                           re.IGNORECASE)
-_DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(",
+# CLDDEV-386: a name looked up on a module already loaded (`vars(v)[...]`, `v.__dict__[...]`), or a writer
+# taken without calling it here (`f = v.main`, `from verify_trust import main as m`). The name may be built
+# from pieces, so the lookup itself is refused beside the trust name, outside a plain file or test command.
+_FROM_TRUST = r"\bfrom\s+verify[_-]trust\s+import\b"
+_LOOKUP_RE = _Either(
+    re.compile(r"\bgetattr(?:_static)?\b|\bvars\s*\(|=\s*(?:vars|globals)\b(?![\w./(-])|__dict__|__getattr(?:ibute)?__|"
+               r"\battrgetter\b|\bmethodcaller\b|\bgetmembers\b|\bglobals\s*\(|\.\s*main\b(?!\s*\()"),
+    _InOrder([[_FROM_TRUST, r"\bmain\b|\*"]], stops="\n;"),
+    _InOrder([[_FROM_TRUST + r"\s*\(", r"\bmain\b|\*"]], stops=";)"))
+_DYNAMIC_IMPORT_RE =re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(",
                                 re.IGNORECASE)
 # What points a run-time import at the plugin scripts directory or the trust module: the
 # directory, the module's name or a piece of it (`verify_` of any length, `trust` of any
@@ -2037,6 +2046,9 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
         return "it builds a verify_trust call at run time; only a person at a terminal trusts a repo"
     if names and _TRUST_IMPORT_RE.search(text) and _TRUST_WRITER_CALL_RE.search(text):
         return "it calls the verify trust store's writers; only a person at a terminal trusts a repo"
+    if names and not plain and _LOOKUP_RE.search(text):
+        return ("it looks a name up on verify_trust, or takes a writer without calling it there; only a person "
+                "at a terminal trusts a repo")
     if _dynamic_import_near_scripts(text):
         return ("it imports from the plugin scripts directory at run time, which can reach the "
                 "verify trust store; only a person at a terminal trusts a repo")

@@ -346,6 +346,13 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Fixed - crew 2.0.130: the scope guard judges more ways of naming a function on its trust module (CLDDEV-386)
+
+- A command that loads the trust module and looks one of its names up at run time, or takes a function
+  from it without calling it there, is now refused. Plain reads, copies, searches and test runs that
+  mention the module are judged as before. A chained command that only searches for those words
+  beside the module's name is refused too.
+
 ### Changed - crew 2.0.128: the cloud guard judges what `sed` is told to run (CLDDEV-385)
 
 - **Summary.** A command handed to `sed` to run is now judged by the cloud guard like one typed directly.

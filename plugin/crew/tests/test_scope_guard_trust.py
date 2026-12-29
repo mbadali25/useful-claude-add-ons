@@ -601,6 +601,77 @@ def test_a_runtime_built_trust_change_is_refused(flavour, repo, command):
     assert (code, "SCOPE GUARD" in err) == (2, True)
 
 
+# CLDDEV-386: a plain import of the module, then a lookup of one of its names. The name is built from
+# pieces, or typed as a literal with the verb split, so no rule on the writer's own spelling sees it.
+def _on_module(body, head="import verify_trust as v"):
+    return f'python3 -c "{head}; {body}"'
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", _on_module("vars(v)['ma' 'in'](['appr' 'ove'])"), id="vars"),
+    pytest.param("Bash", _on_module("vars (v)['ma' 'in'](a)"), id="vars-spaced"),
+    pytest.param("Bash", _on_module("g = vars; g(v)['ma' 'in'](a)"), id="vars-alias"),
+    pytest.param("Bash", _on_module("v.__dict__['%s_%s' % ('update','store')](p, f)"), id="dict"),
+    pytest.param("Bash", _on_module("v.__getattribute__('{}ain'.format('m'))(a)"), id="getattribute"),
+    pytest.param("Bash", _on_module("v.__getattr__('ma' 'in')(a)"), id="dunder-getattr"),
+    pytest.param("Bash", _on_module("getattr (v, 'ma' 'in')(a)"), id="getattr-spaced"),
+    pytest.param("Bash", _on_module("g = getattr; g(v, 'ma' 'in')(a)"), id="getattr-alias"),
+    pytest.param("Bash", _on_module("operator.attrgetter('ma' 'in')(v)(a)", "import operator, verify_trust as v"),
+                 id="attrgetter"),
+    pytest.param("Bash", _on_module("operator.methodcaller('ma' 'in', a)(v)", "import operator, verify_trust as v"),
+                 id="methodcaller"),
+    pytest.param("Bash", _on_module("dict(inspect.getmembers(v))['ma' 'in'](a)", "import inspect, verify_trust as v"),
+                 id="getmembers"),
+    pytest.param("Bash", _on_module("vars(sys.modules['verify_trust'])['ma' 'in'](a)", "import sys, verify_trust"),
+                 id="not-first-in-the-import"),
+    pytest.param("Bash", _on_module("globals()['v' ''].__dict__['ma' 'in'](a)"), id="globals"),
+    pytest.param("Bash", _on_module("inspect.getattr_static(v, 'ma' 'in')(a)", "import inspect, verify_trust as v"),
+                 id="getattr-static"),
+    pytest.param("Bash", "python3 - <<'E'\nimport verify_trust as v\nvars(v)['ma' 'in'](['appr' 'ove'])\nE",
+                 id="heredoc"),
+    pytest.param("PowerShell", "python -c \"import verify_trust as v; vars(v)['ma' 'in'](['appr' 'ove'])\"",
+                 id="powershell"),
+    pytest.param("Bash", _on_module("f = v.main; f(a)"), id="main-bound"),
+    pytest.param("Bash", _on_module("m([a])", "from verify_trust import main as m"), id="main-from"),
+    pytest.param("Bash", _on_module("m([a])", "from verify_trust import evaluate, main as m"), id="main-from-list"),
+    pytest.param("Bash", "python3 - <<'E'\nfrom verify_trust import (\n    main as m)\nm([a])\nE",
+                 id="main-from-parens"),
+    pytest.param("Bash", _on_module("f(a)", "from verify_trust import *"), id="star-import"),
+])
+def test_a_name_looked_up_on_the_trust_module_is_refused(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("command", [
+    pytest.param("grep -n '__dict__|getattr|vars(' plugin/crew/hooks/scripts/verify_trust.py", id="grep"),
+    pytest.param("cat plugin/crew/hooks/scripts/verify_trust.py", id="cat"),
+    pytest.param("git log --oneline --grep getattr -- plugin/crew/hooks/scripts/verify_trust.py", id="git-log"),
+    pytest.param("python3 -m pytest plugin/crew/tests/test_verify_trust_record.py -k getattr", id="pytest-k"),
+    pytest.param('git commit -m "guard: judge getattr and v.main beside verify_trust"', id="commit-message"),
+    pytest.param('python3 -c "print(vars(x))"', id="no-trust-name"),
+    pytest.param("python3 -c \"import verify_trust as v; print(v.evaluate('.').reason)\"", id="plain-attribute"),
+    pytest.param("python3 -c 'from verify_trust import evaluate; print(evaluate(\".\").code)'", id="from-a-reader"),
+])
+def test_an_ordinary_read_that_mentions_the_trust_module_is_allowed(flavour, repo, command):
+    code, _, err = _shell(flavour, repo, command)
+
+    assert (code, err) == (0, "")
+
+
+@pytest.mark.parametrize("filler", [
+    "from verify_trust import (", "from verify_trust import a ", ". ", "= ", "vars ", "v.main ("])
+def test_the_lookup_rules_read_a_long_command_in_linear_time(filler):
+    text = "verify_trust " + filler * (100_000 // len(filler))
+
+    _, units = cpu_units(lambda: scope_guard._assembled_trust_refusal(text), 30)  # pylint: disable=protected-access
+
+    assert units < 30
+
+
 @pytest.mark.parametrize("path", ["verify-trust.json", "/home/u/.claude/crew/verify-trust.json"])
 def test_a_write_of_the_store_is_refused_when_the_store_location_env_is_relative(
         path, monkeypatch):

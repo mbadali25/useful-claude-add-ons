@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.130**: The scope guard judges more ways of naming a function on its trust module. A command that loads the trust module and looks one of its names up at run time, or takes a function from it without calling it there, is now refused.
 - **crew 2.0.128**: The cloud guard judges what `sed` is told to run. A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
-- **crew 2.0.121**: The cloud guard judges assigned and dot-sourced PowerShell calls. With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
