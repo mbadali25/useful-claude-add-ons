@@ -45,7 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-### Added - crew 2.0.113 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
+### Added - crew 2.0.114 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
 
 - `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
   noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and
