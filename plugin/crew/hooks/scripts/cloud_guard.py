@@ -808,6 +808,13 @@ class _Bare(str):
     __slots__ = ()
 
 
+class _Listing(str):
+    """A PowerShell word that ends in a comma written outside any quote or
+    escape (`'a',`): the list goes on, so the next word is one of its items."""
+
+    __slots__ = ()
+
+
 _PS_REDIRECT_RE = re.compile(r"^(?:\d|\*)?>>?(?:&\d)?$|^\d?>&\d$")
 _PS_REDIRECT_TO_RE = re.compile(r"^(?:\d|\*)?>>?([^&>].*)$", re.DOTALL)
 # A bare word that, with `&N` after it, is a stream merge (`2>&1`, `*>&1`).
@@ -921,12 +928,16 @@ def _lex_ps(text, split_assign=False):
     if _WORK["left"] < 0:
         raise _OutOfTime()
     cmds, subs = [], []
-    state = {"cur": _Cmd(), "word": None, "bare": True}
+    state = {"cur": _Cmd(), "word": None, "bare": True, "listing": False}
 
     def end_word():
         if state["word"] is not None:
             value = "".join(state["word"])
-            state["cur"].words.append(_Bare(value) if state["bare"] else value)
+            if state["bare"]:
+                value = _Bare(value)
+            elif state["listing"]:
+                value = _Listing(value)
+            state["cur"].words.append(value)
             state["word"] = None
 
     def finish(pipe=False):
@@ -943,6 +954,7 @@ def _lex_ps(text, split_assign=False):
             state["cur"].opens |= {len(state["cur"].words)} if opens else set()
         state["word"].append(chars)
         state["bare"] = state["bare"] and bare
+        state["listing"] = bare and chars.endswith(",")
 
     i, n = 0, len(text)
     while i < n:
@@ -2585,23 +2597,32 @@ def _awsps_runs_nothing(args):
     """True when an AWS cmdlet only shows help (`-?`) or what it would do
     (`-WhatIf`, shortened or not). A bare one is always read as a parameter:
     written after a parameter that wants a value it is an error, not that value.
-    The exceptions hand it over as a value and the removal runs: after
-    `-Name:`, after a comma, and after `--` or `--%`. Any -WhatIf given a value
-    other than `$true` removes."""
+    The exceptions hand it over as a value and the removal runs: after a
+    parameter written `-Name:`, after a comma outside quotes, and after `--` or
+    `--%`. Any -WhatIf given a value other than `$true` removes."""
     exempt = False
     for index, arg in enumerate(args):
         plain = arg.translate(_PS_DASHES).lower()
         if plain == "--" or plain.startswith("--%"):
-            return False
+            break  # what follows is text, not a parameter
         name, colon, value = plain.partition(":")
         if name in _PS_WHATIF and colon and not value:
             value = args[index + 1].lower() if index + 1 < len(args) else ""
         if name in _PS_WHATIF and colon and value != "$true":
             return False
         if (isinstance(arg, _Bare) and (name in _PS_WHATIF or plain == "-?")
-                and not (index and args[index - 1].endswith((":", ",")))):
+                and not (index and _awsps_takes_next(args[index - 1]))):
             exempt = True
     return exempt
+
+
+def _awsps_takes_next(word):
+    """True when the word after `word` is its value: `word` is a parameter
+    written `-Name:`, or a list still open at its comma."""
+    if word.endswith(","):
+        return isinstance(word, (_Bare, _Listing))
+    plain = word.translate(_PS_DASHES)
+    return isinstance(word, _Bare) and plain.startswith("-") and plain.endswith(":")
 
 
 # `workspace` is NOT here (T-0005): `new`, `delete` and `select -or-create`

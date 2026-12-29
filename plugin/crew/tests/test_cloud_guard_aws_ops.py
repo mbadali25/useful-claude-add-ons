@@ -103,6 +103,14 @@ def _whatif_cases():
                   (ps, f"{call} -Key: {flag}"), (ps, f"{call} -Key a, {flag}"),
                   (ps, f"{call} -- {flag}"), (ps, f"{call} -Key '{flag}'"),
                   (ps, f"{call} {flag}:$false -WhatIf"), (ps, f"{call} -WhatIf {flag}:$false")]
+        # A value that only ends in a colon or comma, quoted or not, is a value.
+        allow += [(ps, f"{call} -Key {value} {flag}") for value in (
+            "'logs:'", '"logs:"', "logs:", "'-Key:'", "'a,'", '"a,"', "a`,", "a,''")]
+        allow += [(ps, f"{call} {flag} --"), (ps, f"{call} {flag} --%")]
+        # A comma outside quotes continues the list, and `-Name:` takes a value.
+        block += [(ps, f"{call} -Key {value} {flag}") for value in (
+            "'a',", '"a",', "(1),", "a ,", "'a','b',")]
+        block += [(ps, f"{call} \u2013Key: {flag}"), (ps, f"{call} --% {flag}")]
     allow += [(ps, f"{name} -wi") for name in CMDLETS]
     block += [(ps, f"{call} -w"), (ps, f"{call} -whatever"), (ps, f"{call} -Wait")]
     return block, allow
