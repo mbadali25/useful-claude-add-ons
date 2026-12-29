@@ -214,7 +214,7 @@ def heal_config(root):
         crew silently and permanently switched off: `crew_state.collect`
         derives `isCrew` from the truthiness of the parsed config, so every
         hook stood down and nothing ever said why, while `schema` read as
-        current so `/crew:upgrade` answered "already current" forever. An
+        current so the config upgrade answered "already current" forever. An
         empty object holds no hand-edits, which is the whole reason the
         healthy branch exists, so it belongs here with the zero-byte file. No
         backup is taken: there is nothing in it to lose.

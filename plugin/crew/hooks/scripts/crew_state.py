@@ -1031,7 +1031,7 @@ PM_DEFAULTS = {
 # pre-0.16.0 repo already did -- so a v2 config migrated to v3 dispatches
 # identically until somebody writes a pin. Shipping the recommended table as
 # the default would route developer work to codex the moment a repo upgraded,
-# with no opt-in left to give. `/crew:init`, `/crew:upgrade` and `/crew:config`
+# with no opt-in left to give. `/crew:init`, the config upgrade and `/crew:config`
 # OFFER that table instead; see `skills/crew-setup/global-config.md`.
 FALLBACK_DEFAULT = "claude-sonnet-5-6"
 
@@ -3075,7 +3075,7 @@ def collect(root, cfg_override=None):
         # always supplies the CURRENT schema number, so reading it from the
         # merged `cfg` would make an unmigrated v1 repo (no `schema` key at
         # all) read as current the moment any global config file exists.
-        # Read from raw_cfg, exactly what /crew:upgrade itself reads.
+        # Read from raw_cfg, exactly what the config upgrade itself reads.
         "schema": int_or(raw_cfg.get("schema", 1), 1) if raw_cfg else SCHEMA_CURRENT,
         # The RAW value beside the normalised one, because `int_or(..., 1)`
         # collapses three different states into the number 1: the key is
@@ -3137,7 +3137,7 @@ def main(argv=None):
     non-zero (see each branch below) -- this module's never-raises contract
     covers not crashing the SessionStart hook, not masking a CLI misuse.
 
-    Called with no arguments from `SessionStart` and from `/crew:upgrade`,
+    Called with no arguments from `SessionStart` and from the config upgrade,
     which is why every flag is optional and a bare invocation still prints
     exactly what it always printed.
     """

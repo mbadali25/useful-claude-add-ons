@@ -30,7 +30,7 @@ a { color: inherit; }
   stale --&gt;|no| quiet([&quot;quiet&quot;])
   init[&quot;/crew:init&lt;br/&gt;Phase 5 and Phase 8&quot;] --&gt; audit
   ask[&quot;/crew:init --audit&quot;] --&gt; audit
-  upg[&quot;/crew:upgrade&lt;br/&gt;step 5c&quot;] --&gt; audit
+  upg[&quot;/crew:migrate&lt;br/&gt;after a pre-0.20 upgrade&quot;] --&gt; audit
   stale --&gt;|yes| audit
   audit[&quot;qa_audit.py --root .&quot;] --&gt; report[&quot;report table&lt;br/&gt;GAP and UNKNOWN first&quot;]
   report --&gt; fix[&quot;fix one GAP&lt;br/&gt;through the repo&#x27;s own gate&quot;]

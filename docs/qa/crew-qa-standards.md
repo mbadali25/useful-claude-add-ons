@@ -28,7 +28,7 @@ flowchart TD
   stale -->|no| quiet(["quiet"])
   init["/crew:init<br/>Phase 5 and Phase 8"] --> audit
   ask["/crew:init --audit"] --> audit
-  upg["/crew:upgrade<br/>step 5c"] --> audit
+  upg["/crew:migrate<br/>after a pre-0.20 upgrade"] --> audit
   stale -->|yes| audit
   audit["qa_audit.py --root ."] --> report["report table<br/>GAP and UNKNOWN first"]
   report --> fix["fix one GAP<br/>through the repo's own gate"]

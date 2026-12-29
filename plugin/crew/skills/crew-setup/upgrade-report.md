@@ -2,7 +2,7 @@
 
 `/crew:migrate` brings a `.crew/config.json` below the current schema (no
 `schema` key, or an integer 1-7) up to the current schema with `crew_upgrade.upgrade_config`, the
-code `/crew:upgrade` ran before T-0038 folded that command into migrate. The
+code that upgrades an old config (T-0038 folded it into migrate). The
 preview and apply print what that stage did as `upgrade` lines. This file says
 how to relay them. It is a migration, not a rebuild: it must not lose or
 silently skip anything a human wrote, and it must not change where any role
@@ -26,7 +26,7 @@ at `/crew:config`; do not fix the global file here. Migrate never writes it.
   migration chose and every key it removed (held its default, retired, or
   accepted). Read them out, and state the guard line even when no override
   was needed.
-- **May be pinned by an earlier `/crew:upgrade`** — a globally-settable leaf
+- **May be pinned by an earlier config upgrade** — a globally-settable leaf
   (`pm.authority`, `qa.order`, `install.policy`, any `guards.*`, ...) this
   repo's file still carries at exactly the built-in default. This run never
   writes one of those unless the repo asked for it, but an OLDER release did,

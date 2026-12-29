@@ -1003,16 +1003,15 @@ def test_upgrade_stage_bound_is_crew_states_current_schema():
     assert crew_migrate.LEGACY_SCHEMA_MAX == crew_state.SCHEMA_CURRENT
 
 
-def test_upgrade_command_is_a_removal_stub():
-    path = os.path.join(os.path.dirname(HERE), "commands", "upgrade.md")
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    description = re.search(r"^description: (.*)$", text, re.M).group(1)
+def test_upgrade_command_is_gone():
+    commands = os.path.join(os.path.dirname(HERE), "commands")
+    naming = []
+    for name in sorted(os.listdir(commands)):
+        with open(os.path.join(commands, name), encoding="utf-8") as fh:
+            if "/crew:upgrade" in fh.read():
+                naming.append(name)
 
-    assert (len(text.splitlines()) <= 12, description.startswith("Removed"),
-            "/crew:migrate" in text, "crew_upgrade.py" in text, "```" in text,
-            re.search(r"^allowed-tools: Read$", text, re.M) is not None) == (
-        True, True, True, False, False, True)
+    assert (os.path.exists(os.path.join(commands, "upgrade.md")), naming) == (False, [])
 
 
 def _stray_backups(repo):
