@@ -1195,7 +1195,7 @@ it *would* refuse before enforcing with `"block"`.
   still refused. **Fix:** use that form, or run the `grep -n` first and write the numbers into
   `sed -n 120,180p file`.
 
-- **A search that pipes to `sed "s#$r:##"`, or a line with `command -v NAME`, is refused (fixed in crew 2.0.122).** With `guards.overrides.terraformApply` armed, two read-only shapes are allowed now:
+- **A search that pipes to `sed "s#$r:##"`, or a line with `command -v NAME`, is refused (fixed in crew 2.0.123).** With `guards.overrides.terraformApply` armed, two read-only shapes are allowed now:
   - a line made only of `cd`, `echo`, `cut`, `grep`, `git grep`,
     `git show REV:PATH`, `[ "$n" -gt 0 ]`, `sed -n 'A,Bp'` and `sed` `s` commands with
     at most the `g` flag, in double quotes. A variable in a `sed` program, or unquoted, has a
