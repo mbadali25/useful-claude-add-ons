@@ -1119,15 +1119,23 @@ it *would* refuse before enforcing with `"block"`.
   If a query like this is still blocked, the reason (`[sqlDestructive]` in the deny message) is worth
   reading closely — the keyword may genuinely sit outside every literal reading.
 
-- **A dry-run, help, or `-WhatIf` invocation is still classified as destructive.** The guard matches
-  on the *subcommand*, not on flags that make it a no-op: `terraform destroy --help`, `aws ec2
-  terminate-instances --dry-run` and `Remove-AzResourceGroup -WhatIf` are all judged exactly like
-  the command they simulate, because nothing in `_terraform_destructive`/`_aws_destructive`/the
-  `Remove-Az*` matcher inspects those flags. This is a known gap, not a config bug — there is no key
-  that special-cases them. If you need to run one of these unattended, use `report` mode while
-  testing, or approve the one-shot marker the deny message names. A literal `gh workflow run ...
-  --help` (or `-h`) is the exception: gh prints help and dispatches nothing, so the line is not
-  judged at all; terraform's `--help` still is.
+- **Some help and dry-run forms are allowed, and some are still classified as destructive.**
+  Allowed:
+  - terraform's `-help`, `--help` and `-h`, as in `terraform destroy --help`;
+  - `aws ... --dry-run` and `--dryrun`, unless a later `--no-dry-run` or `--no-dryrun` cancels it;
+  - `help`, `--help` and `--generate-cli-skeleton` on `batch-delete-*` and the other operations the
+    configuration reference lists as added, as in `aws ec2 deregister-image help`;
+  - `-WhatIf` on a `Remove-Az*` cmdlet or a listed AWS PowerShell removal cmdlet, as in
+    `Remove-EC2Instance -WhatIf`, when it is written as a parameter. `-WhatIf:$false`, or a `-WhatIf`
+    that could be another parameter's value, is judged;
+  - `-?` on a listed AWS PowerShell removal cmdlet.
+
+  Still judged: `help`, `--help` and `--generate-cli-skeleton` on the `delete*` and `terminate*`
+  operations and on `aws s3 rm`/`rb`, as in `aws ec2 terminate-instances help`; `az group delete
+  --help` or `--dry-run`; and `Remove-AzResourceGroup -?`. There is no key that special-cases these.
+  If you need to run one unattended, use `report` mode while testing, or approve the one-shot marker
+  the deny message names. A literal `gh workflow run ... --help` (or `-h`) prints help and dispatches
+  nothing, so that line is not judged.
 
 - **A `python3`/`node` line is refused as "a terraform-family line with python code that ...".**
   (L-0871, crew 1.2.63; before it the denial quoted an unrelated word such as `'^JIRA_'` or `'<<'`.)

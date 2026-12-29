@@ -45,15 +45,16 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.112: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.111: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.110: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.108: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.113 (CLDDEV-377).
-- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.113.
+- crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.112: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.113: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.111: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.110: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.108: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.114.
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
 - crew 2.0.102: re-bump only - number on the CLDDEV-378 branch before main (crew 2.0.98) was merged in; the change is recorded under crew 2.0.103.
 - crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
@@ -317,7 +318,7 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Changed - crew 2.0.113: the cloud guard judges more AWS operations (CLDDEV-377)
+### Changed - crew 2.0.114: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help`, `--help`, `--generate-cli-skeleton` and `--dry-run` for an added operation, `-?` and `-WhatIf` on an added cmdlet, and a cmdlet's name written as a quoted string are not held.
