@@ -45,7 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-### crew 2.0.141: searching for the verify trust settings is not changing them (CLDDEV-370)
+### crew 2.0.144: searching for the verify trust settings is not changing them (CLDDEV-370)
 
 - **Summary.** The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
 - A command that may write the setting is judged as before.

@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.141**: Searching for the verify trust settings is not changing them. The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
+- **crew 2.0.144**: Searching for the verify trust settings is not changing them. The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
 - Crew 2.0.138 - the notify and platform skill text names the direct route. The notification and platform setup skills now say how Windows starts these two hooks.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

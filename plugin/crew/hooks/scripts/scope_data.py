@@ -460,7 +460,7 @@ def _config_reads(words, listed):
 # Words, plain strings, pipes and separators only: no `$`, parenthesis, brace, redirect, `&`,
 # `@` or backtick, so nothing is evaluated and nothing is written.
 _PS_TOKEN_RE = re.compile(
-    r"""(?P<gap>[ \t\r]+)|(?P<end>[;|\n]|&&)|(?P<word>(?:'[^'\n]*'|"[^"$`\n]*"|[\w./\\:~*?=,+^%!\[\]-])+)""",
+    r"""(?P<gap>[ \t\r]+)|(?P<end>[;|\n]|&&)|(?P<word>(?:'[^'\n]*'|"[^$`"\n]*"|[\w./\\:~*?=,+^%!\[\]-])+)""",
     re.ASCII)
 # No alias that is a native program on some system (`sort`, `cat`, `ls`).
 _PS_READERS = frozenset((
