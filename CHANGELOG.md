@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.139: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.140 after merging main
 - crew 2.0.138: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.139 after review fixes
 - crew 2.0.135: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.138 after review fixes
 - crew 2.0.134: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.135 after review fixes
@@ -356,13 +357,20 @@ read entries under any `## [` heading.
 - localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
+- crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
 
-### Changed - crew 2.0.139: the cloud guard judges what `awk` is told to run (CLDDEV-393)
+### Changed - crew 2.0.140: the cloud guard judges what `awk` is told to run (CLDDEV-393)
 
 - **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
 - An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.
 - Also newly refused: a line that hands `awk` more than crew reads, or than it reads in the time it allows. Field printing, sums, filters and
   programs read from a file are judged as before.
+
+### Changed - crew 2.0.136 - the Notification hook and platform sync start Python directly on Windows (CLDDEV-335)
+
+- **Summary.** On Windows a crew notification starts one Git Bash fewer: the launcher `bash crew-hook.sh Notification` still runs, the second one for the `notify.sh` wrapper is gone.
+- The hook dispatcher runs `crew_notify.py` and `crew_platform.py` itself; `CREW_HOOK_DIRECT=0` takes the old `.sh` route, and Linux and macOS are unchanged.
+- Neither is run a second time once its Python has started, so one notification is still sent once (CLDDEV-335).
 
 ### Changed - the pwsh private-cache launcher is Python (CLDDEV-361, first of two)
 
