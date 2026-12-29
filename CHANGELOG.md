@@ -344,6 +344,12 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Changed - crew 2.0.123: the cloud guard judges what `sed` is told to run (CLDDEV-385)
+
+- **Summary.** A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
+- A `sed` script whose command cannot be read is refused. Ordinary `sed` reads, ranges and
+  substitutions are judged as before.
+
 ### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 
 - **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.

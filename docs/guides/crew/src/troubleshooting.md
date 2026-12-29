@@ -1140,6 +1140,12 @@ it *would* refuse before enforcing with `"block"`.
   - `gh`: `--help`;
   - `Remove-Az*` and the listed AWS PowerShell removals: `-?` and `-WhatIf`.
 
+- **A `sed` line is refused as text crew cannot read (crew 2.0.123).** The guard judges a command
+  written after `sed`'s `e` as that command. It refuses an `e` with no command, an `s` with the `e`
+  flag, and a script `sed` itself would not accept, because what would run cannot be read. Run the
+  command directly (for example from a `while read` loop) instead of through `sed`, or correct the
+  script.
+
 - **Some help and dry-run forms are allowed, and some are still classified as destructive.**
   Allowed:
   - terraform's `-help`, `--help` and `-h`, as in `terraform destroy --help`;

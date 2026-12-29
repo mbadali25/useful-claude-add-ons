@@ -142,7 +142,7 @@ import crew_state
 from crew_guards import _head_name as _guards_head_name
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
-    wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest
+    wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest, sed_executes
 from crew_dispatch import DEPLOY_RULE, ENV_NONPROD, ENV_PROD, ENV_UNKNOWN, ENV_UNLISTED, dispatch_answer, \
     dispatch_gate, dispatch_text, fed_dispatch, judge_dispatch
 
@@ -2380,6 +2380,28 @@ def _pwsh_moves(args):
     return False
 
 
+_SEDS = frozenset(("sed", "gsed"))
+_FIND_RUNS = frozenset(("-exec", "-execdir", "-ok", "-okdir"))
+
+
+def _sed_findings(args, text, env, depth, ctx, seq):
+    """Findings for what sed is told to run (`sed_executes`): each command is
+    judged as a command typed on the line, and what cannot be read is
+    refused."""
+    commands, opaque = sed_executes(args)
+    out = []
+    for command in commands:
+        # `scan` runs the literal gate only at the top, so it is asked here.
+        gated = _literal_gate("bash", command)
+        if gated is not None:
+            out.append(gated)
+        out.extend(scan("bash", command, env, depth + 1, ctx, seq))
+    if opaque is not None:
+        out.append(Finding(UNREADABLE_RULE, text, f"sed runs text crew cannot read: {opaque}",
+                           None, True, None))
+    return out
+
+
 def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     """Findings for one unwrapped simple command, recursing into anything it
     runs inline (`bash -c`, `pwsh -c`, `ssh host cmd`, `cmd /c`, `wsl`).
@@ -2402,6 +2424,16 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     gitsub = ({crew_gitallow.SCOPE_KEY: crew_gitallow.subcommand(args)}
               if head == "git" and not fed else {})
 
+    sed_args = args[1:] if head == "busybox" and args and _head_name(args[0]) in _SEDS else args
+    if head in _SEDS or sed_args is not args:
+        return _sed_findings(sed_args, text, env, depth, ctx, seq)
+    if head == "find":
+        for at, word in enumerate(args[:-1]):
+            # `find ... -exec sed ...`: sed's words end at `;` or `+`, and a
+            # word past one is read as sed's too, which only adds findings.
+            if word in _FIND_RUNS and _head_name(args[at + 1]) in _SEDS:
+                end = next((i for i in range(at + 2, len(args)) if args[i] in (";", "+")), len(args))
+                out.extend(_sed_findings(args[at + 2:end], text, env, depth, ctx, seq))
     if head in _SHELLS:
         # `-c`, and every cluster carrying it: `bash -lc`, `sh -ec`. With no
         # `-c` at all, a heredoc or pipe on stdin is the script.
