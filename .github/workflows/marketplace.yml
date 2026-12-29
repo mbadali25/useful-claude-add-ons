@@ -255,6 +255,10 @@ jobs:
       # mktemp, plus one case with the runner's real pwsh.
       - name: pwsh private-cache launcher suite
         run: bash scripts/_test/pwsh-isolated.sh
+      # The cloud environment setup script (CLDDEV-361). Every command is a fake, so
+      # it installs nothing.
+      - name: Cloud environment setup suite
+        run: python3 scripts/_test/cloud-env-setup.py
       # Reports SKIPPED here: it is the one suite that RUNS install-prerequisites.ps1,
       # which evaluates Test-Admin at top level and so cannot start on this runner. The
       # installer-suites-windows job below does its checking (CLDDEV-331).
