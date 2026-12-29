@@ -46,7 +46,7 @@ BLOCKED = {
     "awk-getline": "awk 'BEGIN{\"python3 verify_trust.py app\" \"rove\" | getline x}'",
     "awk-pipe": "awk 'BEGIN{print \"y\" | \"python3 verify_trust.py app\" \"rove\"}'",
     "awk-v": "awk -v c=approve 'BEGIN{system(\"python3 verify_trust.py \" c)}'",
-    "awk-unread": "awk '{c=\"verify_trust.py \" $1; system(c)}' words.txt",
+    "awk-unread": "awk '{s=\"verif\"} {system($2)}' words.txt",
     "awk-inplace-system": "gawk -i inplace 'BEGIN{system(\"python3 verify_trust.py app\" \"rove\")}' n.txt",
     "find-delete": f"find {_D} -delete",
     "find-single-quoted-dash": f"find {_D} '-'delete",
