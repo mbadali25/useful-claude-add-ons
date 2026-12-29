@@ -1128,7 +1128,7 @@ it *would* refuse before enforcing with `"block"`.
   If a query like this is still blocked, the reason (`[sqlDestructive]` in the deny message) is worth
   reading closely — the keyword may genuinely sit outside every literal reading.
 
-- **A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.119).** `$x = <command>`
+- **A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.120).** `$x = <command>`
   and `. <command>` run the command, so the guard judges a destructive one as it judges the command
   on its own. This covers `aws`, `az`, `Remove-Az*`, the listed AWS PowerShell removals, the SQL
   clients and `gh pr merge --admin`. A read-only call, a quoted value (`$x = 'az group delete'`), a

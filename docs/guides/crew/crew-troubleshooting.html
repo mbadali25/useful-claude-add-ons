@@ -1328,7 +1328,7 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   reading closely — the keyword may genuinely sit outside every literal reading.</p>
 </li>
 <li>
-<p><strong>A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.119).</strong> <code>$x = &lt;command&gt;</code>
+<p><strong>A PowerShell assignment or dot-sourced line is refused or asks (crew 2.0.120).</strong> <code>$x = &lt;command&gt;</code>
   and <code>. &lt;command&gt;</code> run the command, so the guard judges a destructive one as it judges the command
   on its own. This covers <code>aws</code>, <code>az</code>, <code>Remove-Az*</code>, the listed AWS PowerShell removals, the SQL
   clients and <code>gh pr merge --admin</code>. A read-only call, a quoted value (<code>$x = 'az group delete'</code>), a

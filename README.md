@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.119**: The cloud guard judges assigned and dot-sourced PowerShell calls. With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
+- **crew 2.0.120**: The cloud guard judges assigned and dot-sourced PowerShell calls. With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
 - **crew 2.0.118 - CLDDEV-390**: The verify gate reports trust grants no approval command recorded. `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are noted once, with no action needed.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
