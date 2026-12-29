@@ -17,6 +17,7 @@ read where it stands, in the folder of the command around it (`_inlined`).
 
 It is a best-effort check of a command's text, not a sandbox: README.md lists what stays open.
 """
+import fnmatch
 import itertools
 import math
 import os
@@ -226,7 +227,8 @@ def refusal(readings, data, first, guard):
     reason = next(filter(None, (guard["_trust_reading_refusal"](reading, command, tool, data.get("cwd"), moved)
                                 for reading in readings)), None)
     reason = reason or given_refusal(readings, data, first, guard) or listed_refusal(readings, data, first, guard)
-    return reason or fetched_refusal(readings, data, first, guard)
+    reason = reason or fetched_refusal(readings, data, first, guard)
+    return reason or reach_refusal(data, first, guard)
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -1706,3 +1708,262 @@ def _each_reading(words, values):
         return (given,)
     rest = [_NAMES_RE.sub(_UNKNOWN, word) for word in given[at + 1:]]
     return [[*given[:at], one or _UNKNOWN, *rest] for one in values.each(given[at])]
+
+
+# What `awk` and `find` do themselves (CLDDEV-397). Each is written out as the command it amounts to
+# (`rm -rf`, `sed -i`, the command awk runs) and judged by the rules above, so this can only add refusals.
+# `_HIDES_RE` above drops what only quotes and escapes hide in a name.
+_SHELL_TOKEN = (r"""(?P<quoted>'[^']*(?:'|\Z)|"(?:ESC[\s\S]|[^"ESC])*(?:"|\Z))|(?P<joined>ESC\r?\n)"""
+                r"""|(?P<escaped>ESC[\s\S]?)|(?P<comment>(?<![^\s;&|()])#[^\n]*)"""
+                r"""|(?P<redirect>[0-9]*&?>>?&?[0-9-]?|<+)|(?P<sep>[;&|()\n])|(?P<blank>[ \t\r]+)"""
+                r"""|(?P<plain>[^'"ESC;&|()<>\s#0-9]+|[\s\S])""")
+_BASH_TOKEN_RE = re.compile(_SHELL_TOKEN.replace("ESC", r"\\"))
+_PS_TOKEN_RE = re.compile(_SHELL_TOKEN.replace("ESC", "`"))
+_REACHES_RE = re.compile(r"awk|find", re.IGNORECASE)
+_LEADING_WORDS = frozenset((
+    "do", "then", "else", "elif", "if", "while", "until", "time", "!", "{", "}", "sudo", "env", "command", "exec",
+    "nohup", "nice", "timeout", "stdbuf", "setsid", "busybox"))
+_AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
+_SHELL_NAMES = frozenset(("sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell"))
+_CHANGES_FOLDER = frozenset(("cd", "pushd", "chdir", "sl", "set-location"))
+_REMOVERS = frozenset(("rm", "mv", "shred", "truncate", "unlink", "tee", "dd", "chmod", "remove-item", "del"))
+_EDITORS = frozenset(("sed", "perl"))  # they change what they are handed with `-i` only
+_COPIERS = frozenset(("cp", "ln", "rsync", "install"))  # and these where it is the last word, the target
+# What a `find` of the trust files would take. A folder counts only where the action removes a whole tree.
+_PROTECTED_FILES = ("verify-trust.json", "verify-trust.json.lock", "config.json")
+_PROTECTED_FOLDERS = ("crew", ".claude")
+_TRUST_PIECE_RE = re.compile(r"verif|_trust|-trust|trust\.py", re.IGNORECASE)
+_SIMPLE_VARIABLE_RE = re.compile(r"\$\{?([A-Za-z_]\w*)\}?")
+_AWK_SECONDS, _SHELL_DEPTH = 2.0, 3
+# The rules above read what is written out here, so it is kept small: past a limit, it is refused.
+_LINE_LIMIT, _SHOWN_LIMIT, _FOLDER_LIMIT = 64, 16_384, 1024
+_TOO_MUCH = ("there is more in this command's awk and find than the trust check judges, and a command it "
+             "cannot judge is refused; split it into smaller commands")
+_UNREAD_AWK = ("awk builds a command it hands to a shell from pieces the guard cannot read, beside the trust "
+               "script's or store's name; write the command out")
+
+
+def _commands_of(text, powershell, budget):
+    """The simple commands of `text`, each a list of `(value, as_written)` words. A redirect and the word it
+    names are dropped, and so is a comment."""
+    words, value, raw, skip = [], [], [], False
+    for hit in (_PS_TOKEN_RE if powershell else _BASH_TOKEN_RE).finditer(text):
+        budget.check()
+        kind, token = hit.lastgroup, hit[0]
+        if kind == "joined":
+            continue
+        if kind in ("quoted", "escaped", "plain"):
+            raw.append(token)
+            if kind == "quoted":
+                token = token[1:-1] if len(token) > 1 and token[-1] == token[0] else token[1:]
+            elif kind == "escaped":
+                token = token[1:]
+            value.append(token)
+            continue
+        if raw:
+            if not skip:
+                words.append(("".join(value), "".join(raw)))
+            value, raw, skip = [], [], False
+        if kind == "redirect":
+            skip = not token[-1].isdigit() and token[-1] != "-"
+        elif kind == "sep":
+            if words:
+                yield words
+            words, skip = [], False
+    if raw and not skip:
+        words.append(("".join(value), "".join(raw)))
+    if words:
+        yield words
+
+
+def _program_of(words):
+    """`(name, at)` of the program a simple command runs, past assignments, keywords and wrappers."""
+    wrapped = False
+    for at, (value, _) in enumerate(words):
+        name = re.split(r"[\\/]", value)[-1].lower().removesuffix(".exe")
+        if scope_data.ASSIGNMENT_RE.match(value):
+            continue
+        if name in _LEADING_WORDS:
+            wrapped = True
+        elif not (wrapped and (value.startswith("-") or value[:1].isdigit())):
+            return name, at
+    return "", len(words)
+
+
+def _from_folder(value, written, folder):
+    """A start path of `find` as written, or joined to `folder` when it is relative to it."""
+    if not folder or value[:1] in ("/", "~", "$", "\\", "%") or value[1:2] == ":":
+        return written
+    joined = folder if value in (".", "./") else f"{folder.rstrip('/')}/{value.removeprefix('./')}"
+    return _quoted_path(joined)
+
+
+def _quoted_path(path):
+    return path if re.fullmatch(r"[\w./:~${}*?-]+", path) else '"' + path.replace('"', "") + '"'
+
+
+def _name_filters(args):
+    """The `-name` patterns that every match must meet, or () where `-o`, `!` or a group may get round one."""
+    if any(value in ("-o", "-or", "!", "-not", "(", ",") for value, _ in args):
+        return ()
+    return [args[at + 1][0].lower() for at, (value, _) in enumerate(args[:-1]) if value in ("-name", "-iname")]
+
+
+def _changes_what_it_is_given(run):
+    """Whether the command `find -exec` runs, as words, changes the files it is handed."""
+    names = {re.split(r"[\\/]", word)[-1].lower() for word in run}
+    if names & _COPIERS and run[-1:] == ["{}"]:
+        return True
+    edits = names & _EDITORS and any(re.match(r"-[a-zA-Z]*i|--in-place", word) for word in run)
+    return bool(edits or names & _REMOVERS)
+
+
+def _find_as(args, folder):
+    """The commands that show what a `find` with the words `args` changes."""
+    at = 0
+    while at < len(args) and re.fullmatch(r"-[HLP]|-O[0-9]?|-D.*", args[at][0]):
+        at += 2 if args[at][0] == "-D" else 1
+    starts = []
+    while at < len(args) and not args[at][0].startswith(("-", "(", "!")):
+        starts.append(args[at])
+        at += 1
+    expression, shown, removes, trees = args[at:], [], False, False
+    for index, (value, _) in enumerate(expression):
+        following = expression[index + 1:index + 2]
+        if value == "-delete":
+            removes = True
+        elif value in ("-exec", "-execdir", "-ok", "-okdir") and following:
+            run = list(itertools.takewhile(lambda word: word[0] not in (";", "+"), expression[index + 1:]))
+            if _changes_what_it_is_given([word for word, _ in run]):
+                removes = True
+                trees = trees or any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for word, _ in run)
+        elif value in ("-fprint", "-fprint0", "-fprintf", "-fls") and following:
+            shown.append(f"rm -f {following[0][1]}")
+    if not removes:
+        return shown
+    values = [value for value, _ in expression]
+    if not trees and "-empty" in values and not {"-o", "-or"} & set(values):
+        return shown  # an empty file or folder holds no grant
+    protected = _PROTECTED_FILES + (_PROTECTED_FOLDERS if trees else ())
+    filters = _name_filters(expression)
+    if any(not any(fnmatch.fnmatchcase(name, pattern) for name in protected) for pattern in filters):
+        return shown
+    for value, _ in expression:  # a filter that names the store, wherever `find` starts
+        if "verify-t" in value.lower():
+            shown.append("rm -f ~/.claude/crew/verify-trust.json")
+            break
+    paths = [_from_folder(value, written, folder) for value, written in starts or [(".", ".")]]
+    return [*shown, "rm -rf " + " ".join(paths)]
+
+
+def _inplace_words(words):
+    """`words` of an awk without the options that load its in-place extension, and True when it had one."""
+    out, found, skip = [], False, False
+    for at, word in enumerate(words):
+        following = words[at + 1] if at + 1 < len(words) else ""
+        if skip:
+            skip = False
+        elif re.fullmatch(r"-[il]|--(?:inc|loa)[a-z]*", word) and re.split(r"[\\/]", following)[-1].startswith(
+                "inplace"):
+            found = skip = True
+        elif re.match(r"(?:-[il]|--(?:inc|loa)[a-z]*=)(?:[^=]*[\\/])?inplace", word):
+            found = True
+        else:
+            out.append(word)
+            found = found or bool(re.search(r"@include\s+\"(?:[^\"]*[\\/])?inplace", word))
+    return out, found
+
+
+def _awk_as(args, budget):
+    """`(commands, reason)` for an awk with the words `args`: what it rewrites and what it hands a shell."""
+    # pylint: disable-next=import-outside-toplevel  # crew_guards is large, and most commands run no awk
+    from crew_awk import MAX_SPELLED, awk_executes, may_run
+    from crew_guards import _awk_program  # pylint: disable=import-outside-toplevel
+    words, inplace = _inplace_words([value for value, _ in args])
+    codes, _ = _awk_program(words)
+    program_at = {index for index, _ in codes}
+    shown = []
+    if inplace:
+        programs = {words[index] for index in program_at}
+        files = [written for value, written in args
+                 if value in words and value not in programs and not value.startswith("-")
+                 and not scope_data.ASSIGNMENT_RE.match(value) and not re.search(r"(?:^|/)inplace(?:\.awk)?$", value)]
+        if files:
+            shown.append("sed -i s/a/b/ " + " ".join(files))
+    if not may_run(words):
+        return shown, None
+    budget.setdefault("spelled", MAX_SPELLED)
+    budget.setdefault("deadline", time.monotonic() + _AWK_SECONDS)
+    commands, opaque = awk_executes(words, None, budget)
+    # What names the trust files: the program and the values it is given, not the files it reads.
+    named = bool(_TRUST_PIECE_RE.search(" ".join(words[:max(program_at, default=len(words)) + 1])))
+    if opaque and named:
+        return shown, _UNREAD_AWK
+    return [*shown, *(one for one in commands if one and (named or "${awk_value}" not in one))], None
+
+
+def _as_commands(text, powershell, data, budget, awk_budget, depth=0):
+    """`(lines, reason)`: what the `awk` and `find` of `text` do, each in the folder the command moved to."""
+    lines, moved, values = {}, False, {}
+    folder = str(data.get("cwd") or "").replace("\\", "/")
+
+    def known(word):
+        return _SIMPLE_VARIABLE_RE.sub(lambda hit: values.get(hit[1], hit[0]), word)
+
+    for words in _commands_of(text, powershell, budget):
+        name, at = _program_of(words)
+        for value, written in words[:at]:
+            if scope_data.ASSIGNMENT_RE.match(value):
+                key, _, given = written.partition("=")
+                values[key] = given.strip("\"'")
+        args = [(known(value), known(written)) for value, written in words[at + 1:]]
+        if name in _CHANGES_FOLDER and args:
+            target = args[-1][0]
+            absolute = target[:1] in ("/", "~", "$") or target[1:2] == ":"
+            joined = target if absolute else f"{folder.rstrip('/')}/{target}"
+            folder, moved = joined if len(joined) <= _FOLDER_LIMIT else target, True
+            continue
+        found, reason = [], None
+        if name == "find":
+            found = _find_as(args, folder)
+        elif name in _AWKS:
+            found, reason = _awk_as(args, awk_budget)
+        elif name in _SHELL_NAMES and depth < _SHELL_DEPTH:
+            inner = next((args[index + 1][0] for index, (value, _) in enumerate(args[:-1])
+                          if re.fullmatch(r"-[a-z]*c|-command", value, re.IGNORECASE)), None)
+            if inner:
+                found, reason = _as_commands(inner, name in ("pwsh", "powershell"), data, budget, awk_budget,
+                                             depth + 1)
+        if reason:
+            return [], reason
+        for line in found:  # `find` paths are already joined to the folder
+            lines[line if name == "find" or not moved else f"cd {_quoted_path(folder)}\n{line}"] = None
+        if len(lines) > _LINE_LIMIT:
+            return [], _TOO_MUCH
+    return list(lines), None
+
+
+def reach_refusal(data, first, guard):
+    """Why a command that every other rule allowed is refused for what its `awk` or `find` does, or None.
+    Past the time limit, or on any error, it is refused."""
+    command = data["tool_input"]["command"]
+    try:
+        if not _REACHES_RE.search(_HIDES_RE.sub("", command)):
+            return None
+        first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        tool = data["tool_name"]
+        lines, reason = _as_commands(guard["_strip_heredocs"](command, tool, "prose"), tool != "Bash", data, first, {})
+        if reason or not lines:
+            return reason
+        shown = "\n".join(lines)
+        if len(shown) > _SHOWN_LIMIT:
+            return _TOO_MUCH
+        if shown == command:
+            return None
+        return guard["trust_refusal"]({**data, "tool_name": "Bash", "tool_input": {"command": shown}}, first)
+    except _Spent:
+        return ("the trust check ran out of time reading what awk or find would change, and a command it cannot "
+                "judge is refused; split it into smaller commands")
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read what awk or find would change ({type(exc).__name__}), and a "
+                "command it cannot judge is refused; run that command by itself")

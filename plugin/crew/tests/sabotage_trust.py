@@ -60,6 +60,8 @@ _RELATIVE_RETURN = (
     '                "name it by its absolute path so the guard can read it, or run it from a terminal")')
 
 _REC = "tests/test_verify_trust_record.py::"
+_REACH_ = "tests/test_scope_guard_trust_reach.py::"
+_REFUSED_ = _REACH_ + "test_a_change_through_awk_or_find_is_refused"
 
 TRUST_MUTATIONS = (
     # ---- the approval record, report only (CLDDEV-390)
@@ -3360,4 +3362,28 @@ TRUST_MUTATIONS = (
      '                if len(self.found) > _RUN_LIMIT:',
      '                if False:',
      _FETCHED_ + 'test_more_folders_than_the_limit_are_refused'),
+    ('scope guard: what awk and find do is not read (CLDDEV-397)', MOVED,
+     '    return reason or reach_refusal(data, first, guard)\n',
+     '    return reason\n',
+     _REFUSED_),
+    ('scope guard: awk in place writes nothing (CLDDEV-397)', MOVED,
+     '        if files:\n            shown.append(',
+     '        if False:\n            shown.append(',
+     _REFUSED_ + "[gawk-inplace-Bash]"),
+    ('scope guard: what awk hands a shell is dropped (CLDDEV-397)', MOVED,
+     '    return [*shown, *(one for one in commands',
+     '    return [*shown, *(one for one in []',
+     _REFUSED_ + "[awk-system-split-Bash]"),
+    ('scope guard: an awk command crew cannot read passes (CLDDEV-397)', MOVED,
+     '    if opaque and named:\n',
+     '    if False:\n',
+     _REFUSED_ + "[awk-unread-Bash]"),
+    ('scope guard: find -delete removes nothing (CLDDEV-397)', MOVED,
+     '        if value == "-delete":\n',
+     '        if value == "":\n',
+     _REFUSED_ + "[find-double-quoted-dash-Bash]"),
+    ('scope guard: a find filter never narrows (CLDDEV-397)', MOVED,
+     '    if any(not any(fnmatch.fnmatchcase(',
+     '    if False and any(not any(fnmatch.fnmatchcase(',
+     _REACH_ + "test_ordinary_awk_and_find_are_allowed[find-logs-Bash]"),
 )
