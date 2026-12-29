@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""What an awk program given on a command line is told to run (CLDDEV-393).
+
+`awk_executes(words, stdin)` answers `(commands, opaque)`: the shell texts of
+its `system(...)` calls and of its pipes to and from a command, and why
+something it runs cannot be read, or None. A part of a command made while awk
+runs is written as `$awk_value`, so the caller judges it as that command typed
+with a variable in that place.
+
+Every pass is over the tokens once; reading the expressions shares one token
+budget, so the work stays in proportion to the program.
+"""
+import re
+
+from crew_guards import _awk_literal_end, _awk_program, _verb_on_line
+
+UNKNOWN = "${awk_value}"
+# The most distinct commands judged one by one.
+_MAX_COMMANDS = 96
+_MAX_DEPTH = 4
+_TOKEN_RE = re.compile(
+    r"(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<num>[0-9][0-9.]*(?:[eE][+-]?[0-9]+)?)"
+    r"|(?P<p>\|\||\|&|&&|\+\+|--|==|!=|<=|>=|!~|>>|\+=|-=|\*=|/=|%=|\^=|[^ \t\r])")
+_CONTINUES = frozenset((",", "|", "|&", "&&", "||", "{", "(", "?", ":", "\n"))
+_REGEX_AFTER = frozenset("(,{};!~&|=<>?:[\n")
+_HEADS = frozenset(("if", "while", "for", "switch"))
+_LEFT_STOP = frozenset((";", "\n", "{", "}", "&&", "||", ",", "=", "?", ":", "do", "else", "return", "["))
+_END_STOP = frozenset((";", "\n", "{", "}"))
+_OPEN = frozenset(("(", "["))
+_CLOSE = frozenset((")", "]"))
+# Used only on a program crew cannot split into tokens.
+_RISK_RE = re.compile(r"\bsystem\s*\(|\|&?\s*getline\b|@[A-Za-z_]")
+_RISK_PIPE_RE = re.compile(r"(?<!\|)\|(?!\|)\s*[\"A-Za-z_]")
+# A longer command is past what the guard judges, so it is not looked into here.
+_MAX_COMMAND = 16_384
+# The characters the expressions may spell out between them.
+_MAX_SPELLED = 400_000
+# The programs whose standard input is what they run, or the statements they send.
+_SHELL = r"(?:[^\s;&|]*/)?(?:sh|bash|dash|zsh|ksh|pwsh|powershell)"
+_BARE_SHELL_RE = re.compile(r"(?:\A|[;&|\n])[ \t]*(?:(?:env|sudo|nohup|exec|command)[ \t]+)*" + _SHELL
+                            + r"(?:[ \t]+-[A-Za-bd-z]*)*[ \t]*(?=\Z|[;&|<>\n])")
+_SQL_HEAD_RE = re.compile(r"[ \t]*(?:[^\s;&|]*/)?(?:psql|mysql|mariadb|sqlcmd|sqlite3)(?=\s|\Z)")
+_HERE_END = "__awk_prints__"
+# A whole program that is one shell variable or substitution.
+_LONE_RE = re.compile(r"\s*(?:\$\{?[A-Za-z_][A-Za-z_0-9]*\}?|\$\(.*\)|`[^`]*`)\s*\Z", re.DOTALL)
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\n": ""}
+_ESCAPE_RE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
+_FORMAT_RE = re.compile(r"%(?:%|[-+ #0-9.*]*[A-Za-z])")
+_ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)\Z", re.DOTALL)
+# A command whose first word, or any later command's, is made while awk runs.
+_MADE_HEAD_RE = re.compile(r"(?:\A|[;&|\n`]|\$\()[ \t({]*[^\s;&|<>()`]*\$\{awk_value\}")
+# A program that runs one of its arguments, when that argument is what is made.
+_RUNNERS_RE = re.compile(r"[ \t({]*(?:[^\s;&|]*/)?"
+                         r"(?:sh|bash|dash|zsh|ksh|eval|xargs|sudo|env|timeout|nohup|nice|source|\.)"
+                         r"(?:[ \t]+(?:-[^ \t]*|[A-Za-z_][A-Za-z_0-9]*=[^ \t]*|[0-9][^ \t]*))*"
+                         r"[ \t]+[\"']?[^ \t\"';&|]*\$\{awk_value\}")
+
+
+class _Stop(Exception):
+    """The program asks for more reading than crew does."""
+
+
+def _unescape(found):
+    code = found.group(1)
+    if code[0] == "x" and len(code) > 1:
+        return chr(int(code[1:], 16))
+    if code[0] in "01234567":
+        return chr(int(code, 8))
+    return _ESCAPES.get(code, code)
+
+
+def _tokens(program):
+    """`program` as `(kind, text)` pairs, or None when it is not read."""
+    out, pos, size = [], 0, len(program)
+    while pos < size:
+        char = program[pos]
+        if char in " \t\r":
+            pos += 1
+        elif char == "\\":
+            step = 2 if program[pos + 1:pos + 2] == "\n" else \
+                3 if program[pos + 1:pos + 3] == "\r\n" else 0
+            if not step:
+                return None
+            pos += step
+        elif char == "#":
+            end = program.find("\n", pos)
+            pos = size if end == -1 else end
+        elif char == '"' or char == "/" and _regex_here(out):
+            end = _awk_literal_end(program, pos)
+            if end is None:
+                return None
+            body = program[pos + 1:end - 1]
+            out.append(("str", _ESCAPE_RE.sub(_unescape, body)) if char == '"' else ("re", ""))
+            pos = end
+        else:
+            found = _TOKEN_RE.match(program, pos)
+            if found is None:  # a newline
+                if out and out[-1][1] not in _CONTINUES:
+                    out.append(("p", "\n"))
+                pos += 1
+                continue
+            out.append((found.lastgroup, found.group(0)))
+            pos = found.end()
+    return out
+
+
+def _regex_here(out):
+    if not out:
+        return True
+    kind, text = out[-1]
+    if kind == "p":
+        return text[-1] in _REGEX_AFTER
+    return kind == "name" and text in ("print", "printf", "return")
+
+
+def _word(token):
+    """The text of a punctuation or name token; "" for a string or number, so
+    a string holding `;` ends nothing."""
+    return token[1] if token[0] in ("p", "name") else ""
+
+
+class _Program:
+    def __init__(self, tokens, operands):
+        self.toks = tokens
+        self.left = 4 * len(tokens) + 400
+        self.spelled = _MAX_SPELLED
+        self.commands = {}
+        self.opaque = None
+        self.values = operands  # name -> texts given on the command line
+        self.assigns, self.appends, self.inputs = {}, {}, set()
+        self.match = {}
+        self.memo = {}
+
+    def refuse(self, why):
+        self.opaque = self.opaque or why
+
+    def spend(self, count):
+        self.left -= count
+        if self.left < 0:
+            raise _Stop()
+
+    def spell(self, text):
+        self.spelled -= len(text)
+        if self.spelled < 0:
+            raise _Stop()
+        return text
+
+    def index(self):
+        """Matching parentheses, and where each variable gets a value."""
+        stack = []
+        toks = self.toks
+        params = False
+        for at, token in enumerate(toks):
+            text = _word(token)
+            if text in _OPEN:
+                stack.append(at)
+            elif text in _CLOSE and stack:
+                opened = stack.pop()
+                self.match[opened], self.match[at] = at, opened
+                if params:
+                    params = False
+            elif text in ("function", "func"):
+                params = True
+            if token[0] != "name":
+                continue
+            following = _word(toks[at + 1]) if at + 1 < len(toks) else ""
+            before = _word(toks[at - 1]) if at else ""
+            if params or before == "getline":
+                self.inputs.add(text)
+            if following == "=":
+                if at + 2 < len(toks) and toks[at + 2] == ("name", text):
+                    self.appends.setdefault(text, []).append(at + 3)
+                else:
+                    self.assigns.setdefault(text, []).append(at + 2)
+            elif following == "+=":
+                self.inputs.add(text)
+
+    def end_of(self, at, stops):
+        """The index ending the expression that starts at `at`."""
+        first, size = at, len(self.toks)
+        while at < size:
+            text = _word(self.toks[at])
+            if text in _OPEN:
+                if at not in self.match:
+                    return size
+                at = self.match[at] + 1
+                continue
+            if text in _CLOSE or text in stops:
+                break
+            at += 1
+        self.spend(at - first + 1)
+        return at
+
+    def text_of(self, start, end, depth):
+        """The command text of tokens `start:end`, read as a concatenation."""
+        toks, out, at = self.toks, [], start
+        self.spend(1)
+        while at < end:
+            kind, text = toks[at]
+            following = _word(toks[at + 1]) if at + 1 < end else ""
+            self.spend(1)
+            if kind in ("str", "num"):
+                out.append(self.spell(text))
+            elif text == "(" and at in self.match and depth < _MAX_DEPTH:
+                out.append(self.text_of(at + 1, self.match[at], depth + 1))
+                at = self.match[at]
+            elif text == "$":
+                out.append(UNKNOWN)
+                at += 1
+                if following == "(" and at in self.match:
+                    at = self.match[at]
+            elif kind == "name" and following == "(" and at + 1 in self.match:
+                close = self.match[at + 1]
+                if text == "sprintf" and at + 2 < close and toks[at + 2][0] == "str":
+                    out.append(_FORMAT_RE.sub(lambda f: "%" if f.group(0) == "%%" else UNKNOWN, toks[at + 2][1]))
+                else:
+                    out.append(UNKNOWN)
+                at = close
+            elif kind == "name" and following != "[":
+                found = self.resolve(text, depth)
+                out.append(self.spell(found[0] if len(found) == 1 else UNKNOWN))
+            else:
+                out.append(UNKNOWN)
+                break
+            at += 1
+        return "".join(out)
+
+    def resolve(self, name, depth=0):
+        """The texts variable `name` may hold, `UNKNOWN` among them when it
+        may hold one crew cannot read."""
+        if name in self.memo:
+            return self.memo[name]
+        self.memo[name] = [UNKNOWN]  # while it is being read
+        found = dict.fromkeys(self.values.get(name, ()))
+        if depth < _MAX_DEPTH:
+            for start in self.assigns.get(name, ()):
+                found[self.text_of(start, self.end_of(start, _END_STOP | {","}), depth + 1)] = None
+            tails = "".join(self.text_of(start, self.end_of(start, _END_STOP | {","}), depth + 1)
+                            for start in self.appends.get(name, ()))
+            if tails:
+                found = dict.fromkeys([self.spell(base + tails) for base in found or [""]])
+        if name in self.inputs or not found:
+            found[UNKNOWN] = None
+        self.memo[name] = list(found)
+        return self.memo[name]
+
+    def run(self, start, end, fed=False):
+        """Tokens `start:end` are handed to the shell; `fed` when awk writes to it."""
+        if end == start + 1 and self.toks[start][0] == "name":
+            texts = self.resolve(self.toks[start][1])
+        else:
+            texts = [self.text_of(start, end, 0)]
+        for text in texts:
+            if len(text) > _MAX_COMMAND:
+                self.commands[text] = None
+            elif UNKNOWN in text and (_MADE_HEAD_RE.search(text) or _RUNNERS_RE.match(text)):
+                self.refuse("it runs a command made while it reads its input")
+            elif _BARE_SHELL_RE.search(text):
+                self.refuse("it hands a shell text to run")
+            elif fed and _SQL_HEAD_RE.match(text):
+                printed = " ".join(value for kind, value in self.toks if kind == "str")
+                self.commands[self.spell(f"{text.strip()} <<'{_HERE_END}'\n{printed}\n{_HERE_END}")] = None
+            elif text.strip():
+                self.commands[text.lstrip()] = None
+        if len(self.commands) > _MAX_COMMANDS:
+            self.commands = {}
+            self.refuse("more commands than crew judges one by one")
+            raise _Stop()
+
+    def walk(self):
+        toks, size = self.toks, len(self.toks)
+        starts, at = [0], 0
+        for here, token in enumerate(toks):
+            text = _word(token)
+            following = _word(toks[here + 1]) if here + 1 < size else ""
+            if text == "system" and following == "(" and here + 1 in self.match:
+                self.run(here + 2, self.match[here + 1])
+            elif text == "@" and token[0] == "p":
+                self.refuse("it loads code or calls a function named while it runs")
+            elif text in ("|", "|&"):
+                if following == "getline":
+                    self.run(starts[-1], here)
+                elif here >= at:
+                    at = self.end_of(here + 1, _END_STOP)
+                    self.run(here + 1, at, fed=True)
+            if text == "(":
+                starts.append(here + 1)
+            elif text == ")" and len(starts) > 1:
+                starts.pop()
+                opened = self.match.get(here, 0)
+                if opened and _word(toks[opened - 1]) in _HEADS:
+                    starts[-1] = here + 1
+            elif text in _LEFT_STOP:
+                starts[-1] = here + 1
+
+
+def _operands(words):
+    """`name -> [value]` for `-v name=value` and `name=value` operands."""
+    values = {}
+    for index, word in enumerate(words):
+        if word.startswith("--assign="):
+            word = word[len("--assign="):]
+        elif word.startswith("-v") and len(word) > 2:
+            word = word[2:]
+        elif index and words[index - 1] in ("-v", "--assign"):
+            pass
+        elif word.startswith("-"):
+            continue
+        found = _ASSIGN_RE.match(word)
+        if found:
+            values.setdefault(found.group(1), []).append(found.group(2))
+    return values
+
+
+def may_run(words):
+    """False when nothing in awk's `words` can start a command, so the usual
+    field printing, sums and filters are not read at all."""
+    for word in words:
+        if "system" in word or "@" in word or "|" in word.replace("||", "") or _LONE_RE.match(word):
+            return True
+    return "-" in words or any(word in ("-f-", "--file=-", "-f/dev/stdin") for word in words)
+
+
+def awk_executes(words, stdin=None):
+    """`(commands, opaque)` for awk's argument `words` (quotes removed)."""
+    codes, hidden = _awk_program(words)
+    programs = [code for _index, code in codes]
+    if hidden and stdin:
+        # The program is standard input.
+        if any(w in ("-f-", "--file=-", "-f/dev/stdin") for w in words) or \
+                any(a in ("-f", "--file") and b in ("-", "/dev/stdin") for a, b in zip(words, words[1:])):
+            programs.append(stdin)
+    if not programs:
+        return [], None
+    program = "\n".join(programs)
+    if _LONE_RE.match(program):
+        named = _verb_on_line(" ".join(words))
+        return [], None if named is None else "the whole program is made while the line runs"
+    tokens = _tokens(program)
+    if tokens is None:
+        risky = _RISK_RE.search(program) or "print" in program and _RISK_PIPE_RE.search(program)
+        return [], "a program crew cannot read that may start a command" if risky else None
+    reading = _Program(tokens, _operands(words))
+    try:
+        reading.index()
+        reading.walk()
+    except _Stop:
+        reading.refuse("more program than crew reads")
+    return list(reading.commands), reading.opaque

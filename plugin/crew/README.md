@@ -499,6 +499,13 @@ sed can be refused when the same `sed` command also names a tool or operation th
 line that hands `sed` more text than crew reads is refused. Other reads, ranges and substitutions are
 judged as before.
 
+**What `awk` is told to run is judged (crew 2.0.134, CLDDEV-393).** A command an `awk` program hands
+to the shell, through `system` or a pipe, is judged as that command typed on its own; a part made
+while `awk` runs counts as a variable. It is refused when the command itself is made that way, when a
+shell is handed text to run, or when crew cannot read a program that may start a command. A line that
+hands `awk` more than crew reads is refused. Field printing, sums, filters and programs read from a
+file are judged as before.
+
 **Assigned and dot-sourced PowerShell calls are judged (crew 2.0.121, CLDDEV-387).** `$x = <command>` and `. <command>` are judged as the command is on its own, for `aws`, `az`, `Remove-Az*`, the listed AWS PowerShell removals, the SQL clients and `gh pr merge --admin`. Read-only calls, quoted and commented text, dot-sourced `.ps1` scripts and help, dry-run and `-WhatIf` forms are not held. The guard also reads past the value of `aws --cli-error-format`. No config key.
 
 **A dispatch's `environment` input selects the environment (crew 1.3.133, L-0948).** `_promote_dispatch.py` used to allow extra inputs on a declared workflow dispatch without exception, so `gh workflow run deploy.yml -f environment=development` fitted a production declared as `... -f website=x` (no `environment`) and the gate demanded production's rows. A command that gives `environment` where the declared dispatch does not list it now fits only the environment of that name (case ignored); with none declared it is could-not-tell, naming the selected environment. Other extra inputs are still allowed. Known limit, unchanged: the containment match still hits a production declared without `environment` as a substring of a longer command, so declare `-f environment=<name>` for every environment (`docs/crew/reference/23-promotion-development-to-qa-to-production.md`). No config key.

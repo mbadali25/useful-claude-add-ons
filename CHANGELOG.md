@@ -349,6 +349,13 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Changed - crew 2.0.134: the cloud guard judges what `awk` is told to run (CLDDEV-393)
+
+- **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
+- An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.
+- Also newly refused: a line that hands `awk` more than crew reads. Field printing, sums, filters and
+  programs read from a file are judged as before.
+
 ### Changed - crew 2.0.130: the Kimi security review checks which model was requested (CLDDEV-392)
 
 - A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`. Kimi stays opt-in, a set model still wins, and other roles are unchanged.

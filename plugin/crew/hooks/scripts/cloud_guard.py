@@ -139,7 +139,9 @@ import crew_preprod
 import crew_psreread
 import crew_selflimit
 import crew_state
+from crew_awk import awk_executes, may_run as awk_may_run
 from crew_guards import _head_name as _guards_head_name
+from crew_guards import _AWK_NAMES_RE
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
     wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest, sed_executes
@@ -2393,14 +2395,14 @@ _SED_COMMAND_CHARS = 16_384
 _SED_LEFT = {"chars": _SED_CHARS, "commands": _SED_COMMAND_CHARS}
 
 
-def _find_seds(args):
-    """The words of each sed that `find`'s arguments start with `-exec` and the
+def _find_seds(args, is_tool=_SEDS.__contains__):
+    """The words of each sed (or other `is_tool` program) that `find`'s arguments start with `-exec` and the
     like, up to `;`, `+` or the next one; one pass over `args`."""
     found, words = [], None
     index, size = 0, len(args)
     while index < size:
         word = args[index]
-        if word in _FIND_RUNS and index + 1 < size and _head_name(args[index + 1]) in _SEDS:
+        if word in _FIND_RUNS and index + 1 < size and is_tool(_head_name(args[index + 1])):
             words = []
             found.append(words)
             index += 2
@@ -2413,8 +2415,8 @@ def _find_seds(args):
     return found
 
 
-def _sed_too_long(text):
-    return Finding(UNREADABLE_RULE, text, "sed is handed more text than crew reads on one line",
+def _sed_too_long(text, tool="sed"):
+    return Finding(UNREADABLE_RULE, text, f"{tool} is handed more text than crew reads on one line",
                    None, True, None)
 
 
@@ -2426,11 +2428,27 @@ def _sed_findings(args, text, env, depth, ctx, seq):
     if _SED_LEFT["chars"] < 0:
         return [_sed_too_long(text)]
     commands, opaque = sed_executes(args)
+    return _told_to_run("sed", commands, opaque, text, env, depth, ctx, seq)
+
+
+def _awk_findings(args, stdin, text, env, depth, ctx, seq):
+    """`_sed_findings` for what awk is told to run (`crew_awk`); its words
+    count against the same caps."""
+    if not awk_may_run(args):
+        return []
+    _SED_LEFT["chars"] -= sum(len(word) + 1 for word in args) + len(stdin or "")
+    if _SED_LEFT["chars"] < 0:  # the cap the two share
+        return [_sed_too_long(text, "awk")]
+    commands, opaque = awk_executes(args, stdin)
+    return _told_to_run("awk", commands, opaque, text, env, depth, ctx, seq)
+
+
+def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq):
     out = []
     for command in commands:
         _SED_LEFT["commands"] -= len(command) + 1
         if _SED_LEFT["commands"] < 0:
-            out.append(_sed_too_long(text))
+            out.append(_sed_too_long(text, tool))
             break
         # `scan` runs the literal gate only at the top, so it is asked here.
         gated = _literal_gate("bash", command)
@@ -2438,7 +2456,7 @@ def _sed_findings(args, text, env, depth, ctx, seq):
             out.append(gated)
         out.extend(scan("bash", command, env, depth + 1, ctx, seq))
     if opaque is not None:
-        out.append(Finding(UNREADABLE_RULE, text, f"sed runs text crew cannot read: {opaque}",
+        out.append(Finding(UNREADABLE_RULE, text, f"{tool} runs text crew cannot read: {opaque}",
                            None, True, None))
     return out
 
@@ -2468,14 +2486,19 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     sed_args = args[1:] if head == "busybox" and args and _head_name(args[0]) in _SEDS else args
     if head in _SEDS or sed_args is not args:
         return _sed_findings(sed_args, text, env, depth, ctx, seq)
+    awk_args = args[1:] if head == "busybox" and args and _AWK_NAMES_RE.match(_head_name(args[0])) else args
+    if _AWK_NAMES_RE.match(head) or awk_args is not args:
+        return _awk_findings(awk_args, stdin, text, env, depth, ctx, seq)
     if head == "find":
         unread = False
-        for words in _find_seds(args):
-            for found in _sed_findings(words, text, env, depth, ctx, seq):
-                # One refusal says it for the whole `find`.
-                if found.rule != UNREADABLE_RULE or not unread:
-                    out.append(found)
-                unread = unread or found.rule == UNREADABLE_RULE
+        ran = [_sed_findings(words, text, env, depth, ctx, seq) for words in _find_seds(args)]
+        ran += [_awk_findings(words, None, text, env, depth, ctx, seq)
+                for words in _find_seds(args, _AWK_NAMES_RE.match)]
+        for found in (one for each in ran for one in each):
+            # One refusal says it for the whole `find`.
+            if found.rule != UNREADABLE_RULE or not unread:
+                out.append(found)
+            unread = unread or found.rule == UNREADABLE_RULE
     if head in _SHELLS:
         # `-c`, and every cluster carrying it: `bash -lc`, `sh -ec`. With no
         # `-c` at all, a heredoc or pipe on stdin is the script.

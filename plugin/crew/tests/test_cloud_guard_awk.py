@@ -1,0 +1,266 @@
+"""CLDDEV-393: what awk is told to run is judged as a command.
+
+Every line here is text handed to `cloud_guard.scan`; nothing is run."""
+# pylint: disable=missing-function-docstring
+import os
+import sys
+import time
+
+import pytest
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_HERE, "..", "hooks", "scripts"))
+sys.path.insert(0, _HERE)
+
+import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
+import crew_awk  # noqa: E402  pylint: disable=wrong-import-position
+from cloud_awk_mutations import MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
+
+TF = "terra" + "form"
+
+
+def _rules(line, shell="bash"):
+    return {f.rule for f in cloud_guard.scan(shell, line.replace("TF", TF)) if f.destructive}
+
+
+MUST_REFUSE = [
+    "awk 'BEGIN{system(\"TF apply\")}'",
+    "awk 'BEGIN { system (\"TF apply -auto-approve\") }'",
+    "gawk 'BEGIN{system(\"TF destroy\")}'",
+    "mawk '{system(\"TF apply\")}' f",
+    "nawk 'END{system(\"TF apply\")}' f",
+    "busybox awk 'BEGIN{system(\"TF apply\")}'",
+    "sudo awk 'BEGIN{system(\"TF apply\")}'",
+    "awk 'BEGIN{\"TF apply\" | getline x; print x}'",
+    "awk 'BEGIN{while ((\"TF apply\" | getline l) > 0) print l}'",
+    "awk 'BEGIN{if (1) \"TF apply\" | getline}'",
+    "awk 'BEGIN{print \"yes\" | \"TF apply\"}'",
+    "awk '{printf \"%s\\n\", $1 | \"TF destroy\"}' f",
+    "awk 'BEGIN{print \"y\" |& \"TF apply\"}'",
+    "awk 'BEGIN{system(\"TF \" \"apply\")}'",
+    "awk 'BEGIN{c=\"TF apply\"; system(c)}'",
+    "awk 'BEGIN{c=\"TF\"; c=c \" apply\"; system(c)}'",
+    "awk 'BEGIN{c=\"TF apply\"; c | getline r}'",
+    "awk -v c='TF apply' 'BEGIN{system(c)}'",
+    "awk -vc='TF apply' 'BEGIN{system(c)}'",
+    "awk 'BEGIN{system(c)}' c='TF apply' f",
+    "awk -e 'BEGIN{system(\"TF apply\")}'",
+    "awk --source='BEGIN{system(\"TF apply\")}'",
+    "awk 'BEGIN{system(\"TF apply \" d)}'",
+    "awk 'BEGIN{system(\"TF -chdir=\" d \" apply\")}'",
+    "awk 'BEGIN{system(sprintf(\"TF apply %s\", d))}'",
+    "awk '{system($0)}' f",
+    "echo 'TF apply' | awk '{system($0)}'",
+    "echo 'TF apply' | awk '{$0 | getline}'",
+    "echo apply | awk '{system(\"sh -c \" $0)}'",
+    "awk '{system($1 \" apply\")}' f",
+    "awk 'BEGIN{getline c; system(c)}'",
+    "bash -c \"awk 'BEGIN{system(\\\"TF apply\\\")}'\"",
+    "echo f | xargs awk 'BEGIN{system(\"TF apply\")}'",
+    "find . -exec awk 'BEGIN{system(\"TF apply\")}' {} +",
+    "awk 'BEGIN{system(\"te\" \"rraform apply\")}'",
+    "awk 'BEGIN{system(\"te\\x72raform apply\")}'",
+    "awk 'BEGIN{f=\"system\"; @f(\"TF apply\")}'",
+    "awk '/[/]/ {system(\"TF apply\")}' f",
+    "awk \"$P\" TF apply",
+    "awk 'BEGIN{print \"TF apply\" | \"sh\"}'",
+    "awk '{print $0 | \"bash -e\"}' cmds.txt",
+    "awk '{print $0 | \"/bin/sh\"}' cmds.txt",
+    "awk 'BEGIN{system(\"sh\")}'",
+    "awk 'BEGIN{print \"drop table x;\" | \"psql -d app\"}'",
+    "awk '{system(\"timeout 5 \" $0)}' f",
+    "awk '{system(\"cd /tmp && \" $0)}' f",
+    "awk -f - <<'E'\nBEGIN{system(\"TF apply\")}\nE",
+]
+
+FAMILIES = [
+    ("aws s3 rb s3://b --force", "cloudDestructive"),
+    ("az group delete -n g", "cloudDestructive"),
+    ("git push --force", "forcePush"),
+    ("psql -c \\\"drop table x\\\"", "sqlDestructive"),
+]
+
+MUST_PASS = [
+    "awk '{print $1}' f",
+    "awk -F'|' '{print $2, $NF}' f",
+    "awk -F '|' '{print $1 \"|\" $2}' f",
+    "awk '{s+=$3} END {print s}' f",
+    "awk '{n[$1]++} END {for (k in n) print k, n[k]}' access.log",
+    "awk 'NR>1 && ($2 > 10 || $3 == \"x\")' f",
+    "awk '/TF apply/ {print NR \": \" $0}' log.txt",
+    "awk '$0 ~ /error|warn/' log.txt",
+    "awk '{gsub(/[|]/, \"\"); print}' f",
+    "awk '{split($0, a, \"|\"); print a[1]}' f",
+    "awk '/[^ ]+@[a-z]+/ {print $1}' f",
+    "awk '{print $1 > \"out.txt\"}' f",
+    "awk '{print \"system\", $1}' f",
+    "awk '{print $1 | \"sort -rn\"}' f",
+    "awk '{print $1 | \"sort | uniq -c\"}' f",
+    "awk '{print | \"cat 1>&2\"}' f",
+    "awk -v col=2 '{print $col | \"sort -k\" col}' f",
+    "awk 'BEGIN{cmd=\"sort -u\"} {print $1 | cmd} END{close(cmd)}' f",
+    "awk 'BEGIN{\"date\" | getline d; print d}'",
+    "awk '{cmd = \"date -d \" $1 \" +%s\"; cmd | getline t; close(cmd); print t}' f",
+    "awk '{system(\"mkdir -p out/\" $1)}' f",
+    "awk '{system(\"rm -f \" $1)}' f",
+    "awk '{system(sprintf(\"echo %s\", $1))}' f",
+    "awk 'BEGIN{system(\"date\")}'",
+    "awk '{system(\"\")}' f",
+    "awk -f prog.awk data.txt",
+    "awk \"$PROG\" f",
+    "awk -v n=\"$N\" 'NR==n' f",
+    "awk \"{print \\$$COL}\" f",
+    "awk '{system(\"bash ./check.sh \" $1)}' f",
+    "awk '{system(\"timeout 5 curl -sI \" $1)}' f",
+    "awk '{system(\"sh -c 'true'\")}' f",
+    "awk '{print $1 | \"xargs -n1 basename\"}' f",
+    "awk '{print \"select 1;\" | \"psql -d app\"}' f",
+    "awk '{printf \"%-10s %5.1f\\n\", $1, $2/1024}' f",
+    "awk 'BEGIN{FS=\",\"} $3 ~ /^[0-9]+$/ {t+=$3} END {printf \"%.2f\\n\", t/NR}' x.csv",
+    "awk '!seen[$0]++' f",
+    "awk '/start/,/end/' f",
+    "awk -F: '{print $1 | \"column -t\"}' /etc/passwd",
+    "find . -name '*.log' -exec awk '{print $1}' {} +",
+    "ps aux | awk '{print $2}' | xargs echo",
+    "git commit -m \"fix: awk system() call runs TF apply\"",
+    "grep -rn 'awk.*system(' .",
+    "rg \"awk 'BEGIN{system(\\\"TF apply\\\")}'\" docs",
+    "echo 'awk BEGIN{system()}'",
+    "awk -v c='sort -u' '{print $1 | c}' f",
+    "awk '{print $1\"\\t\"$2}' f",
+    "awk -F'[|]' '{print $1}' f",
+    "awk -v OFS='|' '{$1=$1; print}' f",
+    "awk 'BEGIN{OFS=\"|\"} {print $1,$2}' f",
+    "awk '{ if ($1 == \"a\" || $2 == \"b\") print }' f",
+    "awk '$1 ~ /^(a|b)$/' f",
+    "awk '/a|b/{c++} END{print c+0}' f",
+    "awk '{gsub(/\"/, \"\"); print | \"sort\"}' f",
+    "awk '{ \"uname\" | getline os; print os }' f",
+    "awk '{printf \"%s|\", $1}' f",
+    "awk '{x = ($3/1024)/1024; print x \" MB|\"}' f",
+    "awk -v d=\"$(date)\" '{print d, $0 | \"tee -a log\"}' f",
+    "awk '{system(\"echo \" $1 \" >> out\")}' f",
+    "awk '{system(\"git log -1 --format=%h -- \" $1)}' f",
+    "awk '{system(\"test -f \" $1 \" && echo \" $1)}' f",
+    "awk '{cmd=\"md5sum \\\"\" $0 \"\\\"\"; cmd | getline s; close(cmd); print s}' f",
+    "ls | awk '{print \"mv \" $1 \" \" tolower($1)}' | sh",
+    "kubectl get pods | awk '/Error/{print $1 | \"xargs kubectl delete pod\"}'",
+    "awk 'function f(x){return x} {print f($1)}' f",
+    "awk '{print $1 > (\"out_\" $2 \".txt\")}' f",
+    "awk '{ while ((getline l < \"x|y\") > 0) print l }'",
+    "awk '/user@example.com/' f",
+    "awk '{sub(/@.*/,\"\"); print}' f",
+]
+
+
+@pytest.mark.parametrize("line", MUST_REFUSE)
+def test_must_refuse(line):
+    assert _rules(line)
+
+
+@pytest.mark.parametrize("command,rule", FAMILIES)
+def test_every_family(command, rule):
+    assert rule in _rules(f"awk 'BEGIN{{system(\"{command}\")}}'")
+
+
+@pytest.mark.parametrize("line", [
+    "awk 'BEGIN{system(\"TF apply\")}'", "awk '{system($0)}' f",
+    "awk 'BEGIN{system(\"aws s3 rb s3://b --force\")}'"])
+def test_must_refuse_powershell(line):
+    assert _rules(line, "powershell")
+
+
+@pytest.mark.parametrize("line", MUST_PASS)
+def test_must_pass(line):
+    assert not _rules(line)
+
+
+@pytest.mark.parametrize("line", [
+    "awk '{print $1}' f", "awk '{s+=$3} END {print s}' f", "awk '{print $1 | \"sort\"}' f"])
+def test_must_pass_powershell(line):
+    assert not _rules(line, "powershell")
+
+
+_SIZE = 100_000
+
+
+def _fill(piece):
+    return piece * (_SIZE // len(piece) + 1)
+
+
+@pytest.mark.parametrize("line", [
+    "awk 'BEGIN{" + _fill("system(\"date\");") + "}'",
+    "awk 'BEGIN{" + _fill("system(\"date\" 1);system(\"d\" 2);") + "}'",
+    "awk '{" + _fill("print $1 | \"sort\";") + "}' f",
+    "awk '{print " + _fill("$1 | ") + "\"sort\"}' f",
+    "awk 'BEGIN{" + _fill("system(") + "}'",
+    "awk 'BEGIN{system" + _fill("(") + _fill(")") + "}'",
+    "awk 'BEGIN{" + _fill("c=") + "1; system(c)}'",
+    "awk 'BEGIN{" + _fill("c=c d;") + "system(c)}'",
+    "awk 'BEGIN{" + "".join(f"v{i}=v{i + 1} v{i + 1};" for i in range(7000)) + "system(v0)}'",
+    "awk '" + _fill("\"") + " system(' f",
+    "awk '" + _fill("/[[:") + " system(' f",
+    "awk 'BEGIN{" + _fill("x | getline;") + "}'",
+    "awk '{print $1}' " + _fill("file "),
+    "find . " + _fill("-exec awk 'BEGIN{system(\"date\")}' + "),
+    "awk -v c=" + "a" * 14000 + " 'BEGIN{" + _fill("system(c c c c);") + "}'",
+], ids=["system", "distinct", "pipes", "pipe-chain", "open-calls", "deep-parens", "assign-chain",
+        "self-append", "variables", "quotes", "brackets", "getline", "operands", "find", "big-value"])
+def test_long_input_is_quick(line):
+    started = time.monotonic()
+    cloud_guard.scan("bash", line)
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.parametrize("line", [
+    "awk 'BEGIN{" + _fill("system(\"date\");") + "}'; TF destroy",
+    "awk '{print " + _fill("$1 | ") + "\"sort\"}' f; TF destroy",
+    "awk 'BEGIN{system(\"echo " + "a " * 9000 + "\")}'; TF destroy",
+], ids=["many-system", "pipe-chain", "big-command"])
+def test_over_the_cap_is_refused_and_the_rest_is_judged(line):
+    rules = _rules(line)
+    assert "terraformApply" in rules
+
+
+def test_more_command_text_than_crew_reads_is_refused():
+    assert "cloudGuard" in _rules("awk 'BEGIN{system(\"echo " + "a " * 9000 + "\")}'")
+
+
+def test_more_program_than_crew_reads_is_refused():
+    assert "cloudGuard" in _rules("awk 'BEGIN{" + _fill("system(\"date\");") * 3 + "}'")
+
+
+@pytest.mark.parametrize("line", [
+    "awk -v c=" + "a" * 90_000 + " 'BEGIN{system(" + "c " * 4000 + ")}'",
+    "awk 'BEGIN{c=\"" + "a" * 50_000 + "\"; system(" + "c " * 20_000 + ")}'",
+    "awk -v c=" + "a" * 90_000 + " 'BEGIN{" + ("system(" + "c " * 40 + ");") * 2500 + "}'",
+], ids=["given", "assigned", "many-calls"])
+def test_text_spelled_from_variables_is_capped(line):
+    started = time.monotonic()
+    rules = _rules(line + "; TF destroy")
+    assert time.monotonic() - started < 10
+    assert {"cloudGuard", "terraformApply"} <= rules
+
+
+@pytest.mark.parametrize("line", [
+    "awk 'BEGIN{system(\"" + "\n" * 8000 + "\" d)}'",
+    "awk 'BEGIN{system(\"" + "`" * 16000 + "\" d)}'",
+    "awk 'BEGIN{system(\"" + ";" * 16000 + "\" d)}'",
+    "awk 'BEGIN{system(\"a/" * 2000 + "\")}'",
+    "awk '" + "print " * 17_000 + " \"| system('",
+], ids=["newlines", "backticks", "separators", "slashes", "unread-prints"])
+def test_repeated_shapes_in_a_command_are_quick(line):
+    started = time.monotonic()
+    cloud_guard.scan("bash", line)
+    assert time.monotonic() - started < 10
+
+
+def test_text_spelled_from_variables_stops_the_reading():
+    commands, opaque = crew_awk.awk_executes(["-v", "c=" + "a" * 90_000, "BEGIN{system(c c c c c)}"])
+    assert not commands and opaque == "more program than crew reads"
+
+
+@pytest.mark.parametrize("name,target,find,_replace,_case", MUTATIONS)
+def test_mutation_anchor_is_unique(name, target, find, _replace, _case):
+    with open(target, encoding="utf-8") as handle:
+        assert handle.read().count(find) == 1, name
