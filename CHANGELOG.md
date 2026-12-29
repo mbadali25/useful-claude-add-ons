@@ -45,18 +45,19 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.161
+- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.162
+- crew 2.0.161: re-bump only - open PR #1077 holds 2.0.161, so this ships as 2.0.162
 - crew 2.0.160: re-bump only - 2.0.161 follows the merge of main at 2.0.159 (CLDDEV-396)
 - crew 2.0.150: re-bump only - 2.0.159 follows main at 2.0.158 (CLDDEV-335)
 - crew 2.0.149: re-bump only - 2.0.150 carries the review fixes (CLDDEV-335)
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
-### crew 2.0.161: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
+### crew 2.0.162: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
 
 - **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
 - A command after `fd -x`, `-X`, `--exec` or `--exec-batch` is judged as one typed on its own.
-- An `aws` or `az` operation that a shell script takes from a found file is refused.
+- An `aws` or `az` operation is refused when written in a `sh -c` or `bash -c` script as `"$1"` or `"$@"` where that receives the found file, or as `"$op"` after `op=$1`, `for op in "$@"` or `while read op; do ...; done < "$1"`.
 - A found file run as the program is judged under each judged program's name that the search's name test matches.
 - Each shell behind `find` that reads a piped script is judged with its own environment.
 - A long run of `!`, shell keywords or assignments in front of a command is read in linear time.
