@@ -55,9 +55,10 @@ Common switches:
                         but whose declared version did not (see 'content drift')
     -DryRun             work out and print the selection, then stop without
                         installing anything
-                        (in a clone with Python, a flag-driven selection is worked
-                        out by installer_selection.py; INSTALL_SHELL_SELECTION=1
-                        keeps it in this script)
+                        (in a clone with Python, a flag-driven selection, and an
+                        answer typed at the numbered menu, are worked out by
+                        installer_selection.py; INSTALL_SHELL_SELECTION=1
+                        keeps them in this script)
     -SkipBootstrap      narrow the selection to prerequisites + the Claude Code CLI
     -InstallScope       scope for marketplace/plugin installs: user (default), project, local
                         (accepts -PluginHubScope as an alias for backward compatibility)
@@ -1742,9 +1743,11 @@ function Show-InstallMenu {
 
 function Invoke-SharedSelection {
     # CLDDEV-336: in a clone of this repository, installer_selection.py settles a
-    # flag-driven selection. Under 'iex' there is no $PSCommandPath, and any doubt
-    # returns $false before anything changes, so Select-InstallItems stays.
-    param([hashtable]$Specs)
+    # flag-driven selection and, given -Answer, what was typed at the numbered menu.
+    # Under 'iex' there is no $PSCommandPath, and any doubt returns $false before
+    # anything changes, so Select-InstallItems stays.
+    param([hashtable]$Specs, [string]$Answer)
+    $answering = $PSBoundParameters.ContainsKey('Answer')
     $ErrorActionPreference = 'Continue'
     try {
         if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $false }
@@ -1756,13 +1759,16 @@ function Invoke-SharedSelection {
         if (-not ((Test-Path -LiteralPath $module) -and (Test-Path -LiteralPath $marker))) { return $false }
 
         $pyArgs = @($module, $PSCommandPath, '--plan')
-        if ($All) { $pyArgs += '--all' }
+        # A typed answer says nothing about the groups: their ticks are already here.
+        $typed = "$Select"
+        $groups = $script:Groups
+        if ($answering) { $pyArgs += "--answer=$Answer"; $typed = $Answer; $groups = @() }
+        elseif ($All) { $pyArgs += '--all' }
         elseif ($Select) { $pyArgs += "--select=$Select" }
         elseif ($NonInteractive) { $pyArgs += '--non-interactive' }
         else { return $false }
         if ($SkipBootstrap) { $pyArgs += '--skip-bootstrap' }
-        $typed = "$Select"
-        foreach ($group in $script:Groups) {
+        foreach ($group in $groups) {
             $spec = $Specs[$group.MenuKey]
             if (-not $spec) { continue }
             $pyArgs += "--group=$($group.MenuKey)=$spec"
@@ -1863,6 +1869,7 @@ function Select-InstallItems {
         Show-InstallMenu
         $answer = "$(Read-Host '  Select [D]')".Trim()
         if ([string]::IsNullOrWhiteSpace($answer)) { $answer = 'D' }
+        if (Invoke-SharedSelection $specs -Answer $answer) { return }
         switch -Regex ($answer) {
             '^(?i)a(ll)?$'       { $keys = $everything; break }
             '^(?i)d(efaults?)?$' { $keys = $defaults;   break }

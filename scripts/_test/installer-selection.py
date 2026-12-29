@@ -18,6 +18,11 @@ and every way of not taking it must leave the shell code's answer.
     run the whole script with -DryRun.
 
 Known differences are cases too: one that stops being true has to be reviewed.
+An answer typed at the numbered menu is a case too: the picker is refused (TERM=dumb
+for the .sh, redirected streams or an override for the .ps1) and the answer is piped in.
+The .sh is run from a copy whose terminal test is forced, as a pipe is not a terminal.
+A person typing at a real console is not covered.
+
 Sabotage: each defect in DEFECTS goes into a copy of the module, and must turn a parity
 case red. A damaged catalogue must be refused, never read as a shorter one.
 
@@ -94,6 +99,22 @@ PS1_ONLY = {"leading zeros": case("08,010"), "leading zeros in a group": case(ow
             "a star": case("*")}
 SH_DIFFERS = {"leading zeros": PS1_ONLY["leading zeros"]}
 
+# What is typed at the numbered menu, each with and without narrowing, and always with
+# a group ticked beforehand: the answer must neither change its ticks nor add its row.
+ANSWERS = ("", "   ", "a", "A", "all", "ALL", "d", "default", "Defaults", "n", "none",
+           "1,3,7-9", "3-1", "0,99", "strix,nope", "Strix", "1 - 3", ",,", "alls", " all ",
+           "own-skills")
+
+
+def typed(answer, narrow=False):
+    return dict(case(narrow=narrow, own_skills="drata"), answer=answer)
+
+
+CASES.update({f"typed {answer!r}{' narrowed' * narrow}": typed(answer, narrow)
+              for answer in ANSWERS for narrow in (False, True)})
+# The numbered menu's last printed line: what follows it is the answer's doing.
+MENU_END = ("--plugins (names, numbers, all, none)", "-Plugins (names, numbers, all, none)")
+
 # (what breaks, text in installer_selection.py, its replacement)
 DEFECTS = [
     ("menu numbers from zero", "menu[low - 1].key", "menu[low - 2].key"),
@@ -130,6 +151,12 @@ DEFECTS = [
      "(len(group.entries), len(group.entries))\n        return"),
     ("group all is case-sensitive", 'if spec.lower() in ("all", "none"):',
      'if spec in ("all", "none"):'),
+    ("empty answer is not the defaults", 'or "D"\n', 'or "N"\n'),
+    ("answer words are case-sensitive", "word = text.lower()", "word = text"),
+    ("an answer adds a row for a group", "            self.expand_menu(text)\n",
+     '            self.expand_menu(text)\n            self.say("Also selecting")\n'),
+    ("an answer is not narrowed", "            self.narrow()\n\n    def plan",
+     "            pass\n\n    def plan"),
 ]
 
 # (installer, what is damaged, pattern, replacement): the reader must refuse each.
@@ -160,10 +187,13 @@ $code = [scriptblock]::Create($warn.Extent.Text + "`n" + $text.Substring($from, 
 $results = @{}
 foreach ($case in (ConvertFrom-Json ([IO.File]::ReadAllText($CasesFile)))) {
     $Select = $case.select; $All = $case.all; $SkipBootstrap = $case.narrow
-    $NonInteractive = $true
+    $NonInteractive = $null -eq $case.answer
     $Skills = $case.Skills; $Team = $case.Team; $Community = $case.Community
     $Plugins = $case.Plugins; $SkillSets = $case.SkillSets
     . $code
+    # A typed case: no picker, and the numbered menu is answered for it.
+    function Test-PickerSupported { $false }
+    function Read-Host { $case.answer }
     $results[$case.name] = @(& { Select-InstallItems; Show-Selection } 6>&1 | ForEach-Object { "$_" })
 }
 [IO.File]::WriteAllText($OutFile, (ConvertTo-Json $results -Depth 4))
@@ -193,8 +223,10 @@ def powershells():
     return found
 
 
-def run(argv, tmp, routed=False, path=None, stdin=None, cwd=None):
+def run(argv, tmp, routed=False, path=None, stdin=None, cwd=None, term=None):
     env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude"))
+    if term:
+        env["TERM"] = term
     env.pop("INSTALL_SHELL_SELECTION", None)
     if not routed:
         env["INSTALL_SHELL_SELECTION"] = "1"
@@ -218,35 +250,65 @@ def without_ending(lines):
     return lines + ["<no dry-run ending>"]
 
 
+def after_menu(lines):
+    """The lines that follow the numbered menu; all of them where no menu was drawn.
+    PowerShell echoes its prompt in front of the first of them."""
+    for number, line in enumerate(lines):
+        if line.strip() in MENU_END:
+            rest = [re.sub(r"^\s*Select \[D\]:\s?", "", text) for text in lines[number + 1:]]
+            return rest
+    return lines + ["<no numbered menu>"]
+
+
+def keyboard(item, how):
+    """How an answer reaches the menu: on stdin, with the picker refused."""
+    if item.get("answer") is None:
+        return how
+    return dict(how, stdin=(item["answer"] + "\n").encode(), term="dumb")
+
+
 def run_sh(bash, item, tmp, script=SH, **how):
-    argv = [bash, script, "--dry-run", "--non-interactive"]
+    argv = [bash, script, "--dry-run"]
+    argv += ["--non-interactive"] * (item.get("answer") is None)
     argv += ["--all"] * item["all"] + ["--skip-bootstrap"] * item["narrow"]
     if item["select"]:
         argv += ["--select", item["select"]]
     for key, spec in item["groups"].items():
         argv += [GROUP_FLAGS[key][0], spec]
-    code, out, err = run(argv, tmp, **how)
-    return {"exit": code, "stdout": without_ending(out), "stderr": err}
+    code, out, err = run(argv, tmp, **keyboard(item, how))
+    out = without_ending(out)
+    if item.get("answer") is not None:
+        out = after_menu(out)
+    return {"exit": code, "stdout": out, "stderr": err}
 
 
 def run_ps1_whole(shell, item, tmp, script=PS1, **how):
-    argv = [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-            "-DryRun", "-NonInteractive"]
+    menu = item.get("answer") is not None
+    argv = [shell, "-NoProfile"] + ["-NonInteractive"] * (not menu)
+    argv += ["-ExecutionPolicy", "Bypass", "-File", script, "-DryRun"]
+    argv += ["-NonInteractive"] * (not menu)
     argv += ["-All"] * item["all"] + ["-SkipBootstrap"] * item["narrow"]
     if item["select"]:
         argv += ["-Select", item["select"]]
     for key, spec in item["groups"].items():
         argv += ["-" + GROUP_FLAGS[key][1], spec]
-    code, out, err = run(argv, tmp, **how)
-    return {"exit": code, "stdout": without_ending(out), "stderr": err}
+    code, out, err = run(argv, tmp, **keyboard(item, how))
+    out = without_ending(out)
+    if menu:
+        out = after_menu(out)
+        # Read-Host echoes a redirected answer on a line of its own.
+        if out[:1] == [item["answer"]]:
+            out = out[1:]
+    return {"exit": code, "stdout": out, "stderr": err}
 
 
 def run_ps1_cases(shell, cases, tmp):
     """The .ps1's own selection code, every case in one process."""
     driver, wanted, got = (os.path.join(tmp, name) for name in ("d.ps1", "in.json", "out.json"))
     rows = [dict({GROUP_FLAGS[key][1]: spec for key, spec in item["groups"].items()},
-                 name=name, select=item["select"], all=item["all"], narrow=item["narrow"])
-            for name, item in cases.items()]
+                 name=str(number), select=item["select"], all=item["all"], narrow=item["narrow"],
+                 answer=item.get("answer"))
+            for number, (name, item) in enumerate(cases.items())]
     for path, text in ((driver, DRIVER), (wanted, json.dumps(rows))):
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
@@ -257,7 +319,10 @@ def run_ps1_cases(shell, cases, tmp):
         raise RuntimeError(f"the .ps1 driver failed (exit {code}): {out + err}")
     with open(got, encoding="utf-8-sig") as handle:
         results = json.load(handle)
-    return {name: {"exit": 0, "stdout": results[name], "stderr": []} for name in cases}
+    # By number: PowerShell reads two names that differ only in case as one key.
+    return {name: {"exit": 0, "stderr": [], "stdout": results[str(number)]
+                   if item.get("answer") is None else after_menu(results[str(number)])}
+            for number, (name, item) in enumerate(cases.items())}
 
 
 def module(text):
@@ -268,7 +333,15 @@ def module(text):
 
 def planned(loaded, installer, item):
     planner = loaded.load(installer)
-    planner.select(item["groups"], item["all"], item["select"], item["narrow"])
+    if item.get("answer") is None:
+        planner.select(item["groups"], item["all"], item["select"], item["narrow"])
+    else:
+        # The group's own lines are printed above the menu, so only its ticks stay.
+        for group in planner.catalogue.groups:
+            if item["groups"].get(group.menu_key):
+                planner.expand_group(group, item["groups"][group.menu_key])
+        planner.lines.clear()
+        planner.answer(item["answer"], item["narrow"])
     planner.show()
     lines = {"stdout": [], "stderr": []}
     for stream, text in planner.lines:
@@ -295,8 +368,10 @@ def collect(tmp, report):
     found = []
     bash = bash_path()
     if bash:
+        menu_copy = keyboard_clone(tmp, "reference", source())[SH]
         with ThreadPoolExecutor(4) as pool:
-            jobs = [(name, item, pool.submit(run_sh, bash, item, tmp))
+            jobs = [(name, item, pool.submit(
+                run_sh, bash, item, tmp, SH if item.get("answer") is None else menu_copy))
                     for name, item in CASES.items()]
             found += [("sh", SH, name, item, job.result()) for name, item, job in jobs]
             for name, item in SH_DIFFERS.items():
@@ -359,8 +434,10 @@ def check_damage(tmp, report):
 
 
 MARK = "ROUTED-BY-THE-MODULE"
-SELECT_LINE = "    planner.select(specs, args.all, args.select, args.skip_bootstrap)\n"
-MARKED = SELECT_LINE + f'    planner.say("{MARK}")\n'
+SELECT_LINE = "        planner.select(specs, args.all, args.select, args.skip_bootstrap)\n"
+ANSWER_LINE = "        planner.answer(args.answer, args.skip_bootstrap)\n"
+SAY_MARK = f'        planner.say("{MARK}")\n'
+TTY_TEST = b"\nif [ -t 0 ]; then\n  TTY_FD=0\n"
 ROUTE_CASE = case("cli,nope", own_skills="drata", community="none")
 
 
@@ -381,6 +458,82 @@ def clone(tmp, name, module_text, marketplace=True):
             handle.write("{}")
     return {installer: os.path.join(base, "scripts", os.path.basename(installer))
             for installer in (SH, PS1)}
+
+
+def keyboard_clone(tmp, name, module_text, marketplace=True):
+    """A clone whose .sh takes a piped stdin for a terminal, so an answer can be typed
+    at its numbered menu. That one test is all that differs from the shipped file."""
+    copies = clone(tmp, "typed-" + name, module_text, marketplace)
+    with open(copies[SH], "rb") as handle:
+        text = handle.read()
+    if text.count(TTY_TEST) != 1:
+        raise RuntimeError("the .sh's terminal test has moved")
+    with open(copies[SH], "wb") as handle:
+        handle.write(text.replace(TTY_TEST, b"\nif true; then\n  TTY_FD=0\n"))
+    return copies
+
+
+def check_typed_routing(tmp, report, found):
+    """The same route for an answer typed at the numbered menu."""
+    text = source()
+    report.check("routing: the line an answer's mark hangs on", text.count(ANSWER_LINE) == 1)
+    marked = text.replace(ANSWER_LINE, ANSWER_LINE + SAY_MARK)
+    damaged = {
+        "no module beside the installer": keyboard_clone(tmp, "nomodule", None),
+        "not a clone of this repository": keyboard_clone(tmp, "bare", marked, marketplace=False),
+        "the module fails": keyboard_clone(tmp, "fails",
+                                           marked.replace('print("end")', "return 1")),
+        "the plan is cut short": keyboard_clone(tmp, "short",
+                                                marked.replace('print("end")', "pass")),
+        "a row the installer lacks": keyboard_clone(
+            tmp, "row", marked.replace('print("end")', 'print("row\\tnope\\nend")')),
+    }
+    good = keyboard_clone(tmp, "good", marked)
+    # The module's catalogue ticks, applied over the ones the person made.
+    wiping = keyboard_clone(tmp, "picks", marked.replace("picks=args.answer is None", "picks=True"))
+    stubs = broken_python(os.path.join(tmp, "typed"))
+    item = typed("own-skills,cli,nope")
+    for label, installer, start in route_runners(tmp, report):
+        shell = start(item, good[installer])
+        got = start(item, good[installer], routed=True)
+        report.check(f"[{label}] typed, routed: the module settles it",
+                     got["stdout"].count(MARK) == 1
+                     and [line for line in got["stdout"] if line != MARK] == shell["stdout"]
+                     and got["stderr"] == shell["stderr"], f"{got}\n       shell {shell}")
+        got = start(item, wiping[installer], routed=True)
+        report.check(f"[{label}] typed, sabotage: pick records wipe the group ticks",
+                     [line for line in got["stdout"] if line != MARK] != shell["stdout"], got)
+        report.check(f"[{label}] typed, not routed: INSTALL_SHELL_SELECTION=1",
+                     MARK not in shell["stdout"], shell)
+        got = start(item, good[installer], routed=True, path=stubs)
+        report.check(f"[{label}] typed, not routed: no Python that runs", got == shell, got)
+        renamed = os.path.join(os.path.dirname(good[installer]),
+                               "renamed" + os.path.splitext(installer)[1])
+        shutil.copy(good[installer], renamed)
+        got = start(item, renamed, routed=True)
+        report.check(f"[{label}] typed, not routed: the installer under another name",
+                     MARK not in got["stdout"] and got["exit"] == 0, got)
+        for what, answer in (("a quote", 'cli,"x"'), ("a star", "cli,*"), ("a leading zero", "08"),
+                             ("a very long number", "9" * 20), ("non-ASCII", "cli,\u00e9")):
+            got = start(typed(answer), good[installer], routed=True)
+            own = start(typed(answer), good[installer])
+            report.check(f"[{label}] typed, not routed: {what}",
+                         MARK not in got["stdout"] and got == own, f"{got}\n       shell {own}")
+        for what, copies in damaged.items():
+            got = start(item, copies[installer], routed=True)
+            report.check(f"[{label}] typed, not routed: {what}", got == shell, got)
+        # Each kind of answer applied for real, on the marked copy.
+        references = {name: result for runner, _, name, _, result in found if runner == label}
+        for answer, narrow in (("", False), ("ALL", True), ("n", False), ("1,3,7-9", False),
+                               ("3-1", False), ("strix,nope", False), ("0,99", False)):
+            name = f"typed {answer!r}{' narrowed' * narrow}"
+            got = start(CASES[name], good[installer], routed=True)
+            # The .ps1 has no whole-script reference run here: ask its own code now.
+            want = references.get(name) or start(CASES[name], good[installer])
+            report.check(f"[{label}] routed: {name}",
+                         got["stdout"].count(MARK) == 1 and want == dict(
+                             got, stdout=[line for line in got["stdout"] if line != MARK]),
+                         f"routed {got}\n       shell {want}")
 
 
 def broken_python(tmp):
@@ -463,7 +616,7 @@ def check_routing(tmp, report, found):
     """The installers take their selection from the module, in a clone and nowhere else."""
     text = source()
     report.check("routing: the line the marked module hangs on", text.count(SELECT_LINE) == 1)
-    marked = text.replace(SELECT_LINE, MARKED)
+    marked = text.replace(SELECT_LINE, SELECT_LINE + SAY_MARK)
     damaged = {
         "no module beside the installer": clone(tmp, "nomodule", None),
         "not a clone of this repository": clone(tmp, "bare", marked, marketplace=False),
@@ -544,6 +697,14 @@ def check_command(report):
     report.check("command: prints the plan", got == (0, want["stdout"], want["stderr"]), got)
     code, out, _ = command(SH, "--select", "cli", "--plan")
     report.check("command: --plan", code == 0 and out[-1:] == ["end"] and "row\tcli" in out, out)
+    code, out, _ = command(SH, "--answer=cli", "--plan")
+    report.check("command: --answer plans rows and no picks", (code, out) == (0, ["row\tcli", "end"]),
+                 out)
+    got = command(SH, "--answer=", "--plan")
+    report.check("command: an empty --answer is the defaults",
+                 got == (0, command(SH, "--answer=D", "--plan")[1], []), got)
+    got = command(SH, "--answer=a", "--all")
+    report.check("command: --answer with a flag", got[0] == 2 and not got[1], got)
     for name, args, code in (("no choice given", [SH], 2),
                              ("unknown group", [SH, "--all", "--group", "x=1"], 2),
                              ("not an installer", [MODULE, "--all"], 1),
@@ -567,6 +728,7 @@ def main():
             report.skip("sabotage", "it needs both installers' results")
         check_damage(tmp, report)
         check_routing(tmp, report, found)
+        check_typed_routing(tmp, report, found)
         check_started_without_a_file(tmp, report)
     check_command(report)
     print(f"\ninstaller-selection: {report.passed} passed, {report.failed} failed, "
