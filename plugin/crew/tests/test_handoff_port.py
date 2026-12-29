@@ -75,6 +75,16 @@ def test_both_routes_write_the_same_skeleton(tmp_path, index):
     assert b"\r" not in python and b"untracked.txt\n" in python
 
 
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_handoff_that_cannot_be_written_is_reported(tmp_path, route):
+    root = _project(tmp_path)
+    (root / ".work" / "HANDOFF.md").mkdir()
+
+    done = _hook(route, "handoff-write", root, {"hook_event_name": "PreCompact", "session_id": "s1"})
+
+    assert b".work/HANDOFF.md: Is a directory" in done.stderr
+
+
 def test_the_python_route_copies_the_transcript_and_keeps_five(tmp_path):
     root = _project(tmp_path)
     copies = root / ".crew" / "transcripts"

@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.147**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
+- **crew 2.0.148**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
 - **crew 2.0.144**: The handoff sabotage mutations can follow the Python port. Tests only: nothing crew does at run time changes; this prepares the move of the two handoff hooks to Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

@@ -696,12 +696,13 @@
                 "plugin/crew/hooks/scripts/crew_goal_state.py",
                 "plugin/crew/hooks/scripts/crew_context.py",
                 "plugin/crew/hooks/scripts/handoff-write.sh",
+                "plugin/crew/hooks/scripts/crew_handoff_write.py", "plugin/crew/tests/test_handoff_port.py",
                 "plugin/crew/tests/test_crew_resume.py",
                 "plugin/crew/tests/test_crew_resume_hook.py",
                 "plugin/crew/tests/sabotage_resume.py"],
       "seconds": 25,
       "coveredBy": "crew-suite",
-      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_resume.py plugin/crew/tests/test_crew_resume_hook.py plugin/crew/tests/test_auto_cycle.py -q"],
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_resume.py plugin/crew/tests/test_crew_resume_hook.py plugin/crew/tests/test_auto_cycle.py plugin/crew/tests/test_handoff_port.py -q"],
       "reach": "local",
       "why": "T-0006 auto-resume: the resume: grammar and allowlist, the machine-only opt-in with repo veto, the head/branch match, consumed-once, the loop guard, the manual-/compact record both handoff-write flavours leave, and what crew-context injec... Full rationale: docs/crew/verify-rationale.md#crew-resume"},
     { "id": "crew-autopilot", "paths": ["docs/crew/review.md", "plugin/crew/hooks/scripts/crew_autopilot.py",
@@ -1113,13 +1114,15 @@
         "plugin/crew/hooks/scripts/auto-clear.sh",
         "plugin/crew/hooks/scripts/crew_autocycle.py",
         "plugin/crew/hooks/scripts/handoff-read.sh",
+        "plugin/crew/hooks/scripts/crew_handoff_read.py",
+        "plugin/crew/tests/test_handoff_port.py",
         "plugin/crew/commands/handoff.md",
         "plugin/crew/tests/test_wrapup.py"
       ],
       "seconds": 50,
       "coveredBy": "crew-suite",
       "run": [
-        "python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_wrapup.py plugin/crew/tests/test_context_watch.py plugin/crew/tests/test_auto_cycle.py -q"
+        "python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_wrapup.py plugin/crew/tests/test_context_watch.py plugin/crew/tests/test_auto_cycle.py plugin/crew/tests/test_handoff_port.py -q"
       ],
       "reach": "local",
       "why": "T-0017 auto wrap-up before auto-clear: context.autoClear.wrapUp arms only from the machine file (exactly true, repo false vetoes, repo true alone arms nothing) and only where enabled is armed and in scope; armed, context-watch sends the... Full rationale: docs/crew/verify-rationale.md#context-watch"
@@ -1319,6 +1322,7 @@
                 "plugin/crew/hooks/scripts/crew_tracker.py", "plugin/crew/hooks/scripts/crew_train.py",
                 "plugin/crew/hooks/scripts/crew_wave.py", "plugin/crew/hooks/scripts/event_claim.py",
                 "plugin/crew/hooks/scripts/handoff-read.sh", "plugin/crew/hooks/scripts/handoff-write.sh",
+                "plugin/crew/hooks/scripts/crew_handoff_read.py", "plugin/crew/hooks/scripts/crew_handoff_write.py",
                 "plugin/crew/hooks/scripts/kimi_probe.py", "plugin/crew/hooks/scripts/merged_main.py",
                 "plugin/crew/hooks/scripts/promote-gate.ps1", "plugin/crew/hooks/scripts/promote-gate.sh",
                 "plugin/crew/hooks/scripts/recurring_findings.py", "plugin/crew/hooks/scripts/review_checks.py",

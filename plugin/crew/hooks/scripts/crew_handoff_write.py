@@ -7,7 +7,8 @@ stdin, and keeps its own route for a host where no python can run it: the old
 record is removed, the transcript copied and a skeleton written.
 
 Exit 0 once the PreCompact record step is past, whatever the writes after it
-did; anything else makes the shell take its own route. Prints nothing.
+did; anything else makes the shell take its own route. Prints nothing, but for one stderr line when the handoff
+cannot be written.
 Standard library only; the shell starts it with `-I -X utf8`, so it puts its
 own directory on sys.path.
 """
@@ -216,8 +217,10 @@ def write_skeleton(trigger):
     try:
         with open(HANDOFF, "wb") as handle:
             handle.write(skeleton(trigger, goal))
-    except OSError:
-        pass
+    except OSError as error:
+        # The shell's redirect said why on stderr; so does this route.
+        reason = "Is a directory" if os.path.isdir(HANDOFF) else error.strerror
+        print(f".work/HANDOFF.md: {reason}", file=sys.stderr)
     return os.path.isfile(HANDOFF)
 
 
