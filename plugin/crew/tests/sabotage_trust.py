@@ -1566,7 +1566,7 @@ TRUST_MUTATIONS = (
      "            target = True\n", "            target = False\n",
      _LATER_ + "test_an_everyday_command_near_the_rule_is_allowed[Bash-redirect-to-a-variable]"),
     ("scope guard: an attached quoted value counts as a later variable (CLDDEV-388)", DATA,
-     "and not _ATTACHED_RE.match(word)\n", "\n",
+     "and not _ATTACHED_RE.match(later)\n", "\n",
      _LATER_ + "test_an_everyday_command_near_the_rule_is_allowed[Bash-attached-quoted-value]"),
     ("scope guard: any variable command word is read as a Python host (CLDDEV-388)", DATA,
      " and \"py\" in command.lower()\n", "\n",

@@ -1025,8 +1025,8 @@ def later_variable(text, tool, may_name_python, depth=0):
         if script is not None:
             path = words[script].strip("\"'(){}")
             if _GLOB_RE.search(path) and (".p" in path.lower() or may_name_python(path)) and any(
-                    ("$" in word or "`" in word) and not _ATTACHED_RE.match(word)
-                    for word in words[script + 1:]):
+                    ("$" in later or "`" in later) and not _ATTACHED_RE.match(later)
+                    for later in words[script + 1:]):
                 return True
         if depth >= _STRING_DEPTH:
             continue
