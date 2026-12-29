@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.143**: The cloud guard judges what `awk` is told to run. A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
 - Crew 2.0.138 - the notify and platform skill text names the direct route. The notification and platform setup skills now say how Windows starts these two hooks.
-- Crew 2.0.136 - the Notification hook and platform sync start Python directly on Windows. On Windows a crew notification starts one Git Bash fewer: the launcher `bash crew-hook.sh Notification` still runs, the second one for the `notify.sh` wrapper is gone.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
