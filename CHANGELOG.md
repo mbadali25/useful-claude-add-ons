@@ -13,7 +13,8 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 
 - an entry heading (`###`) containing `<name> <version>`, as below; or
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
-  directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
+  directly under `## [Unreleased]
+- crew 2.0.108: re-bump only - first number on the CLDDEV-388 branch; the change is recorded under crew 2.0.109.`, before its first `###`; the README generator ignores them):
   `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
 
 A version a branch set and then replaced still gets its line, because merge commits carry it into
@@ -45,7 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
-### Changed - crew 2.0.108 - CLDDEV-388: the scope guard refuses more wildcard script runs
+### Changed - crew 2.0.109 - CLDDEV-388: the scope guard refuses more wildcard script runs
 
 - **Summary.** When Python is given a script by a wildcard, a variable anywhere after the script is now refused, not only in the next word.
 - Give the exact script path, or write an option and its value as one quoted word such as `--basetemp="$T"`. Redirect targets and anything after `-m` or `-c` are not counted.
