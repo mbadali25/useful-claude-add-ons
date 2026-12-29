@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- Crew 2.0.135 - the Notification hook and platform sync start Python directly on Windows. On Windows a crew notification no longer starts Git Bash, so it is quicker and works where Git Bash cannot be found.
 - Crew 2.0.133 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
-- **crew 2.0.130**: The Kimi security review checks which model was requested. A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

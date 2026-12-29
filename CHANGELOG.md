@@ -354,6 +354,12 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Changed - crew 2.0.135 - the Notification hook and platform sync start Python directly on Windows (CLDDEV-335)
+
+- **Summary.** On Windows a crew notification no longer starts Git Bash, so it is quicker and works where Git Bash cannot be found.
+- The hook dispatcher runs `crew_notify.py` and `crew_platform.py` itself; `CREW_HOOK_DIRECT=0` takes the old `.sh` route, and Linux and macOS are unchanged.
+- Neither is run a second time once its Python has started, so one notification is still sent once (CLDDEV-335).
+
 ### crew 2.0.133 - `/crew:upgrade` removed (CLDDEV-394)
 
 - The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub. `/crew:migrate`
