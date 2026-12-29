@@ -144,7 +144,7 @@ def reconcile(text, derived):
         # A conflict is a whole FILE the map claims and the graph does not
         # know about -- not a line that moved.
         for path in sorted(have - want):
-            # ASCII on purpose: /crew:upgrade reports conflicts, and a console
+            # ASCII on purpose: the config upgrade reports conflicts, and a console
             # on a Windows OEM codepage cannot encode an em-dash -- the same
             # crash already fixed once in pm_brief.
             conflicts.append(

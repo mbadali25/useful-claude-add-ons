@@ -36,24 +36,73 @@ _MAX_COMMAND = 16_384
 # The characters the expressions may spell out between them.
 _MAX_SPELLED = 400_000
 # The programs whose standard input is what they run, or the statements they send.
-_SHELL = r"(?:[^\s;&|]*/)?(?:sh|bash|dash|zsh|ksh|pwsh|powershell)"
-_BARE_SHELL_RE = re.compile(r"(?:\A|[;&|\n])[ \t]*(?:(?:env|sudo|nohup|exec|command)[ \t]+)*" + _SHELL
+_SHELL = r"(?:[^\s;&|()`]*/)?(?:sh|bash|dash|zsh|ksh|pwsh|powershell)"
+# The three patterns below are matched at the start of a command (`_heads`),
+# and no part of one can trade characters with its neighbour.
+_BARE_SHELL_RE = re.compile(r"[ \t]*(?:(?:env|sudo|nohup|exec|command)[ \t]+)*" + _SHELL
                             + r"(?:[ \t]+-[A-Za-bd-z]*)*[ \t]*(?=\Z|[;&|<>\n])")
 _SQL_HEAD_RE = re.compile(r"[ \t]*(?:[^\s;&|]*/)?(?:psql|mysql|mariadb|sqlcmd|sqlite3)(?=\s|\Z)")
 _HERE_END = "__awk_prints__"
+# `[:alpha:]`, `[.-.]` and `[=a=]` inside a bracket expression.
+_CLASS_RE = re.compile(r"\[([:.=])[^\n\[\]]{0,32}?\1\]")
 # A whole program that is one shell variable or substitution.
 _LONE_RE = re.compile(r"\s*(?:\$\{?[A-Za-z_][A-Za-z_0-9]*\}?|\$\(.*\)|`[^`]*`)\s*\Z", re.DOTALL)
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\n": ""}
 _ESCAPE_RE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
 _FORMAT_RE = re.compile(r"%(?:%|[-+ #0-9.*]*[A-Za-z])")
 _ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)\Z", re.DOTALL)
-# A command whose first word, or any later command's, is made while awk runs.
-_MADE_HEAD_RE = re.compile(r"(?:\A|[;&|\n`]|\$\()[ \t({]*[^\s;&|<>()`]*\$\{awk_value\}")
+# What may stand before a command's first word, and that word.
+_BLANKS_RE = re.compile(r"[ \t({]*")
+_WORD_RE = re.compile(r"[^\s;&|<>()`]*")
 # A program that runs one of its arguments, when that argument is what is made.
-_RUNNERS_RE = re.compile(r"[ \t({]*(?:[^\s;&|]*/)?"
+_RUNNERS_RE = re.compile(r"(?:[^\s;&|]*/)?"
                          r"(?:sh|bash|dash|zsh|ksh|eval|xargs|sudo|env|timeout|nohup|nice|source|\.)"
                          r"(?:[ \t]+(?:-[^ \t]*|[A-Za-z_][A-Za-z_0-9]*=[^ \t]*|[0-9][^ \t]*))*"
                          r"[ \t]+[\"']?[^ \t\"';&|]*\$\{awk_value\}")
+# Where a command may end, and what stops a separator being one.
+_SPLIT_RE = re.compile(r"\$\(|[;&|\n`]")
+_QUOTED_RE = re.compile(r"\\.|[;&|\n'\"#]", re.DOTALL)
+# A line naming one of these may run its quoted text, and these spellings
+# change what a quote means, so quotes hide nothing on such a line.
+_UNQUOTABLE_RE = re.compile(r"(?<![\w.-])(?:sh|bash|dash|zsh|ksh|eval|ssh|su|trap|watch|pwsh|powershell)(?![\w.-])"
+                            r"|\$\(|`|<<|\$'")
+
+
+def _quoted_heads(text):
+    """Where the commands of `text` start, a separator inside quotes or a
+    comment starting none; None when a quote is left open."""
+    heads, quote, pos = [0], "", 0
+    while True:
+        found = _QUOTED_RE.search(text, pos)
+        if found is None:
+            return None if quote else heads
+        token, pos = found.group(0), found.end()
+        if quote == "'":
+            quote = "" if token[-1] == "'" else quote
+        elif quote:
+            quote = "" if token == quote else quote
+        elif token in ("'", '"'):
+            quote = token
+        elif token == "#":
+            if found.start() == 0 or text[found.start() - 1] in " \t;&|\n":
+                end = text.find("\n", pos)
+                pos = len(text) if end == -1 else end
+        elif token[0] != "\\":
+            heads.append(pos)
+
+
+def _heads(text):
+    heads = None if _UNQUOTABLE_RE.search(text) else _quoted_heads(text)
+    return heads if heads is not None else [0] + [found.end() for found in _SPLIT_RE.finditer(text)]
+
+
+def _made_head(text, heads):
+    """True when the program a command of `text` runs is made while awk runs."""
+    if UNKNOWN not in text:
+        return False
+    if _RUNNERS_RE.match(text, _BLANKS_RE.match(text).end()):
+        return True
+    return any(UNKNOWN in _WORD_RE.match(text, _BLANKS_RE.match(text, head).end()).group(0) for head in heads)
 
 
 class _Stop(Exception):
@@ -69,9 +118,41 @@ def _unescape(found):
     return _ESCAPES.get(code, code)
 
 
+def _literal_end(program, pos):
+    """The index after the regex constant opening at `pos`, or None. A `/`
+    inside a bracket expression is part of it: an awk that ended the constant
+    there would reject the program for its open bracket and run nothing."""
+    bracket, pos, size = False, pos + 1, len(program)
+    while pos < size:
+        char = program[pos]
+        if char == "\n":
+            return None
+        if char == "\\":
+            if program[pos + 1:pos + 2] in ("", "\n"):
+                return None
+            pos += 2
+            continue
+        if bracket:
+            named = _CLASS_RE.match(program, pos)
+            if named:
+                pos = named.end()
+                continue
+            bracket = char != "]"
+        elif char == "/":
+            return pos + 1
+        elif char == "[":
+            bracket = True
+            pos += program[pos + 1:pos + 2] == "^"
+            pos += program[pos + 1:pos + 2] == "]"  # `[]a]`: a literal `]`
+        pos += 1
+    return None
+
+
 def _tokens(program):
     """`program` as `(kind, text)` pairs, or None when it is not read."""
     out, pos, size = [], 0, len(program)
+    # For each open `(`, whether it heads an `if`, `while`, `for` or `switch`.
+    parens, after_head = [], False
     while pos < size:
         char = program[pos]
         if char in " \t\r":
@@ -85,32 +166,38 @@ def _tokens(program):
         elif char == "#":
             end = program.find("\n", pos)
             pos = size if end == -1 else end
-        elif char == '"' or char == "/" and _regex_here(out):
-            end = _awk_literal_end(program, pos)
+        elif char == '"' or char == "/" and _regex_here(out, after_head):
+            end = (_awk_literal_end if char == '"' else _literal_end)(program, pos)
             if end is None:
                 return None
             body = program[pos + 1:end - 1]
             out.append(("str", _ESCAPE_RE.sub(_unescape, body)) if char == '"' else ("re", ""))
-            pos = end
+            pos, after_head = end, False
         else:
             found = _TOKEN_RE.match(program, pos)
             if found is None:  # a newline
                 if out and out[-1][1] not in _CONTINUES:
                     out.append(("p", "\n"))
+                    after_head = False
                 pos += 1
                 continue
+            after_head = False
+            if found.group(0) == "(":
+                parens.append(bool(out) and out[-1][0] == "name" and out[-1][1] in _HEADS)
+            elif found.group(0) == ")" and parens:
+                after_head = parens.pop()
             out.append((found.lastgroup, found.group(0)))
             pos = found.end()
     return out
 
 
-def _regex_here(out):
-    if not out:
+def _regex_here(out, after_head):
+    if not out or after_head:
         return True
     kind, text = out[-1]
     if kind == "p":
         return text[-1] in _REGEX_AFTER
-    return kind == "name" and text in ("print", "printf", "return")
+    return kind == "name" and text in ("print", "printf", "return", "else", "do")
 
 
 def _word(token):
@@ -130,6 +217,7 @@ class _Program:
         self.assigns, self.appends, self.inputs = {}, {}, set()
         self.match = {}
         self.memo = {}
+        self.seen = set()
 
     def refuse(self, why):
         self.opaque = self.opaque or why
@@ -251,11 +339,16 @@ class _Program:
         else:
             texts = [self.text_of(start, end, 0)]
         for text in texts:
+            if (text, fed) in self.seen:
+                continue
+            self.seen.add((text, fed))
             if len(text) > _MAX_COMMAND:
                 self.commands[text] = None
-            elif UNKNOWN in text and (_MADE_HEAD_RE.search(text) or _RUNNERS_RE.match(text)):
+                continue
+            heads = _heads(text)
+            if _made_head(text, heads):
                 self.refuse("it runs a command made while it reads its input")
-            elif _BARE_SHELL_RE.search(text):
+            elif any(_BARE_SHELL_RE.match(text, head) for head in heads):
                 self.refuse("it hands a shell text to run")
             elif fed and _SQL_HEAD_RE.match(text):
                 printed = " ".join(value for kind, value in self.toks if kind == "str")

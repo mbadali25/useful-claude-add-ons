@@ -171,7 +171,7 @@ is a second, deliberate call. And it **marks a widening of `pm.authority`** on
 both the plan and the write, because that is the one value you cannot recover
 from by noticing.
 
-**`/crew:upgrade` migrates the whole config, and says what it changed.** It
+**The config upgrade, now run by `/crew:migrate`, migrates the whole config.** It
 brought `pm` and `graph` forward and stamped `schema` current regardless, so a
 config predating 0.14.4 came out marked up to date while still missing
 `qa.order` and the entire `dev` block — and an absent `qa.order` made
@@ -190,7 +190,7 @@ states the roles it added and the tier it moved from and to, at the CLI and in
 `graph`, `qa`, `dev` or `roles` value that arrived as the wrong type is left
 exactly as you wrote it, named in the report, and the status is `upgraded with
 unmigrated blocks` — so the repo still reports an upgrade as needed instead of
-being marked done with a block nobody migrated. `/crew:upgrade` also reports
+being marked done with a block nobody migrated. The upgrade also reports
 what is wrong with the machine-global file, and fixes none of it: that is
 `/crew:config`'s job, and it asks first.
 
@@ -325,7 +325,7 @@ So you ask for one:
 and it is justified from what is actually in the repo — a `package.json` with
 a server entry point, an SPFx `config/package-solution.json`, an exported flow
 definition — rather than from a pattern in `.crew/metrics.md`. Onboarding one
-leaves `tier` alone: the crew has specialised, not grown. `/crew:upgrade` no
+leaves `tier` alone: the crew has specialised, not grown. The config upgrade no
 longer reports a deliberately-onboarded specialist as an unrecognised name.
 
 **The self-review guard stopped losing dispatches.** The guard's job is to

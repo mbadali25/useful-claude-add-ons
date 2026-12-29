@@ -62,6 +62,7 @@ MUST_REFUSE = [
     "awk 'BEGIN{system(\"te\\x72raform apply\")}'",
     "awk 'BEGIN{f=\"system\"; @f(\"TF apply\")}'",
     "awk '/[/]/ {system(\"TF apply\")}' f",
+    "awk '/[a {system(\"TF apply\")}' f",
     "awk \"$P\" TF apply",
     "awk 'BEGIN{print \"TF apply\" | \"sh\"}'",
     "awk '{print $0 | \"bash -e\"}' cmds.txt",
@@ -70,6 +71,13 @@ MUST_REFUSE = [
     "awk 'BEGIN{print \"drop table x;\" | \"psql -d app\"}'",
     "awk '{system(\"timeout 5 \" $0)}' f",
     "awk '{system(\"cd /tmp && \" $0)}' f",
+    "awk '{system(\"echo \\047a\\047; \" $0)}' f",
+    "awk '{system(\"echo it # don\\047t\\n\" $0)}' f",
+    "awk '{system(\"echo \\\"$(\" $0 \")\\\"\")}' f",
+    "awk '{system(\"bash -c \\\"cd /tmp && \" $0 \"\\\"\")}' f",
+    "awk '{system(\"eval \\047true; \" $0 \"\\047\")}' f",
+    "awk '/[^/]+/ {system(\"TF apply\")}' f",
+    "awk '{ if (x) /a/; system(\"TF apply\") }' f",
     "awk -f - <<'E'\nBEGIN{system(\"TF apply\")}\nE",
 ]
 
@@ -150,6 +158,19 @@ MUST_PASS = [
     "awk '{ while ((getline l < \"x|y\") > 0) print l }'",
     "awk '/user@example.com/' f",
     "awk '{sub(/@.*/,\"\"); print}' f",
+    "awk -F/ '/[^/]+\\.(js|ts)$/ {print $NF}' f",
+    "awk '$1 ~ /^[^/]+$/ && $2 ~ /GET|POST/' f",
+    "awk '{system(\"curl -s '\\''http://h/?a=1&\" $1 \"'\\''\")}' f",
+    "awk '{system(\"curl -s \\047http://h/?a=1&\" $1 \"\\047\")}' f",
+    "awk '{system(\"echo \\\"\" $1 \";\" $2 \"\\\" >> out\")}' f",
+    "awk '{system(\"echo \\047\" $1 \"|\" $2 \"\\047 | md5sum\")}' f",
+    "awk '{system(\"echo \\\"\" $1 \"|\" $2 \"\\\" | grep x\")}' f",
+    "awk '{c = \"echo \\\"\" $1 \"|\" $2 \"\\\" | md5sum\"; c | getline h; print h}' f",
+    "awk '{print $1 \"|\" $2 | \"md5sum\"}' f",
+    "awk '{print $0 | \"grep -E \\047a|sh\\047\"}' f",
+    "awk '{ if (x) /a|b/ }' f",
+    "awk '{ while (i < 2) /a|b/ }' f",
+    "awk '{ if (x) print; else /a|b/ }' f",
 ]
 
 
@@ -253,6 +274,33 @@ def test_repeated_shapes_in_a_command_are_quick(line):
     started = time.monotonic()
     cloud_guard.scan("bash", line)
     assert time.monotonic() - started < 10
+
+
+_CALLS = "system(x);" * 20
+
+
+@pytest.mark.parametrize("program", [
+    "BEGIN{x=\"" + "{" * 16000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + "(" * 16000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + " " * 16000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + "`" * 16000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + ";" * 16000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + ";" * 199000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + "{" * 199000 + "<\" d; " + _CALLS + "}",
+    "BEGIN{x=\"" + "echo \\047" * 2000 + "\" d; " + _CALLS + "}",
+    "BEGIN{x=\"sudo " + "-a " * 5000 + "\" d; " + _CALLS + "}",
+    "BEGIN{" + "".join(f"x{i}=\"{{{{\" d;" for i in range(3)) + "x=\"" + "{" * 16000 + "\" d; "
+    + "system(x i);" * 20 + "}",
+    "BEGIN{" + "if (x) " * 14000 + "system(\"date\")}",
+    "BEGIN{" + "/[[:" * 25000 + " system(1)}",
+    "BEGIN{x=\"" + ";" * 16000 + "<\" d; " + "system(x);" * 18000 + "}",
+], ids=["braces", "parens", "blanks", "backticks", "separators", "separators-199k", "braces-199k", "quotes",
+        "runner-flags", "distinct-texts", "heads", "brackets", "one-text-many-calls"])
+def test_a_made_command_is_judged_in_linear_time(program):
+    started = time.monotonic()
+    rules = _rules("awk '" + program + "'; TF destroy")
+    assert time.monotonic() - started < 8
+    assert "terraformApply" in rules
 
 
 def test_text_spelled_from_variables_stops_the_reading():

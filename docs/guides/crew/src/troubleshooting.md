@@ -1148,7 +1148,7 @@ it *would* refuse before enforcing with `"block"`.
   command names a tool or operation the guard judges: write the numbers in. A line that hands `sed`
   more text than crew reads, usually a long value repeated in a script, is refused.
 
-- **An `awk` line is refused as text crew cannot read (crew 2.0.134).** The guard judges a command
+- **An `awk` line is refused as text crew cannot read (crew 2.0.135).** The guard judges a command
   an `awk` program passes to `system` or to a pipe. It refuses one whose command is made while `awk`
   runs (`system($0)`), a shell that is handed text to run, a program that loads code or calls a
   function by a name made while it runs, and a program it cannot split that may start a command.
