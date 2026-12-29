@@ -45,7 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-### Changed - crew 2.0.146: the handoff hooks do their work in Python (CLDDEV-335)
+- crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+### Changed - crew 2.0.147: the handoff hooks do their work in Python (CLDDEV-335)
 
 - **Summary.** The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
 - `handoff-read.sh` and `handoff-write.sh` stay the hook entries and run `crew_handoff_read.py` / `crew_handoff_write.py`. The files written, the empty output and the exit code are the same as before.
