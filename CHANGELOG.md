@@ -46,6 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+### crew 2.0.165: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
+
+- The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
+
 - crew 2.0.160: re-bump only - 2.0.163 follows open PRs #1077 and #1075 (CLDDEV-397)
 - crew 2.0.159: re-bump only - main took 2.0.159, so this change ships as 2.0.163 (CLDDEV-397)
 - crew 2.0.150: re-bump only - 2.0.159 follows main at 2.0.158 (CLDDEV-335)
