@@ -360,13 +360,7 @@ read entries under any `## [` heading.
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 - crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
 - crew 2.0.137: re-bump only - 2.0.138 after merging main (#1066) into the branch (CLDDEV-335)
-
-### Changed - crew 2.0.143: the cloud guard judges what `awk` is told to run (CLDDEV-393)
-
-- **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
-- An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.
-- Also newly refused: a line that hands `awk` more than crew reads, or than it reads in the time it allows. Field printing, sums, filters and
-  programs read from a file are judged as before.
+- crew 2.0.142: re-bump only - 2.0.144 after merging main (#1065 set 2.0.143) (CLDDEV-335)
 
 ### Changed - crew 2.0.144: the handoff sabotage mutations can follow the Python port (CLDDEV-335)
 
@@ -376,6 +370,13 @@ read entries under any `## [` heading.
   same mutation as before. Once a module exists, the mutations aim at it and at the no-python shell route, chosen by
   the module's presence alone, so a missing anchor fails instead of falling back to the shell line.
 - The other two handoff-write mutations are unchanged; they cover lines the port's no-python route has to keep.
+
+### Changed - crew 2.0.143: the cloud guard judges what `awk` is told to run (CLDDEV-393)
+
+- **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
+- An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.
+- Also newly refused: a line that hands `awk` more than crew reads, or than it reads in the time it allows. Field printing, sums, filters and
+  programs read from a file are judged as before.
 
 ### Changed - crew 2.0.138 - the notify and platform skill text names the direct route (CLDDEV-335)
 
