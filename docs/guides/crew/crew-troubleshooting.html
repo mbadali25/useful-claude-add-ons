@@ -837,7 +837,17 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   file, another option or another program on the line is judged as before, and so is PowerShell.
   <code>jq</code> reads it too, with <code>-r</code>, <code>-c</code>, <code>-e</code>, <code>-S</code>, <code>-M</code>, <code>-j</code>, <code>-a</code> or their long names, one filter and at most one
   file. A filter that names <code>import</code>, <code>include</code> or <code>modulemeta</code> is judged as before, and so is a <code>$</code> or a
-  backtick in any word (inside single quotes too) or an unquoted wildcard or brace.</li>
+  backtick in any word (inside single quotes too) or an unquoted wildcard or brace.
+  The same message appears for text that only mentions a copy: a word such as <code>copy</code>, <code>move</code>, <code>install</code> or
+  <code>CI</code>, and later a <code>/</code> standing alone (<code>M / H</code>, <code>split("/", x)</code>), read like a copy to the root of the drive.
+  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
+  script file by its path. The <code>\(</code> of a <code>find</code> that runs nothing is not such a <code>/</code>.
+  In PowerShell, <code>$m = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Name\Sub'</code> is read as that folder,
+  when only names set to plain text come before it and the command neither changes folder nor holds <code>..</code>.</li>
+<li>“A wildcard script path is given a variable” means a word with <code>*</code>, <code>?</code> or <code>[</code> that may name a Python script
+  stands before a variable. A PowerShell property (<code>$_.Properties[0].Value</code>) is not such a word in a command made
+  only of common readers such as <code>Get-WinEvent</code> and <code>ForEach-Object {</code>, and neither is the text in single quotes
+  after <code>--query</code> of the AWS CLI.</li>
 </ul>
 <p>The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
 variable or a substitution in it and may be the machine config, it refuses:</p>

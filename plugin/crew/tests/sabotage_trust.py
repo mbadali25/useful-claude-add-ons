@@ -40,6 +40,7 @@ _FETCHED_ = "tests/test_scope_guard_trust_fetched.py::"
 _OPEN_ = "tests/test_scope_guard_trust_openers.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
+_PLAIN_ = "tests/test_scope_guard_plain_words.py::"
 _JOIN_ = "tests/test_scope_guard_trust_joined.py::"
 BUILT = os.path.join(CREW, "hooks", "scripts", "scope_built.py")
 FOLD = os.path.join(CREW, "hooks", "scripts", "scope_fold.py")
@@ -3360,4 +3361,37 @@ TRUST_MUTATIONS = (
      '                if len(self.found) > _RUN_LIMIT:',
      '                if False:',
      _FETCHED_ + 'test_more_folders_than_the_limit_are_refused'),
+    # Properties, quoted queries, `\(` and a folder under Documents, read as what the shell makes of them.
+    ("scope guard: a property or a quoted query is a wildcard script again", GUARD,
+     "    return scope_data.without_plain_members(text, tool)\n", "    return text\n",
+     _PLAIN_ + "test_allowed[event-properties]"),
+    ("scope guard: a property handed to a called program is plain too", DATA,
+     'if tool == "PowerShell" and "[" in text and _only_reads(text):',
+     'if tool == "PowerShell" and "[" in text:',
+     _PLAIN_ + "test_blocked[called-program-property]"),
+    ("scope guard: a query handed to a function is plain too", DATA,
+     'if tool == "Bash" and "--query" in text and not _BASH_OTHER_RE.search(text.replace("\\\\`", "")):',
+     'if tool == "Bash" and "--query" in text:',
+     _PLAIN_ + "test_blocked[aws-as-a-function]"),
+    ("scope guard: any program's query is the AWS CLI's", DATA,
+     'return hit[1] + "_" if not name or known[name] else hit[0]', 'return hit[1] + "_"',
+     _PLAIN_ + "test_blocked[query-to-an-unknown-program]"),
+    ("scope guard: `\\(` holds a folder's separator again", GUARD,
+     "given = (scope_data.without_find_groups(command), given[1])", "pass",
+     _PLAIN_ + "test_allowed[find-group]"),
+    ("scope guard: any command's `\\(` is a group of `find`", DATA,
+     'elif hit["unsure"] or hit["group"] and not head:', 'elif hit["unsure"]:',
+     _PLAIN_ + "test_a_group_that_may_be_other_text_is_left"),
+    ("scope guard: a folder under Documents is not known", MOVED,
+     "            command = _with_documents(command)\n", "            pass\n",
+     _PLAIN_ + "test_allowed[modules-into-documents]"),
+    ("scope guard: any known folder is Documents", MOVED,
+     "MyDocuments\\2", "\\w+\\2",
+     _PLAIN_ + "test_blocked[home-hidden]"),
+    ("scope guard: a command that climbs out of Documents is known", MOVED,
+     "if (not hit or _PS_LEAVES_RE.search(command)\n", "if (not hit\n",
+     _PLAIN_ + "test_blocked[documents-climb-by-cd]"),
+    ("scope guard: a function may come before the join", MOVED,
+     "or not all(map(_PS_PLAIN_SET_RE.fullmatch, re.split(r\"[;\\r\\n]\", command[:hit.start()])))", "",
+     _PLAIN_ + "test_blocked[joined-by-a-function]"),
 )
