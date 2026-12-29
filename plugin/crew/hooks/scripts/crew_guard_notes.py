@@ -26,8 +26,10 @@ GUARD_ACTIONS = {
     "roleWrites": "a Write or Edit outside the calling role's declared scope, "
                   "per the policy table in "
                   "hooks/scripts/role_write_guard.py",
-    "cloudDestructive": "aws delete-*/terminate-*/purge-*, s3 rm/rb and "
-                        "sync --delete, az ... delete/purge, and Remove-Az*",
+    "cloudDestructive": "aws delete-*/terminate-*/purge-* and batch-delete-*, "
+                        "s3 rm/rb and sync --delete, image deregistration, "
+                        "address and host release, key deletion, az ... "
+                        "delete/purge, and Remove-Az* and AWS remove cmdlets",
     "sqlDestructive": "DROP or TRUNCATE handed to psql, mysql, sqlcmd, "
                       "sqlite3 or Invoke-Sqlcmd, by flag, heredoc or pipe",
     "cloudGuard": "the Bash/PowerShell cloud guard's per-rule policies",

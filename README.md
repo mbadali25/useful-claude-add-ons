@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.116 - CLDDEV-390**: The verify gate reports trust grants no approval command recorded. `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are noted once, with no action needed.
-- **crew 2.0.107 - CLDDEV-334**: Two dead PowerShell twin entries removed from the hook table. No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
+- **crew 2.0.114**: The cloud guard judges more AWS operations. With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

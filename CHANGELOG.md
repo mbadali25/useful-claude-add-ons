@@ -58,15 +58,18 @@ read entries under any `## [` heading.
   changes, and a missing or damaged record adds at most one line.
 - The verify gate shows the warning on stderr and, so a passing run shows it too, as a `systemMessage`.
 - The scope guard counts `accept-grants` among the trust verbs a model may not run. The record files are not guarded.
+
+- crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.112: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.113: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.111: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.110: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.108: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
+- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.114.
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
-### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
-
-- **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
-- `cloud-guard.ps1` and `env-guard.ps1` are removed from the rows in `crew_hook.TABLE` and in `rust/crew-hook/src/table.rs`. The `twin` field and the branch that reads it stay.
-- One difference: a stray file of either name placed beside the hook scripts is no longer run for a PowerShell call on Windows.
-- The unreadable-map sabotage row for `promote-gate.ps1` moved to `promote_tree_mutations.py`, still Windows-only.
-
-
 - crew 2.0.102: re-bump only - number on the CLDDEV-378 branch before main (crew 2.0.98) was merged in; the change is recorded under crew 2.0.103.
 - crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
 - crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
@@ -100,7 +103,6 @@ read entries under any `## [` heading.
 - crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.84.
 - crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
 - crew 2.0.48: re-bump only - first number on the CLDDEV-356 jq branch (PR #1040, pushed, never on main), replaced by 2.0.77; the change is recorded under crew 2.0.77.
-
 - crew 2.0.71: re-bump only - this branch's earlier number, replaced by 2.0.72 when main (crew 2.0.67) was merged in (CLDDEV-289).
 - crew 2.0.65: re-bump only - this branch's earlier number, replaced by 2.0.71 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.63: re-bump only - this branch's earlier number, replaced by 2.0.65 when a later commit on the branch changed plugin/crew (CLDDEV-289).
@@ -136,21 +138,8 @@ read entries under any `## [` heading.
 - crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
 - crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
 - crew 1.3.246: re-bump only - second number on the B-124 Stop-unknown branch (PR #853, commit 6ebf34fc9, pushed, never on main) before CI pylint C0301 (two 121-character lines) needed a fix that changed plugin/crew; the change is recorded under the crew entry naming CLDDEV-124
-- obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
-- obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
 - crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
-
-- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
-- CI only, no plugin version: the Windows wall-clock tests run as three parallel jobs instead of one after
-  another in one job, and the Windows default set is split in 12 instead of 10. The same tests run, and the
-  required check `crew-shell-matrix (windows-latest)` still fails if any is lost (CLDDEV-344).
-- Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
-  markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
-
-- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
-- ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
 - crew 1.3.283: re-bump only - sabotage anchor test fix after the bump; the change is recorded under crew 1.3.284
-- doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
 - crew 1.3.282: re-bump only - plugin/crew changed after 1.3.281 was set (8bcb01fc6): the CLDDEV-229 merge and the PR #881 review fixes (CPU growth and budget checks for long one-way commands, measured margins); the change is recorded under crew 1.3.281
 - crew 1.3.265: re-bump only - first number on the CLDDEV-179 branch (PR #868, commit 2af3c2fa1, pushed, never on main) before CI found the opt-in inventory stale and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.266
 - crew 1.3.257: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 734f2a5e4, pushed, never on main); dropped when main (crew 1.3.262) was merged in, and the lander sets the version this change ships under; the change is recorded under crew 1.3.264
@@ -167,7 +156,6 @@ read entries under any `## [` heading.
 - crew 1.3.230: re-bump only - first number on the promote externalReview branch (PR #836, commit 0d0c5dc08, pushed, never on main) before the variants and `{followups_url}` changed plugin/crew; the change is recorded under crew 1.3.231
 - crew 1.3.227: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 4ed3c5e99, pushed, never on main) before the second review's fix changed plugin/crew; the change is recorded under crew 1.3.228
 - crew 1.3.226: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 3af7d5c91, pushed, never on main) before the review fixes changed plugin/crew; the change is recorded under crew 1.3.228
-- obsidian-vault 0.5.3: re-bump only - interim number on the gardener `.cmd` branch (PR #833, commit 3dcfaf491, pushed, never on main) before review found a command injection; the change is recorded under obsidian-vault 0.5.4
 - crew 1.3.219: re-bump only - number on the CLDDEV-136 notification branch (PR #828, commit 557364f3e, pushed, never on main); the regenerated opt-in inventory (commit 58c8efd16) changed plugin/crew after the number was set, so the branch moved to 1.3.220. 1.3.220 was also an earlier interim number on this branch (commit 85ae33f6b, local only, never pushed) while 1.3.219 was reserved for PR #827; the change is recorded under crew 1.3.220
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
@@ -175,7 +163,6 @@ read entries under any `## [` heading.
 - crew 1.3.202: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 64376788e, pushed, never on main) before CI found the opt-in inventory's mutation count stale and the regenerated file changed plugin/crew again; the change is recorded under crew 1.3.205
 - crew 1.3.189: re-bump only - interim number on the tier-map branch (PR #805, commit db7f549bd, pushed, never on main) before CI found `test_crew_protected.py::test_coverage` red (R-32's comparator protects `tiers`, which R-05 makes a config leaf) and the `tiers` row changed plugin/crew again; the change is recorded under crew 1.3.190
 - crew 1.3.186: re-bump only - interim number on the crew-paths branch (PR #803, commit 394002c5f, pushed, never on main) before an ALLOWED row for crew_paths.py in test_worktree_config.py changed plugin/crew again; the change is recorded under crew 1.3.187
-- crew 1.3.185 (R-04): re-bump only - interim number on the crew-paths branch (PR #803, commits f694b76ab and 169ac8467, pushed, never on main) before PR #802 landed 1.3.185 for R-33; the R-04 change is recorded under crew 1.3.187
 - crew 1.3.184: re-bump only - interim number on the Never-lane tripwire branch (PR #802, commit 94f7586b8, pushed, never on main) before main moved to 1.3.183 (PR #801) and was merged in; the change is recorded under crew 1.3.185
 - crew 1.3.180: re-bump only - interim number on the protected-policy comparator branch (PR #798, commit 6e6d7033, pushed, never on main) before an ALLOWED row for crew_protected.py in test_worktree_config.py changed plugin/crew again; the change is recorded under crew 1.3.181
 - crew 1.3.178: re-bump only - interim number on the Actions schema branch (PR #797, commit 43dc06fd6, pushed, never on main) before a short-test-id fix in test_crew_actions.py changed plugin/crew again; the change is recorded under crew 1.3.179
@@ -261,7 +248,6 @@ read entries under any `## [` heading.
 - crew 1.3.28: re-bump only - interim number on the mass-guard branch before main reached 1.3.34; the change is recorded under crew 1.3.36
 - crew 1.3.28: re-bump only - interim number on the mass-guard branch before main reached 1.3.33; the change is recorded under crew 1.3.34
 - crew 1.3.34: re-bump only - interim number on the mass-guard branch before main reached 1.3.35; the change is recorded under crew 1.3.36
-- obsidian-vault 0.5.1: re-bump only - main's version carried in by this branch's earlier merge of main (commit bd1a467e8); main's own entry records the change and it has since moved to 0.5.2
 - crew 1.3.21: re-bump only - interim number on the human-only-live harness branch before main reached 1.3.32; the change is recorded under crew 1.3.33
 - crew 1.3.24: re-bump only - interim number on the context-watch branch before main reached 1.3.25; the change is recorded under crew 1.3.26
 - crew 1.3.27: re-bump only - interim number on the human-only-live harness branch before main reached 1.3.32; the change is recorded under crew 1.3.33
@@ -318,7 +304,6 @@ read entries under any `## [` heading.
 - crew 1.3.260: re-bump only - interim number on the CLDDEV-183 branch (PR #856, commit 523ac64, pushed, never on main); main moved to crew 1.3.262 before merge, so the change is recorded under crew 1.3.263
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
-
 - crew 1.3.273: re-bump only - interim number on the CLDDEV-39 branch (PR #876, pushed, never on main); the review fix to the protected-key comparator moved it to crew 1.3.274; merging main (crew 1.3.272, PR #874) moved it again, and the change is recorded under crew 1.3.275
 - crew 1.3.274: re-bump only - reviewed number on the CLDDEV-39 branch (PR #876, commit 0661646b2, pushed, never on main) before merging main (crew 1.3.272, PR #874 relay.transport) changed plugin/crew; the change is recorded under crew 1.3.276
 - crew 1.3.275: re-bump only - number on the CLDDEV-39 branch (PR #876, commit b8ed4e7fe, pushed, never on main) whose CI failed: `crew_mode` read config files with a blocking open, so a FIFO at a config path hung `crew_config --explain`; the fix moved it to crew 1.3.276
@@ -338,18 +323,7 @@ read entries under any `## [` heading.
 - crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.4.
 - crew 2.0.1: re-bump only - number on the CLDDEV-332 branch (PR #993, pushed, never on main); main then used 2.0.1 for CLDDEV-330; the change is recorded under crew 2.0.4.
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
-- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
-- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
-
 - crew 2.0.25: re-bump only - this branch's earlier version, replaced by 2.0.26 after main moved to 2.0.24 and added crew changes (CLDDEV-336)
-- gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
-- gizmoduck 0.5.14: re-bump only - a review fix changed the plugin before it shipped, so 0.5.15 replaces it
-- gizmoduck 0.5.15: re-bump only - a second review fix changed the plugin before it shipped, so 0.5.16 replaces it
-- gizmoduck 0.5.16: re-bump only - a third review fix changed the plugin before it shipped, so 0.5.17 replaces it
-- localgpu 0.1.23: re-bump only - a review fix changed the plugin before it shipped, so 0.1.24 replaces it
-- localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
-- localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
-
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 - crew 2.0.31: re-bump only - this branch's earlier version, replaced by 2.0.33 after main moved to 2.0.30 and changed crew (CLDDEV-366)
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
@@ -357,6 +331,46 @@ read entries under any `## [` heading.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
+
+### Changed - crew 2.0.114: the cloud guard judges more AWS operations (CLDDEV-377)
+
+- **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
+- The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help`, `--help`, `--generate-cli-skeleton` and `--dry-run` for an added operation, `-?` and `-WhatIf` on an added cmdlet, and a cmdlet's name written as a quoted string are not held.
+
+### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
+
+- **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
+- `cloud-guard.ps1` and `env-guard.ps1` are removed from the rows in `crew_hook.TABLE` and in `rust/crew-hook/src/table.rs`. The `twin` field and the branch that reads it stay.
+- One difference: a stray file of either name placed beside the hook scripts is no longer run for a PowerShell call on Windows.
+- The unreadable-map sabotage row for `promote-gate.ps1` moved to `promote_tree_mutations.py`, still Windows-only.
+
+- obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
+- obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
+
+- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
+- CI only, no plugin version: the Windows wall-clock tests run as three parallel jobs instead of one after
+  another in one job, and the Windows default set is split in 12 instead of 10. The same tests run, and the
+  required check `crew-shell-matrix (windows-latest)` still fails if any is lost (CLDDEV-344).
+- Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
+  markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
+
+- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
+- ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
+- doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
+- obsidian-vault 0.5.3: re-bump only - interim number on the gardener `.cmd` branch (PR #833, commit 3dcfaf491, pushed, never on main) before review found a command injection; the change is recorded under obsidian-vault 0.5.4
+- crew 1.3.185 (R-04): re-bump only - interim number on the crew-paths branch (PR #803, commits f694b76ab and 169ac8467, pushed, never on main) before PR #802 landed 1.3.185 for R-33; the R-04 change is recorded under crew 1.3.187
+- obsidian-vault 0.5.1: re-bump only - main's version carried in by this branch's earlier merge of main (commit bd1a467e8); main's own entry records the change and it has since moved to 0.5.2
+
+- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+- gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
+- gizmoduck 0.5.14: re-bump only - a review fix changed the plugin before it shipped, so 0.5.15 replaces it
+- gizmoduck 0.5.15: re-bump only - a second review fix changed the plugin before it shipped, so 0.5.16 replaces it
+- gizmoduck 0.5.16: re-bump only - a third review fix changed the plugin before it shipped, so 0.5.17 replaces it
+- localgpu 0.1.23: re-bump only - a review fix changed the plugin before it shipped, so 0.1.24 replaces it
+- localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
+- localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 
 ### Fixed - crew 2.0.103 - CLDDEV-378: an edited verification map with no environments section no longer refuses every command
 
