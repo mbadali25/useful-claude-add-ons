@@ -49,6 +49,9 @@ import textwrap
 #   FAKE_KIMI_PROBE_DETACHED  the same, started by the PROBE call
 #   FAKE_KIMI_ANSWER when set, a review call's assistant text, in place of the
 #                    READ lines and verdict
+#   FAKE_KIMI_SERVED the model id a review call's session log records as having
+#                    replied (default: the one -m's alias names). none writes
+#                    no log; alias:<a> records <a> as the alias used
 #   FAKE_KIMI_DUMP   when set, each call appends {argv, env, stdin, cwd,
 #                    agent_file, skills} as one JSON line to this file --
 #                    `agent_file` is the text --agent-file named AT CALL TIME,
@@ -173,6 +176,26 @@ for git_argv in json.loads(os.environ.get("FAKE_KIMI_GIT") or "[]"):
     import subprocess
     subprocess.run(["git", *git_argv], check=True, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def session_log():
+    # The record Kimi Code keeps per session (read from a 2.x probe session):
+    # usage.record names the alias, turn.ended.replyModel the model id.
+    served = os.environ.get("FAKE_KIMI_SERVED")
+    home, alias = os.environ.get("KIMI_CODE_HOME"), flag("-m")
+    if served == "none" or not home or not alias:
+        return
+    used = alias
+    if served and served.startswith("alias:"):
+        used, served = served[len("alias:"):], None
+    served = served or alias.split("/", 1)[-1]
+    where = os.path.join(home, "sessions", "wd_fake", "session_" + RESUME["session_id"],
+                         "agents", "main")
+    os.makedirs(where, exist_ok=True)
+    with open(os.path.join(where, "wire.jsonl"), "w", encoding="utf-8") as fh:
+        for row in ({"type": "metadata"},
+                    {"type": "usage.record", "model": used},
+                    {"type": "turn.ended", "replyModel": {"model": served}}):
+            fh.write(json.dumps(row) + "\n")
+session_log()
 text = prompt
 if prompt.startswith("Your complete instructions are in the file "):
     path = prompt[len("Your complete instructions are in the file "):].split(". Read", 1)[0]

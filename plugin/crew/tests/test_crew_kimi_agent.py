@@ -228,7 +228,8 @@ def test_a_read_only_run_relays_the_answer(repo, tmp_path, kimi, capsys, role):
 
     lines = out.splitlines()
     assert code == cka.EXIT_OK, out
-    assert lines[0] == f"KIMI OK: {role} ran on kimi kimi-code/k3"
+    served = " (served k3)" if role == "security" else ""
+    assert lines[0] == f"KIMI OK: {role} ran on kimi kimi-code/k3{served}"
     assert "CLEAN" in lines[1:]
     assert _status(repo) == before
 
@@ -849,3 +850,84 @@ def test_a_scratch_dir_that_cannot_be_removed_is_never_kimi_ok(repo, tmp_path, k
 
     assert code == cka.EXIT_UNAVAILABLE and "could not be removed" in out
     assert "KIMI OK" not in out
+
+
+# --- the served model (CLDDEV-392) ------------------------------------------
+
+
+@pytest.mark.parametrize("role, pin, alias", [
+    ("security", {"provider": "kimi"}, "kimi-code/k3.1-pro"),
+    ("security", KIMI_PIN, "kimi-code/k3"),
+    ("explorer", {"provider": "kimi"}, "kimi-code/kimi-for-coding"),
+], ids=["security-unset", "security-pinned", "explorer-unset"])
+def test_only_an_unset_security_model_defaults_to_k31_pro(repo, tmp_path, kimi, capsys, role,
+                                                         pin, alias):
+    kimi_home(tmp_path / "kimi-home", extra_models={"kimi-code/k3.1-pro": "k3.1-pro"})
+    dump = tmp_path / "dump.jsonl"
+    kimi(FAKE_KIMI_DUMP=str(dump))
+
+    code, out = _call(repo, tmp_path, role=role, args=("--authors", "claude"),
+                      cfg={"dev": {"roles": {role: pin}}}, capsys=capsys)
+
+    assert code == cka.EXIT_OK, out
+    argv = json.loads(dump.read_text(encoding="utf-8").splitlines()[-1])["argv"]
+    assert argv[argv.index("-m") + 1] == alias
+
+
+@pytest.mark.parametrize("served, why", [
+    ("k2-fallback", "k2-fallback"),
+    ("alias:kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding"),
+    ("none", "session log"),
+])
+def test_a_security_run_whose_served_model_is_not_confirmed_is_no_review(
+        repo, tmp_path, kimi, capsys, served, why):
+    kimi(FAKE_KIMI_SERVED=served)
+
+    code, out = _call(repo, tmp_path, role="security", args=("--authors", "claude"),
+                      capsys=capsys)
+
+    assert code == cka.EXIT_UNAVAILABLE
+    assert out.startswith("KIMI UNAVAILABLE: model-unconfirmed - ") and why in out
+    assert "KIMI OK" not in out and "CLEAN" not in out
+
+
+def _log(home, session, *rows):
+    where = home / "sessions" / "wd" / session / "agents" / "main"
+    where.mkdir(parents=True)
+    (where / "wire.jsonl").write_text("".join(f"{row}\n" for row in rows), encoding="utf-8")
+
+
+def _stream(*ids):
+    return "".join(json.dumps({"role": "meta", "type": "session.resume_hint",
+                               "session_id": i}) + "\n" for i in ids)
+
+
+_USED = json.dumps({"type": "usage.record", "model": "kimi-code/k3"})
+_REPLY = json.dumps({"type": "turn.ended", "replyModel": {"model": "k3"}})
+
+
+@pytest.mark.parametrize("session", ["abc", "session_abc"])
+def test_the_served_model_is_read_from_the_session_log(tmp_path, session):
+    home = kimi_home(tmp_path / "home")
+    _log(home, "session_abc", _USED, _REPLY)
+
+    assert kimi_probe.served_model(_stream(session), "kimi-code/k3", str(home)) == ("k3", None)
+
+
+@pytest.mark.parametrize("stream, rows", [
+    ("", (_USED, _REPLY)),
+    (_stream("abc", "other"), (_USED, _REPLY)),
+    (_stream("../abc"), (_USED, _REPLY)),
+    (_stream("*"), (_USED, _REPLY)),
+    (_stream("abc"), (_USED,)),
+    (_stream("abc"), (_REPLY,)),
+    (_stream("abc"), (_USED, _REPLY, "{broken")),
+    (_stream("abc"), (_USED, _REPLY, json.dumps({"type": "turn.ended"}))),
+], ids=["no-id", "two-ids", "path", "glob", "no-reply", "no-usage", "bad-line", "bad-record"])
+def test_a_session_log_that_cannot_be_read_confirms_nothing(tmp_path, stream, rows):
+    home = kimi_home(tmp_path / "home")
+    _log(home, "session_abc", *rows)
+
+    served, why = kimi_probe.served_model(stream, "kimi-code/k3", str(home))
+
+    assert served is None and why

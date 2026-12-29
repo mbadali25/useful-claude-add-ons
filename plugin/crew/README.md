@@ -607,16 +607,33 @@ that prints. The model in the table above is the dispatcher's and the Claude fal
 a fresh install pins nothing, so every role stays on Claude and the script answers `not-routed`. Set one
 with `/crew:model dev.roles.explorer '{"provider": "kimi", "model": "k3"}'`.
 
-**The first line is the contract.** `KIMI OK: <role> ran on kimi <alias>` (exit 0) is followed by Kimi's
+**The first line is the contract.** `KIMI OK: <role> ran on kimi <alias>` (exit 0; `security` adds the served model) is followed by Kimi's
 answer, secrets redacted, and the dispatcher relays it verbatim. `KIMI UNAVAILABLE: <state> - <reason>`
 (exit 3: `not-routed`, `barred`, `author-unknown`, the probe's `not-installed` / `not-authenticated` /
-`rate-limited` / `unknown`, `timed-out`, `failed`, `too-large` over a 64,000-character task) means nothing
+`rate-limited` / `unknown`, `timed-out`, `failed`, `too-large` over a 64,000-character task,
+`model-unconfirmed` for `security`) means nothing
 Kimi ran changed the tree; the dispatcher does the task itself and opens with `ran on claude (kimi:
 <state>)`. `KIMI CHANGED THE TREE: <paths>` or `KIMI TREE UNKNOWN: <reason>` (exit 8) means the tree is not,
 or may not be, what the caller handed over: the dispatcher stops and reports, and never falls back over it.
 A line starting `crew-kimi-agent:` (exit 2: no task, an unreadable crew config layer or a pin of the wrong
 type, an `--authors` or `--diff-base` value it cannot use, a role file without its marker) stops the dispatcher too: a broken config could be hiding the pin or the author that should
 have barred the run. Every contract line is one line; a newline in a reason or a path is folded to ` / `.
+
+**The diff goes to Moonshot.** A Kimi run sends the task, the diff bundle and whatever files Kimi reads to
+Moonshot's service. Pin it only on code you may send there.
+
+**`security` confirms which model answered (CLDDEV-392).** The stream names no model, so the script reads the
+run's Kimi session log (`<kimi home>/sessions/*/session_<id>/agents/main/wire.jsonl`) and prints
+`KIMI OK: security ran on kimi <alias> (served <model>)`. A missing or unreadable log, or an alias or reply
+model other than the one asked for, is `KIMI UNAVAILABLE: model-unconfirmed`, and the review runs on Claude.
+This is what Kimi recorded; whether Moonshot's server really ran that model cannot be checked from here.
+`explorer`, `researcher` and `/crew:review`'s Kimi round do not make this check.
+
+**The security review's model is `k3.1-pro` unless you set one.** `/crew:model dev.roles.security
+'{"provider": "kimi"}'` opts in and runs it; add `"model"` to choose another (`k3.2-flash` is the cheaper
+suggestion). `dev.kimi.model`, when set, also wins. The id has to match a `model` in your Kimi `config.toml`
+(`kimi provider list` shows what is configured), otherwise the probe answers `unknown` and Claude reviews.
+Other roles keep Kimi Code's `default_model`.
 
 **Read-only is two controls, not a flag.** `kimi -p` forces permission mode `auto`. As in `/crew:review`
 step 2e, and with the same code: a per-role Kimi agent file allowing only reads (explorer, security,
