@@ -340,18 +340,184 @@ def _stage_runs_nothing(stage):
     return _stage_assigns(stage) or stage.words[:1] in ([], ["cd"], ["for"], ["done"], ["fi"])
 
 
+# -- CLDDEV-370: more shapes that only read, for the machine-config check alone ----------------
+# A command that searches for the trust keys is not a change to them. Allow-lists only: a program, option
+# or word not named leaves the command judged as before. Nothing here widens `runs_no_script` or
+# `only_compiles`. Bash words arrive raw, with their quotes (`_Stage`).
+_SINGLE_RE = re.compile(r"'([^']*)'")
+_QUOTED_RE = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+
+_COMMENT_LINE_RE = re.compile(r"(?m)^[ \t]*#[^\n]*")
+# Only the program's FIRST `/`, at its start or after `~`, with no quote or comment before it, is
+# surely a regex. A later `/` may close one, and reading from there would hide a real `|`.
+_AWK_REGEX_RE = re.compile(r"""\A((?:[^/"#]*~)?[ \t]*!?[ \t]*)/(?:[^/\\\n"#]|\\[^\n"])*/""")
+# A redirect, a pipe, a command, or a call by name (`@`). `>` as "greater than" is refused too.
+_AWK_WRITES_RE = re.compile(r"[>@]|(?<!\|)\|(?!\|)|\b(?:system|getline)\b")
+
+_RE_PART = r"(?:[^/\\\n]|\\[^\n])*"
+_ADDRESS = rf"(?:[0-9]+|\$|/{_RE_PART}/)"
+# Print or number lines, or substitute to stdout: no `w` or `e`, as a command or a flag.
+_SED_RE = re.compile(
+    rf"(?:(?:{_ADDRESS}(?:,(?:{_ADDRESS}|\+[0-9]+))?)?[p=]|s/{_RE_PART}/{_RE_PART}/[gpiI0-9]*)")
+
+_FIND_FLAGS = frozenset("-empty -print -print0 -o -a -and -or -not -depth -xdev -true -false -L -H -P".split())
+_FIND_VALUES = frozenset(("-name -iname -path -ipath -regex -iregex -type -maxdepth -mindepth -mtime -mmin "
+                          "-newer -size -user -group").split())
+_SORT_RE = re.compile(r"-(?:[bdfghnrsuVc]+|[bdfghnrsuVc]*k[0-9][0-9.,bdfghnrV]*|[bdfghnrsuVc]*t[^\n]?)")
+_XARGS_PROGRAMS = frozenset(("grep", "egrep", "fgrep", "ls", "wc", "cat", "head", "tail"))  # none can write
+_PREFIX_RE = re.compile(r"(?:LC_ALL|LC_CTYPE|LANG)=[\w.-]+")
+
+
+def _bare_variable(words):
+    """True when a `$` stands outside single quotes in any word."""
+    return any("$" in _SINGLE_RE.sub("", word) for word in words)
+
+
+def _bare_value(word):
+    return _QUOTED_RE.sub(lambda hit: hit[0][1:-1], word)
+
+
+def _operands(words):
+    """Every word is surely an operand: no option, and nothing the shell may turn into one."""
+    return not _bare_variable(words) and not any(_bare_value(word)[:1] in ("-", "*", "?") for word in words)
+
+
+def _awk_reads(args):
+    index = 0
+    while index < len(args) and args[index][:2] in ("-F", "-v"):
+        index += 2 if len(args[index]) == 2 else 1
+    if _bare_variable(args) or index >= len(args) or not _SINGLE_RE.fullmatch(args[index]):
+        return False
+    program = _AWK_REGEX_RE.sub(r"\1x", args[index][1:-1])
+    return not _AWK_WRITES_RE.search(program) and _operands(args[index + 1:])
+
+
+def _sed_reads(args):
+    index = 0
+    while index < len(args) and args[index] in ("-n", "-E", "-r"):
+        index += 1
+    script = _SINGLE_RE.fullmatch(args[index]) if index < len(args) else None
+    return bool(script) and bool(_SED_RE.fullmatch(script[1])) and _operands(args[index + 1:])
+
+
+def _find_reads(args):
+    words = iter(args)
+    if _bare_variable(args):
+        return False
+    for word in words:
+        value = _bare_value(word)
+        if word[:1] in ("*", "?"):  # unquoted, it may match a file named like an action
+            return False
+        if value in _FIND_VALUES:
+            if next(words, "")[:1] in ("*", "?"):
+                return False
+        elif value.startswith("-") and value not in _FIND_FLAGS:
+            return False
+    return True
+
+
+def _sort_reads(args):
+    return not _bare_variable(args) and all(_SORT_RE.fullmatch(_bare_value(arg)) for arg in args)
+
+
+def _column_reads(args):
+    return all(re.fullmatch(r"-t|-s[^\n]?", _bare_value(arg)) for arg in args) and not _bare_variable(args)
+
+
+_CONFIG_CHECKS = {
+    "awk": _awk_reads, "sed": _sed_reads, "find": _find_reads, "sort": _sort_reads, "column": _column_reads,
+    "nl": lambda args: all(re.fullmatch(r"-b[atn]", arg) for arg in args),
+    "tr": lambda args: not _bare_variable(args),  # reads stdin, writes stdout, takes no file
+    "true": lambda args: not args,
+}
+
+
+def _config_reads(words, listed):
+    """True when the raw `words` of one command only read. `listed` judges a program of the
+    plain reader list from its raw words; it is asked about what `xargs`, `timeout` or a
+    locale setting stands in front of."""
+    wrapped = False
+    while len(words) > 1:
+        if _PREFIX_RE.fullmatch(words[0]):
+            words = words[1:]
+        elif words[0] == "timeout" and re.fullmatch("[0-9]+[smh]?", words[1]):
+            words = words[2:]
+        else:
+            break
+        wrapped = True
+    if words[:1] == ["xargs"]:
+        words = words[1:]
+        while words[:1] in (["-0"], ["-r"]):
+            words = words[1:]
+        return words[:1] != [] and words[0] in _XARGS_PROGRAMS and listed(words)
+    check = _CONFIG_CHECKS.get(words[0]) if words else None
+    if check and check(words[1:]):
+        return True
+    return wrapped and bool(words) and listed(words)
+
+
+# -- PowerShell ------------------------------------------------------------------------------
+# Words, plain strings, pipes and separators only: no `$`, parenthesis, brace, redirect, `&`,
+# `@` or backtick, so nothing is evaluated and nothing is written.
+_PS_TOKEN_RE = re.compile(
+    r"""(?P<gap>[ \t\r]+)|(?P<end>[;|\n]|&&)|(?P<word>(?:'[^'\n]*'|"[^"$`\n]*"|[\w./\\:~*?=,+^%!\[\]-])+)""",
+    re.ASCII)
+# No alias that is a native program on some system (`sort`, `cat`, `ls`).
+_PS_READERS = frozenset((
+    "select-string", "sls", "get-content", "gc", "get-childitem", "gci", "get-item", "test-path",
+    "select-object", "select", "measure-object", "measure", "sort-object", "group-object",
+    "format-table", "format-list", "convertfrom-json", "out-string"))
+
+
+def ps_only_reads(command):
+    """True when every command of the PowerShell text `command` is a reading cmdlet, or a `git`
+    or `rg` that the Bash reader list also accepts."""
+    if not command.isascii() or "--%" in command:
+        return False
+    stages, stage, pos = [], [], 0
+    while pos < len(command):
+        token = _PS_TOKEN_RE.match(command, pos)
+        if not token:
+            return False
+        pos = token.end()
+        if token["word"]:
+            stage.append(token["word"])
+        elif token["end"]:
+            stages.append(stage)
+            stage = []
+    stages.append(stage)
+    stages = [words for words in stages if words]
+    for words in stages:
+        name, args = words[0].lower(), [_bare_value(word) for word in words[1:]]
+        native = name in ("git", "rg") and not any("," in _QUOTED_RE.sub("", word) for word in words[1:])
+        if not (name in _PS_READERS or native and _READING_COMMANDS[name](args)):  # `a,b` is two words
+            return False
+    return bool(stages)
+
+
 def without_reads(command):
     """`command` without its pipelines that only read and print, for the machine-config check:
     a search pattern that spells the auto-owner key is not a change to it. Beside any other
-    program the command stays whole, since that program may be given a reader's words."""
+    program the command stays whole, since that program may be given a reader's words.
+    Whole-line comments are read past (CLDDEV-370): a quote may not cross a line here."""
+    read = command if "\r" in command else _COMMENT_LINE_RE.sub("", command)
+    pipelines = _plain_pipelines(read) or ()
+
+    def listed(words):
+        stage = _Stage()
+        stage.words = words
+        return _stage_reads(stage, _CONFIG_READERS)
+
     out, pos = [], 0
-    for pipeline in _plain_pipelines(command) or ():
-        if all(_stage_reads(stage, _CONFIG_READERS) for stage in pipeline):
-            out.append(command[pos:pipeline[0].start])
+    for pipeline in pipelines:
+        if all(listed(s.words) or _config_reads(s.words, listed) for s in pipeline):
+            out.append(read[pos:pipeline[0].start])
             pos = pipeline[-1].end
         elif not all(_stage_runs_nothing(stage) for stage in pipeline):
             return command
-    kept = "".join(out) + command[pos:]
+    if not out:
+        return command
+    kept = "".join(out) + read[pos:]
     return kept if kept.strip(" \t\n;&|") else ""
 
 
