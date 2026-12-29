@@ -58,6 +58,9 @@ BLOCKED = {
     "find-exec-shred": f"find {_D} -type f -exec shred -u {{}} \\;",
     "find-exec-copy-over": f"find {_D} -type f -exec cp /dev/null {{}} \\;",
     "find-exec-edit": f"find {_D} -type f -exec sed -i s/a/b/ {{}} +",
+    "find-exec-env-rm": f"find {_D} -type f -exec env rm {{}} +",
+    "find-exec-nice-rm": f"find {_D} -type f -exec nice -n 5 rm {{}} \\;",
+    "find-exec-second": f"find {_D} -type f -exec grep -q a {{}} + -exec rm {{}} +",
     "find-fprint": f"find . -fprint {_J}",
     "find-after-cd": f"cd {_D} && find . -delete",
     "find-after-cd-above": "cd ~/.claude && find crew -delete",
@@ -79,6 +82,9 @@ ALLOWED = {
     "find-list": f"find {_D} -name '*.json'",
     "find-grep": f"find {_D} -type f -exec grep -l owner {{}} +",
     "find-exec-print": f"find {_D} -type f -exec sed -n 1p {{}} \\;",
+    "find-exec-grep-mv": f"find {_D} -type f -exec grep -c mv {{}} +",
+    "find-exec-grep-rm": f"find {_D} -type f -exec grep -l rm {{}} +",
+    "find-exec-echo": f"find {_D} -type f -exec echo sed -i {{}} \\;",
     "find-pyc": "find . -name '*.pyc' '-'delete",
     "find-pycache": "find . -type d -name __pycache__ -exec rm -rf {} +",
     "find-all-here": "find . -delete",
@@ -120,6 +126,13 @@ BIG = {
     "open-quotes": "find . " + "\"\\" * 20000,
     "one-long-word": "find " + "a" * 200000 + " -delete",
     "awk-many-calls": "awk 'BEGIN{" + "system(\"ls\");" * 3000 + "}'",
+    "many-exec": "find . " + "-exec " * 10000,
+    "many-exec-ended": "find . " + "-exec a ; " * 6000,
+    "awk-many-files": "gawk -i inplace 1 " + " ".join(f"f{i}.txt" for i in range(30000)),
+    "long-digits": "find . -delete " + "1" * 100000,
+    "many-starts": "find " + "a " * 60000 + "-delete",
+    "long-variable": "D=" + "a" * 1000 + "; find " + "$D" * 20000 + " -delete",
+    "many-names": "find . " + "-name x " * 20000 + "-delete",
 }
 
 
@@ -129,4 +142,14 @@ def test_a_large_command_is_read_in_bounded_time(name, tmp_path):
     scope_guard.scope_moves.reach_refusal(
         {"tool_name": "Bash", "tool_input": {"command": BIG[name]}, "cwd": str(tmp_path)},
         scope_guard.scope_data.Budget(), vars(scope_guard))
-    assert time.monotonic() - started < 10
+    assert time.monotonic() - started < 8
+
+
+def test_a_reading_past_its_time_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(scope_guard.scope_moves, "_REACH_SECONDS", -1.0)
+    assert "ran out of time" in refusal("find . -name '*.pyc' -delete", tmp_path)
+
+
+def test_an_awk_read_past_its_time_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(scope_guard.scope_moves, "_AWK_SECONDS", -1.0)
+    assert refusal("awk 'BEGIN{system(\"ls\")}'", tmp_path)

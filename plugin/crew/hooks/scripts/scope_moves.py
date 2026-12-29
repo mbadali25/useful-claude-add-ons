@@ -1715,7 +1715,7 @@ def _each_reading(words, values):
 # `_HIDES_RE` above drops what only quotes and escapes hide in a name.
 _SHELL_TOKEN = (r"""(?P<quoted>'[^']*(?:'|\Z)|"(?:ESC[\s\S]|[^"ESC])*(?:"|\Z))|(?P<joined>ESC\r?\n)"""
                 r"""|(?P<escaped>ESC[\s\S]?)|(?P<comment>(?<![^\s;&|()])#[^\n]*)"""
-                r"""|(?P<redirect>[0-9]*&?>>?&?[0-9-]?|<+)|(?P<sep>[;&|()\n])|(?P<blank>[ \t\r]+)"""
+                r"""|(?P<redirect>(?:(?<![0-9])[0-9]+)?&?>>?&?[0-9-]?|<+)|(?P<sep>[;&|()\n])|(?P<blank>[ \t\r]+)"""
                 r"""|(?P<plain>[^'"ESC;&|()<>\s#0-9]+|[\s\S])""")
 _BASH_TOKEN_RE = re.compile(_SHELL_TOKEN.replace("ESC", r"\\"))
 _PS_TOKEN_RE = re.compile(_SHELL_TOKEN.replace("ESC", "`"))
@@ -1735,6 +1735,7 @@ _PROTECTED_FOLDERS = ("crew", ".claude")
 _TRUST_PIECE_RE = re.compile(r"verif|_trust|-trust|trust\.py", re.IGNORECASE)
 _SIMPLE_VARIABLE_RE = re.compile(r"\$\{?([A-Za-z_]\w*)\}?")
 _AWK_SECONDS, _SHELL_DEPTH = 2.0, 3
+_REACH_SECONDS = 4.0  # for reading one command, then it is refused
 # The rules above read what is written out here, so it is kept small: past a limit, it is refused.
 _LINE_LIMIT, _SHOWN_LIMIT, _FOLDER_LIMIT = 64, 16_384, 1024
 _TOO_MUCH = ("there is more in this command's awk and find than the trust check judges, and a command it "
@@ -1810,15 +1811,35 @@ def _name_filters(args):
 
 
 def _changes_what_it_is_given(run):
-    """Whether the command `find -exec` runs, as words, changes the files it is handed."""
-    names = {re.split(r"[\\/]", word)[-1].lower() for word in run}
-    if names & _COPIERS and run[-1:] == ["{}"]:
-        return True
-    edits = names & _EDITORS and any(re.match(r"-[a-zA-Z]*i|--in-place", word) for word in run)
-    return bool(edits or names & _REMOVERS)
+    """Whether the command `find -exec` runs, as words, changes the files it is handed. Only its program
+    says so: a word it is given (`grep -c mv`) does not."""
+    name, at = _program_of(run)
+    given = [value for value, _ in run[at + 1:]]
+    if name in _COPIERS:
+        return given[-1:] == ["{}"]
+    if name in _EDITORS:
+        return any(re.match(r"-[a-zA-Z]*i|--in-place", word) for word in given)
+    return name in _REMOVERS
 
 
-def _find_as(args, folder):
+def _exec_runs(expression, budget):
+    """The words each `-exec` of `expression` runs, up to its `;` or `+`, each word read once."""
+    run = None
+    for value, written in expression:
+        budget.check()
+        if run is None:
+            if value in ("-exec", "-execdir", "-ok", "-okdir"):
+                run = []
+        elif value in (";", "+"):
+            yield run
+            run = None
+        else:
+            run.append((value, written))
+    if run:
+        yield run
+
+
+def _find_as(args, folder, budget):
     """The commands that show what a `find` with the words `args` changes."""
     at = 0
     while at < len(args) and re.fullmatch(r"-[HLP]|-O[0-9]?|-D.*", args[at][0]):
@@ -1829,16 +1850,16 @@ def _find_as(args, folder):
         at += 1
     expression, shown, removes, trees = args[at:], [], False, False
     for index, (value, _) in enumerate(expression):
+        budget.check()
         following = expression[index + 1:index + 2]
         if value == "-delete":
             removes = True
-        elif value in ("-exec", "-execdir", "-ok", "-okdir") and following:
-            run = list(itertools.takewhile(lambda word: word[0] not in (";", "+"), expression[index + 1:]))
-            if _changes_what_it_is_given([word for word, _ in run]):
-                removes = True
-                trees = trees or any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for word, _ in run)
         elif value in ("-fprint", "-fprint0", "-fprintf", "-fls") and following:
             shown.append(f"rm -f {following[0][1]}")
+    for run in _exec_runs(expression, budget):
+        if _changes_what_it_is_given(run):
+            removes = True
+            trees = trees or any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for word, _ in run)
     if not removes:
         return shown
     values = [value for value, _ in expression]
@@ -1852,7 +1873,13 @@ def _find_as(args, folder):
         if "verify-t" in value.lower():
             shown.append("rm -f ~/.claude/crew/verify-trust.json")
             break
-    paths = [_from_folder(value, written, folder) for value, written in starts or [(".", ".")]]
+    paths, size = [], 0
+    for value, written in starts or [(".", ".")]:
+        budget.check()
+        paths.append(_from_folder(value, written, folder))
+        size += len(paths[-1])
+        if size > _SHOWN_LIMIT:  # what is shown is refused past this, so no more is joined
+            break
     return [*shown, "rm -rf " + " ".join(paths)]
 
 
@@ -1877,16 +1904,16 @@ def _inplace_words(words):
 def _awk_as(args, budget):
     """`(commands, reason)` for an awk with the words `args`: what it rewrites and what it hands a shell."""
     # pylint: disable-next=import-outside-toplevel  # crew_guards is large, and most commands run no awk
-    from crew_awk import MAX_SPELLED, awk_executes, may_run
+    from crew_awk import LATE, MAX_SPELLED, awk_executes, may_run
     from crew_guards import _awk_program  # pylint: disable=import-outside-toplevel
     words, inplace = _inplace_words([value for value, _ in args])
     codes, _ = _awk_program(words)
     program_at = {index for index, _ in codes}
     shown = []
     if inplace:
-        programs = {words[index] for index in program_at}
+        programs, kept = {words[index] for index in program_at}, set(words)
         files = [written for value, written in args
-                 if value in words and value not in programs and not value.startswith("-")
+                 if value in kept and value not in programs and not value.startswith("-")
                  and not scope_data.ASSIGNMENT_RE.match(value) and not re.search(r"(?:^|/)inplace(?:\.awk)?$", value)]
         if files:
             shown.append("sed -i s/a/b/ " + " ".join(files))
@@ -1897,6 +1924,8 @@ def _awk_as(args, budget):
     commands, opaque = awk_executes(words, None, budget)
     # What names the trust files: the program and the values it is given, not the files it reads.
     named = bool(_TRUST_PIECE_RE.search(" ".join(words[:max(program_at, default=len(words)) + 1])))
+    if opaque == LATE:
+        raise _Spent
     if opaque and named:
         return shown, _UNREAD_AWK
     return [*shown, *(one for one in commands if one and (named or "${awk_value}" not in one))], None
@@ -1908,6 +1937,9 @@ def _as_commands(text, powershell, data, budget, awk_budget, depth=0):
     folder = str(data.get("cwd") or "").replace("\\", "/")
 
     def known(word):
+        budget.check()
+        if len(word) > _FOLDER_LIMIT:  # no path is this long, and each name in it could grow it again
+            return word
         return _SIMPLE_VARIABLE_RE.sub(lambda hit: values.get(hit[1], hit[0]), word)
 
     for words in _commands_of(text, powershell, budget):
@@ -1915,7 +1947,8 @@ def _as_commands(text, powershell, data, budget, awk_budget, depth=0):
         for value, written in words[:at]:
             if scope_data.ASSIGNMENT_RE.match(value):
                 key, _, given = written.partition("=")
-                values[key] = given.strip("\"'")
+                if len(given) <= _FOLDER_LIMIT:
+                    values[key] = given.strip("\"'")
         args = [(known(value), known(written)) for value, written in words[at + 1:]]
         if name in _CHANGES_FOLDER and args:
             target = args[-1][0]
@@ -1925,7 +1958,7 @@ def _as_commands(text, powershell, data, budget, awk_budget, depth=0):
             continue
         found, reason = [], None
         if name == "find":
-            found = _find_as(args, folder)
+            found = _find_as(args, folder, budget)
         elif name in _AWKS:
             found, reason = _awk_as(args, awk_budget)
         elif name in _SHELL_NAMES and depth < _SHELL_DEPTH:
@@ -1951,8 +1984,11 @@ def reach_refusal(data, first, guard):
         if not _REACHES_RE.search(_HIDES_RE.sub("", command)):
             return None
         first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        own = scope_data.Budget()  # its own time: what the earlier passes took refuses nothing here
+        own.end = time.monotonic() + _REACH_SECONDS
         tool = data["tool_name"]
-        lines, reason = _as_commands(guard["_strip_heredocs"](command, tool, "prose"), tool != "Bash", data, first, {})
+        lines, reason = _as_commands(guard["_strip_heredocs"](command, tool, "prose"), tool != "Bash", data, own, {})
+        own.check()
         if reason or not lines:
             return reason
         shown = "\n".join(lines)

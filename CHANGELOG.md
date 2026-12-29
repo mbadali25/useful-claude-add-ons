@@ -45,16 +45,16 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.153: re-bump only - 2.0.155 carries the review fixes to the same change (CLDDEV-397)
 - crew 2.0.152: re-bump only - 2.0.153 carries the sabotage cases for the same change (CLDDEV-397)
-
-### crew 2.0.153: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
-
-- **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
-
 - crew 2.0.146: re-bump only - main took 2.0.147, so CLDDEV-370 ships as 2.0.148
 - crew 2.0.145: re-bump only - 2.0.146 follows the merge of main at 2.0.144 (CLDDEV-370)
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
+
+### crew 2.0.155: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
+
+- **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
 
 ### crew 2.0.148: searching for the verify trust settings is not changing them (CLDDEV-370)
 
