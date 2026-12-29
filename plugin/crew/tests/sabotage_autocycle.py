@@ -44,7 +44,6 @@ import sabotage_ported
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 WATCH_SH = os.path.join(SCRIPTS, "context-watch.sh")
-CLEAR_SH = os.path.join(SCRIPTS, "auto-clear.sh")
 CYCLE = os.path.join(SCRIPTS, "crew_autocycle.py")
 CONTEXT = os.path.join(SCRIPTS, "crew_context.py")
 _T = "tests/test_auto_cycle.py::"
@@ -155,11 +154,7 @@ AUTOCYCLE_MUTATIONS = (
     # DECISION reversed the gate from the file back to the directory (crew
     # 1.0 F4); these two mutations reintroduce the file check this reversal
     # removed.
-    ("auto-clear.sh's .crew/ directory gate reverts to the old config.json check", CLEAR_SH,
-     "[ -d .crew ] || exit 0\nLOG=\".crew/.autoclear.log\"\n",
-     "[ -f .crew/config.json ] || exit 0\nLOG=\".crew/.autoclear.log\"\n",
-     "tests/test_auto_clear.py::"
-     "test_a_crew_directory_with_no_config_json_arms_and_reaches_the_session_check_sh"),
+    *sabotage_ported.CLEAR_GATE.entries(),
     # --- `.crew/` created as a side effect of note()/Write-CrewAutoClearNote,
     # WITH the directory gate itself also gone: the never-create rule (state
     # (1) of the same matrix -- no `.crew/` at all) exists because the gate
@@ -169,22 +164,7 @@ AUTOCYCLE_MUTATIONS = (
     # moment ANY refusal past that point tried to log (here, "no session
     # id"). Mkdir alone, with the gate left standing, is unreachable dead code
     # and would make this mutation vacuous -- the gate is what has to go too.
-    ("auto-clear.sh's directory gate is gone and note() creates .crew/ again", CLEAR_SH,
-     "[ -d .crew ] || exit 0\n"
-     "LOG=\".crew/.autoclear.log\"\n"
-     "\n"
-     "note() {  # one line to the log and to stderr; the log is the one anybody reads\n"
-     "  # `.crew/` is guaranteed to exist by the gate above, which runs before this\n"
-     "  # function is ever called -- no mkdir needed, and none may run here: a\n"
-     "  # repo with no `.crew/` must never get one created as a side effect.\n"
-     "  printf",
-     "LOG=\".crew/.autoclear.log\"\n"
-     "\n"
-     "note() {  # one line to the log and to stderr; the log is the one anybody reads\n"
-     "  mkdir -p .crew 2>/dev/null\n"
-     "  printf",
-     "tests/test_auto_clear.py::"
-     "test_no_crew_directory_at_all_stays_silent_and_creates_nothing_sh"),
+    *sabotage_ported.CLEAR_NEVER_CREATE.entries(),
     # --- resume --------------------------------------------------------------
     ("the resume cuts the next action off a long handoff", CONTEXT,
      "                lead = f\"Next action: {action}\\n\" if action else \"\"\n",
@@ -211,30 +191,13 @@ AUTOCYCLE_MUTATIONS = (
     # 2f7f71f7, item 3): `notify` types nothing, so `delaySeconds` buys it no
     # wait, and echoing the configured number (or a hardcoded 0) reads as a
     # real delay it never takes. ---
-    ("auto-clear.sh's notify dry-run echoes the configured delay again", CLEAR_SH,
-     '  [ "$RESOLVED" = "notify" ] && DELAY_LINE="delay: n/a (notify sends no keystroke)"\n',
-     "",
-     _T + "test_notify_dry_run_never_reports_a_delay_number[sh]"),
+    *sabotage_ported.CLEAR_NOTIFY_DELAY.entries(),
     # --- item 1 (crew-1.0-wd-sendkeys): the keystroke sender's own delay
     # argument, not merely the dry-run plan's print statement, must be the
     # configured value ---
-    ("auto-clear.sh's detached sender hardcodes its own sleep again", CLEAR_SH,
-     'echo "sleep $DELAY"\n',
-     'echo "sleep 3"\n',
-     "tests/test_auto_cycle.py::"
-     "test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[9]"),
+    *sabotage_ported.CLEAR_SENDER_SLEEP.entries(),
     # --- item 3 (crew-1.0-wd-sendkeys): notify's empty target line reappears
-    ("auto-clear.sh prints an empty target line for notify again", CLEAR_SH,
-     '  if [ -n "$LABEL" ]; then\n'
-     "    printf 'autoclear: would send\\n  method: %s\\n  target: %s\\n  command: %s\\n  %s\\n' \\\n"
-     '      "$RESOLVED" "$LABEL" "$COMMAND" "$DELAY_LINE"\n'
-     "  else\n"
-     "    printf 'autoclear: would send\\n  method: %s\\n  command: %s\\n  %s\\n' \\\n"
-     '      "$RESOLVED" "$COMMAND" "$DELAY_LINE"\n'
-     "  fi\n",
-     "  printf 'autoclear: would send\\n  method: %s\\n  target: %s\\n  command: %s\\n  %s\\n' \\\n"
-     '    "$RESOLVED" "$LABEL" "$COMMAND" "$DELAY_LINE"\n',
-     "tests/test_auto_cycle.py::test_notifys_dry_run_plan_has_no_target_line[sh]"),
+    *sabotage_ported.CLEAR_TARGET_LINE.entries(),
     # --- fd 3 leaking into the detached tmux/xdotool sender (Codex FIX, item
     # 4): held context-watch.sh's own stdout pipe open for the whole
     # `sleep $DELAY`, which is what let a slow /clear hit the hook's 20s

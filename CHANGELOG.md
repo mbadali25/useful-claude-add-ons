@@ -63,6 +63,12 @@ read entries under any `## [` heading.
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
 
+### `crew 2.0.174`: sabotage checks ready for the auto-clear port (CLDDEV-335)
+
+- **Summary.** Test tables are prepared for moving auto-clear to Python; crew behaves as before.
+- The six sabotage mutations that match `auto-clear.sh`'s lines move into `tests/sabotage_ported.py`: unchanged while
+  `crew_auto_clear.py` does not exist, aimed at that module once it does.
+
 ### `crew 2.0.172`: the context watcher runs in Python (CLDDEV-335)
 
 - **Summary.** The check that asks for a handoff near the context limit now does its work in Python and behaves as before.
