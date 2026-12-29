@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.165**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
-- **crew 2.0.159**: The handoff hooks do their work in Python. The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
+- **crew 2.0.163**: The scope guard looks after the folders that hold the trust files. A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
