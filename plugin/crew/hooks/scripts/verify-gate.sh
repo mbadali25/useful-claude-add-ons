@@ -84,6 +84,28 @@ gate_trust_broken() {
 GATE_TRUST_RC=""
 GATE_TRUST_BROKEN=0
 
+# CLDDEV-390: `check` may add a line about its approval record after the verdict.
+# Report only: it is shown (once a run) and nothing here decides anything. $1 is
+# "show" when the check's output is not otherwise printed, $2 is that output.
+# stderr carries it on exit 2; on exit 0 only a systemMessage reaches the user.
+GATE_NOTE_SHOWN=0
+gate_trust_note() {
+  local _line
+  [ "$GATE_NOTE_SHOWN" -eq 0 ] || return 0
+  while IFS= read -r _line; do
+    case "$_line" in
+      "verify trust: warning - "*|"verify trust: recorded "*) ;;
+      *) continue ;;
+    esac
+    GATE_NOTE_SHOWN=1
+    [ "$1" != show ] || printf '%s\n' "$_line" >&2
+    _line=${_line//\\/\\\\}
+    _line=${_line//\"/\\\"}
+    printf '{"systemMessage": "%s"}\n' "$_line"
+  done <<< "$2"
+  return 0
+}
+
 # gate_dir_outside "<real directory>": succeeds only when that directory is shown
 # to be outside the repo. Each of its parents, itself first, is compared by
 # IDENTITY (`-ef`), since one directory can have several spellings (letter case,
@@ -312,6 +334,7 @@ gate_trust_check() {
   if [ "$_trc" -eq 0 ]; then
     # verify_trust.py prints one line for every verdict. A status 0 with no
     # line is a script that did not run its check (an empty file, a stub).
+    gate_trust_note show "$_tmsg"
     [ -n "$_tmsg" ] && return 0
     GATE_TRUST_RC="0 with no output"
     return 14
@@ -327,6 +350,7 @@ gate_trust_check() {
       return 14 ;;
   esac
   [ -n "$_tmsg" ] || _tmsg="VERIFY GATE: UNKNOWN, not run - nothing was verified. The trust check printed nothing (exit $_trc)."
+  gate_trust_note printed "$_tmsg"
   printf '%s\n' "$_tmsg" >&2
   return "$_trc"
 }

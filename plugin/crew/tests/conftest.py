@@ -281,6 +281,22 @@ def _verify_trust_store(tmp_path_factory, _crew_isolation_patch, _trust_seam_pyt
 
 
 @pytest.fixture(autouse=True)
+def _trust_record_dir(tmp_path_factory, monkeypatch):
+    """CLDDEV-390: the approval record lives under the account home the OS
+    names, which HOME does not move. Every test gets its own, so none writes
+    the real one; a test that replaces `_account_home` keeps its own answer."""
+    import verify_trust  # pylint: disable=import-outside-toplevel
+    real_home, real_dir = verify_trust._account_home, verify_trust.record_dir  # pylint: disable=protected-access
+    own = _fresh_dir(tmp_path_factory, "trust-record") / "trust-seals"
+
+    def record_dir():
+        if verify_trust._account_home is real_home:  # pylint: disable=protected-access
+            return str(own)
+        return real_dir()
+    monkeypatch.setattr(verify_trust, "record_dir", record_dir)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_home(tmp_path_factory, _crew_isolation_patch):
     """Sixth channel (L-0709): the home directory itself. Every test, and every
     subprocess that inherits `os.environ`, gets a home of its own as HOME,

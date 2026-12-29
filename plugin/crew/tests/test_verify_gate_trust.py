@@ -81,7 +81,10 @@ def _store(tmp_path, monkeypatch):
     source = source.replace(lookup, f"home = {str(tmp_path)!r}".encode())
     profile = b"profile = _account_home()"
     assert source.count(profile) == 1
-    trust.write_bytes(source.replace(profile, f"profile = {str(tmp_path)!r}".encode()))
+    source = source.replace(profile, f"profile = {str(tmp_path)!r}".encode())
+    anchor = b"anchor = _account_home()"
+    assert source.count(anchor) == 1
+    trust.write_bytes(source.replace(anchor, f"anchor = {str(tmp_path)!r}".encode()))
     monkeypatch.setitem(globals(), "_SH", str(scripts / "verify-gate.sh"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "machine"))
     path = tmp_path / "trust" / "verify-trust.json"
@@ -1056,3 +1059,67 @@ def test_unreachable_origin(tmp_path, store):
     _nothing_ran(done, root, sentinel, "not run - nothing was verified")
     assert "could not read origin/main" in done.stdout + done.stderr
     assert not store.exists()
+
+
+# CLDDEV-390: the line `check` adds about the approval record reaches the user
+# through the gate, and changes neither what runs nor how the gate exits.
+_UNRECORDED = "not recorded by an approval command, still honoured"
+
+
+def _forget_the_record(tmp_path):
+    """What is left when a grant arrived by another route: the store holds it, no record does."""
+    shutil.rmtree(tmp_path / ".claude" / "crew" / "trust-seals")
+
+
+@pytest.mark.parametrize("args", [(), ("--all",)])
+def test_gate_shows_the_unrecorded_grant_warning_and_still_runs(tmp_path, store, args):
+    sentinel = tmp_path / "ran.txt"
+    root = _repo(tmp_path, sentinel)
+    _approve(root)
+    _forget_the_record(tmp_path)
+
+    done = _run(root, *args)
+
+    assert done.returncode == 0, done.stderr
+    assert sentinel.is_file(), done.stderr
+    assert _UNRECORDED in done.stderr
+    assert _UNRECORDED in json.loads(done.stdout)["systemMessage"]
+
+
+def test_gate_says_nothing_for_a_recorded_grant(tmp_path, store):
+    sentinel = tmp_path / "ran.txt"
+    root = _repo(tmp_path, sentinel)
+    _approve(root)
+
+    done = _run(root, "--all")
+
+    assert done.returncode == 0, done.stderr
+    assert "systemMessage" not in done.stdout
+    assert "verify trust: warning" not in done.stderr
+
+
+def test_gate_a_failing_rule_still_exits_2_beside_the_warning(tmp_path, store):
+    sentinel = tmp_path / "ran.txt"
+    root = _repo(tmp_path, sentinel)
+    (root / ".crew" / "verify.json").write_text(_map(sentinel, "exit 1"), encoding="utf-8")
+    _approve(root)
+    _forget_the_record(tmp_path)
+
+    done = _run(root, "--all")
+
+    assert done.returncode == 2, done.stderr
+    assert _UNRECORDED in done.stderr
+
+
+def test_gate_shows_the_warning_beside_a_verdict_that_runs_nothing(tmp_path, store):
+    sentinel = tmp_path / "ran.txt"
+    root = _repo(tmp_path, sentinel)
+    _approve(root)
+    _forget_the_record(tmp_path)
+    path = root / ".crew" / "verify.json"
+    path.write_text(path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+
+    done = _run(root, "--all")
+
+    _nothing_ran(done, root, sentinel, "CHANGED, not run")
+    assert _UNRECORDED in json.loads(done.stdout)["systemMessage"]
