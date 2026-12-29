@@ -3383,7 +3383,11 @@ TRUST_MUTATIONS = (
      '        if value == "":\n',
      _REFUSED_ + "[find-double-quoted-dash-Bash]"),
     ('scope guard: a find filter never narrows (CLDDEV-397)', MOVED,
-     '    if any(not any(fnmatch.fnmatchcase(',
-     '    if False and any(not any(fnmatch.fnmatchcase(',
+     '        if not any(fnmatch.fnmatchcase(',
+     '        if False and not any(fnmatch.fnmatchcase(',
      _REACH_ + "test_ordinary_awk_and_find_are_allowed[find-logs-Bash]"),
+    ('scope guard: a long option word is read with a backtracking pattern (CLDDEV-397)', MOVED,
+     'any(_recursive_flag(word) for',
+     'any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for',
+     _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
 )

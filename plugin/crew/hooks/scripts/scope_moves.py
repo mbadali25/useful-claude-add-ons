@@ -1737,6 +1737,7 @@ _AWK_SECONDS, _SHELL_DEPTH = 2.0, 3
 _REACH_SECONDS = 4.0  # for reading one command, then it is refused
 # The rules above read what is written out here, so it is kept small: past a limit, it is refused.
 _LINE_LIMIT, _SHOWN_LIMIT, _FOLDER_LIMIT = 64, 16_384, 1024
+_NAME_LIMIT = 255  # the longest a file name is
 _TOO_MUCH = ("there is more in this command's awk and find than the trust check judges, and a command it "
              "cannot judge is refused; split it into smaller commands")
 _UNREAD_AWK = ("awk builds a command it hands to a shell from pieces the guard cannot read, beside the trust "
@@ -1806,7 +1807,17 @@ def _name_filters(args):
     """The `-name` patterns that every match must meet, or () where `-o`, `!` or a group may get round one."""
     if any(value in ("-o", "-or", "!", "-not", "(", ",") for value, _ in args):
         return ()
-    return [args[at + 1][0].lower() for at, (value, _) in enumerate(args[:-1]) if value in ("-name", "-iname")]
+    given = [args[at + 1][0] for at, (value, _) in enumerate(args[:-1]) if value in ("-name", "-iname")]
+    # A pattern longer than a file name is not read as a filter: reading one takes time with its length squared.
+    return [pattern.lower() for pattern in given if len(pattern) <= _NAME_LIMIT]
+
+
+def _recursive_flag(word):
+    """`--recursive`, or a group of short options with `r` among them. String tests: a pattern for this
+    backtracks on a long word, past any time limit."""
+    letters = word[1:]
+    return word == "--recursive" or (word.startswith("-") and letters.isascii() and letters.isalpha()
+                                     and "r" in letters.lower())
 
 
 def _changes_what_it_is_given(run):
@@ -1858,16 +1869,17 @@ def _find_as(args, folder, budget):
     for run in _exec_runs(expression, budget):
         if _changes_what_it_is_given(run):
             removes = True
-            trees = trees or any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for word, _ in run)
+            trees = trees or any(_recursive_flag(word) for word, _ in run)
     if not removes:
         return shown
     values = [value for value, _ in expression]
     if not trees and "-empty" in values and not {"-o", "-or"} & set(values):
         return shown  # an empty file or folder holds no grant
     protected = _PROTECTED_FILES + (_PROTECTED_FOLDERS if trees else ())
-    filters = _name_filters(expression)
-    if any(not any(fnmatch.fnmatchcase(name, pattern) for name in protected) for pattern in filters):
-        return shown
+    for pattern in _name_filters(expression):
+        budget.check()
+        if not any(fnmatch.fnmatchcase(name, pattern) for name in protected):
+            return shown
     for value, _ in expression:  # a filter that names the store, wherever `find` starts
         if "verify-t" in value.lower():
             shown.append("rm -f ~/.claude/crew/verify-trust.json")

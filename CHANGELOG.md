@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.157: re-bump only - 2.0.158 bounds the reading of long words for the same change (CLDDEV-397)
 - crew 2.0.156: re-bump only - 2.0.157 follows the merge of main at 2.0.154 (CLDDEV-397)
 - crew 2.0.155: re-bump only - 2.0.157 makes the first check cheaper for the same change (CLDDEV-397)
 - crew 2.0.153: re-bump only - 2.0.157 carries the review fixes to the same change (CLDDEV-397)
@@ -55,7 +56,7 @@ read entries under any `## [` heading.
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
 
-### crew 2.0.157: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
+### crew 2.0.158: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
 
 - **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
 

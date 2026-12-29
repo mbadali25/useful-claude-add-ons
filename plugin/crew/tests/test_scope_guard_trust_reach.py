@@ -133,6 +133,16 @@ BIG = {
     "many-starts": "find " + "a " * 60000 + "-delete",
     "long-variable": "D=" + "a" * 1000 + "; find " + "$D" * 20000 + " -delete",
     "many-names": "find . " + "-name x " * 20000 + "-delete",
+    # One long word against each word test, ending so that it does not match.
+    "long-flag": "find . -exec rm -" + "r" * 100000 + "1 {} +",
+    "long-sed-flag": "find . -exec sed -" + "i" * 100000 + "1 {} +",
+    "long-global": "find -D" + "D" * 100000 + "\"\n\" . -delete",
+    "long-load": "gawk --inc" + "a" * 100000 + "1 -f x.awk notes.txt",
+    "long-load-path": "gawk -i" + "/" * 100000 + " 1 notes.txt",
+    "long-includes": "gawk '" + "@include \"/" * 10000 + "' notes.txt",
+    "long-inplace-file": "gawk -i inplace 1 " + "/inplace" * 20000 + "x",
+    "long-shell-flag": "bash -" + "c" * 100000 + "1 'find . -delete'",
+    "long-brackets": "find . -name '" + "[" * 100000 + "' -delete",
 }
 
 
