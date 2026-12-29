@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
 - **crew 2.0.130**: The Kimi security review checks which model was requested. A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`.
-- **crew 2.0.128**: The cloud guard judges what `sed` is told to run. A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

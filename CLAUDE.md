@@ -199,7 +199,7 @@ Measured on the Ubuntu 26.04 host, 2026-10-12 - what each rule needs is in `.cre
 - **PowerShell**: the `powershell` snap works on 26.04 as root. A bare `pwsh` that aborts at startup
   with `FileLoadException: The given assembly name was invalid` is a corrupt
   `~/.cache/powershell/StartupProfileData-NonInteractive`, not a broken install: delete that file,
-  do not reinstall. `scripts/pwsh-isolated.sh` gives each run a private cache, so the repo's gates
+  do not reinstall. `scripts/pwsh_isolated.py` gives each run a private cache, so the repo's gates
   stay green while it is corrupt and only a bare `pwsh` (a hook, a shell) shows it. The snap cannot
   start as `nobody`, so the one `plugin-evals-runner` case that drops privileges stays NOT RUN.
 
