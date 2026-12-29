@@ -45,9 +45,10 @@
 #                         but whose declared version did not (see 'content drift')
 #   --dry-run             work out and print the selection, then stop without
 #                         installing anything
-#                         (in a clone with Python, a flag-driven selection is worked
-#                         out by installer_selection.py; INSTALL_SHELL_SELECTION=1
-#                         keeps it in this script)
+#                         (in a clone with Python, a flag-driven selection, and an
+#                         answer typed at the numbered menu, are worked out by
+#                         installer_selection.py; INSTALL_SHELL_SELECTION=1
+#                         keeps them in this script)
 #   --skip-bootstrap      narrow the selection to prerequisites + the Claude Code CLI
 #   --scope <scope>       scope for marketplace/plugin installs: user|project|local (default: user)
 #   --obsidian-repo-root <dir>
@@ -2184,11 +2185,13 @@ show_menu() {
 }
 
 # CLDDEV-336: in a clone of this repository, installer_selection.py settles a
-# flag-driven selection. It is not reached from one downloaded file or without Python,
-# and any doubt returns 1 before anything changes, so the code below stays.
+# flag-driven selection and, given it as $1, the answer typed at the numbered menu.
+# It is not reached from one downloaded file or without Python, and any doubt returns 1
+# before anything changes, so the code below stays.
 shared_selection() {
   local self="$SCRIPT_FILE" here py="" candidate plan tag name bits gi i n prefix
   local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
+  local typed="$SELECT_SPEC" prefixes=("${GROUP_PREFIXES[@]}")
   self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
   # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
   # and nothing in the current directory is to be used.
@@ -2197,22 +2200,25 @@ shared_selection() {
   here="$(cd "$(dirname "$self")" && pwd)" || return 1
   [ -f "$here/installer_selection.py" ] && [ -f "$here/../.claude-plugin/marketplace.json" ] \
     || return 1
-  if [ "$SELECT_ALL" -eq 1 ]; then args+=(--all)
+  # A typed answer says nothing about the groups: their ticks are already in this shell.
+  if [ $# -gt 0 ]; then args+=("--answer=$1"); typed="$1"; prefixes=()
+  elif [ "$SELECT_ALL" -eq 1 ]; then args+=(--all)
   elif [ -n "$SELECT_SPEC" ]; then args+=("--select=$SELECT_SPEC")
   elif [ "$NON_INTERACTIVE" -eq 1 ]; then args+=(--non-interactive)
   else return 1
   fi
   [ "$SKIP_BOOTSTRAP" -eq 1 ] && args+=(--skip-bootstrap)
-  for gi in "${!GROUP_PREFIXES[@]}"; do
-    eval "spec=\"\${GROUP_SPEC_${GROUP_PREFIXES[$gi]}}\""
+  # Counted, not "${!prefixes[@]}": bash before 4.4 calls an empty array unset under 'set -u'.
+  for (( gi=0; gi<${#prefixes[@]}; gi++ )); do
+    eval "spec=\"\${GROUP_SPEC_${prefixes[$gi]}}\""
     [ -n "$spec" ] || continue
     args+=("--group=${GROUP_MENU_KEYS[$gi]}=$spec")
     specs="$specs $spec"
   done
   # A leading zero or a very long number is read differently here and in Python.
-  [[ "$SELECT_SPEC $specs" =~ $differs ]] && return 1
+  [[ "$typed $specs" =~ $differs ]] && return 1
   # Anything else (quotes, '*') reaches the two differently, so it stays here.
-  ( LC_ALL=C; case "$SELECT_SPEC$specs" in *[!A-Za-z0-9\ ,._-]*) exit 1 ;; esac ) || return 1
+  ( LC_ALL=C; case "$typed$specs" in *[!A-Za-z0-9\ ,._-]*) exit 1 ;; esac ) || return 1
   for candidate in python3 python py; do
     have "$candidate" \
       && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
@@ -2296,6 +2302,7 @@ select_install_items() {
     show_menu
     read -r -p "  Select [D] " answer <&"$TTY_FD"
     answer="${answer:-D}"
+    shared_selection "$answer" && return 0
     case "$answer" in
       [Aa]|[Aa][Ll][Ll])           SELECTED="$(all_keys)" ;;
       [Dd]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt][Ss]) SELECTED="$(default_keys)" ;;
