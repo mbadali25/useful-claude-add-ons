@@ -499,7 +499,7 @@ Where no python can run the module, or it fails before its record step, the scri
 
 **What `awk` is told to run is judged (crew 2.0.143, CLDDEV-393).** A command an `awk` program hands to the shell, through `system` or a pipe, is judged as that command typed on its own; a part made while `awk` runs counts as a variable. It is refused when the command itself is made that way, when a shell is handed text to run, or when crew cannot read a program that may start a command. A line that hands `awk` more than crew reads, or than it reads in the time it allows, is refused. Field printing, sums, filters and programs read from a file are judged as before.
 
-**What `find` is told to run is judged (crew 2.0.154, CLDDEV-396).** A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own. An `aws` or `az` operation written as `{}` is refused.
+**What `find` is told to run is judged (crew 2.0.154, CLDDEV-396).** A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own. An `aws` or `az` operation written as `{}` is refused. Since 2.0.170 the same holds for `fd -x` and `-X`; for an operation written in a `sh -c` or `bash -c` script as `"$1"` or `"$@"` where that receives the found file, or as `"$op"` after `op=$1`, `for op in "$@"` or `while read op; do ...; done < "$1"`; for a found file run as the program where a name test names a judged program; and for each shell that reads a piped script.
 
 **Assigned and dot-sourced PowerShell calls are judged (crew 2.0.121, CLDDEV-387).** `$x = <command>` and `. <command>` are judged as the command is on its own, for `aws`, `az`, `Remove-Az*`, the listed AWS PowerShell removals, the SQL clients and `gh pr merge --admin`. Read-only calls, quoted and commented text, dot-sourced `.ps1` scripts and help, dry-run and `-WhatIf` forms are not held. The guard also reads past the value of `aws --cli-error-format`. No config key.
 
@@ -692,10 +692,9 @@ the rest. Both halves are inert until you opt in, except the self-limit, which i
   through `-exec`, and a wrapper such as `sudo` with more than 64 interpreter names behind it. The last
   applies only to a line that also reaches the fallback reader (one with `x=$(a)` on it, say):
   `sudo python3 python3 ... x.py` alone is allowed however long it is.
-- **Padding that can still reach the timeout.** Some shapes still cost time with the square of their
-  length, so a long enough one can outlast the limit: `/usr/` followed by a run of `[`, `a[1<<` repeated,
-  `find .` with `-exec a` repeated, `find . -exec` before `bash -c`, `python3` or `awk` repeated, and
-  `perl -pe` with `s/a/$1/;` repeated. These are the known ones, not a complete list.
+- **The cloud guard's deadline (CLDDEV-398).** A thread timer refuses, in `block` and `report` mode alike,
+  a command still being judged 11.5 s after the guard started (sooner when the dispatcher would kill it
+  first). It acts between Python steps. A long chain of wrappers such as `env` can reach it; split the line.
 - **Reaper (off by default).** `python3 hooks/scripts/crew_reaper.py` judges processes and prints what
   it would end; nothing is ended without `--apply`. Candidates are allow-listed images (bash, sh,
   python, python3, py, git, cygpath, timeout, sleep, cat, tail, curl) and crew hook scripts. An orphan

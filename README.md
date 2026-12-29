@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.171**: The context watcher runs in Python. The check that asks for a handoff near the context limit now does its work in Python and behaves as before.
-- **crew 2.0.166**: The sabotage tables are ready for the context watcher port. Tests only; nothing crew does on your machine changes.
+- **crew 2.0.170**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

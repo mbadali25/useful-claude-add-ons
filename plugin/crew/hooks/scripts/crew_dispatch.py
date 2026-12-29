@@ -18,7 +18,7 @@ import unicodedata
 
 from crew_guards import (
     _GATE_CONTROL_RE, _GateReader, _HOLE, _LINE_CACHE, _PLAIN_WORD_RE, _PS_LAUNCHERS,
-    _Unsure, _bash_trigger, _brace_expand, _head_name, _name_candidates,
+    _Unsure, _bash_trigger, _brace_expand, _glob_names, _head_name, _name_candidates,
     ps_trigger)
 
 
@@ -179,7 +179,7 @@ def _dispatch_mentions(text, shell, wild=True):
             base = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
             base = base[1:] if base.startswith("=") else base  # zsh's =gh
             could = wild and any(c in base for c in "*?[") and any(
-                fnmatch.fnmatchcase(n, base) for n in _GH_NAMES)
+                _glob_names(n, base) for n in _GH_NAMES)
             if named is None and (base in _GH_NAMES or could):
                 named = part
             verb = verb or base == "workflow" or "dispatches" in word.lower()

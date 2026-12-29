@@ -46,6 +46,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
+- crew 2.0.162: re-bump only - main took 2.0.163 and open PR #1077 holds 2.0.164, so this ships as 2.0.165 (CLDDEV-396)
+- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.170
+- crew 2.0.161: re-bump only - open PR #1077 holds 2.0.161, so this ships as 2.0.162
+- crew 2.0.160: re-bump only - 2.0.161 follows the merge of main at 2.0.159 (CLDDEV-396)
 - crew 2.0.164: re-bump only - 2.0.166 follows main at 2.0.163 (CLDDEV-335)
 - crew 2.0.161: re-bump only - 2.0.166 carries the same change (CLDDEV-335)
 - crew 2.0.160: re-bump only - 2.0.163 follows open PRs #1077 and #1075 (CLDDEV-397)
@@ -68,6 +73,17 @@ read entries under any `## [` heading.
 - A padded `"enabled": "false "` still turns the watcher off, as before.
 - A known difference from the shell: when `.crew/.autoclear.log` cannot be written, bash's own line naming that failure
   is no longer printed above the hook's message.
+
+### crew 2.0.170: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
+
+- **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
+- A command after `fd -x`, `-X`, `--exec` or `--exec-batch` is judged as one typed on its own.
+- An `aws` or `az` operation is refused when written in a `sh -c` or `bash -c` script as `"$1"` or `"$@"` where that receives the found file, or as `"$op"` after `op=$1`, `for op in "$@"` or `while read op; do ...; done < "$1"`.
+- A found file run as the program is judged under each judged program's name that the search's name test matches.
+- Each shell behind `find` that reads a piped script is judged with its own environment.
+- A long run of `!`, shell keywords or assignments in front of a command is read in linear time.
+- A long run of `[` in a command or a `find -name` test is read in linear time.
+- A thread timer refuses, with the guard's own decision, a command still being judged 11.5 s after the guard started. It acts between Python steps.
 
 ### Changed - crew 2.0.166: the sabotage tables are ready for the context watcher port (CLDDEV-335)
 

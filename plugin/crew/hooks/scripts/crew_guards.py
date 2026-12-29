@@ -1461,6 +1461,40 @@ def _brace_expand(word):
     return out
 
 
+def _outside_classes(stem):
+    """`stem` less its `*`, `?` and each `[...]` class (a `[` with no `]` stays), in one pass."""
+    kept, at = [], 0
+    while at < len(stem):
+        char = stem[at]
+        if char == "[":
+            close = stem.find("]", at + 1)
+            if close < 0:  # nor has any later `[`
+                kept.append(stem[at:].replace("*", "").replace("?", ""))
+                break
+            at = close + 1
+            continue
+        if char not in "*?":
+            kept.append(char)
+        at += 1
+    return "".join(kept)
+
+
+def _glob_names(name, pattern):
+    """Does the wildcard `pattern` match `name`, a program name (it holds no `[`)? `fnmatch` reads a `[`
+    that opens no class as itself, so such a pattern matches no name; it is answered here, because
+    `fnmatch` searches to the end of the pattern from every such `[`."""
+    at = pattern.find("[")
+    while at >= 0:
+        start = at + 1
+        start += pattern[start:start + 1] == "!"
+        start += pattern[start:start + 1] == "]"
+        close = pattern.find("]", start)
+        if close < 0:
+            return False
+        at = pattern.find("[", close + 1)
+    return fnmatch.fnmatchcase(name, pattern)
+
+
 def _names_tool(word):
     """True when `word` could be terraform/terragrunt/tofu: its last path
     part, lowered. A wildcard counts when it could match and keeps three
@@ -1472,9 +1506,8 @@ def _names_tool(word):
     # or `*.exe` could match `terraform.ps1`, but so could every script on
     # the disk (SRL-2308).
     stem = re.sub(r"\.(?:exe|cmd|bat|ps1)$", "", base)
-    letters = re.sub(r"\[[^\]]*\]|[*?]", "", stem)
-    return sum(c.isalnum() for c in letters) >= 3 and any(
-        fnmatch.fnmatchcase(name, base) for name in _TF_NAMES)
+    return sum(c.isalnum() for c in _outside_classes(stem)) >= 3 and any(
+        _glob_names(name, base) for name in _TF_NAMES)
 
 
 def _name_candidates(text, shell):
@@ -3628,14 +3661,16 @@ def _lookup_only(words, top):
     that names terraform nowhere and holds no `$`, backquote or process
     substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
     what it found), with every NAME a literal."""
-    while words and words[0] in _LOOKUP_LEADS:
-        words = words[1:]
-    if words[:1] != ["command"]:
+    # Counted, then cut once: a copy for each word took time in the square of the line (CLDDEV-398).
+    lead = 0
+    while lead < len(words) and words[lead] in _LOOKUP_LEADS:
+        lead += 1
+    if words[lead:lead + 1] != ["command"]:
         return False
-    rest = words[1:]
-    asked = False
-    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
-        asked, rest = True, rest[1:]
+    first = end = lead + 1
+    while end < len(words) and _LOOKUP_OPTS_RE.match(words[end]):
+        end += 1
+    asked, rest = end > first, words[end:]
     return (asked and bool(rest)
             and all(_LOOKUP_NAME_RE.match(w) for w in rest)
             and not any(mark in top for mark in ("$", "`", "<(", ">("))

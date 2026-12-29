@@ -9,6 +9,7 @@ Nothing here is run: every case is text handed to a reader. Shapes known to stay
 
     CREW_GUARD_GOLDEN=<file to write> python3 -m pytest tests/test_guard_linear.py -k answers_match
 """
+import fnmatch
 import hashlib
 import json
 import math
@@ -84,6 +85,9 @@ PADDED = {
     "open-braces": lambda n: "echo " + "{" * n,
     "nested-braces": lambda n: "echo " + "{a," * n + "}" * n,
     "assignments-in-front": lambda n: "a=1 " * n + "$x a",
+    "reserved-words-in-front": lambda n: "! " * n + "$x a",
+    "env-assignments": lambda n: "env " + "a=1 " * n + "x",
+    "lookup-options": lambda n: "command " + "-v " * n + "a",
     "wrapped-words": lambda n: "sudo a " + "b " * n + "$x",
     "wrapped-shells": lambda n: "sudo " + "bash " * n,
     "wrapped-interpreters": lambda n: "sudo " + "python3 " * 70 + "b " * n,
@@ -295,6 +299,53 @@ def test_the_numbered_range_time_checks_see_a_planted_cost(cost, monkeypatch):
         monkeypatch.setattr(complexity, "time", types.SimpleNamespace(process_time=lambda: matched))
     growth = _range_growth("steps-with-no-range", small, planted)
     assert growth > over, growth
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("front", ["! ", "then ", "a=1 ", "command -v "])
+def test_a_long_run_of_words_in_front_is_judged_inside_the_deadline(front):
+    """CLDDEV-398: 120 KB of `! ` took about 16 s; each word stripped copied all that were left."""
+    text = front * (120_000 // len(front)) + "ls"
+    units = cpu_units(lambda: _judge(text), 4)[1]
+    assert units < 8, units
+
+
+BRACKETS = {
+    "path": "/usr/" + "[" * 45_000,
+    "path-and-word": "/usr/" + "[" * 45_000 + " x",
+    "letters": "/usr/abc" + "[" * 45_000,
+    "name-test": "find . -name '" + "[" * 20_000 + "' -exec {} x ';'",
+    "name-test-letters": "find . -name 'terra" + "[" * 20_000 + "' -exec {} x ';'",
+    "after-gh": "gh x /a/" + "[" * 45_000,
+}
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("name", sorted(BRACKETS))
+def test_a_long_run_of_open_brackets_is_judged_quickly(name):
+    """CLDDEV-398: each `[` with no `]` was searched to the end of the word; 45,000 took over 15 s."""
+    def cold():  # the pattern caches of the standard library would hide the first reading's cost
+        re.purge()
+        fnmatch._compile_pattern.cache_clear()  # pylint: disable=protected-access,no-member
+        return _judge(BRACKETS[name], dispatch=True)
+
+    units = cpu_units(cold, 4)[1]
+    assert units < 8, units
+
+
+@pytest.mark.parametrize("stem", ["", "a", "[", "]", "[]", "[a]b*", "a[b[c]d", "x?[*]y[", "][ab]*[", "[[]]?"])
+def test_classes_are_dropped_as_the_regex_dropped_them(stem):
+    assert crew_guards._outside_classes(stem) == re.sub(r"\[[^\]]*\]|[*?]", "", stem)  # pylint: disable=protected-access
+
+
+@pytest.mark.wallclock
+def test_lookup_options_are_read_in_linear_time():
+    """CLDDEV-398: `command -v -v ...`. A copy for each option is time no line count sees."""
+    def read(size):
+        words = ["command"] + ["-v"] * (5_000 * size) + ["a"]
+        assert crew_guards._lookup_only(words, "x")  # pylint: disable=protected-access
+    growth = cpu_growth(read)
+    assert growth <= 8.0, growth
 
 
 def test_a_wrapper_with_too_many_runners_is_refused():
