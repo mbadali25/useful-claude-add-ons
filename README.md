@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.156**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
-- **crew 2.0.154**: The cloud guard judges what `find` runs. A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own.
+- **crew 2.0.160**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
+- **crew 2.0.158**: The scope guard reads `awk` and `find` more closely. An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

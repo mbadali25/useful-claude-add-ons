@@ -142,6 +142,7 @@ import crew_selflimit
 import crew_state
 from crew_awk import LATE as _AWK_LATE, MAX_SPELLED as _AWK_SPELLED, awk_executes, awk_late, may_run as awk_may_run
 from crew_guards import _head_name as _guards_head_name
+from crew_guards import _glob_names
 from crew_guards import _AWK_NAMES_RE
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
@@ -2548,14 +2549,14 @@ def _operation_words(cloud, args):
 _FOUND = "crew-found-file"
 
 
-def _filled_by_find(finding, argv, handed=False):
+def _filled_by_find(finding, argv, taken=None):
     """`finding`, made destructive when its `aws` or `az` operation is written as `{}`, which `find` and `fd`
     fill with a file name. `argv` is what they run; a command read out of its script text has its own words.
-    `handed`: that script was given found files, so a variable in the operation may be one of them."""
+    `taken` (`_found_names`): which of that script's variables a found file reaches."""
     if finding.cloud not in ("aws", "az") or finding.destructive:
         return finding
     words = argv if finding.text == " ".join(argv) else finding.text.split()
-    if not any("{}" in word or _FOUND in word or handed and "$" in word
+    if not any("{}" in word or _FOUND in word or taken is not None and _reads_found(word, finding.text, taken)
                for word in _operation_words(finding.cloud, words[1:])):
         return finding
     text = finding.text.replace(_FOUND, "{}")
@@ -2564,23 +2565,86 @@ def _filled_by_find(finding, argv, handed=False):
                                  "so it is not known)")
 
 
-def _script_is_handed_files(argv):
-    """Is `argv` a shell or PowerShell running script text, with a found file among its words?"""
+# A variable a script reads (`$1`, `${OP:-`, `$@`), and what gives one a value.
+_REF_RE = re.compile(r"\$\{?[#!]?([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])")
+_SH_ASSIGN_RE = re.compile(r"""(?<![\w$-])([A-Za-z_]\w*)\+?=((?:\$\((?:[^()]|\([^()]*\))*\)"""
+                           r"""|"(?:[^"\\]|\\.)*"|'[^']*'|`[^`]*`|[^\s;&|()"'`$]|\$(?!\())*)""")
+_SH_FOR_RE = re.compile(r"\bfor\s+([A-Za-z_]\w*)(?:\s+in\b([^;\n]*))?")
+_SH_READ_RE = re.compile(r"\b(?:read|mapfile|readarray|getopts)\b([^;\n|&<]*)")
+_SH_RENUMBERS_RE = re.compile(r"(?<![\w-])(?:shift|set)(?![\w-])")
+_PS_ASSIGN_RE = re.compile(r"\$([A-Za-z_]\w*)\s*\+?=([^;\n]*)")
+_PS_FOR_RE = re.compile(r"\bforeach\s*\(\s*\$(\w+)\s+in\b([^)\n]*)", re.IGNORECASE)
+
+
+def _found_names(argv):
+    """For `argv`, a shell or PowerShell running script text that a found file reaches: a test of whether a
+    variable's name may hold one. None for anything else."""
     head, args = _head_name(argv[0]), argv[1:]
     if head == "busybox" and args:
         head, args = _head_name(args[0]), args[1:]
     if head in _SHELLS:
         has_c, positional = _shell_args(args)
-        words = positional[1:] if has_c else []
+        if not has_c or not positional:
+            return None
+        script, words = positional[0], positional[1:]
+    elif head in _PWSH:
+        script, words = " ".join(args), args
     else:
-        words = args if head in _PWSH else []
-    return any("{}" in word or _FOUND in word for word in words)
+        return None
+    first = next((i for i, word in enumerate(words) if "{}" in word or _FOUND in word), None)
+    if first is None and "{}" not in script and _FOUND not in script:
+        return None
+    pwsh = head in _PWSH
+    names, renumbered = set(), False
+    if pwsh:
+        names = {"args", "_", "psitem", "input"}
+    elif first is not None:
+        renumbered = bool(_SH_RENUMBERS_RE.search(script))
+        if first or len(words) > 1:  # `$0` alone is not among "$@"
+            names = {"@", "*"}
+
+    def taken(name):
+        if name.isdigit():
+            return renumbered or first is not None and (len(name) > 6 or int(name) >= first)
+        return (name.lower() if pwsh else name) in names
+
+    def reaches(value):
+        return "{}" in value or _FOUND in value or any(taken(ref) for ref in _REF_RE.findall(value))
+
+    given = [] if pwsh else [(m.start(), m.group(1).split(), True) for m in _SH_READ_RE.finditer(script)]
+    for found in (_PS_FOR_RE if pwsh else _SH_FOR_RE).finditer(script):
+        listed = found.group(2)
+        given.append((found.start(), [found.group(1)], "@" in names if listed is None else listed))
+    given += [(m.start(), [m.group(1)], m.group(2))
+              for m in (_PS_ASSIGN_RE if pwsh else _SH_ASSIGN_RE).finditer(script)]
+    for _at, targets, value in sorted(given, key=lambda item: item[0]):  # in the order they are written
+        if value is True or value and reaches(value):
+            names.update(target.lower() if pwsh else target for target in targets)
+    return taken
+
+
+def _reads_found(word, text, taken):
+    """Does `word` of the command `text` read a variable a found file reaches? A substitution the lexer split
+    over several words is read from where it opens."""
+    opens = "$(" if "$(" in word else "`" if "`" in word else None
+    probe = text[max(text.find(opens), 0):] if opens else word
+    return any(taken(name) for name in _REF_RE.findall(probe))
 
 
 _FD_HEADS = frozenset(("fd", "fdfind"))
 # `fd`'s one-letter options that take a value: the rest of the cluster is that value, `-tx` included.
 _FD_VALUED = frozenset("CcdEejoSt")
 _FD_PLACEHOLDERS_RE = re.compile(r"\{(?:/|//|\.|/\.)\}")
+
+
+# `az` verbs: a file name appended after one of these cannot become the operation.
+_AZ_VERBS = frozenset(("list", "show", "build", "validate", "lint", "decompile", "what-if", "upload"))
+
+
+def _az_verb_given(words):
+    """Does `words` run `az` with its verb already written?"""
+    at = next((i for i, word in enumerate(words) if _head_name(word) == "az"), None)
+    return at is not None and any(word in _AZ_VERBS for word in _operation_words("az", words[at + 1:]))
 
 
 def _fd_commands(args):
@@ -2616,8 +2680,8 @@ def _fd_commands(args):
         if not words:
             continue
         words = [_FD_PLACEHOLDERS_RE.sub("{}", word) for word in words]
-        # A file name after `list` or `show` cannot become the operation.
-        if not any("{}" in word for word in words) and words[-1] not in ("list", "show"):
+        if not any("{}" in word for word in words) and words[-1] not in ("list", "show") \
+                and not _az_verb_given(words):
             words.append("{}")
         yield False, words
 
@@ -2642,7 +2706,7 @@ def _found_programs(head, args):
             continue
         literal = not any(char in base for char in "*?[")
         for name in _JUDGED_NAMES:
-            if literal and _head_name(base) == name or not literal and fnmatch.fnmatchcase(name, base):
+            if literal and _head_name(base) == name or not literal and _glob_names(name, base):
                 found[name] = found.get(name, False) or literal
     return found
 
@@ -2703,8 +2767,8 @@ def _find_findings(head, args, stdin, env, shell, depth, ctx, seq):
         extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed else None
         if extra is not None and not any(f.destructive for f in found):
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
-        handed = _script_is_handed_files(argv)
-        found = [_filled_by_find(f, argv, handed) for f in found]
+        taken = _found_names(argv)
+        found = [_filled_by_find(f, argv, taken) for f in found]
         if found and moves:
             _moved(ctx)
         out.extend(found)
@@ -4301,8 +4365,8 @@ def stands_down(tool_name, environ=None):
 
 
 # CLDDEV-398: judging has a deadline of its own, at which the command is refused with the guard's own
-# decision: inside the self-limit, the dispatcher's row timeout and the 30 s PreToolUse limit. It cannot
-# interrupt one long regular expression; the self-limit and the dispatcher stand behind it for that.
+# decision: inside the self-limit, the dispatcher's row timeout and the 30 s PreToolUse limit. It is a
+# thread timer, which runs between Python steps, so what reads command text must stay linear.
 DEADLINE_MARGIN_S, DEADLINE_FLOOR_S = 1.5, 0.5
 _CLOCK = {"started": None}  # set when run as a script: an in-process caller gets no exit timer
 _SAYING = threading.Lock()  # one decision is printed, by whoever takes this first

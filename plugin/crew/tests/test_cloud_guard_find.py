@@ -290,6 +290,10 @@ def test_what_fd_runs_must_refuse(line):
     "fd -t f -x grep -x foo",
     "fd -e txt -x awk '{print $1}'",
     "fd -e sh -x sh -c 'echo \"$1\"' _",
+    # `fd` appends the file; after these words it cannot be the operation.
+    "fd -e bicep -x az bicep build",
+    "fd -x az vm list",
+    "fd -x sudo az deployment group validate",
 ])
 @pytest.mark.parametrize("shell", ["bash", "powershell"])
 def test_what_fd_runs_must_pass(line, shell):
@@ -330,6 +334,14 @@ def test_running_found_files_that_name_no_guarded_action_passes(line):
     "find . -exec sh -c 'aws \"$(cat \"$1\")\" ls' _ {} \\;",
     "fd -x sh -c 'aws s3 \"$1\" s3://b' _",
     "find . -exec pwsh -c 'aws s3 $args' {} \\;",
+    "find . -exec sh -c 'op=$1; aws s3 \"$op\" s3://b' _ {} \\;",
+    "find . -exec sh -c 'op=$(basename \"$1\"); x=$op; aws s3 \"$x\"' _ {} \\;",
+    "find . -exec sh -c 'for f in \"$@\"; do aws s3 \"$f\"; done' _ {} +",
+    "find . -exec sh -c 'while read op; do aws s3 \"$op\"; done < \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'shift; aws s3 \"$1\"' _ {} b \\;",
+    "find . -exec sh -c 'aws s3 \"${1##*/}\"' _ {} \\;",
+    "find . -exec sh -c 'aws s3 \"$2\"' _ a {} +",
+    "find . -exec pwsh -c 'foreach ($f in $args) { aws s3 $f }' {} \\;",
 ])
 def test_an_operation_taken_from_a_found_file_is_refused(line):
     assert "cloudDestructive" in _destructive(line), line
@@ -345,6 +357,16 @@ def test_an_operation_taken_from_a_found_file_is_refused(line):
     "find . -exec sh -c 'aws s3 ls \"$1\"' _ {} \\;",
     "find . -exec sh -c 'aws s3 \"$OP\"' \\;",
     "fd -x sh -c 'aws s3 cp \"$1\" s3://b/' _",
+    # Variables that no found file reaches.
+    "find . -exec sh -c 'aws $EP s3 ls' _ {} +",
+    "find . -name '*.zip' -exec sh -c 'az storage blob upload $AUTH -f \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'aws $EP s3 cp \"$1\" s3://b/' _ {} \\;",
+    "find . -exec sh -c 'aws ${AWS_OPTS} s3 ls; echo \"$1\"' _ {} \\;",
+    "find . -exec sh -c 'for f; do az group list $EXTRA; done' sh {} +",
+    "find . -exec sh -c 'for r in a b; do aws s3 \"$r\"; done' _ {} \\;",
+    "find . -exec sh -c 'n=$REGION; aws $n s3 ls' _ {} \\;",
+    "find . -exec sh -c 'aws \"$1\" ls \"$2\"' _ s3 {} \\;",
+    "find . -exec pwsh -c 'aws $env:EP s3 ls' {} \\;",
 ])
 def test_a_found_file_passed_to_a_script_as_an_argument_passes(line):
     assert not _destructive(line), line

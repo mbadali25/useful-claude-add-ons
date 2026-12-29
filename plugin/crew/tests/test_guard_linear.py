@@ -9,6 +9,7 @@ Nothing here is run: every case is text handed to a reader. Shapes known to stay
 
     CREW_GUARD_GOLDEN=<file to write> python3 -m pytest tests/test_guard_linear.py -k answers_match
 """
+import fnmatch
 import hashlib
 import json
 import math
@@ -307,6 +308,34 @@ def test_a_long_run_of_words_in_front_is_judged_inside_the_deadline(front):
     text = front * (120_000 // len(front)) + "ls"
     units = cpu_units(lambda: _judge(text), 4)[1]
     assert units < 8, units
+
+
+BRACKETS = {
+    "path": "/usr/" + "[" * 45_000,
+    "path-and-word": "/usr/" + "[" * 45_000 + " x",
+    "letters": "/usr/abc" + "[" * 45_000,
+    "name-test": "find . -name '" + "[" * 20_000 + "' -exec {} x ';'",
+    "name-test-letters": "find . -name 'terra" + "[" * 20_000 + "' -exec {} x ';'",
+    "after-gh": "gh x /a/" + "[" * 45_000,
+}
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("name", sorted(BRACKETS))
+def test_a_long_run_of_open_brackets_is_judged_quickly(name):
+    """CLDDEV-398: each `[` with no `]` was searched to the end of the word; 45,000 took over 15 s."""
+    def cold():  # the pattern caches of the standard library would hide the first reading's cost
+        re.purge()
+        fnmatch._compile_pattern.cache_clear()  # pylint: disable=protected-access,no-member
+        return _judge(BRACKETS[name], dispatch=True)
+
+    units = cpu_units(cold, 4)[1]
+    assert units < 8, units
+
+
+@pytest.mark.parametrize("stem", ["", "a", "[", "]", "[]", "[a]b*", "a[b[c]d", "x?[*]y[", "][ab]*[", "[[]]?"])
+def test_classes_are_dropped_as_the_regex_dropped_them(stem):
+    assert crew_guards._outside_classes(stem) == re.sub(r"\[[^\]]*\]|[*?]", "", stem)  # pylint: disable=protected-access
 
 
 @pytest.mark.wallclock

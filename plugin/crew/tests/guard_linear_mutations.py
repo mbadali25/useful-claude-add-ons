@@ -58,4 +58,11 @@ GUARD_LINEAR_MUTATIONS = (
      "    rest = words[end:]\n    while rest and _LOOKUP_OPTS_RE.match(rest[0]):\n"
      "        rest, end = rest[1:], end + 1\n",
      _T + "test_lookup_options_are_read_in_linear_time"),
+    ("guard linear: each open bracket is searched to the end of the word", GUARDS,
+     "    return \"\".join(kept)\n\n\ndef _glob_names",
+     "    return re.sub(r\"\\[[^\\]]*\\]|[*?]\", \"\", stem)\n\n\ndef _glob_names",
+     _T + "test_a_long_run_of_open_brackets_is_judged_quickly[path]"),
+    ("guard linear: a pattern that opens no class is handed to fnmatch", GUARDS,
+     "            return False\n        at = pattern.find(", "            break\n        at = pattern.find(",
+     _T + "test_a_long_run_of_open_brackets_is_judged_quickly[name-test-letters]"),
 )

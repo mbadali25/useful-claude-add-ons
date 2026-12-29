@@ -45,13 +45,19 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.160
+- crew 2.0.157: re-bump only - 2.0.158 bounds the reading of long words for the same change (CLDDEV-397)
+- crew 2.0.156: re-bump only - 2.0.157 follows the merge of main at 2.0.154 (CLDDEV-397)
+- crew 2.0.155: re-bump only - 2.0.157 makes the first check cheaper for the same change (CLDDEV-397)
+- crew 2.0.153: re-bump only - 2.0.157 carries the review fixes to the same change (CLDDEV-397)
+- crew 2.0.152: re-bump only - 2.0.153 carries the sabotage cases for the same change (CLDDEV-397)
 - crew 2.0.150: re-bump only - follows open PR #1074, so CLDDEV-396 ships as 2.0.154
 - crew 2.0.146: re-bump only - main took 2.0.147, so CLDDEV-370 ships as 2.0.148
 - crew 2.0.145: re-bump only - 2.0.146 follows the merge of main at 2.0.144 (CLDDEV-370)
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
 
-### crew 2.0.156: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
+### crew 2.0.160: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
 
 - **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
 - A command after `fd -x`, `-X`, `--exec` or `--exec-batch` is judged as one typed on its own.
@@ -59,7 +65,11 @@ read entries under any `## [` heading.
 - A found file run as the program is judged under each judged program's name that the search's name test matches.
 - Each shell behind `find` that reads a piped script is judged with its own environment.
 - A long run of `!`, shell keywords or assignments in front of a command is read in linear time.
-- A command not judged 11.5 s after the guard started is refused with the guard's own decision.
+- A long run of `[` in a command or a `find -name` test is read in linear time.
+- A thread timer refuses, with the guard's own decision, a command still being judged 11.5 s after the guard started. It acts between Python steps.
+### crew 2.0.158: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
+
+- **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
 
 ### crew 2.0.154: the cloud guard judges what `find` runs (CLDDEV-396)
 
