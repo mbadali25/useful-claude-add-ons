@@ -45,6 +45,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.129: re-bump only - an earlier number on this branch, replaced by 2.0.132 after main was merged in.
+- crew 2.0.123: re-bump only - an earlier number on the CLDDEV-385 branch, replaced by 2.0.128
+
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
 - crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
 - crew 2.0.115: re-bump only - 2.0.116 follows review fixes
@@ -344,12 +347,20 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
-### Fixed - crew 2.0.129: three false trust refusals in the scope guard
+### Fixed - crew 2.0.132: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
 - A PowerShell property such as `$_.Properties[0].Value` passes in a command made only of listed readers, and the single-quoted text after `--query` passes for `aws` or a variable set once to it.
 - The groups of a `find` without `-exec` or `-ok` are not the root folder.
 - Unchanged: text that mentions a copy and holds a lone `/`, such as a here-document of prose, is still refused. Write such a file with the Write or Edit tool. A copy into a folder taken from `GetFolderPath` is refused as before; name it with `$HOME`.
+
+### Changed - crew 2.0.128: the cloud guard judges what `sed` is told to run (CLDDEV-385)
+
+- **Summary.** A command handed to `sed` to run is now judged by the cloud guard like one typed directly.
+- A `sed` script whose command cannot be read is refused.
+- Also newly refused: a line that hands `sed` more text than crew reads, and a script built from
+  variables that does not read as `sed` when the same command names a tool or operation the guard
+  judges. Other reads, ranges and substitutions are judged as before.
 
 ### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 
