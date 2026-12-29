@@ -3689,9 +3689,7 @@ def interpreted_on_line(text, stdin):
 # that way counts on any `|`, `@` or `system` (SRL-2308 r5). A program crew cannot see (`awk -f f`,
 # `sed -f f`, `gawk -l ext`) or one made at run time is decided by 1.2.35's
 # rule over the line; a sed script made at run time is refused when the line
-# names the tool (a value could add an `e` flag). On a cleanly readable line
-# the precise reader still lets both through, as 1.2.35 did: a pre-existing
-# limit (README, "What the guard does not catch").
+# names the tool (a value could add an `e` flag).
 _AWK_NAMES_RE = re.compile(r"^(?:[gmn]?awk|original-awk|goawk|onetrue-?awk)$")
 _SED_NAMES_RE = re.compile(r"^g?sed$")
 # Read over the program's CODE only (`_awk_code`: strings, regex constants
@@ -4000,7 +3998,7 @@ def sed_executes(words):
     """What sed, given argument `words` (quotes removed), is told to run:
     `(commands, opaque)`. `commands` are the shell texts of its `e`
     commands, each in the spellings sed may hand the shell; `opaque` is why
-    something it runs cannot be read, or None. A script file is not read."""
+    something it runs cannot be read, or None."""
     # GNU sed takes any unambiguous start of a long option.
     spelled = []
     for word in words:

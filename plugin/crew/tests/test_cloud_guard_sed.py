@@ -153,6 +153,58 @@ def test_long_input_is_quick(line):
     assert time.monotonic() - started < 10
 
 
+_END = "; TF destroy"
+_LONG_VALUE = "X=" + "a" * 14000 + "; "
+
+
+@pytest.mark.parametrize("line", [
+    "find . " + "-exec sed p " * 4000 + _END,
+    "find . " + "-exec sed '1e date' " * 2500 + _END,
+    "find . " + "-exec sed e " * 4000 + _END,
+    _LONG_VALUE + "echo x | sed \"1e " + "$X " * 1500 + "\"" + _END,
+    _LONG_VALUE + "sed \"$(echo 1e) " + "$X " * 1500 + "\" f" + _END,
+    _LONG_VALUE + "sed \"s/" + "$X" * 1500 + "/b/\" f" + _END,
+    _LONG_VALUE + "sed '1e date' f; " * 100 + "sed \"1e " + "$X " * 1500 + "\" f" + _END,
+], ids=["find-many", "find-many-e", "find-many-opaque", "value-e", "value-run-time", "value-s", "value-after-many"])
+def test_long_work_is_capped_and_the_rest_is_judged(line):
+    started = time.monotonic()
+    rules = _rules(line)
+    assert time.monotonic() - started < 10
+    assert "terraformApply" in rules
+
+
+def test_more_command_text_than_crew_reads_is_refused():
+    assert "cloudGuard" in _rules("sed '1e echo " + "a " * 9000 + "' f")
+
+
+def test_the_cap_starts_again_for_each_line():
+    for _ in range(3):
+        assert not _rules("sed '1e echo " + "a " * 5000 + "' f")
+
+
+@pytest.mark.parametrize("line", [
+    "from=1; to=5; sed -n \"$from,$to p\" f",
+    "sed -n \"$((from)),$((to))p\" f",
+    "sed -n \"${from},${to}p\" f",
+])
+def test_a_range_that_reads_as_sed_passes(line):
+    assert not _rules(line)
+
+
+@pytest.mark.parametrize("shell", ["bash", "powershell"])
+@pytest.mark.parametrize("line", [
+    "sed -n \"$from,$to p\" FILE",
+    "sed -n \"$lo,$hi p\" \"$f\"",
+    "sed -n \"$from,$to{/text/p}\" main.tf",
+])
+def test_a_bare_variable_range_passes(line, shell):
+    assert not _rules(line, shell)
+
+
+def test_a_long_script_crew_does_not_read_is_refused():
+    assert "cloudGuard" in _rules(_LONG_VALUE + "sed \"s/" + "$X" * 100 + "/b/\" f")
+
+
 @pytest.mark.parametrize("name,target,find,_replace,_case", MUTATIONS)
 def test_mutation_anchor_is_unique(name, target, find, _replace, _case):
     with open(target, encoding="utf-8") as handle:

@@ -1343,11 +1343,13 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
 <p><code>Remove-Az*</code> and the listed AWS PowerShell removals: <code>-?</code> and <code>-WhatIf</code>.</p>
 </li>
 <li>
-<p><strong>A <code>sed</code> line is refused as text crew cannot read (crew 2.0.123).</strong> The guard judges a command
+<p><strong>A <code>sed</code> line is refused as text crew cannot read (crew 2.0.128).</strong> The guard judges a command
   written after <code>sed</code>'s <code>e</code> as that command. It refuses an <code>e</code> with no command, an <code>s</code> with the <code>e</code>
   flag, and a script <code>sed</code> itself would not accept, because what would run cannot be read. Run the
   command directly (for example from a <code>while read</code> loop) instead of through <code>sed</code>, or correct the
-  script.</p>
+  script. A script built from variables that does not read as <code>sed</code> can be refused when the same
+  command names a tool or operation the guard judges: write the numbers in. A line that hands <code>sed</code>
+  more text than crew reads, usually a long value repeated in a script, is refused.</p>
 </li>
 <li>
 <p><strong>Some help and dry-run forms are allowed, and some are still classified as destructive.</strong>
