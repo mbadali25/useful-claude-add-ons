@@ -45,6 +45,18 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.146: re-bump only - main took 2.0.147, so CLDDEV-370 ships as 2.0.148
+- crew 2.0.145: re-bump only - 2.0.146 follows the merge of main at 2.0.144 (CLDDEV-370)
+- crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
+- crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
+
+### crew 2.0.148: searching for the verify trust settings is not changing them (CLDDEV-370)
+
+- **Summary.** The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
+- An option is read only where it stands bare, and a PowerShell word only when it is bare or in one pair of quotes. Anything the guard does not understand in full is judged as before.
+
+
+
 - crew 2.0.145: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.146 after review fixes
 - crew 2.0.146: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.147 after review fixes
 - crew 2.0.139: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.140 after merging main
