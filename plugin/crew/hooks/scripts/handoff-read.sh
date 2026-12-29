@@ -2,7 +2,12 @@
 . "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 # SessionStart hook. Resets this session's once-per-session markers; the
 # handoff note is printed by crew-context.sh, not here.
+# The work is in crew_handoff_read.py (CLDDEV-335). Everything below that call
+# is the same reset for a host where no python can run it.
 INPUT=$(cat)
+if HANDOFF_PY=$(crew_py) && [ -n "$HANDOFF_PY" ]; then
+  printf '%s' "$INPUT" | "$HANDOFF_PY" -I -X utf8 "$(crew_native_path "$(dirname "${BASH_SOURCE[0]}")/crew_handoff_read.py")" && exit 0
+fi
 read_json() { crew_json_field "$INPUT" "$1"; }
 CWD=$(read_json cwd); SESSION=$(read_json session_id)
 cd "${CWD:-${CLAUDE_PROJECT_DIR:-.}}" 2>/dev/null || exit 0
