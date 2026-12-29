@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- Crew 2.0.137 - the notify and platform skill text names the direct route. The notification and platform setup skills now say how Windows starts these two hooks.
 - The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
-- Crew 2.0.133 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

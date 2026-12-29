@@ -354,6 +354,10 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
+### Changed - crew 2.0.137 - the notify and platform skill text names the direct route (CLDDEV-335)
+
+- **Summary.** The notification and platform setup skills now say how Windows starts these two hooks.
+
 ### Changed - the pwsh private-cache launcher is Python (CLDDEV-361, first of two)
 
 - `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit
