@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - Crew 2.0.137 - the notify and platform skill text names the direct route. The notification and platform setup skills now say how Windows starts these two hooks.
-- The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
+- Crew 2.0.136 - the Notification hook and platform sync start Python directly on Windows. On Windows a crew notification starts one Git Bash fewer: the launcher `bash crew-hook.sh Notification` still runs, the second one for the `notify.sh` wrapper is gone.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

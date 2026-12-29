@@ -271,7 +271,8 @@ environment variable or by the shell's build triple. On Windows the dispatcher r
 `.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate
 for a Bash call, approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, and the Stop row `completion-audit`,
 whose blocked-once marker the dispatcher keeps itself, crew 1.3.99), believes the run only when it exits
-with a code the wrapper would have passed through, and otherwise runs the wrapper; `CREW_HOOK_DIRECT=0` takes the
+with a code the wrapper would have passed through, and otherwise runs the wrapper (`notify` and `platform-sync`,
+CLDDEV-335, are direct too and are rerun only when the launch itself fails); `CREW_HOOK_DIRECT=0` takes the
 wrapper route. It runs every other `.sh` script through a strictly resolved
 Git Bash (`crew_shell.resolve_gitbash(strict=True)`): the `bin/bash.exe` that `git --exec-path` or the default
 install names, that runs `-c 'exit 0'`, never a PATH `bash` and never `usr/bin/bash.exe`, which exits 127 on

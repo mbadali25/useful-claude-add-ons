@@ -495,7 +495,10 @@ def test_the_direct_table_names_only_python_files_that_exist_and_codes_the_wrapp
     for wrapper, spec in crew_hook.DIRECT.items():
         assert os.path.isfile(os.path.join(SCRIPTS, wrapper)), wrapper
         assert os.path.isfile(os.path.join(SCRIPTS, spec.module)), spec.module
-        assert spec.accept in ((0,), (0, 2)), wrapper
+        if wrapper in ("platform-sync.sh", "notify.sh"):
+            assert spec.accept == crew_hook.ANY_EXIT, wrapper  # CLDDEV-335: judges nothing, never rerun
+        else:
+            assert spec.accept in ((0,), (0, 2)), wrapper
     assert crew_hook.DIRECT["cloud-guard.sh"].accept == crew_hook.DIRECT["env-guard.sh"].accept == (0,)
     for name in ("scope-guard.sh", "role-write-guard.sh", "promote-gate.sh", "approval-hook.sh"):
         assert crew_hook.DIRECT[name].accept == (0, 2), name

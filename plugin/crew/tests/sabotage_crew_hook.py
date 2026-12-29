@@ -33,6 +33,7 @@ _D = "tests/test_crew_hook_direct.py::"
 _N = "tests/test_crew_hook_stop_native.py::"
 _U = "tests/test_ups_notification_failopen.py::"
 _K = "tests/test_crew_stop_unknown.py::"
+_DS = "tests/test_crew_hook_direct_session.py::"
 
 CREW_HOOK_MUTATIONS = (
     ("a PreToolUse row (cloud-guard) is dropped from TABLE", HOOK,
@@ -608,6 +609,27 @@ CREW_HOOK_MUTATIONS = (
      '    key = os.path.normcase(os.path.abspath(root)).encode("utf-8")',
      '    key = (os.environ.get("CLAUDE_PROJECT_DIR") or "").encode("utf-8")',
      _K + "test_a8_with_claude_project_dir_unset_two_projects_keep_separate_counts"),
+    # CLDDEV-335: the direct route for the Notification hook and platform sync.
+    ("a failed direct notify reads as a fault instead of notify.sh's exit 0", HOOK,
+     'ENDS_ZERO = frozenset({"notify.sh"})\n',
+     'ENDS_ZERO = frozenset()\n',
+     _DS + "test_a_notify_python_that_fails_is_exit_0_and_is_never_run_twice[1]"),
+    ("a failed direct notify is rerun through its wrapper (a second ping)", HOOK,
+     '    "notify.sh": Direct("crew_notify.py", ("entry",), ANY_EXIT, {}),\n',
+     '    "notify.sh": Direct("crew_notify.py", ("entry",), (0,), {}),\n',
+     _DS + "test_a_notify_python_that_fails_is_exit_0_and_is_never_run_twice[1]"),
+    ("a failed direct platform sync is rerun and its failure hidden", HOOK,
+     '    "platform-sync.sh": Direct("crew_platform.py", (), ANY_EXIT, {}),\n',
+     '    "platform-sync.sh": Direct("crew_platform.py", (), (0,), {}),\n',
+     _DS + "test_a_platform_sync_that_fails_is_reported_as_the_wrapper_reported_it_and_not_rerun[1]"),
+    ("platform sync goes direct without the MSYSTEM Git Bash would have set", HOOK,
+     '    if argv[0] == "platform-sync.sh" and not env.get("MSYSTEM"):\n',
+     "    if False:\n",
+     _DS + "test_platform_sync_without_msystem_is_left_to_the_wrapper"),
+    ("notify runs from the wrong directory on the direct route", HOOK,
+     '        cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh\'s `cd`; a directory it cannot enter is its own exit 0\n',
+     "        pass\n",
+     _DS + "test_a_notification_on_windows_starts_python_only_and_needs_no_git_bash"),
     ("a same-line-count behavioural edit to a frozen autopilot module", PASTE,
      '"\\\\u0020" * len(run.group())',
      '"\\\\u0021" * len(run.group())',
