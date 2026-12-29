@@ -3689,9 +3689,7 @@ def interpreted_on_line(text, stdin):
 # that way counts on any `|`, `@` or `system` (SRL-2308 r5). A program crew cannot see (`awk -f f`,
 # `sed -f f`, `gawk -l ext`) or one made at run time is decided by 1.2.35's
 # rule over the line; a sed script made at run time is refused when the line
-# names the tool (a value could add an `e` flag). On a cleanly readable line
-# the precise reader still lets both through, as 1.2.35 did: a pre-existing
-# limit (README, "What the guard does not catch").
+# names the tool (a value could add an `e` flag).
 _AWK_NAMES_RE = re.compile(r"^(?:[gmn]?awk|original-awk|goawk|onetrue-?awk)$")
 _SED_NAMES_RE = re.compile(r"^g?sed$")
 # Read over the program's CODE only (`_awk_code`: strings, regex constants
@@ -3892,10 +3890,11 @@ def _sed_skip(script, pos, delim):
     return len(script)
 
 
-def _sed_runs(script):  # pylint: disable=too-many-branches
-    """True when sed `script` may run a command: an `e` command or an `s`
-    command with the `e` flag. Anything this reading does not know reads
-    as one (fail closed)."""
+def _sed_events(script):  # pylint: disable=too-many-branches
+    """What in sed `script` may run a command, in order: `("e", text)` for an
+    `e` command (`text` is the rest of its line, `\\` continuations kept),
+    `("s", "")` for an `s` command with the `e` flag, and `("?", "")`, last,
+    for anything this reading does not know."""
     pos, size = 0, len(script)
     while pos < size:
         char = script[pos]
@@ -3908,18 +3907,22 @@ def _sed_runs(script):  # pylint: disable=too-many-branches
             if char == "\\":
                 pos += 1
                 if pos >= size:
-                    return True
+                    yield "?", ""
+                    return
             pos = _sed_skip(script, pos + 1, script[pos])
             while pos < size and script[pos] in "IM":
                 pos += 1
         elif char in "sy":
             if pos + 1 >= size or script[pos + 1] in "\\\n":
-                return True
+                yield "?", ""
+                return
             delim = script[pos + 1]
             pos = _sed_skip(script, _sed_skip(script, pos + 2, delim), delim)
+            flagged = False
             while char == "s" and pos < size and script[pos] not in ";\n}#":
-                if script[pos] == "e":
-                    return True
+                if script[pos] == "e" and not flagged:
+                    flagged = True
+                    yield "s", ""
                 if script[pos] in "wW":
                     end = script.find("\n", pos)
                     pos = size if end == -1 else end
@@ -3933,9 +3936,103 @@ def _sed_runs(script):  # pylint: disable=too-many-branches
                 pos += 2 if script[pos] == "\\" else 1
         elif char in "=dDgGhHnNpPxzFqQlL":
             pos += 1
+        elif char == "e":
+            pos += 1
+            first = pos
+            while pos < size and script[pos] != "\n":
+                pos += 2 if script[pos] == "\\" else 1
+            yield "e", script[first:pos]
         else:
-            return True  # `e`, or a command this reading does not know
-    return False
+            yield "?", ""  # a command this reading does not know
+            return
+
+
+def _sed_runs(script):
+    """True when sed `script` may run a command: an `e` command or an `s`
+    command with the `e` flag. Anything this reading does not know reads
+    as one (fail closed)."""
+    return next(_sed_events(script), None) is not None
+
+
+# The most distinct `e` commands judged one by one; past it the script is
+# refused as unreadable, which keeps a long script's cost linear.
+_SED_MAX_COMMANDS = 32
+_SED_RUN_TIME_RE = re.compile(r"\$[A-Za-z_0-9{(@*?#]|`")
+_SED_SUFFIX_RE = re.compile(r"\.[A-Za-z0-9_~-]+\Z")
+_SED_BACKSLASH_RE = re.compile(r"\\(.)", re.DOTALL)
+
+
+def _sed_masked(script):
+    """`script` with each `$( )`, `${ }` and backtick span read as one
+    letter: what a substitution is written with is not sed syntax, so a `/`
+    inside it ends no `s` command."""
+    out, pos, size = [], 0, len(script)
+    while pos < size:
+        pair = script[pos:pos + 2]
+        if pair in ("$(", "${"):
+            open_ch, close_ch = pair[1], ")" if pair[1] == "(" else "}"
+            depth, end = 0, pos + 1
+            while end < size:
+                depth += (script[end] == open_ch) - (script[end] == close_ch)
+                if not depth:
+                    break
+                end += 1
+            if end < size:
+                out.append("x")
+                pos = end + 1
+                continue
+            out.append(script[pos:])
+            break
+        if script[pos] == "`":
+            end = script.find("`", pos + 1)
+            if end != -1:
+                out.append("x")
+                pos = end + 1
+                continue
+        out.append(script[pos])
+        pos += 1
+    return "".join(out)
+
+
+def sed_executes(words):
+    """What sed, given argument `words` (quotes removed), is told to run:
+    `(commands, opaque)`. `commands` are the shell texts of its `e`
+    commands, each in the spellings sed may hand the shell; `opaque` is why
+    something it runs cannot be read, or None."""
+    # GNU sed takes any unambiguous start of a long option.
+    spelled = []
+    for word in words:
+        if spelled[-1:] == ["-i"] and _SED_SUFFIX_RE.match(word):
+            continue  # BSD's `-i .bak`; to GNU it is a script it rejects
+        name, equals, given = word.partition("=")
+        if len(name) > 2 and "--expression".startswith(name):
+            word = "--expression" + equals + given
+        spelled.append(word)
+    script = "\n".join(code for _index, code in _sed_scripts(spelled)[0])
+    events = list(_sed_events(script))
+    run_time = _SED_RUN_TIME_RE.search(script) is not None
+    masked = list(_sed_events(_sed_masked(script))) if run_time else events
+    commands, opaque = {}, None
+    for kind, text in events + (masked if run_time else []):
+        if kind != "e":
+            continue
+        if not text.strip():
+            opaque = "an `e` with no command, so what it runs is its input"
+            continue
+        joined = text.replace("\\\n", "")
+        for spelling in (text.replace("\\\n", "\n"), joined,
+                         _SED_BACKSLASH_RE.sub(r"\1", joined)):
+            commands[spelling.lstrip()] = None
+    if any(kind == "s" for kind, _text in masked):
+        opaque = "an `s` with the `e` flag, so what it runs is its input"
+    elif any(kind == "?" for kind, _text in masked):
+        # A script built at run time does not read as sed; it is refused
+        # only when the line also names what a value could make it run.
+        if not run_time or _verb_on_line(" ".join(words)) is not None:
+            opaque = "a sed command crew does not know"
+    if len(commands) > 3 * _SED_MAX_COMMANDS:
+        return [], "more `e` commands than crew judges one by one"
+    return list(commands), opaque
 
 
 def _stream_editor_names(head, raw_words, line, resolved):
