@@ -412,7 +412,7 @@ The Stop gate runs `.crew/verify.json` `run` strings (and, with no verify.json,
 Trust lives in `${CLAUDE_CONFIG_DIR:-~/.claude}/crew/verify-trust.json`, written
 by `python3 plugin/crew/hooks/scripts/verify_trust.py` (`approve`, `revoke`,
 `status`, `allow-owner`, `disallow-owner`) at a terminal, or by an agent with your typed `/crew:allow-run <id>` receipt (`--receipt`, above; off by default). It is not a config key:
-no repo file can widen it. Since crew 2.0.114 the approval commands also note each grant under
+no repo file can widen it. Since crew 2.0.115 the approval commands also note each grant under
 `.claude/crew/trust-seals/` in the OS account's home, and the gate and `status` name a grant in the store or
 `verifyTrust.autoOwners` that was not noted; `accept-grants`, at a terminal, notes it. This detects and does not
 prevent: an unrecorded grant is honoured as before. When the gate reaches its trust decision for a repo it does not trust, it prints `UNTRUSTED, not run`, runs

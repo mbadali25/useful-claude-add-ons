@@ -573,7 +573,7 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   standard Git for Windows install does), or approve the repo by hash: `approve` runs in your own terminal with your
   own PATH, and a hash-approved repo is recognised without git.
 
-- **`verify trust: warning - not recorded by an approval command, still honoured`** (crew 2.0.114). The trust store or
+- **`verify trust: warning - not recorded by an approval command, still honoured`** (crew 2.0.115). The trust store or
   `verifyTrust.autoOwners` holds a grant that `approve` or `allow-owner` did not note: you edited it by hand, an older
   crew version still loaded in a session wrote it, or something else did. Nothing is blocked and the verdict is
   unchanged: this reports, it does not prevent. `verify_trust.py status` lists every such grant. If you recognise them,

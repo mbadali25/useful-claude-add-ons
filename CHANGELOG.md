@@ -46,8 +46,9 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
+- crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
 
-### Added - crew 2.0.114 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
+### Added - crew 2.0.115 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
 
 - `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
   noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and

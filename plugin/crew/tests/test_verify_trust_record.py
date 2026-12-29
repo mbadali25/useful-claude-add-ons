@@ -147,8 +147,6 @@ def _damage(kind, home, monkeypatch):
         os.remove(record)
         os.mkdir(record)
     elif kind == "fifo":
-        if not hasattr(os, "mkfifo"):
-            pytest.skip("no FIFO here")
         os.remove(record)
         os.mkfifo(record)  # pylint: disable=no-member
     elif kind == "unreadable":
@@ -180,9 +178,10 @@ def _boom(*_args):
     raise RuntimeError("anything at all")
 
 
-_STATES = ["intact", "missing", "no-directory", "parent-is-a-file", "directory", "fifo", "unreadable",
+# A FIFO state exists only where a FIFO can be made.
+_STATES = ["intact", "missing", "no-directory", "parent-is-a-file", "directory", "unreadable",
            "no-home", "relative-home", "crash", "empty", "not-json", "a-list", "bad-shape", "newer",
-           "binary", "deep"]
+           "binary", "deep"] + (["fifo"] if hasattr(os, "mkfifo") else [])
 _EXPECTED = {"approved": 0, "planted": 0, "owner": 0, "changed": 11, "remote-changed": 12, "nothing": 10}
 
 

@@ -228,26 +228,21 @@ _TRUST_IMPORT_RE = _Either(
     re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b", re.IGNORECASE),
     _InOrder([[r"\brunpy\b", r"verify[_-]trust"]], re.IGNORECASE, stops="\n"))
 _TRUST_VERB_RE = re.compile(r"\b(?:approve|allow-owner|disallow-owner|revoke|update_store|"
-                            r"cmd_approve|cmd_allow_owner|cmd_revoke|accept-grants|cmd_accept_grants)\b",
-                            re.IGNORECASE)
+                            r"cmd_approve|cmd_allow_owner|cmd_revoke|accept-grants|cmd_accept_grants)\b", re.I)
 TRUST_STORE_NAME = "verify-trust.json"
-# CLDDEV-390: the directory of the records of which grants an approval command made.
 TRUST_RECORD_DIR = "trust-seals"
 _RECORD_REFUSAL = "it writes the verify trust approval record, which only an approval command changes"
-# L-0888 (round 4, runtime-built verb): the literal-verb checks above cannot read
-# a verb or a path that the command assembles as it runs. These refuse the
-# assembly itself, beside the name: a variable or substitution where the verb
-# stands, string pieces joined, a dynamic import, a call into the module's
-# writers, the store override or a session-variable unset, and a store-named
-# write. A tripwire, not a sandbox: the boundary is the OS user (README).
+# L-0888 (round 4, runtime-built verb): the literal-verb checks above cannot read a verb or a path that the command
+# assembles as it runs. These refuse the assembly itself, beside the name: a variable or substitution where the verb
+# stands, string pieces joined, a dynamic import, a call into the module's writers, the store override or a
+# session-variable unset, and a store-named write. A tripwire, not a sandbox: the boundary is the OS user (README).
 _TRUST_NAME_RE = re.compile(r"verify[_-]trust(?:\.py)?", re.IGNORECASE)
 _TRUST_READ_VERB_RE = re.compile(r"\b(?:status|check)\b")
 _DYNAMIC_RE = re.compile(r"[$`*?]")
 _ASSEMBLY_RE = re.compile(r"[\"']\s*\+\s*[\"']|\.join\(|\bchr\(|__import__|\bimportlib\b|"
                           r"\bgetattr\(|\bexec\(|\beval\b|base64|fromhex|\\x[0-9a-f]{2}",
                           re.IGNORECASE)
-_DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(",
-                                re.IGNORECASE)
+_DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(", re.IGNORECASE)
 # What points a run-time import at the plugin scripts directory or the trust module: the
 # directory, the module's name or a piece of it (`verify_` of any length, `trust` of any
 # length), or `sys.path`. A dynamic import beside any of them is refused. This is main's
@@ -258,8 +253,7 @@ _SCRIPTS_DIR_BROAD_RE = re.compile(r"hooks[\\/]+scripts|\bsys\.path\b|verify_|tr
 # (the field's false positives: `t.verify_files()` and `TRUSTED_SCRIPTS_FILE` beside a
 # guard script loaded by path): the scripts directory, `verify_` outside a method call,
 # a bare `trust` (not `trusted`).
-_LOADER_HINT_RE = re.compile(
-    r"hooks[\\/]+scripts|verify_|(?<![A-Za-z0-9])trust(?![A-Za-z])", re.IGNORECASE)
+_LOADER_HINT_RE = re.compile(r"hooks[\\/]+scripts|verify_|(?<![A-Za-z0-9])trust(?![A-Za-z])", re.IGNORECASE)
 _VERIFY_METHOD_RE = re.compile(r"\.\s*verify_\w*\s*\(")
 _SYS_PATH_RE = re.compile(r"\bsys\.path\b")
 # The one `sys.path` edit read as harmless: a literal ABSOLUTE directory.
