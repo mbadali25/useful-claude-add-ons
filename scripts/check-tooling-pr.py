@@ -81,6 +81,8 @@ HARNESS = (
     # CLDDEV-321 and CLDDEV-324: the guard's last readings, which may only add a refusal.
     "plugin/crew/hooks/scripts/scope_spelled.py",
     "plugin/crew/hooks/scripts/scope_moves.py",
+    # CLDDEV-397: judges removing or moving a folder that holds the trust files.
+    "plugin/crew/hooks/scripts/scope_folder.py",
     "plugin/crew/hooks/scripts/scope-guard.sh",
     "plugin/crew/hooks/scripts/scope-guard.ps1",
     "plugin/crew/hooks/scripts/scope_base.py",
