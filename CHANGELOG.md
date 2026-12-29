@@ -53,6 +53,7 @@ read entries under any `## [` heading.
 - crew 2.0.116: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.120 after merging main.
 - crew 2.0.119: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a line-count correction in BUDGETS.md.
 - crew 2.0.120: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a documentation wording change.
+- crew 2.0.122: re-bump only - a later commit on the same branch set 2.0.123, whose entry carries the change
 
 ### Fixed - crew 2.0.123 - CLDDEV-381: two read-only shell lines are allowed
 
