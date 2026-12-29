@@ -1712,14 +1712,13 @@ def _each_reading(words, values):
 
 # What `awk` and `find` do themselves (CLDDEV-397). Each is written out as the command it amounts to
 # (`rm -rf`, `sed -i`, the command awk runs) and judged by the rules above, so this can only add refusals.
-# `_HIDES_RE` above drops what only quotes and escapes hide in a name.
 _SHELL_TOKEN = (r"""(?P<quoted>'[^']*(?:'|\Z)|"(?:ESC[\s\S]|[^"ESC])*(?:"|\Z))|(?P<joined>ESC\r?\n)"""
                 r"""|(?P<escaped>ESC[\s\S]?)|(?P<comment>(?<![^\s;&|()])#[^\n]*)"""
                 r"""|(?P<redirect>(?:(?<![0-9])[0-9]+)?&?>>?&?[0-9-]?|<+)|(?P<sep>[;&|()\n])|(?P<blank>[ \t\r]+)"""
                 r"""|(?P<plain>[^'"ESC;&|()<>\s#0-9]+|[\s\S])""")
 _BASH_TOKEN_RE = re.compile(_SHELL_TOKEN.replace("ESC", r"\\"))
 _PS_TOKEN_RE = re.compile(_SHELL_TOKEN.replace("ESC", "`"))
-_REACHES_RE = re.compile(r"awk|find", re.IGNORECASE)
+_HIDING = str.maketrans("", "", "\"'\\`^")  # what may stand inside a name and hide it
 _LEADING_WORDS = frozenset((
     "do", "then", "else", "elif", "if", "while", "until", "time", "!", "{", "}", "sudo", "env", "command", "exec",
     "nohup", "nice", "timeout", "stdbuf", "setsid", "busybox"))
@@ -1976,12 +1975,20 @@ def _as_commands(text, powershell, data, budget, awk_budget, depth=0):
     return list(lines), None
 
 
+def _may_reach(command):
+    """Whether `command` may name awk or find, however it is quoted or continued. String work only: every
+    command is asked, a large one included."""
+    plain = command.replace("\\\r\n", "").replace("\\\n", "").replace("`\r\n", "").replace("`\n", "")
+    plain = plain.translate(_HIDING).lower()
+    return "awk" in plain or "find" in plain
+
+
 def reach_refusal(data, first, guard):
     """Why a command that every other rule allowed is refused for what its `awk` or `find` does, or None.
     Past the time limit, or on any error, it is refused."""
     command = data["tool_input"]["command"]
     try:
-        if not _REACHES_RE.search(_HIDES_RE.sub("", command)):
+        if not _may_reach(command):
             return None
         first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
         own = scope_data.Budget()  # its own time: what the earlier passes took refuses nothing here
