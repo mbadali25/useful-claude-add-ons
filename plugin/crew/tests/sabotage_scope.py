@@ -39,7 +39,7 @@ _RO = "tests/test_scope_guard_readonly.py::"
 # CLDDEV-356: the programs that may be given the machine config to read.
 SCOPE_DATA_PY = os.path.join(_S, "scope_data.py")
 _RD = "tests/test_scope_guard_trust_readers.py::"
-_SR = "tests/test_scope_guard_trust_search.py::"
+_SEARCH = "tests/test_scope_guard_trust_search.py::"
 
 SCOPE_MUTATIONS = (
     ("a lost worktree record is read as the worktree's own repository", TICKET,
@@ -114,28 +114,28 @@ SCOPE_MUTATIONS = (
      _RD + "test_a_command_that_may_change_it_is_refused[jq-file-star]"),
     ("awk may redirect", SCOPE_DATA_PY,
      'r"[>@]|', 'r"[@]|',
-     _SR + "test_a_bash_command_that_may_change_it_is_refused[awk-redirect]"),
+     _SEARCH + "test_a_bash_command_that_may_change_it_is_refused[awk-redirect]"),
     ("an awk regex is read from any slash", SCOPE_DATA_PY,
      '(?:[^/"#]*~)?', '(?:.*~)?',
-     _SR + "test_a_bash_command_that_may_change_it_is_refused[awk-tilde-inside-a-regex]"),
+     _SEARCH + "test_a_bash_command_that_may_change_it_is_refused[awk-tilde-inside-a-regex]"),
     ("sed may write a file", SCOPE_DATA_PY,
-     "[gpiI0-9]*)", "[gpiI0-9]*(?: .*)?|w .*)",
-     _SR + "test_a_bash_command_that_may_change_it_is_refused[sed-write-flag]"),
+     "[gpiI0-9]*)", "[gpiI0-9]*(?:w .*)?)",
+     _SEARCH + "test_a_bash_command_that_may_change_it_is_refused[sed-write-flag]"),
     ("sort may name its output", SCOPE_DATA_PY,
-     'r"-(?:[bdfghnrsuVc]+|', 'r"-(?:[bdfghnrsuVco]+|',
-     _SR + "test_a_bash_command_that_may_change_it_is_refused[sort-output-cluster]"),
+     'all(_SORT_RE.fullmatch(', 'any(_SORT_RE.fullmatch(',
+     _SEARCH + "test_a_bash_command_that_may_change_it_is_refused[sort-output]"),
     ("find may delete", SCOPE_DATA_PY,
      '"-empty -print ', '"-delete -empty -print ',
-     _SR + "test_a_bash_command_that_may_change_it_is_refused[find-delete]"),
+     _SEARCH + "test_a_bash_command_that_may_change_it_is_refused[find-delete]"),
     ("xargs may run a writer", SCOPE_DATA_PY,
      'return words[:1] != [] and words[0] in _XARGS_PROGRAMS and listed(words)', 'return True',
-     _SR + "test_a_bash_command_that_may_change_it_is_refused[xargs-writer]"),
+     _SEARCH + "test_a_bash_command_that_may_change_it_is_refused[xargs-writer]"),
     ("PowerShell takes any cmdlet for a reader", SCOPE_DATA_PY,
      "if not (name in _PS_READERS or", "if not (name or",
-     _SR + "test_a_powershell_command_that_may_change_it_is_refused[second-command]"),
+     _SEARCH + "test_a_powershell_command_that_may_change_it_is_refused[second-command]"),
     ("a PowerShell array is taken for one git word", SCOPE_DATA_PY,
      ' and not any("," in _QUOTED_RE.sub("", word) for word in words[1:])', "",
-     _SR + "test_a_powershell_command_that_may_change_it_is_refused[git-array-argument]"),
+     _SEARCH + "test_a_powershell_command_that_may_change_it_is_refused[git-array-argument]"),
     ("the scope guard allows an edit with no approved plan", GUARD,
      '    if approval["status"] != "approved":\n        return False, (f"{ticket}: ',
      '    if False:\n        return False, (f"{ticket}: ',
