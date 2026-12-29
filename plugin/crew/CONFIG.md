@@ -23,14 +23,14 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `qa.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for review; defaults to `gpt-6.2-sol` (1.3.166), null passes no flag. |
 | `qa.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for review; null passes no flag. |
 | `qa.copilot.model` | both | `null` | `providers` | Copilot model for review; null uses the CLI default. |
-| `qa.kimi.model` | both | `null` | `providers` | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. |
+| `qa.kimi.model` | both | `null` | `providers` | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the `dev` keys. |
 | `qa.roles` | both | `{}` | `providers` | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | both | `"claude"` | `providers` | Who implements. |
 | `dev.fallback` | both | `"claude-sonnet-5-6"` | `providers` | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | both | `null` | `providers` | Copilot model for implementation. |
-| `dev.kimi.model` | both | `null` | `providers` | Kimi Code model id for implementation, as `qa.kimi.model`. |
+| `dev.kimi.model` | both | `null` | `providers` | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `dev.roles` | both | `{}` | `providers` | Per-role dev pins, as `qa.roles`. |
 | `secondOpinion.provider` | both | `"none"` | `providers` | Second-opinion provider for plans; `none` is off. |
 | `secondOpinion.mode` | both | `"cli"` | `providers` | How the second opinion is reached. |

@@ -220,7 +220,7 @@
       "valuesByOs": null,
       "type": "string or null",
       "source": "commands/review.md",
-      "summary": "Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default.",
+      "summary": "Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the `dev` keys.",
       "since": "1.0.39",
       "blank": {
         "repo": "included",
@@ -373,7 +373,7 @@
       "valuesByOs": null,
       "type": "string or null",
       "source": "skills/crew-providers/SKILL.md",
-      "summary": "Kimi Code model id for implementation, as `qa.kimi.model`.",
+      "summary": "Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`.",
       "since": "1.0.39",
       "blank": {
         "repo": "included",

@@ -508,8 +508,12 @@ ships pinned, so every agent stays on Claude until you write one
 `explorer` and `researcher` joined `crew_state.DEV_ROLE_KINDS` so `/crew:model`
 lists them. `security` is in `crew_state.REVIEWING_DEV_ROLES`: unlike every
 other `dev` role it is judged against the author families, so a pin in the
-family that wrote the change is BARRED, as a `qa` pin is. See the crew README,
-"Agents on Kimi".
+family that wrote the change is BARRED, as a `qa` pin is. A Kimi `security`
+pin with no model (none on the pin or in `dev.kimi.model`) requests `k3.1-pro`;
+`explorer` and `researcher` keep the CLI's default. A `security` run whose
+session log shows another requested model, or none, is `model-unconfirmed` and
+Claude reviews; the server's own substitution cannot be detected. See the crew
+README, "Agents on Kimi".
 
 ### `qa.fallback` / `dev.fallback` run on their own family's provider (L-0712)
 

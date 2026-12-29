@@ -237,4 +237,5 @@ A `dev.roles.explorer` or `dev.roles.researcher` pin to kimi `k3`, or a
 `kimi_probe`'s probe, a read-only agent file per role and the review's tree
 fingerprint, and answers `KIMI OK`, `KIMI UNAVAILABLE: <state>` (the agent falls
 back to Claude and says so) or `KIMI CHANGED THE TREE` (it stops). `security` is
-family-guarded like a QA pin. See crew's README, "Agents on Kimi".
+family-guarded like a QA pin, and also answers `model-unconfirmed` when the session log does not show
+the requested model (the server's own model cannot be detected). See crew's README, "Agents on Kimi".
