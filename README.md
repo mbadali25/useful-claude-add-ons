@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
 - Crew 2.0.133 - `/crew:upgrade` removed. The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub.
-- **crew 2.0.130**: The Kimi security review checks which model was requested. A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

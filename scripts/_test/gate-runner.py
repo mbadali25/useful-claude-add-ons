@@ -2045,7 +2045,7 @@ def case_map_commands_use_the_gate_venv(tmp: str) -> None:
 
 
 def case_no_step_launches_pwsh_directly(tmp: str) -> None:
-    """T-0506: every pwsh a step starts goes through scripts/pwsh-isolated.sh,
+    """T-0506: every pwsh a step starts goes through scripts/pwsh_isolated.py,
     which gives it a private startup-profile cache."""
     del tmp
     runner = load_runner()
@@ -2053,11 +2053,11 @@ def case_no_step_launches_pwsh_directly(tmp: str) -> None:
               ("pwsh", "pwsh.exe")]
     expect(not direct, f"steps start pwsh directly: {direct}")
     step = next(s for s in runner.TABLE if s.name == "check-powershell")
-    expect(tuple(step.argv) == ("bash", "scripts/pwsh-isolated.sh", "-NoProfile", "-File",
+    expect(tuple(step.argv) == (runner.PY, "scripts/pwsh_isolated.py", "-NoProfile", "-File",
                                 "scripts/check-powershell.ps1"), f"check-powershell argv {step.argv}")
     # The launcher resolves pwsh ($PWSH, pwsh.exe, install paths) and exits 77
     # when none runs; a bare-PATH `pwsh` need would SKIP before it could.
-    expect("bash" in step.needs and "pwsh" not in step.needs,
+    expect("pwsh" not in step.needs,
            f"check-powershell needs {step.needs}")
     expect(tuple(step.ci) == (("marketplace.yml", "./scripts/check-powershell.ps1"),),
            f"check-powershell ci {step.ci}")
