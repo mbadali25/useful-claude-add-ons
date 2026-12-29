@@ -575,7 +575,7 @@ gets no refusal the ordinary reading does not give), mutations `plugin/crew/test
 `cloud_guard.scan` hands each PowerShell statement to `_ps_wrapped_findings` before the assignment
 handler: `_ps_wrapped_command` picks the command word of a bare `$x =` or `.` statement, and only
 destructive findings are added, under `_ADDED` so `evaluate` still takes the stricter verdict.
-`git` is not read this way. Suite `plugin/crew/tests/test_cloud_guard_assigned.py`, mutations
+Suite `plugin/crew/tests/test_cloud_guard_assigned.py`, mutations
 `plugin/crew/tests/cloud_assign_mutations.py`.
 
 **Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**

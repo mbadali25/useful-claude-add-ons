@@ -64,11 +64,9 @@ below: it makes the line one crew could not tell.
 
 In PowerShell, a command whose output is assigned (`$x = `, `$env:X = `, `+=`, a
 typed or chained assignment) or that is dot-sourced (`. az ...`) is judged for the
-`cloudDestructive`, `sqlDestructive` and `adminMerge` rows, with its help,
-dry-run and `-WhatIf` forms allowed. `git`, assignment to a property, an index or
-several variables, and a command reached through `return` or `cmd /c` are not
-read this way. The AWS global flag `--cli-error-format` may stand before the
-service.
+`cloudDestructive`, `sqlDestructive` and `adminMerge` rows, with each tool's own
+help and preview forms allowed. The AWS global flag `--cli-error-format` may
+stand before the service.
 
 The list is not every way to destroy something. Not judged: other AWS PowerShell
 `Remove-*` cmdlets, other `deregister-*`/`release-*` operations, and the

@@ -61,8 +61,8 @@ listed in `docs/crew/reference/11-configuration-reference.md`;
 `guards.sqlDestructive` for `DROP`/`TRUNCATE` sent to `psql`, `mysql`, `sqlcmd`,
 `sqlite3` or `Invoke-Sqlcmd`; `guards.terraformApply` for `terraform`/`tofu`
 `apply`/`destroy`; `guards.forcePush` and `guards.adminMerge` for git and gh.
-In PowerShell an assigned (`$x = ...`) or dot-sourced call is judged too, `git`
-excepted.
+In PowerShell an assigned (`$x = ...`) or dot-sourced cloud or database call is
+judged too.
 `ask` prompts; `allow` lets it through and logs it — except that since crew
 1.0.42 a terraform destroy (or an apply of a plan crew cannot read) asks even
 under `allow`, and `environments.*` lets non-production applies run unattended

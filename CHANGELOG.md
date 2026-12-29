@@ -51,13 +51,14 @@ read entries under any `## [` heading.
 - crew 2.0.116: re-bump only - 2.0.117 follows merging main (crew 2.0.114)
 - crew 2.0.117: re-bump only - 2.0.118 follows review fixes (guard unchanged from main)
 - crew 2.0.116: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.120 after merging main.
-- crew 2.0.119: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.120 after a line-count correction in BUDGETS.md.
+- crew 2.0.119: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a line-count correction in BUDGETS.md.
+- crew 2.0.120: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a documentation wording change.
 
-### Changed - crew 2.0.120: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
+### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 
 - **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
 - The AWS global flag `--cli-error-format` and its value may stand before the service name.
-- Read-only calls, quoted and commented text, dot-sourced scripts and help, dry-run and `-WhatIf` forms are not held. `git` is not read this way. The shapes are listed in `docs/crew/reference/11-configuration-reference.md`.
+- Read-only calls, quoted and commented text, dot-sourced scripts and each tool's own help and preview forms are not held. See `docs/crew/reference/11-configuration-reference.md`.
 
 ### Added - crew 2.0.118 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
 
