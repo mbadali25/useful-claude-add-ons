@@ -157,8 +157,8 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   `verify-gate.sh` and `verify_fingerprint.py` to `test_worktree_config_shell.py`; `promote-gate.ps1` is the one `.ps1` it
   still lists (the others were deleted).
 - `powershell-lint` (index 26, the only rule with an `agents` key, `["powershell-security-hardening"]`) runs
-  `sh scripts/pwsh-isolated.sh -NoProfile -File ./scripts/check-powershell.ps1`. `scripts/pwsh-isolated.sh` resolves
-  pwsh from `$PWSH`, then `pwsh`, `pwsh.exe` and the four known Windows install paths (header `:12-13`) and starts it on a
+  `python3 scripts/pwsh_isolated.py -NoProfile -File ./scripts/check-powershell.ps1`. `scripts/pwsh_isolated.py` resolves
+  pwsh from `$PWSH`, then `pwsh`, `pwsh.exe` and the four known Windows install paths (header items 1-6) and starts it on a
   private profile cache, so the "never a bare `pwsh`" landmine is handled in that script, not in an `sh -c` probe in the
   rule. `python-lint` and `mcp-servers` still wrap their command in an `sh -c` tool-presence probe that exits 77 (SKIP)
   when `ruff`, `pylint` or `npm` is absent.
@@ -488,7 +488,7 @@ shell,standards,stop_budget,ticket_state,tooling,tracker,train,wave,webtest}.py`
 
 ## Calls out to
 
-- `pwsh` - resolved by `scripts/pwsh-isolated.sh` (`$PWSH`, `pwsh`, `pwsh.exe`, then absolute locations), never a bare `pwsh`,
+- `pwsh` - resolved by `scripts/pwsh_isolated.py` (`$PWSH`, `pwsh`, `pwsh.exe`, then absolute locations), never a bare `pwsh`,
   per CLAUDE.md's landmine about Git Bash's PATH; the `powershell-lint` rule calls it.
 - `bash` on Windows - `verify-gate.sh` runs under Git Bash (the `Resolve-CrewBash` refusal in the deleted `.ps1` went with it).
 - `ruff` / `pylint` / `npm` / `mmdc` - behind tool-presence probes that exit 77 (SKIP) when the tool is absent.

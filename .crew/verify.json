@@ -600,10 +600,10 @@
 
     { "id": "powershell-lint", "paths": ["**/*.ps1", "**/*.psm1"],
       "seconds": 5,
-      "run": ["sh scripts/pwsh-isolated.sh -NoProfile -File ./scripts/check-powershell.ps1"],
+      "run": ["python3 scripts/pwsh_isolated.py -NoProfile -File ./scripts/check-powershell.ps1"],
       "agents": ["powershell-security-hardening"],
       "reach": "local",
-      "why": "T-0506: pwsh starts through scripts/pwsh-isolated.sh, which resolves it in the same order this rule's old inline sh -c loop did ($PWSH, pwsh, pwsh.exe, the four Windows paths), prints the same TOOL MISSING line and exits 77 when none... Full rationale: docs/crew/verify-rationale.md#powershell-lint" },
+      "why": "T-0506: pwsh starts through scripts/pwsh_isolated.py, which resolves it in the same order this rule's old inline sh -c loop did ($PWSH, pwsh, pwsh.exe, the four Windows paths), prints the same TOOL MISSING line and exits 77 when none... Full rationale: docs/crew/verify-rationale.md#powershell-lint" },
 
     { "id": "python-lint", "paths": ["**/*.py", ".pylintrc", "ruff.toml"],
       "seconds": 38,

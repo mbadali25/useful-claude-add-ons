@@ -128,7 +128,7 @@ run "crew-setup: CLAUDE.md placeholder count" 60 \
 if [ -n "$PWSH" ]; then
   # Through the launcher: a private startup-profile cache per pwsh (T-0506), and a
   # timeout's TERM reaches pwsh through it.
-  run "powershell: tracked (CI mode)" 120 env PWSH="$PWSH" sh scripts/pwsh-isolated.sh \
+  run "powershell: tracked (CI mode)" 120 env PWSH="$PWSH" "$PY" scripts/pwsh_isolated.py \
     -NoProfile -File scripts/check-powershell.ps1
   # Process-substitution redirect, not a pipe: `git ls-files | while read` runs the
   # loop body in a subshell, so a failure `run` records inside it (PASS/FAIL are
@@ -137,7 +137,7 @@ if [ -n "$PWSH" ]; then
   # this shell.
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    run "powershell: untracked $f" 60 env PWSH="$PWSH" sh scripts/pwsh-isolated.sh \
+    run "powershell: untracked $f" 60 env PWSH="$PWSH" "$PY" scripts/pwsh_isolated.py \
       -NoProfile -File scripts/check-powershell.ps1 -Path "$f"
   done < <(git ls-files -o --exclude-standard '*.ps1' '*.psm1')
 else
