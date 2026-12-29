@@ -344,7 +344,7 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
-### crew 2.0.122 - `/crew:upgrade` removed (CLDDEV-394)
+### crew 2.0.123 - `/crew:upgrade` removed (CLDDEV-394)
 
 - The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub. `/crew:migrate`
   upgrades a pre-0.20 `.crew/config.json` in the same run. crew now ships 39 commands.
