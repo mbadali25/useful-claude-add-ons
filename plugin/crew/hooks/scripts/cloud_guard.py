@@ -145,6 +145,7 @@ from crew_guards import _AWK_NAMES_RE
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
     wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest, sed_executes
+from crew_lookup_feed import fed_lookup
 from crew_dispatch import DEPLOY_RULE, ENV_NONPROD, ENV_PROD, ENV_UNKNOWN, ENV_UNLISTED, dispatch_answer, \
     dispatch_gate, dispatch_text, fed_dispatch, judge_dispatch
 
@@ -3303,9 +3304,11 @@ def _literal_gate(shell, text):
         found = ps_trigger(_ps_normalise(text)[0], GATE_HELPERS)
     else:
         found = command_trigger(text, GATE_HELPERS)
-    if found is None:
-        return None
-    named, unseen = found
+    return None if found is None else _gate_finding(shell, text, *found)
+
+
+def _gate_finding(shell, text, named, unseen):
+    """The could-not-tell finding for what a gate reading found, or None."""
     word = None if isinstance(unseen, InterpreterReason) else first_non_literal(text, shell)
     if word is not None:
         shown = word if len(word) <= 40 else word[:37] + "..."
@@ -3532,6 +3535,11 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # identity row it replaces would only say the same thing twice.
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
         findings.extend(found)
+    if depth == 0 and shell == "bash" and gated is None:
+        # CLDDEV-395. Last, so what the lexer found is already in hand.
+        named = fed_lookup(text)
+        if named is not None:
+            findings.append(_gate_finding(shell, text, named, "a shell reads the path it looked up"))
     if depth == 0:  # the dispatch grammar, on the raw line (T-0009)
         _READING["left"] = float("inf")
         cnt = dispatch_gate(whole, shell, (ctx or {}).get("dispatch") or {},

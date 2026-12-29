@@ -447,7 +447,8 @@ def _find_reads(args):
 
 
 def _sort_reads(args):
-    return not _bare_variable(args) and _no_bare_wildcard(args) and all(_SORT_RE.fullmatch(_bare_value(arg)) for arg in args)
+    return (not _bare_variable(args) and _no_bare_wildcard(args)
+            and all(_SORT_RE.fullmatch(_bare_value(arg)) for arg in args))
 
 
 def _column_reads(args):

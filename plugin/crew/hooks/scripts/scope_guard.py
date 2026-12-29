@@ -2916,9 +2916,7 @@ def _config_read_only(written, tool):
 
 def _machine_config_refusal(command, written, tool, cwd):
     """`_AUTO_REFUSAL` when a reading, also unquoted or joined, may change the machine config, or None."""
-    # PowerShell that only reads and prints (CLDDEV-370): its search text is not a change.
-    # The cheap test first: `_as_written` reads the whole command again.
-    if tool == "PowerShell" and scope_data.ps_only_reads(command) and _as_written(command, written):
+    if tool == "PowerShell" and scope_data.ps_only_reads(command) and _as_written(command, written):  # CLDDEV-370
         return None
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
