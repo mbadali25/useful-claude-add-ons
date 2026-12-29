@@ -40,7 +40,9 @@ or empty. Record the result in `.crew/config.json`:
 
 **You no longer have to remember to re-detect.** A `SessionStart` hook
 (`hooks/scripts/platform-sync.sh`, delegating to `crew_platform.py`)
-does it on every session start and repairs the block in place. `.crew/config.json`
+does it on every session start and repairs the block in place. On Windows
+under Git Bash the hook dispatcher runs `crew_platform.py` itself, without the
+`.sh` wrapper (CLDDEV-335; `CREW_HOOK_DIRECT=0` takes the wrapper route). `.crew/config.json`
 is machine-local - the policy is `.crew/*` ignored with a named un-ignore list of
 `codemap/`, `endpoints.json` and `verify.json`, and the config is not on it - so
 the block is never wrong because it travelled. It goes wrong in place: the same

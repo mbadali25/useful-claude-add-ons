@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- The cloud environment setup script is Python. The cloud environment setup script's logic is Python; the environment setting that runs it does not change.
-- The pwsh private-cache launcher is Python. `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`.
+- Crew 2.0.138 - the notify and platform skill text names the direct route. The notification and platform setup skills now say how Windows starts these two hooks.
+- Crew 2.0.136 - the Notification hook and platform sync start Python directly on Windows. On Windows a crew notification starts one Git Bash fewer: the launcher `bash crew-hook.sh Notification` still runs, the second one for the `notify.sh` wrapper is gone.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

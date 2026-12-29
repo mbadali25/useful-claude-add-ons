@@ -67,7 +67,13 @@ RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh",
 #   args     argv between the module and the row's extra args
 #   accept   exit codes the wrapper passes through as they are
 #   env      what the wrapper sets for the child
+# CLDDEV-335 adds the two session hooks that decide nothing, so neither is rerun once its python has started (a
+# second notify run could send the ping twice; a second platform-sync finds its once-per-session claim taken and
+# hides the failure). platform-sync.sh `exec`s python, so every exit is its own (ANY_EXIT); notify.sh ends `exit 0`
+# whatever python said (ENDS_ZERO). Only a launch that failed goes to their wrappers.
 Direct = namedtuple("Direct", "module args accept env")
+ANY_EXIT = range(-(1 << 32), 1 << 32)
+ENDS_ZERO = frozenset({"notify.sh"})
 _UTF8 = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 DIRECT = {
     "scope-guard.sh": Direct("scope_guard.py", (), (0, 2), _UTF8),
@@ -80,6 +86,8 @@ DIRECT = {
     # The Stop completion audit (crew 1.3.99): Git Bash's 15-20 forks cost 40-50 s on a loaded Windows host for a
     # decision python reaches in 0.2-0.6 s. The wrapper's blocked-once marker is kept by `_audit_marker_clear`.
     "completion-audit.sh": Direct("completion_audit.py", (), (0, 2), _UTF8),
+    "platform-sync.sh": Direct("crew_platform.py", (), ANY_EXIT, {}),
+    "notify.sh": Direct("crew_notify.py", ("entry",), ANY_EXIT, {}),
 }
 GIT_PROBE_SECONDS = 5
 
@@ -608,6 +616,12 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
             return got
         cwd, extra, suffix, args = got
         stdin = raw + suffix
+    if argv[0] == "platform-sync.sh" and not env.get("MSYSTEM"):
+        return None  # crew_platform reads MSYSTEM, which Git Bash sets for the wrapper's python
+    if argv[0] == "notify.sh" and env.get("CLAUDE_PROJECT_DIR"):
+        cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh's `cd`; a directory it cannot enter is its own exit 0
+        if not os.path.isdir(cwd):
+            return None
     command = [executable, module, *args, *argv[1:]]
     return command, dict(env, **spec.env, **extra), cwd, stdin, spec.accept
 
@@ -999,6 +1013,8 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                 res["fell_back"] = said
             elif argv[0] == "completion-audit.sh" and not res["timed_out"]:
                 _audit_marker_clear(raw, env)  # python reached a verdict: the next failure to run starts afresh
+            elif argv[0] in ENDS_ZERO and not res["timed_out"]:
+                res["exit"] = 0
         else:
             res = run_wrapper(row, argv, own)
         res["start_ms"], res["end_ms"] = started, now_ms()
