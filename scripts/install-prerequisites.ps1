@@ -33,6 +33,9 @@ Run from an elevated (Administrator) PowerShell prompt for the full setup:
 If run from a non-elevated prompt, Chocolatey and the Chocolatey packages
 (git/awscli/nodejs/python) are skipped - everything else still runs.
 
+Python and Rust are both required: every run that installs anything checks for them,
+installs what is missing with winget (no elevation needed), and stops if it cannot.
+
 Common switches:
     -All                select every menu item, no prompt
     -Select '1,3,7-9'   select these menu items, no prompt (also accepts keys:
@@ -2214,6 +2217,179 @@ if ((Test-Selected 'prereqs') -and $script:IsElevated) {
     }
 }
 
+# --- 1b. Python and Rust, both required --------------------------------------
+# Not a menu row: every run that installs anything needs both, so this runs whatever was
+# selected, and the run stops here when either cannot be provided. What is already there
+# is only reported. Everything comes from winget, or Chocolatey in an elevated prompt
+# (rustup then fetches the toolchain itself, checked against its own manifest); no
+# download is piped into a shell. The .sh has the same steps in the same order with the
+# same wording.
+$script:RequiredPython = '3.6'
+$script:RequiredRust = '1.85'      # the first release that builds edition 2024
+$script:RustToolchain = '1.101.0'  # the channel in rust/crew-hook/rust-toolchain.toml
+$script:LinkerNote = ''
+
+function Invoke-Probe {
+    # What the command printed, or $null when it is missing, does not start or exits
+    # non-zero. EAP is local: 5.1 turns redirected stderr into an error under 'Stop'.
+    param([string]$Name, [string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return $null }
+    try {
+        $out = & $cmd.Source @Arguments 2>$null
+        if ($LASTEXITCODE -eq 0) { return "$out".Trim() }
+    } catch {
+        return $null
+    }
+    return $null
+}
+
+function Test-VersionAtLeast {
+    # Anything that is not a version is not new enough.
+    param([string]$Version, [string]$Minimum)
+    if ($Version -notmatch '^(\d+\.\d+)') { return $false }
+    return ([version]$Matches[1] -ge [version]$Minimum)
+}
+
+function Get-WorkingPython {
+    # Runs each candidate: the Microsoft Store puts a 'python' on PATH that is not one.
+    foreach ($name in 'python3', 'python', 'py') {
+        $ver = Invoke-Probe $name @('-I', '-c', "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        if (Test-VersionAtLeast $ver $script:RequiredPython) { return "$name $ver" }
+    }
+    return $null
+}
+
+function Install-RequiredPackage {
+    # Tries winget, then Chocolatey where elevated, until $Ready answers. The exit codes
+    # are not trusted: winget's "already installed" is non-zero.
+    param([string]$WingetId, [string[]]$WingetExtra, [string]$ChocoName, [scriptblock]$Ready)
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Step "Installing with winget: $WingetId"
+        winget install --id $WingetId --exact --source winget --silent `
+            --accept-package-agreements --accept-source-agreements @WingetExtra | Out-Host
+        Sync-SessionEnvironment
+        if (& $Ready) { return }
+    }
+    if ($script:IsElevated -and (Get-Command choco -ErrorAction SilentlyContinue)) {
+        Write-Step "Installing with choco: $ChocoName"
+        choco install $ChocoName -y --no-progress | Out-Host
+        Sync-SessionEnvironment
+    }
+}
+
+function Confirm-RequiredPython {
+    $found = Get-WorkingPython
+    if ($found) { Write-Skip "Python already installed ($found)"; return }
+    # --scope user: no Administrator needed.
+    Install-RequiredPackage 'Python.Python.3.13' @('--scope', 'user') 'python' { Get-WorkingPython }
+    $found = Get-WorkingPython
+    if (-not $found) {
+        throw "no Python $script:RequiredPython or later runs after trying to install it with winget or an elevated Chocolatey. Install it yourself from https://www.python.org/downloads/."
+    }
+    $script:Summary.Installed++
+    Write-Ok "Python installed ($found)"
+}
+
+function Add-RustToPath {
+    # rustup's own directory may not be on this session's PATH yet. rustup's installer
+    # writes it to the User PATH itself.
+    if (Get-Command rustup, rustc, cargo -CommandType Application -ErrorAction SilentlyContinue) { return }
+    $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+    $bin = Join-Path $cargoHome 'bin'
+    if (Test-Path $bin) { $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH }
+}
+
+function Get-RustVersion {
+    # Both have to run: rustup's proxies are on PATH even when no toolchain is installed.
+    if ($null -eq (Invoke-Probe 'cargo' @('--version'))) { return $null }
+    if ((Invoke-Probe 'rustc' @('--version')) -match '^rustc (\S+)') { return $Matches[1] }
+    return $null
+}
+
+function Get-WorkingRust {
+    Add-RustToPath
+    $ver = Get-RustVersion
+    if (Test-VersionAtLeast $ver $script:RequiredRust) { return $ver }
+    # An older default is the user's choice; the toolchain this repo pins is enough.
+    if ($null -ne (Invoke-Probe 'rustup' @('run', $script:RustToolchain, 'cargo', '--version'))) {
+        return "$script:RustToolchain, a rustup toolchain that is not the default"
+    }
+    return $null
+}
+
+function Confirm-RequiredRust {
+    $found = Get-WorkingRust
+    if ($found) { Write-Skip "Rust already installed ($found)"; return }
+    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        if (Get-Command rustc, cargo -CommandType Application -ErrorAction SilentlyContinue) {
+            $ver = Get-RustVersion
+            if (-not $ver) { $ver = 'could not tell' }
+            throw "a Rust that rustup does not manage is installed (version: $ver) and is not a working $script:RequiredRust or later. This script does not replace it: update it, or remove it, and re-run."
+        }
+        Install-RequiredPackage 'Rustlang.Rustup' @() 'rustup.install' { Get-WorkingRust }
+        $found = Get-WorkingRust
+    }
+    if (-not $found -and (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        # rustup reports progress on stderr, which 'Stop' must not turn into a failure.
+        $ErrorActionPreference = 'Continue'
+        rustup toolchain install $script:RustToolchain --profile minimal | Out-Host
+        # Only where there is no default that runs: an existing default is left alone.
+        if (-not (Get-RustVersion)) { rustup default $script:RustToolchain | Out-Host }
+        $ErrorActionPreference = 'Stop'
+        $found = Get-WorkingRust
+    }
+    if (-not $found) {
+        throw "no Rust $script:RequiredRust or later runs after trying to install it with winget or an elevated Chocolatey. Install it yourself from https://rustup.rs."
+    }
+    $script:Summary.Installed++
+    Write-Ok "Rust installed ($found)"
+}
+
+function Get-VsWherePath {
+    # Every Visual Studio and Build Tools installer puts it here.
+    return "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+}
+
+function Confirm-RustLinker {
+    # Never stops the run, and never installs: the C++ build tools are a multi-gigabyte
+    # machine-wide install that needs Administrator, so that is the user's to start.
+    $hostLine = Invoke-Probe 'rustc' @('-vV')
+    if ($hostLine -match 'windows-gnu') { Write-Skip "C linker comes with this Rust (a windows-gnu toolchain)"; return }
+    $component = if ($hostLine -match 'host: aarch64') { 'ARM64' } else { 'x86.x64' }
+    $state = 'were not found'
+    $vswhere = Get-VsWherePath
+    if (Test-Path $vswhere) {
+        $where = Invoke-Probe $vswhere @('-products', '*', '-latest', '-property', 'installationPath',
+            '-requires', "Microsoft.VisualStudio.Component.VC.Tools.$component")
+        if ($where) { Write-Skip "C linker already installed ($where)"; return }
+        if ($null -eq $where) { $state = 'could not be checked (vswhere failed)' }
+    }
+    $script:LinkerNote = "Rust may not be able to build anything yet: the Microsoft C++ build tools $state. This script does not install them (they need Administrator). From an elevated prompt: winget install --id Microsoft.VisualStudio.BuildTools --exact --source winget --override '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'"
+    Write-Warn2 $script:LinkerNote
+}
+
+# The calls. scripts/_test/installer-requirements.py runs this whole section.
+# Missing until a step has shown otherwise.
+$script:MissingRequired = @('Python', 'Rust')
+Invoke-Step "Required: Python $script:RequiredPython or later" {
+    Confirm-RequiredPython
+    $script:MissingRequired = @($script:MissingRequired | Where-Object { $_ -ne 'Python' })
+}
+Invoke-Step "Required: Rust $script:RequiredRust or later" {
+    Confirm-RequiredRust
+    $script:MissingRequired = @($script:MissingRequired | Where-Object { $_ -ne 'Rust' })
+}
+if ($script:MissingRequired.Count -gt 0) {
+    # Every exit path has to hand the caller's shell back (see the note at the top).
+    # 'throw', not 'exit': under 'irm | iex' an exit would close the user's window.
+    $ErrorActionPreference = $script:PreviousErrorActionPreference
+    throw "Stopping: Python and Rust are both required. Missing: $($script:MissingRequired -join ' '). Nothing after this step was installed. Install what is missing and re-run."
+    return  # 'throw' alone goes on when the caller's preference is SilentlyContinue
+}
+Invoke-Step "Required: a C linker for Rust" { Confirm-RustLinker }
+
 # --- 2. Claude Code CLI ------------------------------------------------------
 if (Test-Selected 'cli') {
     Invoke-Step "Install Claude Code CLI" {
@@ -3723,6 +3899,7 @@ if ($script:FailedSteps.Count -eq 0) {
     $script:FailedSteps | ForEach-Object { Write-Host "  - $_" -ForegroundColor Yellow }
     Write-Host "Re-run this script after resolving the above; earlier successful steps are safe to repeat." -ForegroundColor Yellow
 }
+if ($script:LinkerNote) { Write-Warn2 $script:LinkerNote }
 
 # Hand the caller's shell back the way we found it (see the note at the top).
 $ErrorActionPreference = $script:PreviousErrorActionPreference

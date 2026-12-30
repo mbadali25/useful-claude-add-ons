@@ -12,10 +12,11 @@ longer be forced to one shell or pinned to a distro), prints one
 there. Off Windows (Linux, macOS, or inside a WSL session) nothing here probes,
 prints or spawns anything extra: `run` is exactly `bash -c <command>`.
 
-No hook calls this module, and none may: a SessionStart hook must answer fast
-on every machine, and `wsl.exe` can take seconds to start a stopped VM. Crew's
-own record-writing jobs (`verify-gate.sh --all`, gate records, review ledgers)
-are never routed through it either.
+Hooks use this module only to find a shell (`resolve_gitbash`, `resolve_pwsh`
+and the last known good Git Bash). No hook may call `probe`, `measure` or `run`:
+a SessionStart hook must answer fast on every machine, and `wsl.exe` can take
+seconds to start a stopped VM. Crew's own record-writing jobs (`verify-gate.sh
+--all`, gate records, review ledgers) are never routed through it either.
 
 Standard library only. No crew module is imported at import time; `crew_state`
 is imported where it is used.

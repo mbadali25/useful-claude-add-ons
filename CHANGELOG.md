@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
 - crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
@@ -74,12 +75,25 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### `crew 2.0.243`: the scope guard closes two Windows gaps
+### `crew 2.0.244`: the scope guard closes two Windows gaps
 
 - **Summary.** On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
 - **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.
 - **Behaviour change.** `S=; cp -r home "$S/"` is refused on Windows, as it already was on Linux and as `cp -r home /` already was everywhere. So is an unpack there. A copy of one file that is not the config is still allowed.
 - Nothing that was refused is allowed now. No config key.
+
+### `crew 2.0.243`: auto-resume starts its sender without a shell (CLDDEV-335)
+
+- **Summary.** On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
+- `crew_context.py` runs `crew_auto_clear.py` directly instead of `bash auto-clear.sh --resume`. On Windows the hook
+  starts with no Git Bash, so a bare `bash` could be missing or WSL's, and the resume notice or refusal was lost.
+- A sender that does not run through is logged and said in the context, in the words `auto-clear.sh` uses.
+- `auto-clear.sh` is unchanged and stays. The module docstrings of the handoff reader, writer and sender now say who
+  runs them. No hook table change.
+- crew 2.0.201: re-bump only - 2.0.218 follows the merge of main at 2.0.193 (CLDDEV-335)
+- crew 2.0.218: re-bump only - 2.0.220 follows a test's line reference to `crew_shell.py` (CLDDEV-335)
+- crew 2.0.220: re-bump only - 2.0.238 follows the merge of main at 2.0.233 (CLDDEV-335)
+- crew 2.0.238: re-bump only - main was merged after this number was set, so this ships as 2.0.243 (CLDDEV-335)
 
 ### `crew 2.0.241`: the promote gate lets you install Python (CLDDEV-338)
 

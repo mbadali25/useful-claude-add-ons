@@ -173,6 +173,12 @@
       "reach": "local",
       "why": "CLDDEV-336: the shared Python reading of installed marketplaces and plugins must answer what both shipped installers' detection functions answer. claude is a stub; nothing is installed. See docs/crew/verify-rationale.md#installer-state" },
 
+    { "id": "installer-requirements", "paths": ["scripts/install-prerequisites.sh", "scripts/install-prerequisites.ps1", "scripts/_test/installer-requirements.py", "rust/crew-hook/rust-toolchain.toml"],
+      "seconds": 80,
+      "run": ["python3 scripts/_test/installer-requirements.py"],
+      "reach": "local",
+      "why": "CLDDEV-336: both installers must install a missing Python or Rust, or stop. The suite runs that section of each against stand-ins; nothing is installed. See docs/crew/verify-rationale.md#installer-requirements" },
+
     { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
       "seconds": 175,
       "run": ["python3 scripts/check-marketplace.py --pending-bump",
