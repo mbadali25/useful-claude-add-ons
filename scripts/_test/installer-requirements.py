@@ -460,16 +460,26 @@ def shells():
 
 def pair_problems():
     """What has to be equal in the two scripts, read from their text."""
+    unread = []
+
+    def find(pattern, text, what):
+        match = re.search(pattern, text, re.M)
+        if match:
+            return match.group(match.lastindex or 0)
+        unread.append(f"{what} was not found")
+        return ""
+
     names = {"sh": ("REQUIRED_PYTHON", "REQUIRED_RUST", "RUST_TOOLCHAIN", "RUSTUP_VERSION"),
              "ps1": (r"\$script:RequiredPython", r"\$script:RequiredRust", r"\$script:RustToolchain",
                      r"\$script:RustupVersion")}
     values, titles, stops = {}, {}, {}
     for style in ("sh", "ps1"):
         text = section(style)
-        values[style] = [re.search(rf"^{name} ?= ?[\"']([^\"']+)", text, re.M).group(1) for name in names[style]]
+        values[style] = [find(rf"^{name} ?= ?[\"']([^\"']+)", text, f"{name.lstrip(chr(92))} in the .{style}")
+                         for name in names[style]]
         titles[style] = [title.split(" $")[0] for title in
                          re.findall(r'^(?:run_step|Invoke-Step) "([^"]+)"', text, re.M)]
-        stop = re.search(r"Stopping: .*? re-run\.", text).group(0)
+        stop = find(r"Stopping: .*? re-run\.", text, f"the stop message in the .{style}")
         stops[style] = re.sub(r"%s|\$\(.*?\)(?=\. Nothing)", "<names>", stop)
     problems = [f"the pair differs in its {what}: {both}" for what, both in
                 (("versions", values), ("step titles", titles), ("stop message", stops))
@@ -481,10 +491,10 @@ def pair_problems():
     if pinned != PINS or f"/{values['sh'][3]}/" not in ARCHIVE:
         problems.append(f"the rustup pins are not the ones this suite expects: {values['sh'][3]} {pinned}")
     with open(TOOLCHAIN, encoding="utf-8") as handle:
-        channel = re.search(r'^channel = "([^"]+)"', handle.read(), re.M).group(1)
+        channel = find(r'^channel = "([^"]+)"', handle.read(), "the channel in rust-toolchain.toml")
     if values["sh"][2] != channel:
         problems.append(f"the toolchain is {values['sh'][2]} but rust-toolchain.toml pins {channel}")
-    return problems
+    return unread + problems
 
 
 def main():
