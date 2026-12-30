@@ -74,6 +74,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
+### `crew 2.0.198`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
+
+- Tests only. Each test of `promote-gate.ps1` gains a successor that runs `_promote_gate.py --language powershell`,
+  apart from the cases listed in the pull request. Both gates stay and no behaviour changes.
+- Skips 2.0.187 to 2.0.197: open pull requests hold versions in that range.
+
 ### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
 
 - **Summary.** On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
