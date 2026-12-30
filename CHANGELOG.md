@@ -51,8 +51,24 @@ read entries under any `## [` heading.
 - crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
 - crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
-
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
+
+- crew 2.0.195: re-bump only - 2.0.197 follows a test fix (CLDDEV-338)
+
+- crew 2.0.197: re-bump only - 2.0.200 carries the review fixes (CLDDEV-338)
+
+- crew 2.0.200: re-bump only - 2.0.202 carries the owner's narrower rule (CLDDEV-338)
+
+- crew 2.0.202: re-bump only - 2.0.204 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+### `crew 2.0.204`: the promote gate asks for Python when none is installed (CLDDEV-338)
+
+- **Summary.** With no Python installed, the promote gate now makes no check, lets the command run and asks you to install Python.
+- **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, `promote-gate.sh` exits 0 and names
+  winget, apt, dnf and brew on stderr.
+- Nothing is run to decide this: any other file named like a Python, on `PATH` or in a standard install directory, counts as
+  installed. An installed Python that doesn't work is judged as before.
+- No config key.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
@@ -86,23 +102,6 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
-- crew 2.0.192: re-bump only - 2.0.195 follows the merge of main at 2.0.186 (CLDDEV-338)
-- crew 2.0.195: re-bump only - 2.0.197 follows a test fix (CLDDEV-338)
-
-- crew 2.0.197: re-bump only - 2.0.200 carries the review fixes (CLDDEV-338)
-
-- crew 2.0.200: re-bump only - 2.0.202 carries the owner's narrower rule (CLDDEV-338)
-
-- crew 2.0.202: re-bump only - 2.0.204 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
-
-### `crew 2.0.204`: the promote gate asks for Python when none is installed (CLDDEV-338)
-
-- **Summary.** With no Python installed, the promote gate now makes no check, lets the command run and asks you to install Python.
-- **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, `promote-gate.sh` exits 0 and names
-  winget, apt, dnf and brew on stderr.
-- Nothing is run to decide this: any other file named like a Python, on `PATH` or in a standard install directory, counts as
-  installed. An installed Python that doesn't work is judged as before.
-- No config key.
 
 ### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
 
