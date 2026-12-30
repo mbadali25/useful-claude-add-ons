@@ -51,6 +51,7 @@ read entries under any `## [` heading.
 - crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
 - crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
+
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
