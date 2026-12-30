@@ -673,72 +673,84 @@ def test_a_slow_first_git_probe_counts_against_the_deadline(tmp_path):
     assert _all_dead(pids)
 
 
-def _path_without_python(tmp_path):
+def _path_without_python(tmp_path, with_jq=True):
     """A PATH of symlinks to the tools the gate uses, with no python."""
     bin_dir = tmp_path / "nopy-bin"
     bin_dir.mkdir()
-    for tool in ["bash", "sh", "cat", "dirname", "git", "grep", "sed", "tr", "mkdir", "rm", "head",
-                 "tail", "cut", "date", "env", "uname", "basename", "sort", "od", "wc", "printf",
-                 "readlink", "realpath", "timeout", "sleep", "jq"]:
+    tools = ["bash", "sh", "cat", "dirname", "git", "grep", "sed", "tr", "mkdir", "rm", "head",
+             "tail", "cut", "date", "env", "uname", "basename", "sort", "od", "wc", "printf",
+             "readlink", "realpath", "timeout", "sleep"]
+    if with_jq:
+        tools.append("jq")
+    for tool in tools:
         found = shutil.which(tool)
         if found:
             (bin_dir / tool).symlink_to(found)
     return str(bin_dir)
 
 
-def _python_stubs(bin_dir, body):
-    for name in ("python3", "python", "py"):
-        stub = pathlib.Path(bin_dir) / name
-        stub.write_text("#!/bin/sh\n" + body, encoding="utf-8")
-        stub.chmod(0o755)
-
-
-_NO_PYTHON = "Python 3.8 or later is required"
-# What a PATH with no WORKING python holds: nothing, or something that answers and is no interpreter.
-_BROKEN_PYTHONS = {
-    "missing": None,
-    "store-stub": "echo 'Python was not found' >&2\nexit 49\n",
-    "exits-1": "exit 1\n",
-    "exits-2": "exit 2\n",
-    "says-nothing": "exit 0\n",
-}
+@_POSIX_ONLY
+@pytest.mark.parametrize("with_jq", [True, False])
+def test_sh_without_python_blocks_a_declared_deploy(with_jq, tmp_path):
+    if with_jq and shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
+    repo = Repo(tmp_path, SHA_MAP)
+    code, err, _ = run_gate("sh", repo, "deploy-dev --now",
+                            path=_path_without_python(tmp_path, with_jq))
+    assert code == 2, err
+    assert "no usable python" in err, err
 
 
 @_POSIX_ONLY
-@pytest.mark.parametrize("command", ["deploy-dev --now", "ls -la"])
-@pytest.mark.parametrize("state", sorted(_BROKEN_PYTHONS))
-def test_sh_without_a_working_python_allows_and_says_python_is_required(state, command, tmp_path):
-    """Owner decision 2026-12-29 (CLDDEV-338): crew does not run without python; it blocks nothing and says so."""
+def test_sh_without_python_passes_an_unrelated_command(tmp_path):
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
-    path = _path_without_python(tmp_path)
-    if _BROKEN_PYTHONS[state] is not None:
-        _python_stubs(path, _BROKEN_PYTHONS[state])
-    code, err, _ = run_gate("sh", repo, command, path=path)
+    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
-    assert _NO_PYTHON in err and "Install Python now" in err, err
-    assert "PROMOTION BLOCKED" not in err, err
-    assert repo.in_flight() is None
 
 
 @_POSIX_ONLY
-def test_sh_blocks_when_it_cannot_tell_whether_python_works(tmp_path):
-    """A python that never answers is "could not tell", never "no python"."""
+def test_sh_without_python_refuses_a_map_with_a_repeated_key(tmp_path):
+    """jq keeps only the last of two equal keys, so the first deploy would
+    never be scanned; python refuses such a map, and so does the fallback."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
-    path = _path_without_python(tmp_path)
-    _python_stubs(path, "exec sleep 60\n")
-    code, err, took = run_gate("sh", repo, "deploy-dev", path=path)
+    (repo.root / ".crew" / "verify.json").write_text(
+        '{"environments": {"development": {"deploy": "ship-it", "deploy": "other", '
+        '"rollback": "none", "rollbackReason": "x"}}}\n', encoding="utf-8")
+    _git(repo.root, "add", "-A")
+    _git(repo.root, "commit", "-q", "-m", "twin keys")
+    code, err, _ = run_gate("sh", repo, "ship-it", path=_path_without_python(tmp_path))
     assert code == 2, err
-    assert "could not tell whether python works" in err and _NO_PYTHON not in err, err
-    assert took < 20, took
+    assert "repeats a key" in err, err
 
 
 @_POSIX_ONLY
-def test_sh_with_a_working_python_still_blocks_and_does_not_ask_for_it(tmp_path):
-    """The control for the two above: the same map and command, judged."""
-    repo = Repo(tmp_path, REVIEW_MAP)
-    code, err, _ = run_gate("sh", repo, "deploy-dev")
+def test_sh_without_python_sees_a_match_after_a_newline_only_value(tmp_path):
+    """A value of only newlines matched first and was stripped to nothing by
+    $(...), which read as "no match" (L-0703 review r1)."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
+    repo = Repo(tmp_path, {"environments": {"development": {
+        "note": "\n", "deploy": "deploy-dev", **_ROLLBACK, **_OPT_OUT}}})
+    code, err, _ = run_gate("sh", repo, "x\ndeploy-dev", path=_path_without_python(tmp_path))
     assert code == 2, err
-    assert _NO_PYTHON not in err, err
+
+
+@_POSIX_ONLY
+def test_sh_without_python_blocks_when_jq_stalls(tmp_path):
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
+    repo = Repo(tmp_path, SHA_MAP)
+    bin_dir = pathlib.Path(_path_without_python(tmp_path))
+    (bin_dir / "jq").unlink()
+    (bin_dir / "jq").write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+    (bin_dir / "jq").chmod(0o755)
+    code, err, took = run_gate("sh", repo, "deploy-dev", path=str(bin_dir))
+    assert code == 2, err
+    assert took < 20, took
 
 
 def test_the_helper_ignores_an_uncommitted_opt_out(tmp_path):
@@ -900,14 +912,18 @@ def test_an_unreadable_ledger_is_reported_as_could_not_tell(tmp_path):
 
 
 @_POSIX_ONLY
-def test_sh_refuses_a_map_that_is_not_a_regular_file(tmp_path):
+@pytest.mark.parametrize("with_python", [False, True])
+def test_sh_refuses_a_map_that_is_not_a_regular_file(with_python, tmp_path):
     """A FIFO map held `git hash-object` (and every later read) past the hook
     timeout, which is not a block (L-0703 review r2)."""
+    if not with_python and shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     path = repo.root / ".crew" / "verify.json"
     path.unlink()
     os.mkfifo(path)
-    code, err, took = run_gate("sh", repo, "deploy-dev", timeout=30)
+    code, err, took = run_gate("sh", repo, "deploy-dev", timeout=30,
+                               path=None if with_python else _path_without_python(tmp_path))
     assert code == 2, err
     assert took < 10, took
 
@@ -954,9 +970,51 @@ def test_a_map_reached_through_a_link_to_a_regular_file_is_read(flavour, tmp_pat
     assert repo.in_flight() == f"development {repo.short}"
 
 
+@_POSIX_ONLY
+def test_sh_without_python_bounds_the_committed_map_read(tmp_path):
+    """Must-block: with the working map dirty, the fallback reads the
+    committed map too; a `git cat-file` that stalls must block inside the
+    hook's 20s, never run past it (L-0703 Codex r3)."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
+    repo = Repo(tmp_path, SHA_MAP)
+    repo.write_map({**SHA_MAP, "note": "an uncommitted edit"})
+    bin_dir = pathlib.Path(_path_without_python(tmp_path))
+    (bin_dir / "git").unlink()
+    (bin_dir / "git").write_text(
+        f'#!/bin/sh\n[ "$1" = cat-file ] && exec sleep 60\nexec "{_GIT}" "$@"\n',
+        encoding="utf-8")
+    (bin_dir / "git").chmod(0o755)
+    code, err, took = run_gate("sh", repo, "ls -la", path=str(bin_dir), timeout=40)
+    assert code == 2, err
+    assert "committed .crew/verify.json could not be read" in err, err
+    assert took < 19, took
+
+
+@_POSIX_ONLY
+@pytest.mark.wallclock
+def test_sh_without_python_scans_a_large_map_quickly(tmp_path):
+    """One jq process per map: a fork per string took 20.8s on this repo's
+    own 847-string map, past the hook timeout.
+
+    `wallclock`: it bounds elapsed time, and under CI's `-n 16` on a 4-vCPU
+    hosted runner the gate's own 16s deadline ran out mid-jq, so the block
+    read "jq could not read it" (run 37984138378, test (3.12))."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
+    big = {"environments": {f"env{i}": {"deploy": f"deploy-number-{i}", "rollback": "none",
+                                        "rollbackReason": f"reason {i}", "smoke": [f"s{i}"] * 5}
+                            for i in range(400)}}
+    repo = Repo(tmp_path, big)
+    code, err, took = run_gate("sh", repo, "npm test", path=_path_without_python(tmp_path))
+    assert code == 0, err
+    assert took < 5, took
+
+
 # Maps python's strict reading refuses (status 4 in promote-gate.sh, a
 # Deny-UnreadableMap in the .ps1), none of which holds a string the deploy
-# command contains (L-0703 Codex r1 BLOCK 1).
+# command contains: the jq fallback found no string to match, so it let
+# `deploy-prod` through (L-0703 Codex r1 BLOCK 1).
 _MALFORMED_MAPS = {
     "deploy-true": '{"environments": {"prod": {"deploy": true}}}',
     "deploy-null": '{"environments": {"prod": {"deploy": null}}}',
@@ -973,13 +1031,14 @@ _MALFORMED_MAPS = {
     "env-name-control": '{"environments": {"a\\u0001": {"deploy": "x"}}}',
     "case-twin-keys": '{"environments": {"prod": {"deploy": "x", "DEPLOY": "y"}}}',
     "case-twin-envs": '{"environments": {"prod": {"deploy": "x"}, "PROD": {"deploy": "y"}}}',
-    # Codex r2: a key repeated with DIFFERENT child paths.
+    # Codex r2: a key repeated with DIFFERENT child paths. The leaf-path
+    # check saw no repeat, and jq kept only the second `prod`.
     "dup-key-other-children": '{"environments": {"prod": {"deploy": "deploy-prod"}, '
                               '"prod": {"rollback": "none"}}}',
     "dup-key-container-then-leaf": '{"environments": {"prod": {"deploy": "deploy-prod"}, '
                                    '"prod": 1}}',
     # rush 1.2.1: main's L-0648 strict reading refuses a `github` entry that is
-    # not an object or a non-empty list of objects.
+    # not an object or a non-empty list of objects; the fallback must too.
     "github-string": '{"environments": {"prod": {"deploy": "x", "github": "nope"}}}',
     "github-empty-list": '{"environments": {"prod": {"deploy": "x", "GitHub": []}}}',
     "github-list-of-number": '{"environments": {"prod": {"deploy": "x", "github": [1]}}}',
@@ -993,35 +1052,46 @@ def _commit_raw_map(repo, text, message="malformed map"):
 
 
 @_POSIX_ONLY
-@_NEEDS_PWSH
 @pytest.mark.parametrize("case", sorted(_MALFORMED_MAPS))
-def test_ps1_without_python_a_map_it_cannot_classify_blocks(case, tmp_path):
-    """The .ps1 reads the map natively, so called by itself it refuses the maps python refuses."""
+@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT)
+def test_without_python_a_map_it_cannot_classify_blocks(flavour, case, tmp_path):
+    """Must-block: with no python, a map the gate cannot classify is unknown,
+    never "no environment matched" (L-0703 Codex r1 BLOCK 1). The .ps1 reads
+    the map natively, so its case holds the parity: both refuse."""
+    if flavour == "sh" and shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _MALFORMED_MAPS[case])
-    code, err, _ = run_gate("ps1", repo, "deploy-prod", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate(flavour, repo, "deploy-prod", path=_path_without_python(tmp_path))
     assert code == 2, err
     assert repo.in_flight() is None
-    # Refused for the MAP, not by the review step's own "no usable python".
-    assert "verify.json" in err and "review-evidence" not in err, err
+    if flavour == "sh":
+        assert "cannot classify" in err or "repeats a key" in err, err
+    else:
+        # Refused for the MAP, not by the review step's own "no usable python".
+        assert "verify.json" in err and "review-evidence" not in err, err
 
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("github", [{"workflow": "deploy.yml"}, [{"workflow": "deploy.yml"}]],
                          ids=["object", "list-of-objects"])
-def test_a_well_formed_github_entry_is_classified(github, tmp_path):
-    """Must-allow twin of the github cases above."""
+def test_without_python_a_well_formed_github_entry_is_classified(github, tmp_path):
+    """Must-allow twin of the github cases above: a `github` entry python
+    accepts does not make the no-python fallback refuse the map, so a command
+    that is no deploy still runs."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, json.dumps({"environments": {"prod": {
         "deploy": "deploy-prod", "github": github}}}))
-    code, err, _ = run_gate("sh", repo, "npm test")
+    code, err, _ = run_gate("sh", repo, "npm test", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("case", sorted(_MALFORMED_MAPS))
 def test_with_python_the_same_maps_are_refused(case, tmp_path):
-    """Must-block: a map the gate cannot classify is unknown, never "no environment matched"."""
+    """The reference the fallback is held to: python refuses every one."""
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _MALFORMED_MAPS[case])
     code, err, _ = run_gate("sh", repo, "deploy-prod")
@@ -1029,8 +1099,9 @@ def test_with_python_the_same_maps_are_refused(case, tmp_path):
 
 
 # Codex r2: python folds case per character over Unicode (`fold` in
-# _promote_match.py), so `D\u00c9PLOY` matches `d\u00e9ploy` and `deploy-\u017f` (long s)
-# matches `DEPLOY-S`. Each pair is (declared deploy, command run).
+# promote-gate.sh), so `DÉPLOY` matches `déploy` and `deploy-ſ` (long s)
+# matches `DEPLOY-S`; jq's ascii_downcase matched neither and let the
+# declared deploy through. Each pair is (declared deploy, command run).
 _UNICODE_FOLDS = {
     "e-acute": ("D\u00c9PLOY", "d\u00e9ploy"),
     "long-s": ("deploy-\u017f", "DEPLOY-S"),
@@ -1041,24 +1112,34 @@ _UNICODE_FOLDS = {
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("case", sorted(_UNICODE_FOLDS))
-def test_sh_matches_a_declared_deploy_whatever_its_case(case, tmp_path):
-    """Must-block: the command is the declared deploy under python's case folding."""
+@pytest.mark.parametrize("with_python", [False, True])
+def test_sh_without_python_matches_as_the_matcher_folds_case(with_python, case, tmp_path):
+    """Must-block: whatever python's matcher calls a deploy, the fallback
+    blocks too; with_python=True is the reference it is held to."""
+    if not with_python and shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     declared, command = _UNICODE_FOLDS[case]
     repo = Repo(tmp_path, {"environments": {"prod": {"deploy": declared, **_ROLLBACK}}})
-    code, err, _ = run_gate("sh", repo, command)
+    code, err, _ = run_gate("sh", repo, command,
+                            path=None if with_python else _path_without_python(tmp_path))
     assert code == 2, err
+    if not with_python:
+        assert "contain one another" in err, err
 
 
 @_POSIX_ONLY
-def test_sh_passes_an_unrelated_command_on_a_unicode_map(tmp_path):
+def test_sh_without_python_passes_an_unrelated_command_on_a_unicode_map(tmp_path):
     """Must-allow twin: a non-ASCII value does not make every command a deploy."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, {"environments": {"prod": {"deploy": "d\u00e9ploy-pr\u00f8d",
                                                      **_ROLLBACK}}})
-    code, err, _ = run_gate("sh", repo, "ls -la")
+    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
-# Maps python reads, holding nothing the command matches: the gate must not refuse them.
+# Maps python reads, holding nothing the command matches: the fallback must
+# not refuse them, or a host without python is locked out of every command.
 _WELL_FORMED_MAPS = {
     "deploy-list": '{"environments": {"prod": {"deploy": ["deploy-p", "ship-p"]}}}',
     "deploy-absent": '{"environments": {"prod": {"rollback": "none"}}}',
@@ -1072,11 +1153,13 @@ _WELL_FORMED_MAPS = {
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("case", sorted(_WELL_FORMED_MAPS))
-def test_sh_passes_an_unrelated_command_on_a_valid_map(case, tmp_path):
-    """Must-allow twin of the malformed maps."""
+def test_sh_without_python_passes_an_unrelated_command_on_a_valid_map(case, tmp_path):
+    """Must-allow twin of the case above."""
+    if shutil.which("jq") is None:
+        pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _WELL_FORMED_MAPS[case])
-    code, err, _ = run_gate("sh", repo, "ls -la")
+    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 

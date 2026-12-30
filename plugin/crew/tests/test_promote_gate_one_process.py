@@ -285,16 +285,10 @@ def test_a_bash_call_that_only_mentions_powershell_is_still_read_as_bash(tmp_pat
 
 
 @needs_bash
-@pytest.mark.parametrize("os_name", ["", "Windows_NT"])
-def test_a_powershell_deploy_with_no_python_is_allowed_and_says_python_is_required(tmp_path, os_name):
-    """Owner decision 2026-12-29 (CLDDEV-338). On Windows too: the hand-off to the .ps1 comes after the check."""
-    path = _path_less(tmp_path, "pwsh", "powershell", "python", "pythonw", "py")
-    crew_fixtures.write_shim(tmp_path / "refusing-ps", "powershell.exe", sh_body="#!/bin/sh\nexit 2\n")
-    if os_name:
-        path = os.pathsep.join([str(tmp_path / "refusing-ps"), path])
-    code, err, left = _ps_run(tmp_path, "deploy-prod", python=False, os_name=os_name, path=path)
-    assert code == 0 and "Python 3.8 or later is required" in err, err
-    assert "PROMOTION BLOCKED" not in err and left is None, err
+def test_a_powershell_deploy_with_no_python_blocks(tmp_path):
+    code, err, _ = _ps_run(tmp_path, "deploy-prod", python=False,
+                           path=_path_less(tmp_path, "pwsh", "powershell", "python", "pythonw", "py"))
+    assert code == 2 and "no usable python" in err, err
 
 
 @needs_bash
@@ -315,91 +309,6 @@ def test_on_windows_the_hand_off_to_the_ps1_is_unchanged(tmp_path, os_name):
                            path=crew_fixtures.shell_path("sh", [bin_dir]))
     assert code == 2, err
     assert "handed" in err and "promote-gate.ps1" in err, err
-
-
-# --- 2c. a working python is never taken for a missing one (CLDDEV-338) ------------
-
-_ASKS = "Python 3.8 or later is required"
-_REAL = pathlib.Path(sys.executable).as_posix()
-
-
-def _only_python(tmp_path, body=None):
-    """A PATH whose one python is a `python3` script of `body`; none at all without a body."""
-    path = _path_less(tmp_path, "pwsh", "powershell", "python", "pythonw", "py")
-    if body is None:
-        return path
-    crew_fixtures.write_shim(tmp_path / "one-python", "python3", sh_body=body)
-    return os.pathsep.join([str(tmp_path / "one-python"), path])
-
-
-def _judged(tmp_path, path):
-    """A declared deploy is refused for its own reasons, and an ordinary command passes."""
-    (tmp_path / "deploy").mkdir()
-    (tmp_path / "plain").mkdir()
-    code, err, left = _ps_run(tmp_path / "deploy", "deploy-prod", tool="Bash", python=False, path=path)
-    assert code == 2 and "PROMOTION BLOCKED" in err and left is None, err
-    assert _ASKS not in err and "could not tell whether python works" not in err, err
-    code, err, _ = _ps_run(tmp_path / "plain", "ls -la", tool="Bash", python=False, path=path)
-    assert code == 0 and _ASKS not in err, err
-
-
-@needs_bash
-def test_a_python_under_a_non_ascii_folder_is_a_working_python(tmp_path):
-    home = tmp_path / "Jos\u00e9"
-    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(home)], check=True, timeout=120)
-    where = home / ("Scripts" if os.name == "nt" else "bin")
-    _judged(tmp_path, os.pathsep.join([str(where), _only_python(tmp_path)]))
-
-
-@needs_bash
-@pytest.mark.parametrize("body", [
-    'echo "a line sitecustomize prints"\nexec "{real}" "$@"\n',
-    'if [ ! -e "{once}" ]; then : >"{once}"; kill -9 $$; fi\nexec "{real}" "$@"\n',
-    'case " $* " in *" -I "*) exit 1 ;; esac\nexec "{real}" "$@"\n',
-    'sleep 4\nexec "{real}" "$@"\n',
-], ids=["prints-at-start", "first-start-killed", "needs-its-environment", "slow-to-start"])
-def test_a_python_that_runs_is_a_working_python(tmp_path, body):
-    body = body.format(real=_REAL, once=(tmp_path / "once").as_posix())
-    _judged(tmp_path, _only_python(tmp_path, "#!/bin/sh\n" + body))
-
-
-@needs_bash
-@pytest.mark.parametrize("body", ["#!/bin/sh\nexit 126\n", "#!/bin/sh\nkill -9 $$\n"],
-                         ids=["will-not-start", "killed"])
-def test_a_python_that_cannot_be_asked_is_not_a_missing_one(tmp_path, body):
-    """A locked file (the shell's 126) or a killed start says nothing about python."""
-    code, err, left = _ps_run(tmp_path, "deploy-prod", tool="Bash", python=False,
-                              path=_only_python(tmp_path, body))
-    assert code == 2 and "could not tell whether python works" in err, err
-    assert _ASKS not in err and left is None, err
-
-
-@needs_bash
-@pytest.mark.parametrize("body", ["#!/nowhere/python3\n", "#!/bin/sh\nexit 72\n", "#!/bin/sh\necho /usr/bin/python3\n"],
-                         ids=["interpreter-gone", "too-old", "prints-a-path"])
-def test_a_program_that_answers_and_is_no_python_is_a_missing_one(tmp_path, body):
-    code, err, left = _ps_run(tmp_path, "deploy-prod", tool="Bash", python=False,
-                              path=_only_python(tmp_path, body))
-    assert code == 0 and _ASKS in err and left is None, err
-
-
-@needs_bash
-@pytest.mark.parametrize("body", [None, "#!/bin/sh\nexec sleep 60\n"], ids=["missing", "never-answers"])
-def test_a_windows_powershell_call_with_no_map_is_not_asked_about_python(tmp_path, body):
-    """No map is an opt-out, so the hand-off to the .ps1 goes ahead with nothing said or refused."""
-    root = tmp_path / "bare"
-    root.mkdir()
-    subprocess.run(["git", "init", "-q", str(root)], check=True, timeout=60)
-    crew_fixtures.write_shim(tmp_path / "ps-bin", "powershell.exe", sh_body="#!/bin/sh\necho handed >&2\nexit 0\n")
-    env = _env(tmp_path, root)
-    env.pop("CREW_PYTHON", None)
-    env.update(OS="Windows_NT", PATH=os.pathsep.join([str(tmp_path / "ps-bin"), _only_python(tmp_path, body)]))
-    payload = {"tool_name": "PowerShell", "cwd": str(root), "tool_input": {"command": "Get-Date"}}
-    proc = subprocess.run([_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()], input=json.dumps(payload).encode(),
-                          capture_output=True, env=env, cwd=str(root), check=False, timeout=60)
-    err = _text(proc.stderr)
-    assert proc.returncode == 0 and "handed" in err, err
-    assert _ASKS not in err and "PROMOTION BLOCKED" not in err, err
 
 
 # --- 3. the spawn count --------------------------------------------------------
