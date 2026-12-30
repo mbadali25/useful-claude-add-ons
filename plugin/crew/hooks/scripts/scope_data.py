@@ -924,8 +924,8 @@ def without_shown_paths(command):
     machine-config check, when every program beside it is listed and every variable is the command's own."""
     if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\r\0\1]", command):
         return command
-    masked, plain = _SHOWN_RE.sub(r"\1,", command), re.sub(r"[\"'\\]", "", command)
-    if masked == command or _TAKES_TEXT_RE.search(plain):
+    masked = _SHOWN_RE.sub(r"\1,", command)
+    if masked == command or _TAKES_TEXT_RE.search(plain := re.sub(r"[\"'\\]", "", command)):
         return command
     before, after = (_inert_words(_PIPE_STATUS_RE.sub("0", text))[0] for text in (command, masked))
     names, others = _show_variables(before or [])
@@ -1874,7 +1874,8 @@ _TOKEN_BEFORE_GH_RE = re.compile(
 
 def _blank_last_document(command):
     """`command` with the message document that ends it as `''` and no `GH_TOKEN` before `gh`, or None."""
-    opened = _DOCUMENT_RE.search(command)
+    at = command.find('"$(cat <<')  # first a plain search: most commands hold no document
+    opened = _DOCUMENT_RE.match(command, at) if at > 0 else None
     end = command.find(opened[1], opened.end()) if opened else -1
     if end < 0 or command[end - 1] != "\n" or not _DOCUMENT_END_RE.fullmatch(command, end + len(opened[1])) or not (
             _DOCUMENT_BODY_RE.fullmatch(command, opened.end(), end)):

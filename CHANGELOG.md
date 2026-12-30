@@ -53,6 +53,13 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
+### Fixed - crew 2.0.216: two more false trust refusals in the scope guard (CLDDEV-402)
+
+- **Summary.** The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
+- `git show origin/$b:plugin/crew/...` may also stand beside `cat`, `tr`, plain `sed -n`, `sort` and `uniq`, and an exported `gh auth token`.
+- A commit or pull request message given as a quoted here-document at the end of a command is read as text.
+- Everything else is judged as before. The limits are in the crew README and the troubleshooting guide.
+
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.

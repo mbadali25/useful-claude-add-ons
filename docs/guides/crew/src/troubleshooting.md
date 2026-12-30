@@ -812,10 +812,26 @@ Loops and pipes are fine here, but only with these programs: `cd`, `cut`, `date`
 An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
 command is judged as before: run the `git` part alone.
 
-One form is also fine beside `python`, `ls`, any `git` or `gh` command and `while read b`:
+One form is also fine beside `python`, `ls`, `cat`, `tr`, any `git` or `gh` command and `while read b`, beside
+`sed -n` with one single-quoted script that prints or substitutes, beside `sort` and `uniq` that only read a pipe,
+and beside `export GH_TOKEN="$(gh auth token)"`:
 `git show "origin/$b:plugin/crew/file"`, with `origin/` written out and the operand in double quotes. The
 quotes may go only when one `for b in ...` alone sets `b`. The same limits on variables and text apply, and
 the command may not mention `.claude`, contain a `!` or change `PATH`. Otherwise run the loop as its own command.
+
+A commit or pull request message may be a here-document, and its text is then not judged:
+
+```bash
+git add a.py && git commit -m "$(cat <<'EOF'
+Copy the file, then read / write it.
+EOF
+)"
+```
+
+It must be the last word of the command, though `2>&1` may follow. Put the delimiter in single quotes and
+capitals, and keep that word out of the text. A parenthesis in the text must close on its own line, with no quote
+or apostrophe inside. Everything before the message must be plain, as for a quoted message. `gh` may have
+`GH_TOKEN="$(gh auth token)"` in front. Otherwise use `git commit -F FILE` or `gh pr create --body-file FILE`.
 
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.

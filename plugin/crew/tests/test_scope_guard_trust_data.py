@@ -1098,8 +1098,8 @@ BESIDE = f"; {CHECKS}; for b in x; do {SHOWN}; done"  # bound here: `SHOWN` is a
     pytest.param("cd /g/wt/a && git merge-base a b; for b in $(gh pr list --json headRefName --jq "
                  f"'.[].headRefName' | tr -d '\\r'); do echo \"$b $(git show origin/$b:{PLUGIN_JSON} 2>/dev/null | "
                  "grep '\"version\"')\"; done", id="tr"),
-    pytest.param(f"{CHECKS}; for b in fix/a fix/b; do git show origin/$b:{PLUGIN_JSON} | grep version; done | sort -u | "
-                 "uniq -c", id="sort-and-uniq"),
+    pytest.param(f"{CHECKS}; for b in fix/a fix/b; do git show origin/$b:{PLUGIN_JSON} | grep version; done | "
+                 "sort -u | uniq -c", id="sort-and-uniq"),
 ])
 def test_a_git_show_operand_beside_more_readers_allowed(command):
     assert refusal(command) is None
