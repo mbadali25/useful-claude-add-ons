@@ -1,15 +1,11 @@
 name: Pytest (crew + gizmoduck plugins, skill suites)
 
-# push runs only on main: a feature branch is tested by its pull_request run
-# (the merge result), not twice. pull_request alone would never test main
-# itself after a merge, so both are declared.
+# The FULL set: nightly and by hand only (owner, 2026-12-30, for the length of the
+# move to Python and Rust). Pull requests and pushes to main run the small set in
+# pr-tests.yml, which reports the required check names; its header says how to switch
+# back. The push and pull_request conditions below are kept for that.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-  # Nightly full-matrix run: PRs test Python 3.12 only (see RUN_LEG below),
-  # so 3.11/3.13 are covered here and on every push to main.
   schedule:
     - cron: '17 7 * * *'
 

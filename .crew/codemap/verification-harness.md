@@ -360,6 +360,10 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   (`:56`), doc-builder `checklist.sh` (`:61`), obsidian-vault `run-tests.sh` (`:89`) and jira-manager `jq_absence.sh`
   (`:115`), each its own step; since C-0001 a `scripts/ci-select.py` step (`:47`) chooses which of the four run on a pull
   request.
+- `pr-tests.yml` (owner, 2026-12-30) is what a pull request and a push to main run: `test-combined` on Python 3.12 in 4
+  shards, `crew-windows-core` (the files in `CORE_TESTS`, 2 shards) and the two fan-ins that carry the required names,
+  through `scripts/check-linux-shards.py --minimal` and `scripts/check-windows-shards.py --core-shards 2`. `pytest-crew.yml`,
+  below, is the full set and runs nightly and by dispatch only, so its pull_request and push conditions are dormant.
 - `pytest-crew.yml` Linux test jobs (CLDDEV-258): `select` runs `scripts/ci-select.py` once and sizes the shards; `test-combined`
   (the combined run, `-m "not wallclock"`, 4 pytest-split shards, or 1 when crew's whole suite is not selected or on the self-hosted
   pool; `max-parallel` 1 only on a non-PR event there, 2 on a hosted push to main) and `test-wallclock` (2 serial shards, always hosted) feed `test`, whose
