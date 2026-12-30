@@ -69,7 +69,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.176: re-bump only - open PR #1082 holds 2.0.176, so this ships as 2.0.177 (CLDDEV-335)
 
-### `crew 2.0.177`: the auto-clear sender runs in Python (CLDDEV-335)
+- crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
+
+### `crew 2.0.178`: the auto-clear sender runs in Python (CLDDEV-335)
 
 - **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
 - `auto-clear.sh` stays the entry and reads the arguments; the `.crew/` gate, the plan, every refusal and both detached
