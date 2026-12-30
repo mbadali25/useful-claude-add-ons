@@ -38,7 +38,8 @@ MAP = ".crew/verify.json"
 #     last, so `"requireHuman": true, "requireHuman": false` read as gated
 #     and applied as not gated;
 #   - an environment name that is empty, holds a control character or holds
-#     `,` (the union's join character) refuses the map (bad_name);
+#     `,` (the union's join character) refuses the map (bad_name), and so do
+#     two names that are equal under Windows' case rule (same_names);
 #   - in the working map, `"deploy": null` and a `requireHuman` that is a list
 #     or an object are malformed and refuse the map; `"deploy": []` and
 #     `[""]` declare nothing;
@@ -126,6 +127,24 @@ def bad_name(name):
             or any(unicodedata.category(c) == "Cc" for c in name))
 
 
+def name_fold(text):
+    """`fold`, plus the 27 Greek pairs .NET's OrdinalIgnoreCase folds and it keeps."""
+    return "".join(c.title() if len(c.upper()) != 1 and len(c.title()) == 1 else fold(c) for c in text)
+
+
+def same_names(envs):
+    """Why `envs` names one environment twice under Windows' case rule, or ''
+    (CLDDEV-334). Names only: every other key is still compared by `fold`."""
+    seen = {}
+    for name in envs:
+        first = seen.setdefault(name_fold(name), name)
+        if first != name:
+            return (f"has the environment names `{first}` and `{name}`, which are the same name "
+                    "when case is ignored as Windows ignores it, so which one is policy cannot be "
+                    "told. Rename one of them")
+    return ""
+
+
 
 
 def matching(envs, strict, fcmd):
@@ -140,6 +159,10 @@ def matching(envs, strict, fcmd):
                        f"has the environment name `{shown}`, which is empty, holds a "
                        "control character or holds a comma - a name the gate cannot "
                        "report or record", 4 if strict else 3)
+    same = same_names(envs)
+    if same:
+        unreadable(f"{'.crew/verify.json' if strict else 'the committed .crew/verify.json'} "
+                   f"{same}", 4 if strict else 3)
     hits = []
     for name, cfg in envs.items():
         if not isinstance(cfg, dict):

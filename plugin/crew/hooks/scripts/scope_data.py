@@ -10,7 +10,8 @@ What is only data is found here, and nothing is run:
 * `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
 * `runs_no_script`: a wildcard's files are compiled by `py_compile` or only read, not run.
 * `runs_only_tests`: every program prints, or is pytest given test files by name (CLDDEV-288).
-* `blank_message_literals`: the command without its literal commit and PR messages.
+* `blank_message_literals`: the command without its literal commit and PR messages, a last one given as a quoted
+  here-document included.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
 * `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
@@ -860,8 +861,30 @@ _SHOWN_RE = re.compile(
     r"""(\bgit[ \t]+show[ \t]+(?P<quote>"?)origin/\$(?:[A-Za-z]|\{[A-Za-z]\})):"""
     r"""(?=plugin/crew/[\w./-]+(?P=quote)[ \t]*(?:2>/dev/null[ \t]*)?(?:[|);\n]|&&|\Z))""", re.ASCII)
 _SHOWN_WORD_RE = re.compile(r"[\w./-]*\0([A-Za-z]):[\w./-]+", re.ASCII)  # the whole word, nothing glued on
-_BESIDE_SHOW = frozenset({"cd", "cut", "date", "echo", "gh", "git", "grep", "head", "ls", "py", "python", "python3",
-                          "tail", "wc"})  # each a program, or a builtin that sets no variable but `$_`
+_BESIDE_SHOW = frozenset({"cat", "cd", "cut", "date", "echo", "gh", "git", "grep", "head", "ls", "py", "python",
+                          "python3", "tail", "wc"})  # each a program, or a builtin that sets no variable but `$_`
+
+
+# A `sed` with its script as sed gets it: in double quotes a word has lost its backslashes and may hold a variable.
+# What stands before it is never a quote, so each match is also a `sed` of the text without quotes: the two are counted.
+_SED_LITERAL_RE = re.compile(
+    r"(?<![^ \t\n;|&(])sed[ \t]+-n[ \t]+(?:'[^'\\]*'|[0-9]+(?:,[0-9]+)?p)(?=[ \t\n;|)]|\Z)", re.ASCII)
+
+
+def _sed_prints(args):
+    """True for `sed -n 'SCRIPT' FILE...` whose script is one print or substitution to stdout (`_SED_RE`)."""
+    return args[:1] == ["-n"] and bool(_SED_RE.fullmatch(re.sub(r";\Z", "", "".join(args[1:2])))) and not any(
+        re.match("-", arg) or re.search("[\0\1]", arg) for arg in args[2:])
+
+
+# CLDDEV-402: further programs beside the operand, each only with words that let it write and set nothing.
+_BESIDE_SHOW_CHECKS = {
+    "export": lambda args: [arg in _EXPORTED for arg in args] == [True],  # the token's own text is checked below
+    "sed": _sed_prints,
+    "sort": lambda args: all(re.fullmatch("-[bdfghnruV]+", arg) for arg in args),  # no operand: it reads the pipe
+    "tr": lambda args: True,  # takes no file
+    "uniq": lambda args: args in ([], ["-c"]),  # a second operand is a file it writes
+}
 _PIPE_STATUS_RE = re.compile(r"\$\{PIPESTATUS\[[0-9]\]\}")  # a number
 # Read without quotes and backslashes: the config's folder, what may hold or replace a command's words, and a
 # loop whose messages are piped on, since git's own message names the path.
@@ -904,7 +927,7 @@ def without_shown_paths(command):
     if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\r\0\1]", command):
         return command
     masked = _SHOWN_RE.sub(r"\1,", command)
-    if masked == command or _TAKES_TEXT_RE.search(re.sub(r"[\"'\\]", "", command)):
+    if masked == command or _TAKES_TEXT_RE.search(plain := re.sub(r"[\"'\\]", "", command)):
         return command
     before, after = (_inert_words(_PIPE_STATUS_RE.sub("0", text))[0] for text in (command, masked))
     names, others = _show_variables(before or [])
@@ -912,9 +935,14 @@ def without_shown_paths(command):
             _PART_TEXT in text for words in before for text, _ in words):
         return command
     for (program, bare), *args in others:
-        if not bare or program not in _BESIDE_SHOW or not names.keys() >= set(
+        checked = _BESIDE_SHOW_CHECKS.get(program, lambda _args: False)([word for word, _ in args])
+        if not bare or not checked and program not in _BESIDE_SHOW or not names.keys() >= set(
                 re.findall(r"\0(.)", " ".join(word for word, _ in args))):
             return command
+        if program == "export" and len(_TOKEN_SET_RE.findall(command)) != plain.count("GH_TOKEN="):
+            return command  # some token is not what `gh auth token` prints
+        if program == "sed" and len(_SED_LITERAL_RE.findall(command)) != len(re.findall(r"\bsed\b", plain)):
+            return command  # some script is not read as sed reads it
     for old, new in zip(before, after):
         if old != new:  # the regex found it, but only a real `git show` may have it, not a string or `echo`
             old = old[1:] if old[:1] == [("do", True)] else old
@@ -1835,8 +1863,37 @@ _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
 
 
+# CLDDEV-402: `--body "$(cat <<'EOF' ... EOF)"` as the last word of the command. Nothing can take its text up after
+# it, and the quoted word makes the body data. An older bash looks for the `)` by counting, so the body's parentheses
+# stand in pairs that no quote, backslash or lone backtick can split: it then ends there or not at all.
+_DOCUMENT_RE = re.compile(r"""(?<=[ \t])"\$\(cat <<'([A-Z]+)'\n""")
+_DOCUMENT_END_RE = re.compile(r"""\n\)"(?:[ \t]+2>&1)?[ \t\n]*""")
+_GROUP_TEXT = r"""[^()'"`\\\n]"""
+_DOCUMENT_BODY_RE = re.compile(rf"(?:[^()\\\r]|\\(?![()\r])|\((?:{_GROUP_TEXT}|`{_GROUP_TEXT}*`)*\))*")
+_TOKEN_BEFORE_GH_RE = re.compile(
+    r"""(\A|&&[ \t]+|[;\n][ \t]*)GH_TOKEN="\$\(gh auth token(?: --user [\w-]+)?\)"[ \t]+(?=gh[ \t])""", re.ASCII)
+
+
+def _blank_last_document(command):
+    """`command` with the message document that ends it as `''` and no `GH_TOKEN` before `gh`, or None."""
+    at = command.find('"$(cat <<')  # first a plain search: most commands hold no document
+    opened = _DOCUMENT_RE.match(command, at) if at > 0 else None
+    end = command.find(opened[1], opened.end()) if opened else -1
+    if end < 0 or command[end - 1] != "\n" or not _DOCUMENT_END_RE.fullmatch(command, end + len(opened[1])) or not (
+            _DOCUMENT_BODY_RE.fullmatch(command, opened.end(), end)):
+        return None
+    before = _TOKEN_BEFORE_GH_RE.sub(r"\1", command[:opened.start()])
+    blank = _blank_words(before + f"'{_PRINTED}'")  # still there unless it is the value of a message option
+    return None if _PRINTED in command or _PRINTED in blank else blank
+
+
 def blank_message_literals(command):
     """Blank complete literal message values only. Stop at ambiguous shell syntax."""
+    blank = _blank_last_document(command)
+    return _blank_words(command) if blank is None else blank
+
+
+def _blank_words(command):
     out = []
     start = pos = 0
     while pos < len(command):

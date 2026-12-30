@@ -686,7 +686,7 @@ if (-not $py) {
     if ($dep) { $rest = [regex]::Replace($rest, [regex]::Escape($dep), ' ', 'IgnoreCase') }
   }
   if ((& $looksLike $rest) -and @($allDeploys | Where-Object { & $looksLike $_ }).Count -gt 0) {
-    Stop-Promotion "python could not be found, so the gate cannot read this command as a workflow dispatch, and the map declares a dispatch deploy. This is not a pass. Install python 3, or put it on PATH."
+    Stop-Promotion "python could not be found, so the gate cannot read this command as a workflow dispatch, and the map declares a dispatch deploy. This is not a pass. Install python 3, or put it on PATH: winget install -e --id Python.Python.3.13 (crew lets exactly this command through)."
   }
   if ($envNames.Count -eq 0) { exit 0 }
 } else {
@@ -1016,7 +1016,7 @@ $ghMatched = @($envNames | Where-Object {
 if ($ghMatched.Count -gt 0) {
   $ghPy = Resolve-CrewPython
   if (-not $ghPy) {
-    Stop-Promotion "python could not be found, so the github entry's sha rule cannot be checked. This is not a pass. Install python 3, or put it on PATH."
+    Stop-Promotion "python could not be found, so the github entry's sha rule cannot be checked. This is not a pass. Install python 3, or put it on PATH: winget install -e --id Python.Python.3.13 (crew lets exactly this command through)."
   }
   $prevConsoleEncoding = [Console]::OutputEncoding
   $prevOutputEncodingVar = $OutputEncoding
@@ -1257,6 +1257,7 @@ $reviewOut = $null
 $reviewPy = Resolve-CrewPython
 $helper = Join-Path $PSScriptRoot '_promote_review.py'
 if (-not $reviewPy) {
+  [Console]::Error.WriteLine('Install python: winget install -e --id Python.Python.3.13 (crew lets exactly this command through).')
   Deny-ReviewUnknown "no usable python was found (python 3.8+ is required to read the review ledgers)."
 } elseif (-not (Test-Path -LiteralPath $helper -PathType Leaf)) {
   Deny-ReviewUnknown "$helper is missing."

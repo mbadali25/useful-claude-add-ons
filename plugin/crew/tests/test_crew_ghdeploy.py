@@ -562,7 +562,7 @@ _CONFIGS = {
     "an empty key inside an environment (ps1 refuses)": (_raw(
         '"production": {"deploy": ["' + _PROD_PREFIX + '"], "github": ' + _GH_PROD
         + ', "note": {"": 1}, ' + _RB + '}'), {"production": "refused"}),
-    "iota-subscript twin names (ps1 refuses)": (_envs(
+    "iota-subscript twin names (both refuse)": (_envs(
         ("\u1f80", None, ["./deploy.sh a"]), ("\u1f88", None, ["./deploy.sh b"]),
         ("production", _PROD, None)), {"production": "refused"}),
     "a date-time deploy elsewhere (ps1 refuses)": (_envs(
@@ -582,7 +582,6 @@ _CONFIGS = {
 # The one gate that refuses each of these maps; the other reads it.
 _ONE_GATE_REFUSES = {
     "an empty key inside an environment (ps1 refuses)": "ps1",
-    "iota-subscript twin names (ps1 refuses)": "ps1",
     "a date-time deploy elsewhere (ps1 refuses)": "ps1",
     "a /Date()/ deploy elsewhere (ps1 refuses)": "ps1",
     "dotless-i twin names (sh refuses)": "sh",
@@ -634,6 +633,9 @@ def _gate(flavour, root, command):
         if _BASH is None:
             pytest.skip("no MSYS/POSIX bash - the .sh flavour was NOT run")
         argv, tool, extra = [_BASH, _GATE_SH], "Bash", {}
+    elif flavour == "powershell":
+        argv = crew_fixtures.python_gate_argv(_HOOKS)
+        tool, extra = "PowerShell", {"OS": "Windows_NT"}
     else:
         if _PWSH is None:
             pytest.skip("pwsh not installed - the .ps1 flavour was NOT run")
@@ -659,7 +661,9 @@ def _by_flavour(labels, smoke):
     return [pytest.param(label, flavour, id=f"{label}-{flavour}",
                          marks=() if flavour == "sh" or label == smoke
                          else crew_fixtures.SLOW)
-            for label in labels for flavour in ("sh", "ps1")]
+            for label in labels for flavour in ("sh", "ps1", "powershell")
+            # Some labels have no Python-route successor: see CLDDEV-334.
+            if flavour != "powershell" or _ONE_GATE_REFUSES.get(label) != "ps1"]
 
 
 @pytest.mark.parametrize("label, flavour", _by_flavour(
@@ -675,7 +679,9 @@ def test_check_agrees_with_the_real_gate(tmp_path, label, flavour):
         if decided == "refused":
             command = "gh workflow run deploy.yml --ref main -f target=prod"
             real = _gate(flavour, root, command)
-            if _ONE_GATE_REFUSES.get(label, flavour) == flavour:
+            # The Python route parses the map with the .sh gate's parser.
+            reading = "sh" if flavour == "powershell" else flavour
+            if _ONE_GATE_REFUSES.get(label, reading) == reading:
                 assert real == "map", f"{label}/{env!r}: {flavour} did not refuse"
             else:
                 # The laxer gate reads the map; check took the stricter one.
@@ -730,7 +736,7 @@ _TABLE = list(gate_tests._AGREEMENT) + _EXTRA  # pylint: disable=protected-acces
     pytest.param(i, flavour, id=f"map{i}-{flavour}",
                  marks=() if flavour == "sh" or i == len(gate_tests._AGREEMENT)  # pylint: disable=protected-access
                  else crew_fixtures.SLOW)
-    for i in range(len(_TABLE)) for flavour in ("sh", "ps1")])
+    for i in range(len(_TABLE)) for flavour in ("sh", "ps1", "powershell")])
 def test_simulate_gate_agrees_with_the_real_gate(tmp_path, index, flavour):
     deploys, commands = _TABLE[index]
     repo = gate_tests.Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
@@ -749,7 +755,8 @@ def test_simulate_gate_agrees_with_the_real_gate(tmp_path, index, flavour):
 # names the union of what the two gates apply.
 
 _EITHER = [
-    # ps1 alone refuses (ConvertFrom-Json / OrdinalIgnoreCase / DateTime)
+    # ps1 alone refuses (ConvertFrom-Json / OrdinalIgnoreCase / DateTime), except
+    # row 1: both gates refuse two environment names of a pair (CLDDEV-334)
     (_raw('"p": {"deploy": "deploy-p", "x": {"": 1}, ' + _RB + '}'), ["deploy-p"]),
     ({"\u1f80": "deploy-a", "\u1f88": "deploy-b"}, ["deploy-a", "echo hi"]),
     ({"p": {"deploy": "deploy-p", "\u1fb3": 1, "\u1fbc": 2, "rollback": "none",
@@ -780,7 +787,7 @@ def _union(sh, ps1, names):
 
 
 @pytest.mark.parametrize("index", [
-    pytest.param(i, id=f"either{i}", marks=() if i == 1 else crew_fixtures.SLOW)
+    pytest.param(i, id=f"either{i}", marks=() if i in (0, 1) else crew_fixtures.SLOW)
     for i in range(len(_EITHER))])
 def test_simulate_gate_refuses_when_either_gate_refuses(tmp_path, index):
     deploys, commands = _EITHER[index]
@@ -792,10 +799,12 @@ def test_simulate_gate_refuses_when_either_gate_refuses(tmp_path, index):
     for command in commands:
         sh, ps1 = _gate("sh", repo.root, command), _gate("ps1", repo.root, command)
         differed |= sh != ps1
+        if index == 1:
+            assert (sh, ps1) == ("map", "map"), f"{command!r}: sh {sh!r}, ps1 {ps1!r}"
         assert crew_ghdeploy.simulate_gate(text, command) == _union(sh, ps1, names), (
             f"either{index}, {command!r}: sh {sh!r}, ps1 {ps1!r}")
-    # Each row but the both-read one is a case where the gates really differ.
-    assert differed or index == 8, f"either{index}: the gates agree; the row proves nothing"
+    # Each row but the both-refuse and both-read ones is a case where the gates really differ.
+    assert differed or index in (1, 8), f"either{index}: the gates agree; the row proves nothing"
 
 
 def test_the_dotnet_only_fold_table_is_pinned():
@@ -875,7 +884,7 @@ def test_depth_skips_brackets_inside_strings(text, depth):
     assert crew_ghdeploy._depth(text) == depth  # pylint: disable=protected-access
 
 
-@pytest.mark.parametrize("label", ["iota-subscript twin names (ps1 refuses)",
+@pytest.mark.parametrize("label", ["iota-subscript twin names (both refuse)",
                                    "dotless-i twin names (sh refuses)"])
 def test_a_non_ascii_name_in_a_message_survives_a_cp1252_stdout(tmp_path, label):
     """Windows CI: printing the refusal (which names the key) on a cp1252
@@ -1879,3 +1888,21 @@ def test_record_an_unreadable_promotions_file_is_could_not_tell(tmp_path, monkey
     assert lines[-1] == "result=could-not-tell reason=promotions-unreadable"
     assert (root / ".work" / "PROMOTIONS.md").is_dir()
     assert sorted(p.name for p in (root / ".work").iterdir()) == ["PROMOTIONS.md"]
+
+
+@pytest.mark.parametrize("index", [
+    pytest.param(i, id=f"either{i}", marks=() if i == 6 else crew_fixtures.SLOW)
+    for i in range(6, len(_EITHER))])
+def test_simulate_gate_refuses_when_sh_or_the_python_route_refuses(tmp_path, index):
+    """The successor of the case above, with the Python route for the .ps1.
+
+    either0 to either5 have no successor here: see CLDDEV-334."""
+    deploys, commands = _EITHER[index]
+    repo = gate_tests.Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
+                           {n: gate_tests._cfg(d) for n, d in deploys.items()})  # pylint: disable=protected-access
+    text = (repo.root / ".crew" / "verify.json").read_text(encoding="utf-8")
+    names = list(json.loads(text)["environments"])
+    for command in commands:
+        sh, python = _gate("sh", repo.root, command), _gate("powershell", repo.root, command)
+        assert crew_ghdeploy.simulate_gate(text, command) == _union(sh, python, names), (
+            f"either{index}, {command!r}: sh {sh!r}, python route {python!r}")
