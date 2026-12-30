@@ -59,16 +59,14 @@ MARKETS = ("official", "Official", "useful-claude-add-ons", "anthropics/claude-p
 NAMES = ("github", "GitHub", "crew", "missing")
 WANTED = ("", "a", "b", "official", "Official")
 
-# Known difference, and a defect in the shipped .ps1: Windows PowerShell 5.1's
-# ConvertFrom-Json hands a list on as one object, so Get-ClaudePlugins reads two or more
-# plugins as one entry that matches no name. The module does not copy that. A case that
-# stops differing has to be reviewed.
+# Cases expected to differ under this shell. One that stops differing has to be reviewed.
 LEGACY = "powershell 5.1"
 LEGACY_DIFFERS = {case for case, (_, plugins) in CASES.items() if len(plugins) > 1}
 
 # (what breaks, text in installer_state.py, its replacement)
 DEFECTS = [
-    ("the .sh ignores case", "return left == right if self.sh else", "return left.lower() == right.lower() if self.sh else"),
+    ("the .sh ignores case", "return left == right if self.sh else",
+     "return left.lower() == right.lower() if self.sh else"),
     ("the .ps1 keeps case", "else left.lower() == right.lower()", "else left == right"),
     ("repo not matched", "or (repo and self._same(repo, ident))", ""),
     ("repo half not matched", 'or ("/" in ident and self._same(name, tail))', ""),
@@ -82,7 +80,10 @@ DEFECTS = [
     ("all copies must be enabled", "return any(copy[2] for copy", "return all(copy[2] for copy"),
     ("missing version is empty everywhere", '("unknown" if self.sh else "")', '""'),
 ]
-UNREADABLE = ("{", '{"name": "a"}', "[1]", '[{"name": 3}]', '[{"name": "a\\tb"}]', "[{}]")
+# The CLI prints [] for none, so empty text is a failed read.
+UNREADABLE = ("", " \n", "{", '{"name": "a"}', "[1]")
+UNREADABLE_MARKETPLACES = ('[{"name": 3}]', '[{"name": "a\\tb"}]', "[{}]")
+UNREADABLE_PLUGINS = ('[{"id": 3}]', '[{"id": "a\\tb"}]', '[{"id": "a", "version": 3}]')
 
 SH_FUNCTIONS = ("have", "json_query", "claude_available", "load_marketplaces",
                 "marketplace_installed", "load_plugins", "plugin_version",
@@ -284,12 +285,16 @@ def main():
 
     names = {"__name__": "installer_state"}
     exec(compile(source, MODULE, "exec"), names)  # pylint: disable=exec-used
-    for text in UNREADABLE:
-        try:
-            names["State"]("sh", text)
-            failed.append(f"unreadable listing accepted: {text}")
-        except names["ListingError"]:
-            passed += 1
+    # One listing is bad and the other good, so each is shown to be refused on its own.
+    bad = [(text, "[]") for text in UNREADABLE + UNREADABLE_MARKETPLACES]
+    bad += [("[]", text) for text in UNREADABLE + UNREADABLE_PLUGINS]
+    for style in ("sh", "ps1"):
+        for markets, plugins in bad:
+            try:
+                names["State"](style, markets, plugins)
+                failed.append(f"unreadable listing accepted ({style}): {markets!r} {plugins!r}")
+            except names["ListingError"]:
+                passed += 1
 
     for line in failed:
         print("FAIL " + line)

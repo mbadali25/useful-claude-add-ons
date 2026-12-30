@@ -173,7 +173,7 @@
       "reach": "local",
       "why": "CLDDEV-336: the shared Python reading of installed marketplaces and plugins must answer what both shipped installers' detection functions answer. claude is a stub; nothing is installed. See docs/crew/verify-rationale.md#installer-state" },
 
-    { "id": "scripts-checks","paths": ["scripts/**", "evals/crew-outcome/**"],
+    { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
       "seconds": 175,
       "run": ["python3 scripts/check-marketplace.py --pending-bump",
               "python3 scripts/_test/self-claims.py",

@@ -26,8 +26,6 @@ class ListingError(Exception):
 
 
 def _rows(text, what):
-    if not text.strip():
-        return []
     try:
         rows = json.loads(text)
     except ValueError as error:
@@ -50,7 +48,7 @@ def _field(row, key, what):
 class State:
     """`style` is 'sh' or 'ps1'; the two listings are the CLI's own output."""
 
-    def __init__(self, style, marketplaces="", plugins=""):
+    def __init__(self, style, marketplaces, plugins):
         if style not in ("sh", "ps1"):
             raise ValueError(f"no such installer style: {style}")
         self.sh = style == "sh"
