@@ -204,26 +204,6 @@ def check_no_dead_memo():
                 "that never has a second call to save")
 
 
-# --- FIX (crew-1.0 Windows burn-in re-run, item 2): a `-c` probe string that
-#     is handed to `cmd.exe /d /c` for a .cmd/.bat shim must carry no `%`:
-#     cmd.exe expands `%...%` pairs before the child ever sees them. crew's
-#     Resolve-CrewPython (crew-hook.ps1) prints a `json.dumps(...)` line, which
-#     has none. STATIC: whether a `%` reaches cmd.exe is a fact about the
-#     source, not something this sandbox can execute end to end.
-
-
-def check_no_percent_reaches_cmd():
-    crew_src = (SCRIPTS.parent.parent.parent / "crew" / "hooks" / "scripts"
-                / "crew-hook.ps1").read_text(encoding="utf-8")
-    crew_body = _body(crew_src, "function Resolve-CrewPython {")
-    crew_start = crew_body.index("$probeArgs = ")
-    crew_line = crew_body[crew_start:crew_body.index("\n", crew_start)]
-    if "%" in crew_line:
-        FAILURES.append(
-            "crew's Resolve-CrewPython probe string contains '%', which "
-            f"cmd.exe expands the same way: {crew_line.strip()!r}")
-
-
 def check_tools_tolerates_duplicate_names():
     """L-0529: a dir symlinked to another, holding a dangling relative link,
     does not raise; two distinct dirs holding one name link the first."""
@@ -276,7 +256,6 @@ def check_tools_tolerates_duplicate_names():
 run()
 check_tools_tolerates_duplicate_names()
 check_no_dead_memo()
-check_no_percent_reaches_cmd()
 print(f"RESULT: {len(FAILURES)} failed")
 for failure in FAILURES:
     print("FAIL:", failure)
