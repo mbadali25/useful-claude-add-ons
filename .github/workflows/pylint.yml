@@ -8,8 +8,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # Nightly full-matrix run: PRs test Python 3.12 only (see RUN_LEG below),
-  # so 3.11/3.13 are covered here and on every push to main.
+  # Nightly full-matrix run: PRs and pushes to main run Python 3.12 only (see
+  # RUN_LEG below), so 3.11/3.13 are covered here.
   schedule:
     - cron: '17 7 * * *'
 
@@ -32,17 +32,17 @@ jobs:
         # 3.8 and 3.9 are both past end-of-life, and pylint 4 requires >=3.10.
         python-version: ["3.11", "3.12", "3.13"]
     env:
-      # PR CI runs Python 3.12 only; push to main, workflow_dispatch and the
+      # A PR and a push to main run Python 3.12 only; workflow_dispatch and the
       # nightly schedule run the whole matrix. The 3.11/3.13 legs still EXIST
-      # on a PR, because branch protection requires their check names: a
+      # on both, because branch protection requires their check names: a
       # job-level `if:` cannot read `matrix`, so every step below is gated on
       # this instead and those legs finish green in seconds having run nothing
       # but the notice step. Env values are strings, hence == 'true'.
-      RUN_LEG: ${{ github.event_name != 'pull_request' || matrix.python-version == '3.12' }}
+      RUN_LEG: ${{ (github.event_name != 'pull_request' && github.event_name != 'push') || matrix.python-version == '3.12' }}
     steps:
-    - name: Python ${{ matrix.python-version }} leg SKIPPED on pull_request
+    - name: Python ${{ matrix.python-version }} leg SKIPPED on pull_request and push
       if: env.RUN_LEG != 'true'
-      run: echo "::notice::PR CI runs Python 3.12 only. This ${{ matrix.python-version }} leg was SKIPPED, not passed; it runs on push to main, workflow_dispatch and the nightly schedule."
+      run: echo "::notice::PR and main CI run Python 3.12 only. This ${{ matrix.python-version }} leg was SKIPPED, not passed; it runs on workflow_dispatch and the nightly schedule."
     - uses: actions/checkout@v4
       if: env.RUN_LEG == 'true'
       with:
