@@ -3103,8 +3103,18 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:121`). The Kimi
   prompt is the agent file's text after `MARKER` (`:89`, `role_instructions`, `:140`) plus the task, capped
   at `TASK_CAP` (`:74`); stdin is read to `STDIN_LIMIT` bytes.
+- **DERIVED** (CLDDEV-403, read on its own branch, not at this map's `anchor:`): Kimi's working directory is a
+  temporary copy, never the root. `plugin/crew/hooks/scripts/kimi_box.py`: `build` fills `<box>/tree` from
+  `git ls-files` (tracked plus unignored) less `denied_name`, `_denylisted` (`crew_graph_ignore.denylist`'s file
+  and settings groups), links (`_not_itself`), `_filtered` files, binary files, `secret_rule` matches and
+  `kimi_probe.KIMI_PROJECT_FILES`, writes `.kimi-code/local.toml` (`rules_text`) and `files.txt`, and raises
+  `Refused` (state `failed`) on anything it cannot do in full. `withheld` checks the prompt and the change's
+  paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool
+  calls (`escaped`). `ROLE_TOOLS` is `Read`, plus `WebSearch` for `researcher`. `kimi_probe.kimi_env` gives a
+  child `CHILD_ENV` and proxies without user info only; the review round gets that too.
+  Cases: `plugin/crew/tests/test_kimi_box.py`; mutations, unwired: `kimi_box_mutations.py`.
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
-  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py:73`); `explorer` and `researcher`
+  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
   with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
   (`plugin/crew/hooks/scripts/kimi_probe.py:742`) must find the asked-for alias and model in the run's session
   log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client

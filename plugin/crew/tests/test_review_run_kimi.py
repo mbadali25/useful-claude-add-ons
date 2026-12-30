@@ -19,12 +19,17 @@ import context  # noqa: F401  pylint: disable=unused-import
 import kimi_probe
 import review_ledger as rl
 import review_run
-from kimi_fixtures import LATE_WRITE_S, fake_kimi_bin, kimi_home
+from kimi_fixtures import LATE_WRITE_S, carry_knobs, fake_kimi_bin, kimi_home, pass_knobs
 from review_fixtures import env_with_path, git, init_repo
 
 _SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
 _RUN = os.path.join(_SCRIPTS, "review_run.py")
 _PATCH = os.path.join(_SCRIPTS, "review_patch.py")
+
+
+@pytest.fixture(autouse=True)
+def _knobs_reach_the_fake(monkeypatch):
+    pass_knobs(monkeypatch)
 
 
 @pytest.fixture(name="repo")
@@ -56,6 +61,7 @@ def _run(repo, tmp_path, probe="ok", mode="clean", model="k3", args=(), **env_ex
     home = kimi_home(tmp_path / "kimi-home")
     env = env_with_path(fakes, FAKE_KIMI_PROBE=probe, FAKE_KIMI_MODE=mode,
                         KIMI_CODE_HOME=str(home), **env_extra)
+    carry_knobs(fakes, env)
     result = subprocess.run(
         [sys.executable, _RUN, "--root", str(repo), "--ticket", "T1", "--scratch",
          str(scratch), "--provider", "kimi", "--model", model, "--work-dir", str(work),
