@@ -866,7 +866,9 @@ _BESIDE_SHOW = frozenset({"cat", "cd", "cut", "date", "echo", "gh", "git", "grep
 
 
 # A `sed` with its script as sed gets it: in double quotes a word has lost its backslashes and may hold a variable.
-_SED_LITERAL_RE = re.compile(r"\bsed[ \t]+-n[ \t]+(?:'[^'\\]*'|[0-9]+(?:,[0-9]+)?p)(?=[ \t\n;|)]|\Z)", re.ASCII)
+# What stands before it is never a quote, so each match is also a `sed` of the text without quotes: the two are counted.
+_SED_LITERAL_RE = re.compile(
+    r"(?<![^ \t\n;|&(])sed[ \t]+-n[ \t]+(?:'[^'\\]*'|[0-9]+(?:,[0-9]+)?p)(?=[ \t\n;|)]|\Z)", re.ASCII)
 
 
 def _sed_prints(args):
