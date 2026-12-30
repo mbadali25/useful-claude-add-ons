@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -419,6 +420,27 @@ class Verdict(unittest.TestCase):
     def test_legs_that_tested_different_trees_are_never_a_pass(self):
         legs = {"windows": self.leg("PASS"), "linux": {**self.leg("PASS"), "tree": "other"}}
         self.assertEqual(preflight.verdict({"state": "PASS"}, legs, full=False)[0], "INCOMPLETE")
+
+
+class RunnerStatus(unittest.TestCase):
+    def test_a_status_write_outlasts_a_reader(self):
+        """gate-runner.py's outer process reads the file its inner one replaces. Windows refuses
+        the replace while a reader has it open, which ended a whole group of steps. Its own suite
+        does not run on Windows, so the case is here."""
+        gate = preflight.load(preflight.REPO, "scripts/gate-runner.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "status.json")
+            gate.write_status(path, {"n": 1})
+            reader = open(path, encoding="utf-8")  # pylint: disable=consider-using-with
+            closing = threading.Timer(0.3, reader.close)
+            closing.start()
+            try:
+                gate.write_status(path, {"n": 2})
+            finally:
+                closing.join()
+                reader.close()
+            self.assertEqual(gate.read_json(path), {"n": 2})
+            self.assertEqual(os.listdir(tmp), ["status.json"])
 
 
 class LinuxLeg(unittest.TestCase):

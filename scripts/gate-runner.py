@@ -726,6 +726,12 @@ def write_status(path: str, data: dict) -> None:
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
+    # Windows refuses to replace a file that a reader has open: wait it out, at most 5 s.
+    for _ in range(100):
+        with contextlib.suppress(PermissionError):
+            os.replace(tmp, path)
+            return
+        time.sleep(0.05)
     os.replace(tmp, path)
 
 

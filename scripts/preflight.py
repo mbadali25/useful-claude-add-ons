@@ -347,7 +347,7 @@ def wide_selection(root: str, changed: list) -> dict:
 def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
     """The leg's steps, in gate-runner.py's --table form. With --full the
     quick checks go one after the other, then the tests (group A) beside pylint and the script
-    suites (group B). Otherwise the tests are few, so everything else runs beside pylint."""
+    suites (group B). Otherwise the tests are few, so all but the guide check run beside pylint."""
     early, group = ({}, "B") if job["full"] else ({"phase": "heavy", "group": "A"}, "A")
     gate = load(root, "scripts/gate-runner.py")
     known = {step.name: step for step in gate.TABLE}
@@ -370,6 +370,9 @@ def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
     table = []
     if job["quick"]:
         table = [copied(name, **early) for name in QUICK]
+        if not job["full"]:
+            known_slow = table[QUICK.index("crew-guides-fresh")]
+            known_slow["group"] = "B"  # so neither group waits long for the other
         if job["stage"] == "build":
             table[0]["argv"].append("--pending-bump")
         table.append({"name": "rules-fresh", "phase": "cheap", "argv": [
