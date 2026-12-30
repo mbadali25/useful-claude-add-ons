@@ -710,11 +710,13 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
         return _result("not-authenticated", "the provider has no api_key and no stored "
                                             "OAuth credential - run `kimi login`",
                        alias=alias, exe=exe)
-    env = kimi_env()
     if runner is None:  # a caller's runner is `review_run.launch`, which asks this itself
-        env, why = review_launch.settle([exe], env)
+        settled, why = review_launch.settle([exe], kimi_env())
         if why:
             return _result("unknown", f"kimi was not started: {why}", alias=alias, exe=exe)
+
+        def runner(asked, _env, limit, cwd):
+            return _run(asked, settled, limit, cwd)
     base = tempfile.gettempdir()
     if _inside_a_repository(base):
         # Round 6 of T-0028: under a repository the CLI can discover that
@@ -728,7 +730,7 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
     try:
         cmd = [exe, "-p", PROBE_PROMPT, "-m", alias, "--output-format", "stream-json",
                *read_only_flags(workdir)]
-        stdout, stderr, code, timed_out = (runner or _run)(cmd, env, timeout, workdir)
+        stdout, stderr, code, timed_out = runner(cmd, kimi_env(), timeout, workdir)
     except Exception as exc:  # pylint: disable=broad-except  # any launch failure is `unknown`
         return _result("unknown", f"the probe could not run: {type(exc).__name__}",
                        alias=alias, exe=exe)

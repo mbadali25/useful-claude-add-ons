@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.256**: Every Kimi start uses the same program lookup. The Kimi probe run by itself, and a crew role on Kimi started from another folder, now look programs up the way the review round does.
+- **crew 2.0.257**: Every Kimi start uses the same program lookup. The Kimi probe run by itself, and a crew role on Kimi started from another folder, now look programs up the way the review round does.
 - **crew 2.0.253**: The Kimi review round runs in an isolated copy. A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

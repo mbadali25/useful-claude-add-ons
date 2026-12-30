@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.256: re-bump only - 2.0.257 keeps the crew-providers skill within its line limit and an existing mutation row working (CLDDEV-403)
 - obsidian-vault 0.5.19: re-bump only - main took 0.5.18 (CLDDEV-360), so the CLDDEV-338 probe-test move in the 0.5.17 entry ships as 0.5.19.
 - crew 2.0.248: re-bump only - 2.0.252 adds the merge of main and the Windows skip entry for the FIFO test (CLDDEV-338)
 - crew 2.0.247: re-bump only - 2.0.248 adds the README trim, the regenerated crew rules and the line count (CLDDEV-338)
@@ -84,7 +85,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.256: every Kimi start uses the same program lookup (CLDDEV-403)
+### Fixed - crew 2.0.257: every Kimi start uses the same program lookup (CLDDEV-403)
 
 - **Summary.** The Kimi probe run by itself, and a crew role on Kimi started from another folder, now look programs up the way the review round does.
 - `kimi_probe.py`, run directly or by `providers.sh --probe-kimi`, uses absolute `PATH` folders outside the current repository for `kimi`, `git` and `node`. When the first `kimi` or `git` found is anywhere else the answer is `unknown` and nothing is started; a `node` anywhere else is passed over. A `kimi` reached only through a relative `PATH` entry was `ok` before and is `unknown` now.
