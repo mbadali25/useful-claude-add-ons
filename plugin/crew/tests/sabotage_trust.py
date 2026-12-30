@@ -40,6 +40,7 @@ _FETCHED_ = "tests/test_scope_guard_trust_fetched.py::"
 _OPEN_ = "tests/test_scope_guard_trust_openers.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
+_PLAIN_ = "tests/test_scope_guard_plain_words.py::"
 _JOIN_ = "tests/test_scope_guard_trust_joined.py::"
 BUILT = os.path.join(CREW, "hooks", "scripts", "scope_built.py")
 FOLD = os.path.join(CREW, "hooks", "scripts", "scope_fold.py")
@@ -3390,5 +3391,33 @@ TRUST_MUTATIONS = (
      'any(_recursive_flag(word) for',
      'any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for',
      _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
+    # Properties, quoted queries and the `\(` of a `find`, read as what the shell makes of them.
+    ("scope guard: a property or a quoted query is a wildcard script again", GUARD,
+     "    return scope_data.without_plain_members(text, tool)\n", "    return text\n",
+     _PLAIN_ + "test_allowed[event-properties]"),
+    ("scope guard: a property handed to a called program is plain too", DATA,
+     'if tool == "PowerShell" and (".p" in text or ".P" in text) and _only_reads(text):',
+     'if tool == "PowerShell":',
+     _PLAIN_ + "test_blocked[called-program-property]"),
+    ("scope guard: an `aws` on any path is the AWS CLI", DATA,
+     'if _AWS_CLI_RE.fullmatch(hit["value"]):', 'if "aws" in hit["value"]:',
+     _PLAIN_ + "test_blocked[another-aws]"),
+    ("scope guard: any program's query is the AWS CLI's", DATA,
+     'and hit["word"].strip(\'"\')[1:] in clis):', '):',
+     _PLAIN_ + "test_blocked[query-to-an-unknown-program]"),
+    ("scope guard: `\\(` holds a folder's separator again", GUARD,
+     "given = (scope_data.without_find_groups(command), given[1])", "pass",
+     _PLAIN_ + "test_allowed[find-group]"),
+    ("scope guard: any command's `\\(` is a group of `find`", DATA,
+     '            if not head:\n                return command\n', '',
+     _PLAIN_ + "test_a_group_that_may_be_other_text_is_left"),
+    ("scope guard: a `find` word off the list is passed over", DATA,
+     '        if not hit:\n            return command\n        at = hit.end()\n        word',
+     '        if not hit:\n            at += 1\n            continue\n        at = hit.end()\n        word',
+     _PLAIN_ + "test_a_find_with_a_word_off_the_plain_list_is_blocked"),
+    ("scope guard: an `aws` word off the list is passed over", DATA,
+     '        if not hit:\n            return text\n        at = hit.end()\n        if hit["blank"]',
+     '        if not hit:\n            return _MEMBER_RE.sub("_", re.sub(r"--query [^;]*?(?= [$])", "--query _", text))\n        at = hit.end()\n        if hit["blank"]',
+     _PLAIN_ + "test_a_query_beside_a_word_off_the_plain_list_is_blocked"),
 )
-TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
+TRUST_MUTATIONS +=__import__("sabotage_holders").HOLDER_MUTATIONS

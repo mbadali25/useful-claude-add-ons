@@ -1692,6 +1692,134 @@ def without_cmd_switches(text):
     return text
 
 
+# `find a \( -name b \)`: bash hands `find` the words `(` and `)`, and no `\` is a folder's separator. They are
+# dropped, so the line is judged as the same `find` without its groups. Only where EVERY word of the text is on the
+# list below, so that no word is one the shell has still to work out, and no word begins a `-exec` or `-ok`. Anything
+# else (a carriage return, `~`, `$x`, a brace list, a wildcard, two quoted pieces in one word) leaves the text as it was.
+# Each form begins differently or ends at a mandatory `/`, so the text is read once.
+_FIND_WORD_RE = re.compile(
+    r"""(?P<blank>[ \t]+)|(?P<cut>&&|\|\||[;|&\n])"""
+    r"""|(?:(?P<group>\\[()])|(?P<word>2>&1|2>/dev/null|>/dev/null|[][{}!]|[\w./:=,+-]+"""
+    r"""|'[ !"#-&(-z|~]*'"""
+    r"""|"[ !#%-\[\]-_a-z|~]*\""""
+    r"""|"\$[A-Za-z_]\w*(?:/(?:\$[A-Za-z_]\w*|[\w.-]*))+\"))(?=[ \t\n;|&]|\Z)""", re.ASCII)
+_FIND_HEAD_RE = re.compile(r"[ \t]*(?:(?:do|then|else|\{|!)[ \t]+){0,4}(?:timeout[ \t]+[0-9]+[ \t]+)?find[ \t]")
+
+
+def without_find_groups(command):
+    """The Bash text `command` without the `\\(` and `\\)` words of a plain `find`."""
+    if "\\(" not in command:
+        return command
+    kept, done, at, head = [], 0, 0, _FIND_HEAD_RE.match(command)
+    while at < len(command):
+        hit = _FIND_WORD_RE.match(command, at)
+        if not hit:
+            return command
+        at = hit.end()
+        word = (hit["word"] or "").strip("\"'")
+        if word.startswith(("-exec", "-ok")) or word in ("function", "alias"):
+            return command
+        if hit["cut"]:
+            head = _FIND_HEAD_RE.match(command, at)
+        elif hit["group"]:
+            if not head:
+                return command
+            kept.append(command[done:hit.start()])
+            done = at
+    return "".join(kept) + command[done:]
+
+
+# A word with `.p` and a bracket reads as a wildcard Python script. Two are none: the value of a PowerShell property
+# (`$_.Properties[0].Value`) where the text holds nothing but the readers and words listed below, and the text in
+# single quotes after `--query` of a program named `aws`, or held in a name set once to it. Text with a character
+# outside ASCII is left as it was: PowerShell ends a string at a curly quote.
+_MEMBER_RE = re.compile(
+    r"(?<![^\s({,=;])\$[A-Za-z_]\w*(?:\.(?!py)[A-Za-z_]\w*|\[[0-9]{1,6}\]|\['[A-Za-z][\w-]*'\])+(?=[\s,;)}]|\Z)",
+    re.ASCII | re.IGNORECASE)
+_PS_DASH_FIRST_RE = re.compile(r"(?:\A|[;|{(\n=,])[^\S\n]*-|-(?:not|and|or|xor|Action)\b", re.IGNORECASE)
+_PS_STRING_RE = re.compile(r"""'[^']*'|"[^$"`]*"|['"]""")
+_PS_READS_RE = re.compile(
+    r"""(?:[\s,;|{}()=]+|-[A-Za-z]+[ \t]+[A-Za-z][\w-]*(?![\w.(:\\/-])|-[A-Za-z]+(?![\w-])|[0-9]+(?![\w.])"""
+    r"""|\$[A-Za-z_]\w*(?:\.[A-Za-z_]\w*(?![\w(])|\[[0-9]+\])*(?![\w.\[(:])"""
+    r"""|(?:ForEach|Where)-Object(?=[ \t]*\{)"""
+    r"""|(?:Get-(?:WinEvent|ChildItem|Item|Process|Service|CimInstance|AD(?:User|Group|Computer|Object))"""
+    r"""|(?:Select|Sort|Group|Measure)-Object|Format-(?:Table|List)|Out-String|Write-Output)(?![\w.(:\\/-]))""",
+    re.ASCII | re.IGNORECASE)
+# The AWS relief reads the whole text as statements of this form and no other, one word at a time:
+#   X=<plain value>      X=$(<aws call>)      <aws call>
+# where X is one letter, and an `aws call` is `aws`, or a letter set once to the AWS CLI, then plain words, a single
+# letter's `$X`, and `--query '<plain text>'`. So no statement can give the name `aws` to another program.
+# No `.py` in a query, no `.p` that a bracket could end, and after a `]` only a dot or the end: `.[p]y` is a pattern.
+_AWS_WORD_RE = re.compile(
+    r"""(?P<blank>[ \t]+)|(?P<end>[;\n])|(?P<close>\))(?=[ \t]*(?:[;\n]|\Z))|(?P<open>[A-Za-z]=\$\()"""
+    r"""|(?:(?P<set>(?P<to>[A-Za-z])=(?P<value>'[\w :/.=-]*'|"[\w :/.()=-]*"|[\w:/.=-]+))(?=[ \t;\n]|\Z)"""
+    r"""|--query[ \t]+(?P<query>'(?![^'\n]*(?:\.p(?:y|[^a-z])|\][^.']))[\w.,: \[\]-]*')(?=[ \t;\n)]|\Z)"""
+    r"""|(?P<word>2>&1|\$[A-Za-z]|"\$[A-Za-z]"|[\w./:=,-]+)(?=[ \t;\n)]|\Z))""", re.ASCII | re.IGNORECASE)
+_AWS_CLI_RE = re.compile(
+    r"""(["']?)(?:(?:/c|C:)/Program Files/Amazon/AWSCLIV2/)?aws(?:\.exe)?\1""", re.ASCII)
+
+
+def _without_aws_queries(text):
+    """`text` with each query of the AWS CLI as a plain word, when all of it has the form above; else as it was."""
+    kept, done, at, names, clis = [], 0, 0, set(), set()
+    opened, state = False, "start"  # in `$(`; at a statement's start, in an aws call, or after an assignment
+    while at < len(text):
+        hit = _AWS_WORD_RE.match(text, at)
+        if not hit:
+            return text
+        at = hit.end()
+        if hit["blank"]:
+            continue
+        if hit["end"] and not opened:
+            state = "start"
+        elif hit["close"] and opened and state == "call":
+            opened, state = False, "set"
+        elif hit["open"] and state == "start" and not opened and hit["open"][0] not in names:
+            names.add(hit["open"][0])
+            opened = True
+        elif hit["set"] and state == "start" and not opened and hit["to"] not in names:
+            names.add(hit["to"])
+            if _AWS_CLI_RE.fullmatch(hit["value"]):
+                clis.add(hit["to"])
+            state = "set"
+        elif hit["query"] and state == "call":
+            kept.append(text[done:hit.start("query")] + "_")
+            done = at
+        elif hit["word"] and state == "call":
+            continue
+        elif hit["word"] and state == "start" and (
+                hit["word"] in ("aws", "aws.exe") or hit["word"].strip('"')[:1] == "$"
+                and hit["word"].strip('"')[1:] in clis):
+            state = "call"
+        else:
+            return text
+    return "".join(kept) + text[done:] if not opened else text
+
+
+def _only_reads(text):
+    """Is this PowerShell text made of the words listed above and plain strings? Read once, left to right."""
+    at, text = 0, _PS_STRING_RE.sub(lambda hit: "0" if len(hit[0]) > 1 else hit[0], text)
+    if _PS_DASH_FIRST_RE.search(text):  # a word after such a dash may be a command
+        return False
+    while at < len(text):
+        hit = _PS_READS_RE.match(text, at)
+        if not hit:
+            return False
+        at = hit.end()
+    return True
+
+
+def without_plain_members(text, tool):
+    """`text` with each such property or query as a plain word. The caller has seen no runner's name in it."""
+    if not text.isascii():
+        return text
+    if tool == "PowerShell" and (".p" in text or ".P" in text) and _only_reads(text):
+        return _MEMBER_RE.sub("_", text)
+    if tool == "Bash" and "--query" in text:
+        return _without_aws_queries(text)
+    return text
+
+
 def reads_msys_paths(readings, tool):
     """False for PowerShell that names no POSIX shell in any reading: there `xcopy a b /c` ends in a switch."""
     return tool != "PowerShell" or any(map(_POSIX_SHELL_RE.search, readings))
