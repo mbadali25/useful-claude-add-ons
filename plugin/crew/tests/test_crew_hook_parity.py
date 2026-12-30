@@ -110,8 +110,9 @@ def test_launcher_without_python_matches_the_recorded_no_python_outcome(key, tmp
     record = dict(record, rows=[row for row in record["rows"] if row not in asks])
     want = h.expected_no_python(record)
     code, out, err = got
-    assert not asks or "Python 3.8 or later is required" in err, err
     assert code == want["exit"], err
+    # when another script blocks, the merge carries only the blocking scripts' stderr
+    assert not asks or code == 2 or "Python 3.8 or later is required" in err, err
     assert rgh.normalise(out, root, home) == want["stdout"]
     if code == 2:
         for line in want["stderr"].splitlines():
