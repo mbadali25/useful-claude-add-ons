@@ -14,7 +14,8 @@ entry, a hand-edited line. The must-allow case is a fresh render. The edge
 cases are the shapes a changelog really has: one entry, an entry with no
 ``**Summary.**`` bullet, an entry with no bullet at all.
 
-The script also runs two crew generators (CLDDEV-217). The fixture gives it
+The script also runs three crew generators (CLDDEV-217; the ``.claude/rules``
+files, CLDDEV-212). The fixture gives it
 stub generators that record their calls, so the cases check that ``--check``
 reports a stale one without writing, a plain run writes it and checks again,
 and a missing or broken generator exits 2 rather than passing.
@@ -90,7 +91,7 @@ ROOT_README = """# Root
 """
 
 
-# Stand-ins for the two generators sync-updates.py runs (CLDDEV-217). Each keeps
+# Stand-ins for the generators sync-updates.py runs (CLDDEV-217, CLDDEV-212). Each keeps
 # its state in "<script>.state" and appends every argv it is called with to
 # "<script>.log", so a case can tell what was checked and what was written.
 # States: "current"; "stale" (--write fixes it); "stuck" (--write exits 0 but
@@ -98,7 +99,9 @@ ROOT_README = """# Root
 # exit code as stale); "broken" (every mode exits 2). A stale check exits 1 and
 # writes the real generator's stale marker to stderr: the text of
 # "<script>.marker" (the standards export's "standards export STALE"), or
-# nothing when there is no marker file (the inventory's silent --check).
+# nothing when there is no marker file (the inventory's silent --check). The
+# rules generator reports drift on STDOUT, from "<script>.stdout". A call
+# without --check is a write.
 STUB = '''import os, sys
 state_path = __file__ + ".state"
 with open(__file__ + ".log", "a", encoding="utf-8") as log:
@@ -110,22 +113,24 @@ if state == "broken":
     sys.exit(2)
 if state == "crash":
     raise RuntimeError("stub: crashed")
-if "--write" in sys.argv:
+if "--check" not in sys.argv:
     if state != "stuck":
         with open(state_path, "w", encoding="utf-8") as handle:
             handle.write("current")
     sys.exit(0)
-if "--check" in sys.argv:
-    if state == "current":
-        sys.exit(0)
-    if os.path.exists(__file__ + ".marker"):
-        with open(__file__ + ".marker", encoding="utf-8") as handle:
-            print(handle.read().strip() + ": stub", file=sys.stderr)
-    sys.exit(1)
-sys.exit(3)
+if state == "current":
+    sys.exit(0)
+if os.path.exists(__file__ + ".marker"):
+    with open(__file__ + ".marker", encoding="utf-8") as handle:
+        print(handle.read().strip() + ": stub", file=sys.stderr)
+if os.path.exists(__file__ + ".stdout"):
+    with open(__file__ + ".stdout", encoding="utf-8") as handle:
+        print(handle.read().strip())
+sys.exit(1)
 '''
 INVENTORY = "plugin/crew/tests/optin_inventory.py"
 STANDARDS = "plugin/crew/hooks/scripts/crew_standards.py"
+RULES_GEN = "plugin/crew/hooks/scripts/crew_instructions.py"
 
 
 def stub(tmp: str, rel: str, state: str = "current") -> None:
@@ -154,6 +159,8 @@ def build(tmp: str, log: str, root_readme: str = ROOT_README) -> None:
     stub(tmp, INVENTORY)
     stub(tmp, STANDARDS)
     write(tmp, STANDARDS + ".marker", "standards export STALE")
+    stub(tmp, RULES_GEN)
+    write(tmp, RULES_GEN + ".stdout", "stale: .claude/rules/widget.md")
 
 
 def write(tmp: str, rel: str, text: str) -> None:
@@ -396,6 +403,52 @@ def case_stale_standards_fails_check(tmp):
     assert calls(tmp, STANDARDS)[-1] == "export --check --root .", calls(tmp, STANDARDS)
 
 
+STALE_RULES = "sync-updates: .claude/rules files is stale -- run scripts/sync-updates.py"
+
+
+def case_stale_rules_fail_check(tmp):
+    # Each drift line the real generator prints.
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    assert run(tmp).returncode == 0
+    write(tmp, RULES_GEN + ".state", "stale")
+    for line in ("stale: .claude/rules/widget.md", "missing: .claude/rules/widget.md",
+                 "orphan: .claude/rules/widget.md",
+                 "hand-written file blocks generated output: .claude/rules/widget.md"):
+        write(tmp, RULES_GEN + ".stdout", line)
+        check = run(tmp, "--check")
+        assert check.returncode == 1, (line, check.returncode, check.stdout, check.stderr)
+        assert STALE_RULES in check.stdout.splitlines(), (line, check.stdout)
+        assert line in check.stdout, (line, check.stdout)
+    assert read(tmp, RULES_GEN + ".state") == "stale"
+    assert calls(tmp, RULES_GEN)[-1] == "rules --check --root .", calls(tmp, RULES_GEN)
+
+
+def case_run_regenerates_stale_rules(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, RULES_GEN + ".state", "stale")
+    wrote = run(tmp)
+    assert wrote.returncode == 0, (wrote.stdout, wrote.stderr)
+    assert "sync-updates: wrote .claude/rules files" in wrote.stdout, wrote.stdout
+    assert calls(tmp, RULES_GEN) == ["rules --check --root .", "rules --root .",
+                                     "rules --check --root ."], calls(tmp, RULES_GEN)
+    assert run(tmp, "--check").returncode == 0
+
+
+def case_crashing_rules_check_is_structural_not_stale(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, RULES_GEN + ".state", "crash")
+    for args in (("--check",), ()):
+        result = run(tmp, *args)
+        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+        assert STALE_RULES not in result.stdout, result.stdout
+        assert "crashed (exit 1)" in result.stderr and "RuntimeError" in result.stderr, result.stderr
+    # Exit 1 that names no drifted file is not a stale report either.
+    write(tmp, RULES_GEN + ".state", "stale")
+    os.remove(os.path.join(tmp, RULES_GEN + ".stdout"))
+    result = run(tmp, "--check")
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+
+
 def case_run_regenerates_stale_generated_files(tmp):
     build(tmp, changelog(ENTRY_A, ENTRY_B))
     write(tmp, INVENTORY + ".state", "stale")
@@ -421,12 +474,15 @@ def case_current_generated_files_are_not_rewritten(tmp):
 
 
 def case_missing_generator_is_structural(tmp):
-    build(tmp, changelog(ENTRY_A, ENTRY_B))
-    os.remove(os.path.join(tmp, STANDARDS))
-    for args in ((), ("--check",)):
-        result = run(tmp, *args)
-        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
-        assert "crew_standards.py does not exist" in result.stderr, result.stderr
+    for rel in (STANDARDS, RULES_GEN):
+        build(tmp, changelog(ENTRY_A, ENTRY_B))
+        os.remove(os.path.join(tmp, rel))
+        for args in ((), ("--check",)):
+            result = run(tmp, *args)
+            assert result.returncode == 2, (rel, args, result.returncode, result.stdout, result.stderr)
+            assert f"{os.path.basename(rel)} does not exist" in result.stderr, result.stderr
+        shutil.rmtree(tmp)
+        os.makedirs(tmp)
 
 
 def case_broken_generator_is_structural(tmp):
@@ -629,6 +685,12 @@ CASES = [
      case_stale_standards_fails_check),
     ("must-allow: a plain run regenerates both stale generated files, then --check passes",
      case_run_regenerates_stale_generated_files),
+    ("must-block: stale, missing, orphaned or hand-written rules fail --check and are not written (CLDDEV-212)",
+     case_stale_rules_fail_check),
+    ("must-allow: a plain run regenerates stale rules, then --check passes (CLDDEV-212)",
+     case_run_regenerates_stale_rules),
+    ("structural: a crashing rules check, or exit 1 naming no file, exits 2, not stale",
+     case_crashing_rules_check_is_structural_not_stale),
     ("edge: a current generated file is checked, not rewritten",
      case_current_generated_files_are_not_rewritten),
     ("structural: a missing generator exits 2, never skipped", case_missing_generator_is_structural),
