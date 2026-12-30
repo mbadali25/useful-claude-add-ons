@@ -683,6 +683,7 @@ sabotage_platform.PLATFORM_ONLY[_UNREADABLE_PS1] = (
     frozenset({"win"}), "its target test is the native-Windows .ps1 flavour (skipif off Windows)")
 
 # CLDDEV-338: only "no Python installed" is allowed; every installed one keeps the paths above.
+_COMMON = os.path.join(_SCRIPTS, "_common.sh")
 _ABSENT = "tests/test_promote_gate_python_absent.py::"
 PROMOTE_TREE_MUTATIONS += (
     ("promote-gate.sh blocks when no python is installed", SH,
@@ -693,11 +694,11 @@ PROMOTE_TREE_MUTATIONS += (
      "  crew_py_absent || return 0\n",
      "",
      _ABSENT + "test_a_python_in_a_standard_place_and_not_on_path_still_blocks_a_deploy[bash]"),
-    ("crew_py_absent takes any program under WindowsApps for the placeholder", os.path.join(os.path.dirname(SH), "_common.sh"),
+    ("crew_py_absent takes any program under WindowsApps for the placeholder", _COMMON,
      "in */AppInstallerPythonRedirector.exe) continue ;; esac ;;\n",
      "in *) continue ;; esac ;;\n",
      _ABSENT + "test_a_python_that_is_not_the_placeholder_still_blocks_a_deploy[in-windowsapps]"),
-    ("crew_py_absent misses a python installed under a versioned name", os.path.join(os.path.dirname(SH), "_common.sh"),
+    ("crew_py_absent misses a python installed under a versioned name", _COMMON,
      '"${dir:-.}"/python[23]*; do\n',
      '"${dir:-.}"/python3; do\n',
      _ABSENT + "test_an_installed_python_that_does_not_work_still_blocks_a_deploy[only-a-versioned-name]"),
