@@ -424,12 +424,11 @@ STATUS=
 FAST=$(type -P python3 2>/dev/null) || FAST=""
 if [ -n "$FAST" ]; then
   _dispatch "$FAST"
+  case "$STATUS" in 0|1|126|127|49) ;; *) _when_no_python_runs ;; esac
   case "$STATUS" in
-    0) exit 0 ;;
-    2) _when_no_python_runs; exit 2 ;;
+    0|2) exit "$STATUS" ;;
     1|126|127|49) ;;
-    *) _when_no_python_runs
-       _fail "crew_hook.py failed (exit $STATUS)" ;;
+    *) _fail "crew_hook.py failed (exit $STATUS)" ;;
   esac
 fi
 
