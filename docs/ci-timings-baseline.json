@@ -1,0 +1,1247 @@
+{
+ "schema": 1,
+ "samples": [
+  {
+   "label": "e39220b6a8b36864b3452331b32ec9a6ae746623",
+   "sha": "e39220b6a8b36864b3452331b32ec9a6ae746623",
+   "workflows": [
+    {
+     "workflow": "MCP servers (Microsoft)",
+     "run_id": 52646192172,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:29:38Z",
+     "wall": 1.1,
+     "runner": 1.3,
+     "jobs": [
+      {
+       "name": "select",
+       "runner": "ubuntu-latest",
+       "minutes": 0.083,
+       "wait": 0.1
+      },
+      {
+       "name": "test (ubuntu-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.367,
+       "wait": 0.1
+      },
+      {
+       "name": "test (windows-latest)",
+       "runner": "windows-latest",
+       "minutes": 0.85,
+       "wait": 0.05
+      }
+     ]
+    },
+    {
+     "workflow": "Instruction budgets",
+     "run_id": 52646192181,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:29:38Z",
+     "wall": 1.15,
+     "runner": 2.2,
+     "jobs": [
+      {
+       "name": "check (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.55,
+       "wait": 0.3
+      },
+      {
+       "name": "check (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.967,
+       "wait": 0.183
+      },
+      {
+       "name": "check (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.683,
+       "wait": 0.117
+      }
+     ]
+    },
+    {
+     "workflow": "Shell suites (skills)",
+     "run_id": 52646192158,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:29:38Z",
+     "wall": 1.667,
+     "runner": 1.383,
+     "jobs": [
+      {
+       "name": "shell",
+       "runner": "ubuntu-latest",
+       "minutes": 1.383,
+       "wait": 0.283
+      }
+     ]
+    },
+    {
+     "workflow": "Pylint",
+     "run_id": 52646192258,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:29:38Z",
+     "wall": 2.667,
+     "runner": 7.051,
+     "jobs": [
+      {
+       "name": "build (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 2.55,
+       "wait": 0.1
+      },
+      {
+       "name": "build (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 1.917,
+       "wait": 0.083
+      },
+      {
+       "name": "build (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 2.417,
+       "wait": 0.1
+      },
+      {
+       "name": "ruff",
+       "runner": "ubuntu-latest",
+       "minutes": 0.167,
+       "wait": 0.083
+      }
+     ]
+    },
+    {
+     "workflow": "Marketplace",
+     "run_id": 52646192241,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:29:38Z",
+     "wall": 10.117,
+     "runner": 19.283,
+     "jobs": [
+      {
+       "name": "check",
+       "runner": "ubuntu-latest",
+       "minutes": 10.0,
+       "wait": 0.1
+      },
+      {
+       "name": "installer suites (windows-latest)",
+       "runner": "windows-latest",
+       "minutes": 9.283,
+       "wait": 0.017
+      }
+     ]
+    },
+    {
+     "workflow": "Pytest (crew + gizmoduck plugins, skill suites)",
+     "run_id": 52646192199,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:29:38Z",
+     "wall": 77.067,
+     "runner": 340.348,
+     "jobs": [
+      {
+       "name": "crew-shell-matrix (ubuntu-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.9,
+       "wait": 0.217
+      },
+      {
+       "name": "crew-shell-matrix (windows-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.133,
+       "wait": 0.1
+      },
+      {
+       "name": "crew-windows-decide",
+       "runner": "ubuntu-latest",
+       "minutes": 0.1,
+       "wait": 0.083
+      },
+      {
+       "name": "crew-windows-default (1/12)",
+       "runner": "windows-latest",
+       "minutes": 14.667,
+       "wait": 0.05
+      },
+      {
+       "name": "crew-windows-default (10/12)",
+       "runner": "windows-latest",
+       "minutes": 9.9,
+       "wait": 53.7
+      },
+      {
+       "name": "crew-windows-default (11/12)",
+       "runner": "windows-latest",
+       "minutes": 13.483,
+       "wait": 62.283
+      },
+      {
+       "name": "crew-windows-default (12/12)",
+       "runner": "windows-latest",
+       "minutes": 12.983,
+       "wait": 63.633
+      },
+      {
+       "name": "crew-windows-default (2/12)",
+       "runner": "windows-latest",
+       "minutes": 14.483,
+       "wait": 0.05
+      },
+      {
+       "name": "crew-windows-default (3/12)",
+       "runner": "windows-latest",
+       "minutes": 12.55,
+       "wait": 14.567
+      },
+      {
+       "name": "crew-windows-default (4/12)",
+       "runner": "windows-latest",
+       "minutes": 8.45,
+       "wait": 14.75
+      },
+      {
+       "name": "crew-windows-default (5/12)",
+       "runner": "windows-latest",
+       "minutes": 9.317,
+       "wait": 23.233
+      },
+      {
+       "name": "crew-windows-default (6/12)",
+       "runner": "windows-latest",
+       "minutes": 10.8,
+       "wait": 27.267
+      },
+      {
+       "name": "crew-windows-default (7/12)",
+       "runner": "windows-latest",
+       "minutes": 13.6,
+       "wait": 34.833
+      },
+      {
+       "name": "crew-windows-default (8/12)",
+       "runner": "windows-latest",
+       "minutes": 13.283,
+       "wait": 40.217
+      },
+      {
+       "name": "crew-windows-default (9/12)",
+       "runner": "windows-latest",
+       "minutes": 12.95,
+       "wait": 49.317
+      },
+      {
+       "name": "crew-windows-slow (1/3)",
+       "runner": "windows-latest",
+       "minutes": 9.067,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-slow (2/3)",
+       "runner": "windows-latest",
+       "minutes": 5.667,
+       "wait": 9.133
+      },
+      {
+       "name": "crew-windows-slow (3/3)",
+       "runner": "windows-latest",
+       "minutes": 7.983,
+       "wait": 14.833
+      },
+      {
+       "name": "crew-windows-wallclock (1/3)",
+       "runner": "windows-latest",
+       "minutes": 4.783,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-wallclock (2/3)",
+       "runner": "windows-latest",
+       "minutes": 3.733,
+       "wait": 7.267
+      },
+      {
+       "name": "crew-windows-wallclock (3/3)",
+       "runner": "windows-latest",
+       "minutes": 11.15,
+       "wait": 11.017
+      },
+      {
+       "name": "select",
+       "runner": "ubuntu-latest",
+       "minutes": 0.1,
+       "wait": 0.083
+      },
+      {
+       "name": "test (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.367,
+       "wait": 0.367
+      },
+      {
+       "name": "test (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.217,
+       "wait": 0.1
+      },
+      {
+       "name": "test (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.3,
+       "wait": 0.35
+      },
+      {
+       "name": "test-combined (3.11, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.467,
+       "wait": 0.1
+      },
+      {
+       "name": "test-combined (3.11, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 9.95,
+       "wait": 0.117
+      },
+      {
+       "name": "test-combined (3.11, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.95,
+       "wait": 8.933
+      },
+      {
+       "name": "test-combined (3.11, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.45,
+       "wait": 10.35
+      },
+      {
+       "name": "test-combined (3.12, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.533,
+       "wait": 16.9
+      },
+      {
+       "name": "test-combined (3.12, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.15,
+       "wait": 17.983
+      },
+      {
+       "name": "test-combined (3.12, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.433,
+       "wait": 25.533
+      },
+      {
+       "name": "test-combined (3.12, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.033,
+       "wait": 27.15
+      },
+      {
+       "name": "test-combined (3.13, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 10.233,
+       "wait": 34.367
+      },
+      {
+       "name": "test-combined (3.13, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.75,
+       "wait": 35.017
+      },
+      {
+       "name": "test-combined (3.13, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 11.067,
+       "wait": 41.9
+      },
+      {
+       "name": "test-combined (3.13, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.25,
+       "wait": 44.7
+      },
+      {
+       "name": "test-wallclock (3.11, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.35,
+       "wait": 0.083
+      },
+      {
+       "name": "test-wallclock (3.11, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.55,
+       "wait": 7.517
+      },
+      {
+       "name": "test-wallclock (3.12, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.833,
+       "wait": 15.167
+      },
+      {
+       "name": "test-wallclock (3.12, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.333,
+       "wait": 22.1
+      },
+      {
+       "name": "test-wallclock (3.13, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 5.883,
+       "wait": 29.517
+      },
+      {
+       "name": "test-wallclock (3.13, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.167,
+       "wait": 36.6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "label": "55643e83c7c3009fbb2eebd48cbc892ab39b1704",
+   "sha": "55643e83c7c3009fbb2eebd48cbc892ab39b1704",
+   "workflows": [
+    {
+     "workflow": "Marketplace",
+     "run_id": 52642771051,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:07:05Z",
+     "wall": 9.85,
+     "runner": 18.933,
+     "jobs": [
+      {
+       "name": "check",
+       "runner": "ubuntu-latest",
+       "minutes": 9.733,
+       "wait": 0.117
+      },
+      {
+       "name": "installer suites (windows-latest)",
+       "runner": "windows-latest",
+       "minutes": 9.2,
+       "wait": 0.05
+      }
+     ]
+    },
+    {
+     "workflow": "MCP servers (Microsoft)",
+     "run_id": 52642771083,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:07:05Z",
+     "wall": 1.033,
+     "runner": 1.316,
+     "jobs": [
+      {
+       "name": "select",
+       "runner": "ubuntu-latest",
+       "minutes": 0.083,
+       "wait": 0.117
+      },
+      {
+       "name": "test (ubuntu-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.433,
+       "wait": 0.35
+      },
+      {
+       "name": "test (windows-latest)",
+       "runner": "windows-latest",
+       "minutes": 0.8,
+       "wait": 0.017
+      }
+     ]
+    },
+    {
+     "workflow": "Shell suites (skills)",
+     "run_id": 52642770996,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:07:05Z",
+     "wall": 1.517,
+     "runner": 1.333,
+     "jobs": [
+      {
+       "name": "shell",
+       "runner": "ubuntu-latest",
+       "minutes": 1.333,
+       "wait": 0.183
+      }
+     ]
+    },
+    {
+     "workflow": "Pylint",
+     "run_id": 52642771124,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:07:05Z",
+     "wall": 2.917,
+     "runner": 7.1,
+     "jobs": [
+      {
+       "name": "build (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 1.717,
+       "wait": 0.1
+      },
+      {
+       "name": "build (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 2.783,
+       "wait": 0.133
+      },
+      {
+       "name": "build (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 2.433,
+       "wait": 0.117
+      },
+      {
+       "name": "ruff",
+       "runner": "ubuntu-latest",
+       "minutes": 0.167,
+       "wait": 0.117
+      }
+     ]
+    },
+    {
+     "workflow": "Instruction budgets",
+     "run_id": 52642771091,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:07:05Z",
+     "wall": 0.833,
+     "runner": 1.899,
+     "jobs": [
+      {
+       "name": "check (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.683,
+       "wait": 0.15
+      },
+      {
+       "name": "check (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.583,
+       "wait": 0.117
+      },
+      {
+       "name": "check (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.633,
+       "wait": 0.1
+      }
+     ]
+    },
+    {
+     "workflow": "Pytest (crew + gizmoduck plugins, skill suites)",
+     "run_id": 52642771048,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-30T00:07:05Z",
+     "wall": 83.417,
+     "runner": 342.449,
+     "jobs": [
+      {
+       "name": "crew-shell-matrix (ubuntu-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 9.15,
+       "wait": 0.1
+      },
+      {
+       "name": "crew-shell-matrix (windows-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.183,
+       "wait": 0.167
+      },
+      {
+       "name": "crew-windows-decide",
+       "runner": "ubuntu-latest",
+       "minutes": 0.117,
+       "wait": 0.1
+      },
+      {
+       "name": "crew-windows-default (1/12)",
+       "runner": "windows-latest",
+       "minutes": 11.933,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-default (10/12)",
+       "runner": "windows-latest",
+       "minutes": 13.1,
+       "wait": 54.317
+      },
+      {
+       "name": "crew-windows-default (11/12)",
+       "runner": "windows-latest",
+       "minutes": 11.867,
+       "wait": 57.35
+      },
+      {
+       "name": "crew-windows-default (12/12)",
+       "runner": "windows-latest",
+       "minutes": 14.75,
+       "wait": 68.083
+      },
+      {
+       "name": "crew-windows-default (2/12)",
+       "runner": "windows-latest",
+       "minutes": 12.817,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-default (3/12)",
+       "runner": "windows-latest",
+       "minutes": 12.483,
+       "wait": 12.017
+      },
+      {
+       "name": "crew-windows-default (4/12)",
+       "runner": "windows-latest",
+       "minutes": 14.383,
+       "wait": 12.883
+      },
+      {
+       "name": "crew-windows-default (5/12)",
+       "runner": "windows-latest",
+       "minutes": 14.283,
+       "wait": 24.517
+      },
+      {
+       "name": "crew-windows-default (6/12)",
+       "runner": "windows-latest",
+       "minutes": 13.45,
+       "wait": 27.3
+      },
+      {
+       "name": "crew-windows-default (7/12)",
+       "runner": "windows-latest",
+       "minutes": 7.55,
+       "wait": 38.833
+      },
+      {
+       "name": "crew-windows-default (8/12)",
+       "runner": "windows-latest",
+       "minutes": 13.383,
+       "wait": 40.783
+      },
+      {
+       "name": "crew-windows-default (9/12)",
+       "runner": "windows-latest",
+       "minutes": 10.267,
+       "wait": 46.417
+      },
+      {
+       "name": "crew-windows-slow (1/3)",
+       "runner": "windows-latest",
+       "minutes": 5.883,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-slow (2/3)",
+       "runner": "windows-latest",
+       "minutes": 7.883,
+       "wait": 5.95
+      },
+      {
+       "name": "crew-windows-slow (3/3)",
+       "runner": "windows-latest",
+       "minutes": 8.95,
+       "wait": 13.867
+      },
+      {
+       "name": "crew-windows-wallclock (1/3)",
+       "runner": "windows-latest",
+       "minutes": 4.667,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-wallclock (2/3)",
+       "runner": "windows-latest",
+       "minutes": 3.833,
+       "wait": 4.733
+      },
+      {
+       "name": "crew-windows-wallclock (3/3)",
+       "runner": "windows-latest",
+       "minutes": 10.483,
+       "wait": 9.083
+      },
+      {
+       "name": "select",
+       "runner": "ubuntu-latest",
+       "minutes": 0.1,
+       "wait": 0.1
+      },
+      {
+       "name": "test (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.233,
+       "wait": 0.5
+      },
+      {
+       "name": "test (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.3,
+       "wait": 0.717
+      },
+      {
+       "name": "test (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.2,
+       "wait": 0.85
+      },
+      {
+       "name": "test-combined (3.11, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.817,
+       "wait": 0.117
+      },
+      {
+       "name": "test-combined (3.11, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.6,
+       "wait": 0.25
+      },
+      {
+       "name": "test-combined (3.11, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 9.917,
+       "wait": 8.683
+      },
+      {
+       "name": "test-combined (3.11, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 9.533,
+       "wait": 9.033
+      },
+      {
+       "name": "test-combined (3.12, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 10.433,
+       "wait": 18.667
+      },
+      {
+       "name": "test-combined (3.12, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 9.5,
+       "wait": 18.7
+      },
+      {
+       "name": "test-combined (3.12, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.467,
+       "wait": 29.95
+      },
+      {
+       "name": "test-combined (3.12, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.85,
+       "wait": 31.167
+      },
+      {
+       "name": "test-combined (3.13, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.733,
+       "wait": 38.233
+      },
+      {
+       "name": "test-combined (3.13, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.817,
+       "wait": 38.517
+      },
+      {
+       "name": "test-combined (3.13, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.75,
+       "wait": 45.333
+      },
+      {
+       "name": "test-combined (3.13, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.317,
+       "wait": 45.633
+      },
+      {
+       "name": "test-wallclock (3.11, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.867,
+       "wait": 0.117
+      },
+      {
+       "name": "test-wallclock (3.11, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.5,
+       "wait": 8.85
+      },
+      {
+       "name": "test-wallclock (3.12, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.417,
+       "wait": 16.45
+      },
+      {
+       "name": "test-wallclock (3.12, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.133,
+       "wait": 23.967
+      },
+      {
+       "name": "test-wallclock (3.13, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.75,
+       "wait": 31.55
+      },
+      {
+       "name": "test-wallclock (3.13, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.8,
+       "wait": 38.4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "label": "df26a24983cc9addd1880e2fbd5146848f2e03f8",
+   "sha": "df26a24983cc9addd1880e2fbd5146848f2e03f8",
+   "workflows": [
+    {
+     "workflow": "Pytest (crew + gizmoduck plugins, skill suites)",
+     "run_id": 52638108003,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-29T23:35:55Z",
+     "wall": 73.867,
+     "runner": 339.648,
+     "jobs": [
+      {
+       "name": "crew-shell-matrix (ubuntu-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 9.717,
+       "wait": 0.233
+      },
+      {
+       "name": "crew-shell-matrix (windows-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.183,
+       "wait": 0.1
+      },
+      {
+       "name": "crew-windows-decide",
+       "runner": "ubuntu-latest",
+       "minutes": 0.1,
+       "wait": 0.083
+      },
+      {
+       "name": "crew-windows-default (1/12)",
+       "runner": "windows-latest",
+       "minutes": 8.25,
+       "wait": 0.017
+      },
+      {
+       "name": "crew-windows-default (10/12)",
+       "runner": "windows-latest",
+       "minutes": 11.217,
+       "wait": 49.9
+      },
+      {
+       "name": "crew-windows-default (11/12)",
+       "runner": "windows-latest",
+       "minutes": 13.85,
+       "wait": 50.45
+      },
+      {
+       "name": "crew-windows-default (12/12)",
+       "runner": "windows-latest",
+       "minutes": 11.033,
+       "wait": 62.317
+      },
+      {
+       "name": "crew-windows-default (2/12)",
+       "runner": "windows-latest",
+       "minutes": 11.083,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-default (3/12)",
+       "runner": "windows-latest",
+       "minutes": 12.95,
+       "wait": 8.3
+      },
+      {
+       "name": "crew-windows-default (4/12)",
+       "runner": "windows-latest",
+       "minutes": 10.283,
+       "wait": 11.35
+      },
+      {
+       "name": "crew-windows-default (5/12)",
+       "runner": "windows-latest",
+       "minutes": 9.133,
+       "wait": 21.283
+      },
+      {
+       "name": "crew-windows-default (6/12)",
+       "runner": "windows-latest",
+       "minutes": 14.35,
+       "wait": 21.683
+      },
+      {
+       "name": "crew-windows-default (7/12)",
+       "runner": "windows-latest",
+       "minutes": 9.783,
+       "wait": 30.45
+      },
+      {
+       "name": "crew-windows-default (8/12)",
+       "runner": "windows-latest",
+       "minutes": 13.8,
+       "wait": 36.05
+      },
+      {
+       "name": "crew-windows-default (9/12)",
+       "runner": "windows-latest",
+       "minutes": 10.167,
+       "wait": 40.267
+      },
+      {
+       "name": "crew-windows-slow (1/3)",
+       "runner": "windows-latest",
+       "minutes": 8.817,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-slow (2/3)",
+       "runner": "windows-latest",
+       "minutes": 8.933,
+       "wait": 8.883
+      },
+      {
+       "name": "crew-windows-slow (3/3)",
+       "runner": "windows-latest",
+       "minutes": 8.133,
+       "wait": 17.85
+      },
+      {
+       "name": "crew-windows-wallclock (1/3)",
+       "runner": "windows-latest",
+       "minutes": 4.6,
+       "wait": 0.033
+      },
+      {
+       "name": "crew-windows-wallclock (2/3)",
+       "runner": "windows-latest",
+       "minutes": 3.667,
+       "wait": 6.433
+      },
+      {
+       "name": "crew-windows-wallclock (3/3)",
+       "runner": "windows-latest",
+       "minutes": 11.133,
+       "wait": 10.133
+      },
+      {
+       "name": "select",
+       "runner": "ubuntu-latest",
+       "minutes": 0.117,
+       "wait": 0.083
+      },
+      {
+       "name": "test (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.283,
+       "wait": 2.667
+      },
+      {
+       "name": "test (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.367,
+       "wait": 2.15
+      },
+      {
+       "name": "test (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.233,
+       "wait": 2.617
+      },
+      {
+       "name": "test-combined (3.11, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.933,
+       "wait": 0.083
+      },
+      {
+       "name": "test-combined (3.11, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 10.15,
+       "wait": 0.1
+      },
+      {
+       "name": "test-combined (3.11, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.833,
+       "wait": 8.117
+      },
+      {
+       "name": "test-combined (3.11, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.533,
+       "wait": 10.35
+      },
+      {
+       "name": "test-combined (3.12, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.283,
+       "wait": 15.417
+      },
+      {
+       "name": "test-combined (3.12, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.283,
+       "wait": 18.967
+      },
+      {
+       "name": "test-combined (3.12, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.433,
+       "wait": 23.8
+      },
+      {
+       "name": "test-combined (3.12, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 11.117,
+       "wait": 26.367
+      },
+      {
+       "name": "test-combined (3.13, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.167,
+       "wait": 32.333
+      },
+      {
+       "name": "test-combined (3.13, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.5,
+       "wait": 39.633
+      },
+      {
+       "name": "test-combined (3.13, 3)",
+       "runner": "ubuntu-latest",
+       "minutes": 8.867,
+       "wait": 40.617
+      },
+      {
+       "name": "test-combined (3.13, 4)",
+       "runner": "ubuntu-latest",
+       "minutes": 10.817,
+       "wait": 47.25
+      },
+      {
+       "name": "test-wallclock (3.11, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.3,
+       "wait": 0.117
+      },
+      {
+       "name": "test-wallclock (3.11, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.05,
+       "wait": 7.5
+      },
+      {
+       "name": "test-wallclock (3.12, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.4,
+       "wait": 15.167
+      },
+      {
+       "name": "test-wallclock (3.12, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.683,
+       "wait": 22.667
+      },
+      {
+       "name": "test-wallclock (3.13, 1)",
+       "runner": "ubuntu-latest",
+       "minutes": 6.717,
+       "wait": 30.45
+      },
+      {
+       "name": "test-wallclock (3.13, 2)",
+       "runner": "ubuntu-latest",
+       "minutes": 7.4,
+       "wait": 39.5
+      }
+     ]
+    },
+    {
+     "workflow": "Marketplace",
+     "run_id": 52638108027,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-29T23:35:56Z",
+     "wall": 10.117,
+     "runner": 16.767,
+     "jobs": [
+      {
+       "name": "check",
+       "runner": "ubuntu-latest",
+       "minutes": 10.0,
+       "wait": 0.117
+      },
+      {
+       "name": "installer suites (windows-latest)",
+       "runner": "windows-latest",
+       "minutes": 6.767,
+       "wait": 0.033
+      }
+     ]
+    },
+    {
+     "workflow": "Instruction budgets",
+     "run_id": 52638108018,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-29T23:35:56Z",
+     "wall": 0.8,
+     "runner": 1.9,
+     "jobs": [
+      {
+       "name": "check (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.65,
+       "wait": 0.117
+      },
+      {
+       "name": "check (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.567,
+       "wait": 0.1
+      },
+      {
+       "name": "check (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.683,
+       "wait": 0.117
+      }
+     ]
+    },
+    {
+     "workflow": "MCP servers (Microsoft)",
+     "run_id": 52638108147,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-29T23:35:56Z",
+     "wall": 0.917,
+     "runner": 1.05,
+     "jobs": [
+      {
+       "name": "select",
+       "runner": "ubuntu-latest",
+       "minutes": 0.083,
+       "wait": 0.117
+      },
+      {
+       "name": "test (ubuntu-latest)",
+       "runner": "ubuntu-latest",
+       "minutes": 0.3,
+       "wait": 0.083
+      },
+      {
+       "name": "test (windows-latest)",
+       "runner": "windows-latest",
+       "minutes": 0.667,
+       "wait": 0.05
+      }
+     ]
+    },
+    {
+     "workflow": "Shell suites (skills)",
+     "run_id": 52638108012,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-29T23:35:56Z",
+     "wall": 1.433,
+     "runner": 1.317,
+     "jobs": [
+      {
+       "name": "shell",
+       "runner": "ubuntu-latest",
+       "minutes": 1.317,
+       "wait": 0.117
+      }
+     ]
+    },
+    {
+     "workflow": "Pylint",
+     "run_id": 52638108124,
+     "event": "push",
+     "attempt": 1,
+     "conclusion": "success",
+     "created_at": "2026-12-29T23:35:56Z",
+     "wall": 2.2,
+     "runner": 5.716,
+     "jobs": [
+      {
+       "name": "build (3.11)",
+       "runner": "ubuntu-latest",
+       "minutes": 1.833,
+       "wait": 0.1
+      },
+      {
+       "name": "build (3.12)",
+       "runner": "ubuntu-latest",
+       "minutes": 1.85,
+       "wait": 0.083
+      },
+      {
+       "name": "build (3.13)",
+       "runner": "ubuntu-latest",
+       "minutes": 1.9,
+       "wait": 0.3
+      },
+      {
+       "name": "ruff",
+       "runner": "ubuntu-latest",
+       "minutes": 0.133,
+       "wait": 0.1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
