@@ -73,8 +73,9 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
+- crew 2.0.193: re-bump only - 2.0.194 follows the merge of main at 2.0.186 (CLDDEV-338)
 
-### `crew 2.0.193`: crew needs Python, and says so (CLDDEV-338)
+### `crew 2.0.194`: crew needs Python, and says so (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
 - **Behaviour change.** With no working Python, the hook launchers start no hook script and answer every event with a message, in

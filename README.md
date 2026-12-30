@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.193**: Crew needs Python, and says so. crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
+- **crew 2.0.194**: Crew needs Python, and says so. crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
 - **crew 2.0.186**: The handoff hooks run without their Git Bash wrappers on Windows. On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

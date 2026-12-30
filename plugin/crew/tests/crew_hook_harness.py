@@ -19,7 +19,7 @@ import crew_fixtures
 import record_golden_hooks as rgh
 
 SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
-SH = os.path.join(SCRIPTS, "crew-hook.sh")
+SH = os.path.join(SCRIPTS, "crew-hook.sh").replace("\\", "/")
 PS1 = os.path.join(SCRIPTS, "crew-hook.ps1")
 BASH = crew_fixtures.resolve_bash()
 PWSH = crew_fixtures.resolve_pwsh()

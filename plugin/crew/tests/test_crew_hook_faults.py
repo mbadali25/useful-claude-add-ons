@@ -75,7 +75,7 @@ def _run(flavour, scripts, event, data, root, home, env_extra=None, path=None, t
         if not h.WINDOWS:
             env["OS"] = "Windows_NT"
     else:
-        argv = [h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), event]
+        argv = [h.BASH or "bash", os.path.join(scripts, "crew-hook.sh").replace("\\", "/"), event]
     done = subprocess.run(argv, input=data, capture_output=True, env=env, cwd=root, timeout=timeout, check=False)
     return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
@@ -193,7 +193,7 @@ def test_a_stdin_that_never_closes_is_a_fault_not_a_hang(config, armed, flavour,
         env["OS"] = "Windows_NT"
         argv = [h.PWSH or "pwsh", "-NoProfile", "-File", os.path.join(scripts, "crew-hook.ps1"), "PreToolUse"]
     else:
-        argv = [h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), "PreToolUse"]
+        argv = [h.BASH or "bash", os.path.join(scripts, "crew-hook.sh").replace("\\", "/"), "PreToolUse"]
     started = time.monotonic()
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,  # pylint: disable=consider-using-with
                             env=env, cwd=root)
@@ -307,7 +307,7 @@ def test_the_message_repeats_at_every_session_start(harness, tmp_path):
     scripts = _copy_scripts(tmp_path)
     root, home = _repo(tmp_path, "own")
     env = dict(rgh.env_for(root, home, path=h.path_without_python(tmp_path)))
-    argv = [h.BASH, os.path.join(scripts, "crew-hook.sh"), "SessionStart", "--harness", harness]
+    argv = [h.BASH, os.path.join(scripts, "crew-hook.sh").replace("\\", "/"), "SessionStart", "--harness", harness]
 
     for _ in range(2):
         done = subprocess.run(argv, input=_event_payload("SessionStart"), capture_output=True, env=env, cwd=root,
@@ -692,7 +692,7 @@ def test_with_no_python_a_stdin_that_never_closes_does_not_hold_the_launcher(tmp
     scripts = _copy_scripts(tmp_path)
     root, home = _repo(tmp_path, "own")
     env = rgh.env_for(root, home, path=h.path_without_python(tmp_path))
-    proc = subprocess.Popen([h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), "PreToolUse"],  # pylint: disable=consider-using-with
+    proc = subprocess.Popen([h.BASH or "bash", os.path.join(scripts, "crew-hook.sh").replace("\\", "/"), "PreToolUse"],  # pylint: disable=consider-using-with
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=root)
     try:
         proc.stdin.write(b'{"tool_name": "Bash"')
