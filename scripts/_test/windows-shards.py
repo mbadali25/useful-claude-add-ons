@@ -490,6 +490,62 @@ def case_no_artifacts_at_all_fails(root):
     return run(root), (1, "no shard produced a usable collection")
 
 
+# ---- --core-shards: pr-tests.yml's one Windows set ---------------------------------
+
+def build_core(root, groups):
+    build_shards(root, "core", groups, [collected_text(IDS, deselected=3)] * len(groups))
+
+
+def run_core(root, *extra, result="success", run_flag="true", event="push"):
+    argv = [sys.executable, CHECKER, "--core-shards", "2", "--artifacts", root, "--decide-result", "success",
+            "--run", run_flag, "--event", event, "--job", f"core={result}", *extra]
+    proc = subprocess.run(argv, capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=CHECKER_TIMEOUT)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def case_core_complete_partition_passes(root):
+    build_core(root, [IDS[0::2], IDS[1::2]])
+    return run_core(root), (0, "core set: 6 tests collected by each of 2 shards")
+
+
+def case_core_lost_test_fails(root):
+    build_core(root, [IDS[0::2], IDS[1::2][:-1]])
+    return run_core(root), (1, f"{IDS[5]} was collected but ran in no core shard")
+
+
+def case_core_missing_shard_fails(root):
+    build_core(root, [IDS[0::2], None])
+    return run_core(root), (1, "core shard 2: no artifact directory")
+
+
+def case_core_failed_job_fails(root):
+    build_core(root, [IDS[0::2], IDS[1::2]])
+    return run_core(root, result="failure"), (1, "Windows job core: result 'failure'")
+
+
+def case_core_newly_skipped_test_fails(root):
+    build_core(root, [IDS[0::2], IDS[1::2]])
+    path = os.path.join(root, "crew-windows-core-1", "junit.xml")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    write(path, text.replace("/>", '><skipped type="pytest.skip" message="deliberate"/></testcase>', 1))
+    return run_core(root), (1, "newly not run on Windows (core set, skipped): deliberate")
+
+
+def case_core_skip_on_a_pr_passes_with_notice(root):
+    return (run_core(root, result="skipped", run_flag="false", event="pull_request"),
+            (0, "SKIPPED, not passed"))
+
+
+def case_core_skip_on_a_push_fails(root):
+    return run_core(root, result="skipped", run_flag="false"), (1, "only a pull_request may skip")
+
+
+def case_core_with_the_full_counts_is_a_usage_error(root):
+    return run_core(root, "--shards", "3"), (2, "--core-shards replaces")
+
+
 CASES = [(name[len("case_"):], fn) for name, fn in sorted(globals().items())
          if name.startswith("case_")]
 

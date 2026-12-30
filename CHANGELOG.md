@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- CI (no version): pull requests and pushes to main now run a small test set (`.github/workflows/pr-tests.yml`: Linux on Python 3.12, and the guard-hook and Python tests on Windows). The full set runs nightly and by manual dispatch, until the move to Python and Rust is done.
+- install-prerequisites.sh and .ps1 (no version): where the package manager cannot provide Rust, rustup's own installer is downloaded, checked against a pinned version and sha256, and run. A rustup in `~/.cargo/bin` is now found when an older Rust is on PATH. On macOS, the `cc` placeholder no longer counts as a linker (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
