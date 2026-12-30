@@ -85,7 +85,7 @@ and runs one tier or one slice of them; it is opt-in and not yet wired into the 
 changed or named after a changed file, on HEAD merged with a freshly fetched main. It works in a
 throwaway checkout and leaves the branch alone. On Windows it also runs the tests on Linux through WSL.
 
-- `--full` adds every test the repository's maps connect to the change. It is slow (up to 20 minutes).
+- `--full` adds every test the repository's maps connect to the change. It is slow (20 minutes or more).
   Without it, each test it would add is listed as `NOT RUN` and a green run says `QUICK PASS`.
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
 - Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but

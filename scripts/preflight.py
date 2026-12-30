@@ -2,7 +2,7 @@
 """Run before a push: the quick CI checks and the tests the change can break.
 
     python3 scripts/preflight.py                 a branch that is ready to land
-    python3 scripts/preflight.py --full          every related test too, which can take 20 minutes
+    python3 scripts/preflight.py --full          every related test too: 20 minutes or more
     python3 scripts/preflight.py --stage build   a draft: the version bump is still owed
     python3 scripts/preflight.py --plan          print what would run, run nothing
 
@@ -65,6 +65,9 @@ QUICK = ("check-marketplace", "check-changelog", "check-crew-docs", "check-instr
 WHOLE_TREE = tuple(CREW_TESTS + name for name in (
     "test_sabotage_harness.py", "test_review_checks.py", "test_optin_inventory.py",
     "test_crew_never.py", "test_worktree_config.py", "test_guard_linear.py"))
+# Crew tests that check every file of one folder, so they cover a changed one directly.
+SCANNERS = (("plugin/crew/tests/*.py", CREW_TESTS + "test_msys_tmp_pin.py"),
+            ("plugin/crew/hooks/scripts/*.py", CREW_TESTS + "test_complexity.py"))
 # Drives the real claude CLI, so it is run by hand (CLAUDE.md, "Promotion").
 BY_HAND = ("scripts/_test/drift-detection.sh",)
 SUITE_COMMAND = re.compile(r"^(?:python3|bash) (\S*_test/\S+\.(?:py|sh))$")
@@ -226,14 +229,16 @@ def mapped_tests(root: str, path: str) -> set:
 
 
 def named_tests(path: str, crew_tests: list) -> set:
-    """crew_state.py -> test_crew_state.py and test_crew_state_*.py; a test -> itself."""
+    """crew_state.py -> test_crew_state.py and test_crew_state_*.py; a test -> itself; and the
+    SCANNERS of the path's folder."""
+    scan = {test for glob, test in SCANNERS if test in crew_tests and fnmatch.fnmatchcase(path, glob)}
     if path in crew_tests:
-        return {path}
+        return scan | {path}
     stem, suffix = os.path.splitext(path.rsplit("/", 1)[-1])
     if not path.startswith("plugin/crew/") or suffix not in (".py", ".sh", ".ps1"):
-        return set()
+        return scan
     wanted = CREW_TESTS + "test_" + stem.replace("-", "_")
-    return {test for test in crew_tests if test == wanted + ".py" or test.startswith(wanted + "_")}
+    return scan | {test for test in crew_tests if test == wanted + ".py" or test.startswith(wanted + "_")}
 
 
 def named_suites(root: str, path: str) -> set:

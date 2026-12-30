@@ -367,6 +367,15 @@ class Selection(Case):
         self.assertIn("plugin/crew/tests/test_mapped.py", got["not_run"])
         self.assertEqual(got["unmatched"], ["rust/odd.rs", "plugin/crew/hooks/scripts/alpha.py"])
 
+    def test_a_test_that_scans_the_changed_folder_is_picked_in_both_modes(self):
+        pin, size = (f"plugin/crew/tests/{name}.py" for name in ("test_msys_tmp_pin", "test_complexity"))
+        for path in (pin, size):
+            write(self.repo.work, path, "")
+        for full in (True, False):
+            self.assertIn(pin, self.pick("plugin/crew/tests/test_new.py", full=full)["crew"])
+            self.assertIn(size, self.pick("plugin/crew/hooks/scripts/alpha.py", full=full)["crew"])
+            self.assertNotIn(pin, self.pick("scripts/tool.py", full=full)["crew"])
+
     def test_the_default_lists_a_component_step_it_leaves_out(self):
         got = self.pick("skills/jira-manager/scripts/x.sh", full=False)
         self.assertEqual(got["steps"], [])
