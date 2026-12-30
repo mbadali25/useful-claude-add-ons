@@ -239,7 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.222**: Crew's shell suites no longer fail at random on a line they found. Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- **crew 2.0.229**: Crew's shell suites no longer fail at random on a line they found. Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- **crew 2.0.212**: The CI receipt check is ready for the rule matcher's own file. Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
 - **crew 2.0.193**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
