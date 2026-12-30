@@ -1,0 +1,81 @@
+"""CLDDEV-403 mutations (the isolated copy a Kimi role works in), in `sabotage.py`'s tuple shape.
+
+UNWIRED, as `arith_shift_mutations.py` is: `sabotage*.py` is in the review harness (`HARNESS` in
+`scripts/check-tooling-pr.py`) and `kimi_box.py` is not, so registering this family there is a
+harness-only follow-up. Until then run it with `sabotage.py`'s own machinery:
+
+    cd plugin/crew/tests && python3 -c "import sabotage, kimi_box_mutations as m; \
+        sabotage.MUTATIONS = m.KIMI_BOX_MUTATIONS; raise SystemExit(sabotage.main())"
+
+Each entry names the case that has to go red.
+"""
+import os
+
+_S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
+BOX = os.path.join(_S, "kimi_box.py")
+AGENT = os.path.join(_S, "crew_kimi_agent.py")
+PROBE = os.path.join(_S, "kimi_probe.py")
+_T = "tests/test_kimi_box.py::"
+_ROLE = _T + "test_the_role_runs_in_the_copy_and_nowhere_else"
+_DENIED = _T + "test_a_denied_name_is_left_out_even_when_tracked"
+_RULE = _T + "test_the_rule_denies_reads_outside_the_box"
+_WITHHELD = _T + "test_a_secret_in_the_task_or_the_diff_launches_nothing"
+_VERSION = _T + "test_an_unverified_version_launches_nothing"
+_ESCAPED = _T + "test_an_answer_from_a_run_that_reached_out_is_not_relayed"
+
+KIMI_BOX_MUTATIONS = (
+    ("kimi box: Kimi starts in the repository", AGENT,
+     "                cmd, workdir, args.timeout, started=started,\n",
+     "                cmd, root, args.timeout, started=started,\n", _ROLE),
+    ("kimi box: the name list is not used", BOX,
+     "    for pattern in DENIED_NAMES:\n", "    for pattern in ():\n", _DENIED + "[.env]"),
+    ("kimi box: names are compared with case", BOX,
+     "[part.casefold().rstrip(\". \") or part for part", "[part.rstrip(\". \") or part for part",
+     _DENIED + "[.ENV]"),
+    ("kimi box: a linked directory is followed", BOX,
+     "                or not self._inside(rel.rpartition(\"/\")[0])):\n", "                ):\n",
+     _T + "test_a_file_reached_through_a_linked_directory_is_left_out"),
+    ("kimi box: content is not scanned", BOX,
+     "        rule = secret_rule(data.decode(\"utf-8\", errors=\"replace\"), self.values)\n",
+     "        rule = None\n", _T + "test_secret_shaped_content_is_left_out_by_rule_name_only"),
+    ("kimi box: Kimi project files are copied", BOX,
+     "        if _project_file(rel):\n", "        if False:\n",
+     _T + "test_only_crews_own_kimi_project_files_are_in_the_copy"),
+    ("kimi box: an unreadable file is skipped", BOX,
+     "    except (OSError, ValueError) as exc:\n        raise Refused(f\"the copy",
+     "    except (OSError, ValueError) as exc:\n        return tree, scratch\n"
+     "        raise Refused(f\"the copy", _T + "test_an_unreadable_file_is_refused"),
+    ("kimi box: a failed git call is an empty repository", BOX,
+     "        if done.returncode != 0:\n", "        if False:\n",
+     _T + "test_a_git_failure_is_refused"),
+    ("kimi box: the rule is not written", BOX,
+     "        _write(os.path.join(tree, OWN, RULES), rules)\n", "", _RULE),
+    ("kimi box: the rule loses its negation", BOX, "[\"Read(!{%s})\"", "[\"Read({%s})\"", _RULE),
+    ("kimi box: the workspace is not trusted", AGENT,
+     "**{kimi_box.TRUST: \"1\"}", "**{}", _ROLE),
+    ("kimi box: any version is used", BOX,
+     "    if (said, sys.platform) not in VERIFIED:\n", "    if False:\n", _VERSION),
+    ("kimi box: the version answer is ignored", AGENT,
+     "    if why:\n        probed = {", "    if False:\n        probed = {", _VERSION),
+    ("kimi box: the prompt check is ignored", AGENT,
+     "    if why:\n        return unavailable(\"withheld\", why)\n", "", _WITHHELD),
+    ("kimi box: the prompt's text is not scanned", BOX,
+     "    rule = secret_rule(prompt, secret_values() if values is None else values)\n",
+     "    rule = None\n", _WITHHELD),
+    ("kimi box: the change's paths are not checked", BOX,
+     "    for rel in paths:\n", "    for rel in ():\n", _WITHHELD),
+    ("kimi box: the audit's answer is ignored", AGENT,
+     "    if escaped:\n", "    if False:\n", _ESCAPED),
+    ("kimi box: the audit allows any path", BOX,
+     "        return os.path.commonpath([real, top]) != top\n", "        return False\n",
+     _ESCAPED),
+    ("kimi box: a refused copy still launches", AGENT,
+     "        if not refused:\n", "        if refused or not refused:\n",
+     _T + "test_a_copy_that_cannot_be_made_launches_nothing"),
+    ("kimi box: a role gets Grep back", AGENT,
+     "    \"explorer\": (\"Read\",),\n", "    \"explorer\": (\"Read\", \"Grep\"),\n",
+     "tests/test_crew_kimi_agent.py::test_no_role_may_use_a_shell_or_write_on_kimi"),
+    ("kimi box: the child is given the whole environment", PROBE,
+     "             if _child_may_have(k, v)}\n", "             }\n",
+     _T + "test_a_child_is_given_named_variables_only"),
+)

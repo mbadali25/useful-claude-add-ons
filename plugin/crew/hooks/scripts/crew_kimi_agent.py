@@ -21,7 +21,8 @@ which of four things happened:
      touched the tree (the probe's own tree check passed, or nothing was
      launched). The dispatcher falls back to Claude. States: not-routed,
      barred, author-unknown, not-installed, not-authenticated, rate-limited,
-     unknown, timed-out, failed, too-large, model-unconfirmed (`security`).
+     unknown, timed-out, failed, too-large, model-unconfirmed (`security`),
+     withheld, unverified-version, escaped (below).
   8  `KIMI CHANGED THE TREE: <paths>` or `KIMI TREE UNKNOWN: <reason>`. The
      working tree is not, or may not be, the one the caller handed over. The
      dispatcher stops and reports; it never falls back over a changed tree.
@@ -36,6 +37,14 @@ THE FAMILY GUARD. `security` and `reviewer` judge code, so the family that
 wrote it may not be the one reading it. The author set is `--authors` united
 with `crew_state.author_families`; an empty set is `author-unknown`, never "no
 conflict" -- an unknown must not collapse into the safe-looking value.
+
+THE COPY (CLDDEV-403). Kimi never starts in the repository. It works in a
+temporary copy `kimi_box` builds, which leaves out ignored files, credential
+files and secret-shaped content, with a rule that refuses reads outside it.
+`withheld`: the task or the diff holds something crew does not send, so nothing
+was launched. `unverified-version`: this Kimi Code version is not one crew has
+seen keep that rule. `escaped`: the run asked for something outside the copy, so
+its answer is not relayed. Any copy that cannot be made in full is `failed`.
 
 READ-ONLY IS NOT A FLAG. `kimi -p` forces permission mode `auto`. The controls
 are `/crew:review` step 2e's, reused from `review_run` and `kimi_probe` rather
@@ -58,6 +67,7 @@ import time
 import crew_common
 import crew_config
 import crew_state
+import kimi_box
 import kimi_probe
 import review_patch
 import review_run
@@ -79,6 +89,8 @@ STDIN_LIMIT = 4 * TASK_CAP + 4
 # last fingerprint: a descendant that left the group (a new session) and writes
 # within this window is caught. A write later than it is not (README, "Limits").
 SETTLE_S = 2.0
+REMOVE_TRIES = 5
+REMOVE_WAIT_S = 0.2
 # The families `--authors` may name: those crew's providers speak as
 # (`crew_state.family`). Anything else is a usage error, so a misspelt `kimmi`
 # cannot read as "not kimi" and clear Kimi to review Kimi's work.
@@ -92,12 +104,13 @@ AGENTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "agents")
 
 # What each role may use on Kimi. Never Bash: no Kimi flag makes a shell
-# read-only, and a plugin agent cannot hook-narrow one.
+# read-only, and a plugin agent cannot hook-narrow one. Never Grep, Glob or
+# FetchURL: Kimi Code's rules cannot hold them to the copy (CLDDEV-403).
 ROLE_TOOLS = {
-    "explorer": ("Read", "Grep", "Glob"),
-    "researcher": ("Read", "Glob", "WebSearch", "FetchURL"),
-    "security": ("Read", "Grep", "Glob"),
-    "reviewer": ("Read", "Grep", "Glob"),
+    "explorer": ("Read",),
+    "researcher": ("Read", "WebSearch"),
+    "security": ("Read",),
+    "reviewer": ("Read",),
 }
 DISALLOWED = ("Write", "Edit", "Bash")
 
@@ -111,10 +124,10 @@ ROLE_PINS = {
 REVIEWING = ("security", "reviewer")
 
 _CAN = {
-    "explorer": "read, grep and glob this repository",
-    "researcher": "read and glob this repository, search the web and fetch URLs",
-    "security": "read, grep and glob this repository",
-    "reviewer": "read, grep and glob this repository",
+    "explorer": "read files",
+    "researcher": "read files and search the web",
+    "security": "read files",
+    "reviewer": "read files",
 }
 
 
@@ -159,7 +172,12 @@ def build_prompt(role, instructions, task):
             f"you can {_CAN[role]}. You cannot run commands or change files. Where the "
             "instructions above say to run a command (git diff, a test, a search tool you "
             "do not have), read the files instead and name what you could not run under "
-            "**Not verified**.\n\n## Task\n\n" + task.strip("\r\n") + "\n")
+            "**Not verified**.\n\n"
+            "Your working directory is a copy of the repository. Give every path relative to "
+            f"it, as the repository does. `{kimi_box.LISTING}` lists the files here and the "
+            "ones left out; you have no search tool, so read that list first, and name a file "
+            "you needed that was left out under **Not verified**.\n\n## Task\n\n"
+            + task.strip("\r\n") + "\n")
 
 
 def _split_authors(values):
@@ -178,7 +196,13 @@ def _split_authors(values):
 
 
 def diff_bundle(root, base):
-    """The change against `base` as `/crew:review` bundles it -- committed,
+    """`_bundle`'s text alone."""
+    return _bundle(root, base)[0]
+
+
+def _bundle(root, base):
+    """(text, paths): `paths` is every path the change touches, both sides of
+    a rename. The text is the change against `base` as `/crew:review` bundles it -- committed,
     staged, unstaged and untracked (`review_patch.compute`, which writes
     nothing) -- as text for the task. Raises ValueError on a base that is not
     a plain ref, or a bundle that cannot be built."""
@@ -187,13 +211,16 @@ def diff_bundle(root, base):
         raise ValueError(f"--diff-base {base!r} is not a plain commit or ref "
                          "(letters, digits and / . _ - only)")
     try:
-        _manifest, patch, _parts = review_patch.compute(root, base)
+        manifest, patch, _parts = review_patch.compute(root, base)
     except (RuntimeError, OSError) as exc:
         raise ValueError(f"--diff-base {base}: the bundle could not be built: {exc}") from exc
     text = patch.decode("utf-8", errors="backslashreplace")
+    paths = [entry[key] for entry in manifest["entries"] for key in ("path", "old_path")
+             if entry.get(key)]
+    paths += manifest["included_excluded"]
     return (f"\n\n## The change under review\n\nThe review bundle against `{base}`: committed, "
             "staged, unstaged and untracked changes, as /crew:review builds it.\n\n"
-            f"```diff\n{text}\n```\n")
+            f"```diff\n{text}\n```\n"), paths
 
 
 def _config_problem(root):
@@ -263,11 +290,17 @@ def _settled_problem(root, before, graph):
 
 
 def _remove(scratch):
-    """Remove the scratch directory; the reason it could not be, or None."""
-    try:
-        shutil.rmtree(scratch)
-    except OSError as exc:
-        return f"the scratch directory {scratch} could not be removed: {exc}"
+    """Remove the scratch directory; the reason it could not be, or None. It
+    was Kimi's working directory, which Windows may hold a moment longer, so
+    it is tried REMOVE_TRIES times."""
+    for left in range(REMOVE_TRIES, 0, -1):
+        try:
+            shutil.rmtree(scratch)
+            return None
+        except OSError as exc:
+            if left == 1:
+                return f"the scratch directory {scratch} could not be removed: {exc}"
+            time.sleep(REMOVE_WAIT_S)
     return None
 
 
@@ -281,7 +314,25 @@ def _tree_problem(before, after, graph):
     return None
 
 
-def run(args, task):  # pylint: disable=too-many-return-statements,too-many-locals
+def _command(probed, role, scratch, prompt):
+    """The launch, with the prompt and the agent file written into `scratch`.
+    The prompt always goes by file: its text is never parsed as an argument."""
+    prompt_path = os.path.join(scratch, "prompt.txt")
+    review_run._write_atomic(prompt_path, prompt)  # pylint: disable=protected-access
+    return [probed["exe"], "-p",
+            f"Your complete instructions are in the file {prompt_path}. Read that file in "
+            "full first and follow it exactly; it is the whole task.",
+            "-m", probed["alias"], "--output-format", "stream-json",
+            *kimi_probe.read_only_flags(
+                scratch, tools=ROLE_TOOLS[role], disallowed=DISALLOWED,
+                name=f"crew-{role}", filename=f"kimi-{role}.md",
+                description=f"crew's read-only {role} role.",
+                body=(f"You are crew's read-only {role}. Follow the user's "
+                      "message exactly; never modify files.")),
+            "--add-dir", scratch]
+
+
+def run(args, task):  # pylint: disable=too-many-return-statements,too-many-locals,too-many-branches,too-many-statements
     root = os.path.abspath(args.root)
     instructions = role_instructions(args.role, args.agents_dir)
     if instructions is None:
@@ -294,15 +345,21 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return EXIT_USAGE
     if problem:
         return unavailable(*problem)
+    touched = []
     if getattr(args, "diff_base", None):
         try:
-            task = task + diff_bundle(root, args.diff_base)
+            text, touched = _bundle(root, args.diff_base)
+            task = task + text
         except ValueError as exc:
             _say(f"crew-kimi-agent: {exc}")
             return EXIT_USAGE
     if len(task) > TASK_CAP:
         return unavailable("too-large", f"the task is {len(task)} characters, over the "
                                         f"{TASK_CAP} cap")
+    prompt = build_prompt(args.role, instructions, task)
+    why = kimi_box.withheld(prompt, touched)
+    if why:
+        return unavailable("withheld", why)
 
     graph = review_run.graph_out(root)
     problems = []
@@ -313,8 +370,14 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return EXIT_TREE
     unstopped = []
     asked = row["model"] or (SECURITY_MODEL if args.role == "security" else None)
-    probed = kimi_probe.probe(asked, runner=functools.partial(
-        review_run._probe_runner, unstopped=unstopped))  # pylint: disable=protected-access
+    runner = functools.partial(review_run._probe_runner,  # pylint: disable=protected-access
+                               unstopped=unstopped)
+    exe = shutil.which("kimi")
+    why = exe and kimi_box.version_problem(os.path.abspath(exe), runner, tempfile.gettempdir())
+    if why:
+        probed = {"state": "unverified-version", "reason": why}
+    else:
+        probed = kimi_probe.probe(asked, runner=runner)
     mid = review_run.tree_fingerprint(root)
     tree = _tree_problem(before, mid, graph)
     if tree:
@@ -332,46 +395,39 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return unavailable(probed["state"], probed["reason"])
 
     try:
-        scratch = tempfile.mkdtemp(prefix="crew-kimi-agent-")
+        box = os.path.realpath(tempfile.mkdtemp(prefix="crew-kimi-agent-"))
     except OSError as exc:
         tree = _settled_problem(root, before, graph)
         if tree:
             _say(tree[0])
             return tree[1]
         return unavailable("failed", f"no scratch directory: {exc}")
-    written = None
-    stdout, stderr, code, timed_out, survivor_unknown = "", "", None, False, None
+    tools = ROLE_TOOLS[args.role]
+    refused = escaped = survivor_unknown = None
+    stdout, stderr, code, timed_out = "", "", None, False
     try:
         try:
-            prompt = build_prompt(args.role, instructions, task)
-            prompt_path = os.path.join(scratch, "prompt.txt")
-            review_run._write_atomic(prompt_path, prompt)  # pylint: disable=protected-access
-            argument = review_run.prompt_argument(prompt_path, probed["exe"])
-            cmd = [probed["exe"], "-p", argument, "-m", probed["alias"],
-                   "--output-format", "stream-json",
-                   *kimi_probe.read_only_flags(
-                       scratch, tools=ROLE_TOOLS[args.role], disallowed=DISALLOWED,
-                       name=f"crew-{args.role}", filename=f"kimi-{args.role}.md",
-                       description=f"crew's read-only {args.role} role.",
-                       body=(f"You are crew's read-only {args.role}. Follow the user's "
-                             "message exactly; never modify files."))]
+            workdir, scratch = kimi_box.build(root, box, tools)
+            cmd = _command(probed, args.role, scratch, prompt)
+        except kimi_box.Refused as exc:
+            refused = str(exc)
         except OSError as exc:
-            written = f"the prompt or agent file could not be written: {exc}"
-        if not written:
-            if argument != prompt:
-                cmd += ["--add-dir", scratch]
+            refused = f"the prompt or agent file could not be written: {exc}"
+        if not refused:
             started = []
             stdout, stderr, code, timed_out = review_run.launch(
-                cmd, root, args.timeout, env=kimi_probe.kimi_env(), started=started)
+                cmd, workdir, args.timeout, started=started,
+                env=dict(kimi_probe.kimi_env(), **{kimi_box.TRUST: "1"}))
             _killed, survivor_unknown = review_run.stop_survivors(started)
+            escaped = kimi_box.audit(stdout, workdir, box, tools)
     finally:
-        left = _remove(scratch)
+        left = _remove(box)
     tree = _settled_problem(root, before, graph)
     if tree:
         _say(tree[0])
         return tree[1]
-    if written:
-        return unavailable("failed", written)
+    if refused:
+        return unavailable("failed", refused)
     if survivor_unknown:
         _say(f"KIMI TREE UNKNOWN: {survivor_unknown}")
         return EXIT_TREE
@@ -381,6 +437,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     if code != 0 or error or not (message or "").strip():
         detail = error or (stderr or "").strip()[:200] or "no final message"
         return unavailable("failed", f"exit {code}: {detail}")
+    if escaped:
+        return unavailable("escaped", escaped)
     if left:
         return unavailable("failed", left)
     requested = ""

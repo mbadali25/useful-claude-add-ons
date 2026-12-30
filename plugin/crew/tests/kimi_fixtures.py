@@ -5,6 +5,8 @@ here reads the real `~/.kimi-code` or calls the real CLI.
 Kept apart from review_fixtures.py on purpose: that module is part of the
 review harness (scripts/check-tooling-pr.py's HARNESS), and the provider tests
 are feature tests. The review launch's tests (L-0527) import these helpers."""
+import json
+import os
 import sys
 import textwrap
 
@@ -55,10 +57,27 @@ import textwrap
 #   FAKE_KIMI_DUMP   when set, each call appends {argv, env, stdin, cwd,
 #                    agent_file, skills} as one JSON line to this file --
 #                    `agent_file` is the text --agent-file named AT CALL TIME,
-#                    `skills` the listing of --skills-dir.
+#                    `skills` the listing of --skills-dir, `names` every
+#                    environment variable's name, `files` the text of every
+#                    file under the working directory.
+#   FAKE_KIMI_VERSION what `kimi --version` prints (default 2.11.1)
+#   FAKE_KIMI_CALLS  a JSON list of [tool name, arguments] a review call reports
+#                    in its stream, in place of one Read of seed.txt
+#
+# `kimi_probe.kimi_env` hands a child no FAKE_KIMI_* variable (CLDDEV-403), so a
+# test either lets them through in this process (`pass_knobs`) or, when crew runs
+# as a subprocess, leaves them in a file beside the fake (`carry_knobs`).
 _FAKE_KIMI = r'''
 import json, os, re, sys, time
 argv = sys.argv[1:]
+knobs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "knobs.json")
+if os.path.isfile(knobs):
+    with open(knobs, encoding="utf-8") as fh:
+        for name, value in json.load(fh).items():
+            os.environ.setdefault(name, value)
+if argv == ["--version"]:
+    print(os.environ.get("FAKE_KIMI_VERSION", "2.11.1"))
+    sys.exit(0)
 stdin_text = sys.stdin.read()
 dump = os.environ.get("FAKE_KIMI_DUMP")
 def flag(name):
@@ -66,6 +85,12 @@ def flag(name):
 if dump:
     agent = flag("--agent-file")
     skills = flag("--skills-dir")
+    files = {}
+    for folder, _dirs, names in os.walk("."):
+        for name in names:
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                files[os.path.relpath(path, ".").replace(os.sep, "/")] = fh.read()
     with open(dump, "a", encoding="utf-8") as fh:
         pointed = None
         given = flag("-p") or ""
@@ -78,6 +103,7 @@ if dump:
                              if agent and os.path.isfile(agent) else None,
                              "skills": sorted(os.listdir(skills))
                              if skills and os.path.isdir(skills) else None,
+                             "names": sorted(os.environ), "files": files,
                              "env": {k: v for k, v in os.environ.items()
                                      if k.startswith("KIMI_")}}) + "\n")
 prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
@@ -215,10 +241,12 @@ if mode == "turnfail-secret":
         {"role": "meta", "type": "turn.failed",
          "message": "Bearer eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl rejected"})
     sys.exit(0)
+calls = json.loads(os.environ.get("FAKE_KIMI_CALLS") or '[["Read", {"path": "seed.txt"}]]')
 say(VERSION,
     {"role": "assistant", "content": None,
      "tool_calls": [{"type": "function", "id": "t1",
-                     "function": {"name": "Read", "arguments": "{}"}}]},
+                     "function": {"name": name, "arguments": json.dumps(given)}}
+                    for name, given in calls]},
     {"role": "tool", "tool_call_id": "t1", "content": "..."},
     {"role": "assistant", "content": body},
     RESUME)
@@ -241,6 +269,20 @@ def fake_kimi_bin(directory):
     (directory / "kimi.cmd").write_text(
         f'@"{sys.executable}" "%~dp0kimi" %*\r\n', encoding="utf-8", newline="")
     return directory
+
+
+def pass_knobs(monkeypatch):
+    """Let this process's FAKE_KIMI_* variables reach the fake."""
+    import kimi_probe  # pylint: disable=import-outside-toplevel
+    monkeypatch.setattr(kimi_probe, "CHILD_ENV_PREFIXES",
+                        (*kimi_probe.CHILD_ENV_PREFIXES, "FAKE_KIMI_"))
+
+
+def carry_knobs(directory, env):
+    """Leave `env`'s FAKE_KIMI_* variables beside the fake in `directory`."""
+    text = json.dumps({k: v for k, v in env.items() if k.startswith("FAKE_KIMI_")})
+    with open(os.path.join(str(directory), "knobs.json"), "w", encoding="utf-8") as fh:
+        fh.write(text)
 
 
 # The owner's three ids and the alias each is logged under in a real

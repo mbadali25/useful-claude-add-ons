@@ -48,9 +48,10 @@ definition of that agent, for the review launch to reuse.
 SECRETS. The static stage reads config.toml for STRUCTURE only: whether a key
 is present, never its value, and nothing under `credentials/` is opened --
 the provider's own credential file is only checked to exist. Anything echoed from the CLI's stderr goes through `redact`
-first. The child environment drops `KIMI_CODE_INFINITE_RETRY` (a failed request
-would retry forever) and every `KIMI_MODEL_*` override, and sets
-`KIMI_CODE_NO_AUTO_UPDATE=1`.
+first. The child environment is a short list of named variables (`CHILD_ENV`,
+CLDDEV-403), never a copy of the caller's; it holds no
+`KIMI_CODE_INFINITE_RETRY` (a failed request would retry forever) and no
+`KIMI_MODEL_*` override, and sets `KIMI_CODE_NO_AUTO_UPDATE=1`.
 """
 import argparse
 import glob
@@ -202,10 +203,32 @@ def redact(text):
     return _SECRETS.sub("[redacted]", text or "")
 
 
+# The only variables a `kimi` child is given (CLDDEV-403), compared in upper case.
+CHILD_ENV = frozenset((
+    "PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "TERM", "LANG",
+    "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "LC_COLLATE", "LC_NUMERIC", "LC_TIME", "LC_MONETARY",
+    "KIMI_CODE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"))
+CHILD_PROXY = frozenset(("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"))
+# Kimi's own switches, which `kimi_env` drops by name after this filter.
+CHILD_ENV_PREFIXES = ("KIMI_MODEL_", "KIMI_CODE_INFINITE_RETRY")
+
+
+def _child_may_have(name, value):
+    """A listed name; a proxy only when its value carries no user info."""
+    upper = name.upper()
+    if upper in CHILD_PROXY:
+        return "@" not in value
+    return upper in CHILD_ENV or upper.startswith(CHILD_ENV_PREFIXES)
+
+
 def kimi_env(base=None):
-    """The environment a `kimi` child gets: the caller's, minus the infinite
-    retry switch and every `KIMI_MODEL_*` override, plus no auto-update."""
-    env = {k: v for k, v in (os.environ if base is None else base).items()
+    """The environment a `kimi` child gets: the caller's variables
+    `_child_may_have` allows, minus the infinite retry switch and every
+    `KIMI_MODEL_*` override, plus no auto-update."""
+    given = {k: v for k, v in (os.environ if base is None else base).items()
+             if _child_may_have(k, v)}
+    env = {k: v for k, v in given.items()
            if k != "KIMI_CODE_INFINITE_RETRY" and not k.startswith("KIMI_MODEL_")}
     env["KIMI_CODE_NO_AUTO_UPDATE"] = "1"
     return env

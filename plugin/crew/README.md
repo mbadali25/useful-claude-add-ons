@@ -618,8 +618,8 @@ with `/crew:model dev.roles.explorer '{"provider": "kimi", "model": "k3"}'`.
 **The first line is the contract.** `KIMI OK: <role> ran on kimi <alias>` (exit 0; `security` adds the requested model) is followed by Kimi's
 answer, secrets redacted, and the dispatcher relays it verbatim. `KIMI UNAVAILABLE: <state> - <reason>`
 (exit 3: `not-routed`, `barred`, `author-unknown`, the probe's `not-installed` / `not-authenticated` /
-`rate-limited` / `unknown`, `timed-out`, `failed`, `too-large` over a 64,000-character task,
-`model-unconfirmed` for `security`) means nothing
+`rate-limited` / `unknown`, `timed-out`, `failed`, `too-large` over a 64,000-character task, `withheld`,
+`unverified-version`, `escaped`, `model-unconfirmed` for `security`) means nothing
 Kimi ran changed the tree; the dispatcher does the task itself and opens with `ran on claude (kimi:
 <state>)`. `KIMI CHANGED THE TREE: <paths>` or `KIMI TREE UNKNOWN: <reason>` (exit 8) means the tree is not,
 or may not be, what the caller handed over: the dispatcher stops and reports, and never falls back over it.
@@ -627,7 +627,7 @@ A line starting `crew-kimi-agent:` (exit 2: no task, an unreadable crew config l
 type, an `--authors` or `--diff-base` value it cannot use, a role file without its marker) stops the dispatcher too: a broken config could be hiding the pin or the author that should
 have barred the run. Every contract line is one line; a newline in a reason or a path is folded to ` / `.
 
-**The diff goes to Moonshot.** A Kimi run sends the task, the diff bundle and whatever files Kimi reads to Moonshot's service. Pin it only on code you may send there.
+**The diff goes to Moonshot.** A Kimi run sends the task, the diff bundle and whatever files Kimi reads to Moonshot's service. Pin it only on code you may send there. **Kimi works in a temporary copy, not the repository** (CLDDEV-403, `kimi_box.py`): tracked and unignored files as they are on disk, less credential files by name, secret-shaped content, links, binary files and Kimi's own project files, with a rule that refuses reads outside the copy and a short list of environment variables. A task or diff holding any of that is `withheld` and nothing is sent; a Kimi Code version crew has not checked (2.11.1 on Windows is) is `unverified-version`; a run that asked for anything else is `escaped`. The lists know the shapes they know. `/crew:review`'s Kimi round does not use the copy yet, so leave `kimi` out of `qa.order` for now.
 
 **`security` checks which model was requested (CLDDEV-392).** The stream names no model, so the script reads the run's Kimi session log (`<kimi home>/sessions/*/session_<id>/agents/main/wire.jsonl`) and prints
 `KIMI OK: security ran on kimi <alias> (requested model <model>)`. A missing or unreadable log, or a requested alias or model other than the configured one (or none), is `KIMI UNAVAILABLE: model-unconfirmed`, and the review runs on Claude,
@@ -641,7 +641,7 @@ Other roles keep Kimi Code's `default_model`.
 
 **Read-only is two controls, not a flag.** `kimi -p` forces permission mode `auto`. As in `/crew:review`
 step 2e, and with the same code: a per-role Kimi agent file allowing only reads (explorer, security,
-reviewer `Read, Grep, Glob`; researcher `Read, Glob, WebSearch, FetchURL`) and disallowing `Write`, `Edit`
+reviewer `Read`; researcher `Read, WebSearch`; no search over files) and disallowing `Write`, `Edit`
 and `Bash`, an empty `--skills-dir`, and the working tree fingerprinted before the probe, after it and after
 the run, with anything the call left running stopped first and a 2-second settle (`SETTLE_S`) before the
 last fingerprint on every exit after the probe (a failed probe included), so a process that left Kimi's process group and writes within it is caught. A write outside
