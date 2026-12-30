@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
 - crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
 - crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
@@ -82,6 +83,13 @@ read entries under any `## [` heading.
   cannot tell here, a malformed `context` value in an inherited config, or a module that did not run through).
 - `context-watch.sh` stays the registered hook, and keeps the route for a host with no python. No hook table change.
 - crew 2.0.190: re-bump only - 2.0.191 carries the review fixes (CLDDEV-335)
+
+### `obsidian-vault 0.5.16`: the vault guard handles its own failures in Python (CLDDEV-360)
+
+- **Summary.** The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
+- `vault_guard.py` stands down loudly with exit 0 when a check crashes or its helper module cannot import, and writes its messages as UTF-8 without `PYTHONUTF8`.
+- `vault-guard.sh` is unchanged and still finds the interpreter.
+- obsidian-vault 0.5.15: re-bump only - a test change followed it, so this ships as 0.5.16 (CLDDEV-360)
 
 ### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
 
