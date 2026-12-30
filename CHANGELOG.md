@@ -78,19 +78,20 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.250: the Kimi review round runs in an isolated copy
+### Changed - crew 2.0.251: the Kimi review round runs in an isolated copy
 
 - **Summary.** A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
-- Every provider run now looks programs up in absolute `PATH` folders only. Kimi, and the `git` and `node` it needs, must also come from outside the repository under review, for the crew roles too; otherwise Kimi is not started and the next provider reviews (CLDDEV-403).
+- Every provider run now looks programs up in absolute `PATH` folders only. For Kimi, `kimi` and the `git` and `node` it needs must also come from outside a repository; otherwise Kimi is not started and the next provider reviews (CLDDEV-403). In a `/crew:review` round that is the repository under review and the one the review is started in. For a crew role it is the one the role is started in, not one named only by `--root`. `kimi_probe.py` run by itself, or by `providers.sh --probe-kimi`, works as before.
 - The review prompt no longer stops a Kimi round because of crew's own checklist text, and it names a missing spec by its path in the repository.
 - The copy, the read-only tool set and the version check are the ones crew 2.0.244 added (CLDDEV-403). The bundle is copied beside it, and findings still name paths in your repository.
 - Before anything is launched, `withheld`, `unverified-version` and `no-copy` send the review to the next provider with no round spent. A pinned `qa.provider: kimi` stops instead.
 - A run that asked for anything outside the copy is INCOMPLETE, and its answer is not used.
 - Only Kimi Code 2.11.1 on Windows is checked so far, so elsewhere the next provider reviews.
 - Tests: `test_review_run_kimi_box.py`. `sabotage.py` now runs the mutations in `kimi_box_mutations.py` too.
-- crew 2.0.246: re-bump only - a mutation row and line citations were fixed after this number was set, so this ships as 2.0.250 (CLDDEV-403)
-- crew 2.0.247: re-bump only - review fixes came after this number was set, so this ships as 2.0.250 (CLDDEV-403)
-- crew 2.0.249: re-bump only - main was merged after this number was set, so this ships as 2.0.250 (CLDDEV-403)
+- crew 2.0.246: re-bump only - a mutation row and line citations were fixed after this number was set, so this ships as 2.0.251 (CLDDEV-403)
+- crew 2.0.247: re-bump only - review fixes came after this number was set, so this ships as 2.0.251 (CLDDEV-403)
+- crew 2.0.249: re-bump only - main was merged after this number was set, so this ships as 2.0.251 (CLDDEV-403)
+- crew 2.0.250: re-bump only - review fixes came after this number was set, so this ships as 2.0.251 (CLDDEV-403)
 
 ### `crew 2.0.245`: tests for the Python gate before the PowerShell one is removed (CLDDEV-334)
 

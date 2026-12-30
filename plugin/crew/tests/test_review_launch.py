@@ -73,6 +73,34 @@ def test_a_kimi_the_repository_holds_does_not_start(place, monkeypatch, spot):
         assert review_launch.settle(_kimi(folder))[0] is None
 
 
+@WINDOWS
+def test_the_repository_is_known_by_any_spelling(place, monkeypatch):
+    """The `\\\\?\\` form names the same folder, on either side of the comparison."""
+    tools, long = place / "repo" / "tools", "\\\\?\\"
+    tools.mkdir()
+    plant(tools, place / "ran.txt", "kimi", "node")
+    spelled = long + str(tools)
+    monkeypatch.setenv("PATH", spelled + os.pathsep + os.environ["PATH"])
+
+    env, why = review_launch.settle(_kimi(place / "npm"))
+    assert why is None and _path(env) == [str(place / "npm"), str(place / "node")]
+    assert review_launch.settle([os.path.join(spelled, "kimi.cmd"), "-p", "x"])[0] is None
+
+    monkeypatch.chdir(place)
+    monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
+    env, why = review_launch.settle(_kimi(place / "npm"), None, long + str(place / "repo"))
+    assert why is None and _path(env) == [str(place / "npm"), str(place / "node")]
+
+
+def test_a_folder_that_is_not_there_is_not_kept(place, monkeypatch):
+    """Whether it is the repository's cannot be told, and nothing is in it."""
+    monkeypatch.setenv("PATH", str(place / "gone") + os.pathsep + os.environ["PATH"])
+
+    env, why = review_launch.settle(_kimi(place / "npm"))
+
+    assert why is None and _path(env) == [str(place / "npm"), str(place / "node")]
+
+
 def test_a_kimi_named_by_a_relative_path_does_not_start(place):
     plant(place / "repo" / "sub", place / "ran.txt", "kimi")
 

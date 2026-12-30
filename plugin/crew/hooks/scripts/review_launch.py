@@ -13,7 +13,10 @@ For Kimi the answer may also be "do not start": the working directory holds file
 of the repository under review, and none of them may run. So `kimi`, and the
 `git` that `kimi_probe` looks up, must come from an absolute `PATH` folder
 outside that repository, and a Windows shim that starts `node` needs one there
-too. Any "cannot tell" is a refusal; the caller then has no answer from Kimi.
+too. That repository is the one `launch` is told (`repo`, a review round's) and the one
+this process stands in; a crew role passes none, so only the second counts for it.
+`kimi_probe.py` run by itself does not come through here. Any "cannot tell" is a
+refusal; the caller then has no answer from Kimi.
 
 Importing this sets `NO_CWD` for this process as well, so `shutil.which` in the
 modules around it does not look in the working directory (Python 3.12 and later;
@@ -35,11 +38,23 @@ def _stem(program):
 
 
 def _under(path, top):
-    """True when `path` is `top` or inside it, as named or as resolved."""
+    """True when `path` is `top` or inside it, as named or as resolved, or when
+    a directory above it is `top` under another spelling. A `path` that cannot
+    be looked at counts as inside."""
+    mark = os.stat(top)
     for real in (os.path.abspath, os.path.realpath):
-        one, other = (os.path.normcase(real(p)) for p in (path, top))
+        here, other = real(path), os.path.normcase(real(top))
+        one = os.path.normcase(here)
         if one == other or one.startswith(other.rstrip(os.sep) + os.sep):
             return True
+        above = None
+        while here != above:
+            try:
+                if os.path.samestat(os.stat(here), mark):
+                    return True
+            except OSError:
+                return True
+            above, here = here, os.path.dirname(here)
     return False
 
 

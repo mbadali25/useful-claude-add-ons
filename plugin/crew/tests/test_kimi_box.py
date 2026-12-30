@@ -18,7 +18,8 @@ import crew_kimi_agent as cka
 import crew_never
 import kimi_box
 import kimi_probe
-from kimi_fixtures import fake_kimi_bin, kimi_home, npm_kimi_bin, pass_knobs, plant
+from kimi_fixtures import (fake_kimi_bin, kimi_home, npm_kimi_bin, only_absolute, pass_knobs,
+                           plant)
 from review_fixtures import git, init_repo
 
 MARK = "ZZMARKERZZ"
@@ -707,7 +708,7 @@ def test_a_role_runs_no_program_the_repository_holds(repo, role, tmp_path, monke
 
     assert not marker.exists(), marker.read_text(encoding="utf-8")
     assert code == 0 and "KIMI UNAVAILABLE" not in out
-    assert "node.cmd" in call["files"]
+    assert "node.cmd" in call["files"] and only_absolute(call)
 
 
 def test_a_role_started_in_the_repository_does_not_run_its_kimi(repo, role, tmp_path,

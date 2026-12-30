@@ -62,6 +62,8 @@ PLATFORM_ONLY = {
     "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),
     "kimi launch: a missing node does not stop the launcher": (_WIN, _LOOKUP_WHY),
     "kimi launch: a launcher that cannot be read starts": (_WIN, _LOOKUP_WHY),
+    "kimi launch: the repository is known by one spelling only": (
+        _WIN, "only Windows has a second spelling for a folder's absolute path"),
     "cloud guard r1: a FIFO or device is opened as a plan": (_LINUX, _ZERO_WHY),
     "cloud guard r1: azureProfile.json opened whatever it is":
         (_LINUX, _ZERO_WHY),

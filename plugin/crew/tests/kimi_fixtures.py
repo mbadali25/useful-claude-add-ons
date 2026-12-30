@@ -62,7 +62,7 @@ import textwrap
 #                    `agent_file` is the text --agent-file named AT CALL TIME,
 #                    `skills` the listing of --skills-dir, `names` every
 #                    environment variable's name, `files` the text of every
-#                    file under the working directory.
+#                    file under the working directory, `path` the PATH it was given.
 #   FAKE_KIMI_LISTED when set, a review call opens every part at the path its prompt
 #                    lists and answers READ with that path, not the bare name
 #   FAKE_KIMI_VERSION what `kimi --version` prints (default 2.11.1)
@@ -109,6 +109,7 @@ if dump:
                              "skills": sorted(os.listdir(skills))
                              if skills and os.path.isdir(skills) else None,
                              "names": sorted(os.environ), "files": files,
+                             "path": os.environ.get("PATH", ""),
                              "env": {k: v for k, v in os.environ.items()
                                      if k.startswith("KIMI_")}}) + "\n")
 prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
@@ -323,6 +324,12 @@ def plant(folder, marker, *names):
         (folder / name).chmod(0o755)
         (folder / f"{name}.cmd").write_text(f'@echo {name}>>"{marker}"\r\n@exit /b 1\r\n',
                                             encoding="utf-8", newline="")
+
+
+def only_absolute(call):
+    """True when the PATH a dumped `call` was given has absolute folders only. The copy's
+    files are not executable on POSIX, so what ran does not show a relative entry there."""
+    return all(os.path.isabs(folder) for folder in call["path"].split(os.pathsep))
 
 
 def pass_knobs(monkeypatch):

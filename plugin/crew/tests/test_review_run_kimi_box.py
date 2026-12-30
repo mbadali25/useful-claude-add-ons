@@ -22,7 +22,7 @@ import review_prompt
 import review_providers
 import review_run
 from kimi_fixtures import (KIMI_REVIEW, carry_knobs, fake_kimi_bin, kimi_home, npm_kimi_bin,
-                           pass_knobs, plant)
+                           only_absolute, pass_knobs, plant)
 from review_fixtures import bundle, git, init_repo
 
 # Made up, and in no format any service issues.
@@ -231,6 +231,7 @@ def test_a_program_the_repository_holds_is_not_run(lane, repo, tmp_path, before)
     assert not marker.exists(), marker.read_text(encoding="utf-8")
     assert (code, review["verdict"]) == (0, "CLEAN"), review["reasons"]
     assert "node.cmd" in lane.calls()[-1]["files"]
+    assert all(only_absolute(call) for call in lane.calls())
 
 
 @pytest.mark.parametrize("before,names", [((), ("kimi", "node", "git")), ((".",), ("kimi", "node"))],
