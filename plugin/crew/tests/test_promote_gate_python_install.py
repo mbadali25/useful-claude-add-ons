@@ -46,7 +46,8 @@ def _path(tmp_path, state):
 
 def _run(tmp_path, command, *, tool="Bash", os_name=None, state="absent", deploy="deploy-prod", payload=None):
     """The gate on `command` in a repository whose map declares `deploy`; state None is a working python."""
-    root, _, _, _ = corpus.build(tmp_path, corpus.case("install", command, 2, envs={"prod": {**corpus.PROD, "deploy": [deploy]}}))
+    spec = corpus.case("install", command, 2, envs={"prod": {**corpus.PROD, "deploy": [deploy]}})
+    root = corpus.build(tmp_path, spec)[0]
     env = one._env(tmp_path, root)  # pylint: disable=protected-access
     env.pop("OS", None)
     if os_name:
@@ -128,7 +129,7 @@ UNREADABLE = {
     "two-tools": f'{{"tool_name": "Bash", "tool_name": "Write", {_INPUT}}}',
     "two-commands": f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}", "command": "deploy-prod"}}}}',
     "escaped-key": f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}", "comm\\u0061nd": "deploy-prod"}}}}',
-    "in-another-field": f'{{"tool_name": "Bash", "tool_input": {{"command": "deploy-prod", "description": "{WINGET}"}}}}',
+    "in-another-field": f'{{"tool_name": "Bash", "tool_input": {{"command": "deploy-prod", "x": "{WINGET}"}}}}',
     "cut-short": f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}"',
 }
 
