@@ -51,7 +51,15 @@ first line says which one ran. A Kimi `security` review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.
 
-A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. Kimi
+works in a temporary copy of your repository that leaves out ignored files,
+credential files, whatever your `.claude/secrets-denylist` and `Read(...)` deny
+rules cover, and text that looks like a secret, and it has no search tool. That
+file filter is best effort, so do not count on it to catch everything. If
+the task or the diff holds something like that, nothing is sent and Claude does
+the work (`withheld`). Claude also does it on a Kimi Code version crew has not
+checked (`unverified-version`; 2.11.1 on Windows is the checked one). This
+covers the crew roles only; leave `kimi` out of `qa.order` for now. For
 `security`, the first line also names the model that was requested; if Kimi
 errors, or its log shows another model or none, Claude does the review instead.
 The log records the request only, so a substitution on Moonshot's side cannot be

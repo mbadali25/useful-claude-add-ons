@@ -17,7 +17,7 @@ import yaml
 
 import context  # noqa: F401  pylint: disable=unused-import
 import kimi_probe
-from kimi_fixtures import fake_kimi_bin, kimi_home
+from kimi_fixtures import carry_knobs, fake_kimi_bin, kimi_home, pass_knobs
 
 _PROBE = os.path.join(context._ROOT, "hooks", "scripts",  # pylint: disable=protected-access
                       "kimi_probe.py")
@@ -29,7 +29,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture(name="fake")
-def _fake(tmp_path):
+def _fake(tmp_path, monkeypatch):
+    pass_knobs(monkeypatch)
     return str(fake_kimi_bin(tmp_path / "bin") / "kimi")
 
 
@@ -272,6 +273,7 @@ def test_cli_exit_status_is_zero_only_for_ok(tmp_path, answer, code):
     home = kimi_home(tmp_path / "home")
     env = dict(os.environ, PATH=str(fakes) + os.pathsep + os.environ.get("PATH", ""),
                KIMI_CODE_HOME=str(home), FAKE_KIMI_PROBE=answer)
+    carry_knobs(fakes, env)
 
     result = subprocess.run([sys.executable, _PROBE, "--model", "k3"], env=env,
                             capture_output=True, text=True, check=False,
@@ -356,6 +358,7 @@ def test_resolve_alias_a_string_provider_of_type_kimi_still_resolves():
 @pytest.mark.skipif(os.name == "nt", reason="the POSIX fake kimi is run by its shebang")
 def test_probe_through_a_relative_path_entry_launches_the_absolute_exe(tmp_path, home,
                                                                        monkeypatch):
+    pass_knobs(monkeypatch)
     fake_kimi_bin(tmp_path / "bin")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", "bin" + os.pathsep + os.environ.get("PATH", ""))
