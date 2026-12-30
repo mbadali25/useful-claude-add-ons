@@ -36,9 +36,20 @@ def _path(tmp_path):
     return os.pathsep.join([bin_dir, os.path.join(os.path.dirname(bin_dir), "usr", "bin")])
 
 
+def _copied(tmp_path):
+    """With forward slashes to the end, as the hook command names it: the launcher finds its directory by them."""
+    return faults._copy_scripts(tmp_path).replace("\\", "/") + "/"  # pylint: disable=protected-access
+
+
+def _launch(flavour, scripts, event, payload, root, home, path=None):
+    root_env = {"CLAUDE_PLUGIN_ROOT": scripts.removesuffix("/hooks/scripts/")}
+    return faults._run(flavour, scripts, event, json.dumps(payload).encode(),  # pylint: disable=protected-access
+                       root, home, root_env, path=path)
+
+
 def _scripts(tmp_path, *places):
     """A copy of the hook scripts whose standard install directories are `places`."""
-    scripts = faults._copy_scripts(tmp_path)  # pylint: disable=protected-access
+    scripts = _copied(tmp_path)
     shown = [str(p).replace("\\", "/") for p in places]
     quoted = " ".join(f'"{p}"' for p in shown)
     faults._edit(scripts, "crew-hook.sh", "# END CREW_PY_ABSENT\n",  # pylint: disable=protected-access
@@ -51,9 +62,9 @@ def _scripts(tmp_path, *places):
 
 def _run(flavour, scripts, tmp_path, *, event="PreToolUse", payload=None, config="own", first=()):
     root, home = faults._repo(tmp_path, config)  # pylint: disable=protected-access
-    data = json.dumps(payload or {"hook_event_name": event, "session_id": "s-1"}).encode()
+    payload = payload or {"hook_event_name": event, "session_id": "s-1"}
     path = os.pathsep.join([*map(str, first), _path(tmp_path)])
-    return faults._run(flavour, scripts, event, data, root, home, path=path)  # pylint: disable=protected-access
+    return _launch(flavour, scripts, event, payload, root, home, path)
 
 
 def _assert_asks(event, got):
@@ -70,7 +81,7 @@ def _assert_asks(event, got):
 def _assert_refused(got):
     code, out, err = got
     assert code == 2, (code, out, err)
-    assert REQUIRED not in out + err and err.strip(), (out, err)
+    assert REQUIRED not in out + err and err.strip() and "is missing" not in err, (out, err)
 
 
 def _program(folder, name, sh_body, status):
@@ -164,7 +175,7 @@ def test_a_file_that_cannot_run_is_an_installed_python(flavour, tmp_path):
     """Nothing starts it, and on POSIX PATH lookup skips it; the file is there, so Python is installed."""
     place = tmp_path / "bad"
     place.mkdir()
-    (place / ("python3.exe" if h.WINDOWS else "python3")).write_bytes(b"")
+    (place / ("python3.exe" if h.WINDOWS else "python3")).write_bytes(b"\0\0not a program\0")
 
     _assert_refused(_run(flavour, _scripts(tmp_path, tmp_path / "nowhere"), tmp_path, payload=RESTRICTED_WRITE,
                          first=[place]))
@@ -173,12 +184,24 @@ def test_a_file_that_cannot_run_is_an_installed_python(flavour, tmp_path):
 @pytest.mark.parametrize("flavour", FLAVOURS)
 def test_a_python_in_a_standard_place_and_not_on_path_is_installed(flavour, tmp_path):
     """The shipped list of places, not the test's: ~/.local/bin is one of them."""
-    scripts = faults._copy_scripts(tmp_path)  # pylint: disable=protected-access
+    scripts = _copied(tmp_path)
     root, home = faults._repo(tmp_path, "own")  # pylint: disable=protected-access
     place = os.path.join(home, ".local", "bin")
     os.makedirs(place)
     with open(os.path.join(place, "python3.exe" if h.WINDOWS else "python3"), "wb"):
         pass
 
-    _assert_refused(faults._run(flavour, scripts, "PreToolUse",  # pylint: disable=protected-access
-                                json.dumps(RESTRICTED_WRITE).encode(), root, home, path=_path(tmp_path)))
+    _assert_refused(_launch(flavour, scripts, "PreToolUse", RESTRICTED_WRITE, root, home, _path(tmp_path)))
+
+
+@pytest.mark.parametrize("command", ["winget install -e --id Python.Python.3.13", "sudo apt-get install -y python3",
+                                     "sudo dnf install -y python3", "brew install python3"])
+@pytest.mark.parametrize("flavour", FLAVOURS)
+def test_no_guard_refuses_the_command_the_message_gives(flavour, command, tmp_path):
+    payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s-1",
+               "tool_input": {"command": command}}
+    root, home = faults._repo(tmp_path, "own")  # pylint: disable=protected-access
+
+    code, _, err = _launch(flavour, _copied(tmp_path), "PreToolUse", payload, root, home)
+
+    assert code == 0, err

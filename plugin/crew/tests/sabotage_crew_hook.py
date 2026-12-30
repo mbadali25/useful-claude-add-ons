@@ -28,7 +28,7 @@ _P = "tests/test_crew_hook_parity.py::"
 _M = "tests/test_crew_hook_merge.py::"
 _F = "tests/test_crew_hook_faults.py::"
 _S = "tests/test_hooks_json_shape.py::"
-_N = "tests/test_crew_hook_python_absent.py::"
+_ABSENT = "tests/test_crew_hook_python_absent.py::"
 _W = "tests/test_crew_hook_windows.py::"
 _D = "tests/test_crew_hook_direct.py::"
 _N = "tests/test_crew_hook_stop_native.py::"
@@ -257,31 +257,31 @@ CREW_HOOK_MUTATIONS = (
     ("the sh launcher refuses when no python is installed", SH,
      '  "" | */WindowsApps/*) crew_py_absent && _python_required ;;\n',
      '  "" | */WindowsApps/*) ;;\n',
-     _N + "test_with_no_python_installed_every_event_is_allowed_and_python_is_asked_for[sh-PreToolUse-own]"),
+     _ABSENT + "test_with_no_python_installed_every_event_is_allowed_and_python_is_asked_for[sh-PreToolUse-own]"),
     ("the sh launcher takes any program under WindowsApps for the placeholder", SH,
      "in */AppInstallerPythonRedirector.exe) continue ;; esac ;;\n",
      "in *) continue ;; esac ;;\n",
-     _N + "test_a_program_in_windowsapps_that_is_not_the_placeholder_is_installed[sh]"),
-    ("the sh launcher takes a python that cannot run for no python", SH,
-     '      [ -e "$file" ] || [ -L "$file" ] || continue\n',
-     '      [ -x "$file" ] || continue\n',
-     _N + "test_a_file_that_cannot_run_is_an_installed_python[sh]"),
+     _ABSENT + "test_a_program_in_windowsapps_that_is_not_the_placeholder_is_installed[sh]"),
+    ("the sh launcher looks for an installed python on PATH only", SH,
+     '  crew_py_places\n',
+     '  CREW_PY_PLACES=()\n',
+     _ABSENT + "test_a_python_in_a_standard_place_and_not_on_path_is_installed[sh]"),
     ("the sh launcher misses a python installed under a versioned name", SH,
      '"${dir:-.}"/python[23]*; do\n',
      '"${dir:-.}"/python3; do\n',
-     _N + "test_an_installed_python_that_does_not_work_is_still_a_refusal[sh-only-a-versioned-name]"),
+     _ABSENT + "test_an_installed_python_that_does_not_work_is_still_a_refusal[sh-only-a-versioned-name]"),
     ("the ps1 launcher takes a python that does not work for no python", PS1,
      "if (-not $py -and (Test-CrewPythonAbsent)) {\n",
      "if (-not $py) {\n",
-     _N + "test_an_installed_python_that_does_not_work_is_still_a_refusal[ps1-exits-1]"),
+     _ABSENT + "test_an_installed_python_that_does_not_work_is_still_a_refusal[ps1-exits-1]"),
     ("the ps1 launcher refuses when no python is installed", PS1,
      "if (-not $py -and (Test-CrewPythonAbsent)) {\n",
      "if ($false) {\n",
-     _N + "test_with_no_python_installed_every_event_is_allowed_and_python_is_asked_for[ps1-PreToolUse-own]"),
+     _ABSENT + "test_with_no_python_installed_every_event_is_allowed_and_python_is_asked_for[ps1-PreToolUse-own]"),
     ("the ps1 launcher takes any program under WindowsApps for the placeholder", PS1,
      "  return $target -match '[\\\\/]AppInstallerPythonRedirector\\.exe'\n",
      "  return $true\n",
-     _N + "test_a_program_in_windowsapps_that_is_not_the_placeholder_is_installed[ps1]"),
+     _ABSENT + "test_a_program_in_windowsapps_that_is_not_the_placeholder_is_installed[ps1]"),
     # Review round (Kimi, 2026-10-20): the Codex rows must come from TABLE, and a matcher the no-python
     # path cannot judge must run its row.
     ("the Codex hook rows are a copy that leaves a TABLE row out", CI,
