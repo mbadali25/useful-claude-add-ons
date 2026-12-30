@@ -87,8 +87,11 @@ def read_plan(name, *args):
             try:
                 result = getattr(crew_autocycle, name)(*args)
             except Exception as exc:  # pylint: disable=broad-except
-                detail = exc.__class__.__name__ if name == "resume_plan" else exc
-                result = {"status": "refuse", "reason": f"internal error: {detail}"}
+                # A `plan` that raised has always been logged as "could not read
+                # the plan": the shell dropped its refusal's empty last fields.
+                if name != "resume_plan":
+                    return None
+                result = {"status": "refuse", "reason": f"internal error: {exc.__class__.__name__}"}
         fields = ("status", "reason", "method", "target", "label", "command", "delay", "key",
                   "timeout", "marker", "decision")
         plan = {field: " ".join(str(result.get(field, "")).splitlines()) for field in fields}

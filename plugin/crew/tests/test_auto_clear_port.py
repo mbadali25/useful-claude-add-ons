@@ -66,11 +66,15 @@ def test_an_awkward_root_is_gated_and_logged_with_lf_ends(tmp_path, name):
     assert (b"\r" in done.stdout + done.stderr, "refusing - " in _log(root)) == (False, True)
 
 
-def test_a_plan_that_cannot_be_read_refuses_and_sends_nothing(tmp_path):
+@pytest.mark.parametrize("module", [
+    "raise RuntimeError('broken')\n",
+    "def plan(*_args):\n    raise ValueError('broken')\n",
+], ids=["import", "plan"])
+def test_a_plan_that_cannot_be_read_refuses_and_sends_nothing(tmp_path, module):
     root = _repo(tmp_path)
     scripts = tmp_path / "scripts"
     shutil.copytree(_SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__", "_test"))
-    (scripts / "crew_autocycle.py").write_text("raise RuntimeError('broken')\n", encoding="utf-8")
+    (scripts / "crew_autocycle.py").write_text(module, encoding="utf-8")
 
     done = _run(tmp_path, root, scripts=scripts)
 
@@ -94,6 +98,31 @@ def test_a_python_that_resolves_and_cannot_run_is_said(tmp_path, args, prefix, s
 
     assert (done.returncode, done.stdout) == (0, stdout), done.stderr
     assert prefix in _log(root)
+
+
+def test_no_python_on_path_stands_down_and_leaves_nothing(tmp_path):
+    root = _repo(tmp_path, method="tmux")
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    # The only things on PATH: what the script runs before and after it asks for python.
+    for tool in ("dirname", "date"):
+        (tools / tool).write_text(f'#!/bin/sh\nexec /usr/bin/{tool} "$@"\n', encoding="utf-8", newline="\n")
+        (tools / tool).chmod(0o755)
+    env = crew_fixtures.isolated_home_env(tmp_path / "home")
+    env.update(CLAUDE_PROJECT_DIR=str(root), CREW_AUTOCLEAR_INHIBIT="1", TMPDIR=str(temp).replace("\\", "/"),
+               AC_BIN=str(tools).replace("\\", "/"),
+               AC_HOOK=os.path.join(_SCRIPTS, "auto-clear.sh").replace("\\", "/"))
+    env.pop("CREW_PYTHON", None)
+    command = ('PATH="$(cd "$AC_BIN" && pwd)"; export PATH; '
+               'command -v python3 python py && exit 97; exec "$BASH" "$AC_HOOK" --session s1')
+
+    done = subprocess.run([_BASH, "-c", command], cwd=str(root), env=env, stdin=subprocess.DEVNULL,
+                          capture_output=True, check=False, timeout=120)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, b"", b"")
+    assert (os.listdir(root / ".crew"), os.listdir(temp)) == ([], [])
 
 
 def test_an_unknown_argument_is_refused(tmp_path):
