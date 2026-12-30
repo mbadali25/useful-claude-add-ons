@@ -396,7 +396,9 @@ function Get-ClaudeMarketplaces {
     if (Test-ClaudeAvailable) {
         try {
             $raw = claude plugin marketplace list --json
-            if ($raw) { $list = @($raw | ConvertFrom-Json) }
+            # 5.1's ConvertFrom-Json writes a JSON array as ONE object, so @() alone
+            # holds the array, not its entries; ForEach-Object unrolls it.
+            if ($raw) { $list = @($raw | ConvertFrom-Json | ForEach-Object { $_ }) }
         } catch {
             Write-Warn2 "Could not read marketplace list: $($_.Exception.Message)"
         }
@@ -429,7 +431,9 @@ function Get-ClaudePlugins {
         try {
             $raw = claude plugin list --json
             if ($raw) {
-                foreach ($p in @($raw | ConvertFrom-Json)) {
+                # Unrolled for 5.1, as in Get-ClaudeMarketplaces: without it two or
+                # more plugins read as one entry and none of them matched.
+                foreach ($p in @($raw | ConvertFrom-Json | ForEach-Object { $_ })) {
                     if (-not $p.id) { continue }
                     $name = "$($p.id)".Split('@')[0]
                     # Two marketplaces can publish the same plugin, and the map is keyed
