@@ -682,6 +682,36 @@ PROMOTE_TREE_MUTATIONS += (
 sabotage_platform.PLATFORM_ONLY[_UNREADABLE_PS1] = (
     frozenset({"win"}), "its target test is the native-Windows .ps1 flavour (skipif off Windows)")
 
+# CLDDEV-338: with no python that works, only the listed install commands are let through.
+_COMMON = os.path.join(_SCRIPTS, "_common.sh")
+_INSTALL = "tests/test_promote_gate_python_install.py::"
+PROMOTE_TREE_MUTATIONS += (
+    ("promote-gate.sh refuses the command that installs python", SH,
+     'if crew_py_install_call "$INPUT" && [ -z "$(crew_py_strict </dev/null)" ]; then\n',
+     "if false; then\n",
+     _INSTALL + "test_a_command_that_installs_python_is_let_through[bash-winget install -e --id Python.Python.3.13]"),
+    ("promote-gate.sh lets an install command through with a working python", SH,
+     'if crew_py_install_call "$INPUT" && [ -z "$(crew_py_strict </dev/null)" ]; then\n',
+     'if crew_py_install_call "$INPUT"; then\n',
+     _INSTALL + "test_with_a_working_python_an_install_command_is_judged_like_any_other"),
+    ("crew_py_install_listed lets a longer command through that starts with an install", _COMMON,
+     '"brew install python3" | \\\n',
+     '"brew install python3"* | \\\n',
+     _INSTALL + "test_a_command_that_is_more_than_the_install_is_refused[then]"),
+    ("crew_py_install_call reads the first of two command keys", _COMMON,
+     """      *"$_crew_pi_key"*"$_crew_pi_key"*) return 1 ;;\n""",
+     "",
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[two-commands]"),
+    ("crew_py_install_call reads a payload of any length", _COMMON,
+     '  [ "${#1}" -le 16384 ] || return 1\n',
+     "",
+     _INSTALL + "test_a_payload_over_the_limit_is_refused"),
+    ("crew_py_install_call takes a key written with an escape", _COMMON,
+     "  [[ $1 =~ $_crew_pi_val ]] && return 1\n",
+     "",
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[escaped-key]"),
+)
+
 # CLDDEV-334: the Python-route successors of the .ps1 rows.
 from promote_python_route_mutations import PROMOTE_PYTHON_ROUTE_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
 

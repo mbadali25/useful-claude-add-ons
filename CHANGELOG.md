@@ -53,6 +53,34 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
+- crew 2.0.195: re-bump only - 2.0.197 follows a test fix (CLDDEV-338)
+
+- crew 2.0.197: re-bump only - 2.0.200 carries the review fixes (CLDDEV-338)
+
+- crew 2.0.200: re-bump only - 2.0.202 carries the owner's narrower rule (CLDDEV-338)
+
+- crew 2.0.202: re-bump only - 2.0.204 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+- crew 2.0.204: re-bump only - 2.0.221 carries the owner's rule of 2026-12-30 (CLDDEV-338)
+
+- crew 2.0.221: re-bump only - 2.0.223 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.223: re-bump only - 2.0.226 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.226: re-bump only - 2.0.228 adds a size limit to the install check (CLDDEV-338)
+
+- crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
+
+- crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### `crew 2.0.241`: the promote gate lets you install Python (CLDDEV-338)
+
+- **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
+- **Behaviour change.** Only a Bash or PowerShell call whose whole command is one of the listed `winget`, `brew`, `apt-get` or `dnf`
+  commands that install Python is let through, and only when no Python works. A longer or different command is refused as before.
+- A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
+- No config key.
+
 ### `crew 2.0.240`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
 
 - **Summary.** The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
