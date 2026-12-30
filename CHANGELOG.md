@@ -80,7 +80,7 @@ read entries under any `## [` heading.
 ### Changed - crew 2.0.246: the promote gate can give its wrapper's answer in Python (CLDDEV-338)
 
 - **Summary.** Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
-- `_promote_gate.py --as-wrapper` answers for a Bash call what `promote-gate.sh` answers: an unusable project folder, a map that is a link, a directory or a special file, and a map deleted but committed. It is stricter for a checkout git cannot read, a PowerShell call with a map, and a Windows POSIX path python cannot enter. Nothing calls it yet.
+- `_promote_gate.py --as-wrapper` answers for a Bash call what `promote-gate.sh` answers: an unusable project folder, a map that is a link, a directory or a special file, and a map deleted but committed. It is stricter for a checkout git cannot read, a PowerShell call with a map, and a Windows POSIX path python cannot enter. At its self-limit it exits 124, not 0 or 2, and a caller must refuse on that. Nothing calls it yet.
 - Tests: `crew_fixtures.run_guard` starts a guard through its wrapper or its module.
 
 ### Changed - obsidian-vault 0.5.17: its probe test no longer reads a crew file (CLDDEV-338)

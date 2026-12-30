@@ -11,9 +11,11 @@ shell checks included: it enters CLAUDE_PROJECT_DIR (else `.`), and a folder it
 cannot enter is exit 0; a map that is not a regular file or a directory is
 refused; no map in the checkout and none at HEAD is exit 0; a map deleted but
 committed is judged and reported dirty; and every status below is answered with
-0 or 2 and the wrapper's lines. It is stricter in three places: a repository git
-cannot read, a PowerShell call with a map, and on Windows a POSIX path python
-cannot enter are refused. Nothing calls it yet.
+0 or 2 and the wrapper's lines. The one exception is crew_selflimit's 124, which
+ends the process with no BLOCKED line: it is no decision, and a caller must
+refuse on it. It is stricter in three places: a repository git cannot read, a
+PowerShell call with a map, and on Windows a POSIX path python cannot enter are
+refused. Nothing calls it yet.
 
 THE LANGUAGE is how the command is read, stated by the caller and never guessed
 from the payload or the OS; `bash` when it is not given, and a value that is
@@ -1286,14 +1288,24 @@ def in_checkout():
     return True
 
 
+def map_absent_from_head():
+    """git's 1 is also its answer when an object is missing, so "no map" has to
+    be shown: HEAD's trees list and hold none, or the branch has no commit yet."""
+    code, listed = git(["ls-tree", "HEAD", "--", MAP], timeout=WRAPPER_GIT_SECONDS)
+    if code == 0:
+        return not listed
+    code, ref = git(["symbolic-ref", "-q", "HEAD"], timeout=WRAPPER_GIT_SECONDS)
+    return code == 0 and git(["show-ref", "--verify", "-q", ref], timeout=WRAPPER_GIT_SECONDS)[0] == 1
+
+
 def committed_map():
-    """The blob HEAD holds for the map, or "" for none. git saying "no such
-    object" is none, and so is any failure where there is no checkout at all; a
-    checkout git cannot read is refused."""
+    """The blob HEAD holds for the map, or "" for none. None is git's "no such
+    object" borne out by map_absent_from_head, or any failure where there is no
+    checkout at all; a checkout git cannot read is refused."""
     code, blob = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP], timeout=WRAPPER_GIT_SECONDS)
     if code == 0 and blob:
         return blob
-    if code == 1 or not in_checkout():
+    if (code == 1 and map_absent_from_head()) or not in_checkout():
         return ""
     say(f"PROMOTION BLOCKED: there is no .crew/verify.json here and git could not tell whether one is "
         f"committed (git rev-parse exit {code}), so crew cannot tell whether this command deploys. "

@@ -195,6 +195,22 @@ def test_a_map_deleted_but_committed_lets_an_unrelated_command_through(tmp_path)
     assert (done.returncode, done.stderr) == (0, "")
 
 
+@pytest.mark.parametrize("rev", ["HEAD", "HEAD^{tree}", "HEAD:.crew"], ids=["commit", "tree", "subtree"])
+def test_a_missing_object_in_a_checkout_refuses(tmp_path, rev):
+    root = _repo(tmp_path)
+    (root / ".crew" / "verify.json").unlink()
+    sha = subprocess.run(["git", "rev-parse", rev], cwd=root, check=True, capture_output=True, text=True,
+                         stdin=subprocess.DEVNULL).stdout.strip()
+    loose = root / ".git" / "objects" / sha[:2] / sha[2:]
+    loose.chmod(0o600)     # git writes objects read-only, which Windows will not unlink
+    loose.unlink()
+
+    done = _run("module", root)
+
+    assert done.returncode == 2, done.stderr
+    assert "git could not tell whether one is committed" in done.stderr
+
+
 @pytest.mark.parametrize("status", [124, 127, 128, 2])
 def test_git_that_cannot_answer_in_a_checkout_refuses(tmp_path, monkeypatch, capsys, status):
     (tmp_path / ".git").mkdir()
