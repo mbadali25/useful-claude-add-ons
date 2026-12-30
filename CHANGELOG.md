@@ -46,6 +46,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- obsidian-vault 0.5.19: re-bump only - main took 0.5.18 (CLDDEV-360), so the CLDDEV-338 probe-test move in the 0.5.17 entry ships as 0.5.19.
+- crew 2.0.248: re-bump only - 2.0.252 adds the merge of main and the Windows skip entry for the FIFO test (CLDDEV-338)
+- crew 2.0.247: re-bump only - 2.0.248 adds the README trim, the regenerated crew rules and the line count (CLDDEV-338)
+- crew 2.0.246: re-bump only - 2.0.247 adds the fix to the no-map answer of `--as-wrapper` (CLDDEV-338)
+- crew 2.0.245: re-bump only - 2.0.246 adds the re-measured Markdown line count (CLDDEV-338)
 - obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
 - install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
 - scripts/preflight.py (no version): new command to run before a push. It runs the quick CI checks and the tests a change can break on the branch merged with origin/main, on Windows and, through WSL, on Linux. Anything that could not run is reported as NOT RUN, never as a pass.
@@ -79,6 +84,16 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - crew 2.0.252: the promote gate can give its wrapper's answer in Python (CLDDEV-338)
+
+- **Summary.** Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
+- `_promote_gate.py --as-wrapper` answers for a Bash call what `promote-gate.sh` answers: an unusable project folder, a map that is a link, a directory or a special file, and a map deleted but committed. It is stricter for a checkout git cannot read, a PowerShell call with a map, and a Windows POSIX path python cannot enter. At its self-limit it exits 124, not 0 or 2, and a caller must refuse on that. Nothing calls it yet.
+- Tests: `crew_fixtures.run_guard` starts a guard through its wrapper or its module.
+
+### Changed - obsidian-vault 0.5.17: its probe test no longer reads a crew file (CLDDEV-338)
+
+- The check that crew's `crew-hook.ps1` probe holds no `%` moved to crew's `test_ps1_python_probe.py`.
 
 ### Fixed - obsidian-vault 0.5.18: the hooks read UTF-8 and report what they could not check (CLDDEV-360)
 

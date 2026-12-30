@@ -520,6 +520,16 @@ def test_a_refused_candidate_is_still_no_usable_python(tmp_path):
     assert "timed out" not in err
 
 
+def test_the_launchers_probe_holds_no_percent_for_cmd_to_expand():
+    """A `-c` probe handed to `cmd.exe /d /c` for a .cmd/.bat shim must carry no `%`: cmd.exe expands
+    `%...%` pairs before the child sees them. Static, because it is a fact about the source. Moved here
+    from obsidian-vault's test_python_probe_proof.py (CLDDEV-338), which no longer reads a crew file."""
+    body = _resolver("crew-hook")
+    start = body.index("$probeArgs = ")
+
+    assert "%" not in body[start:body.index("\n", start)]
+
+
 @needs_pwsh
 def test_no_python_on_path_is_not_found(tmp_path):
     code, err = _stop(tmp_path, [_tools(tmp_path)], {"scope": {"mode": "block"}})
