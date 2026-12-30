@@ -182,6 +182,69 @@ for shell in "$PWSH" "$WINPS"; do
   check "$name: a real unknown option still is"   yes "$(saw 'Unknown option: -NotARealFlag')"
 done
 
+echo "9. 'claude ... list --json' is read entry by entry, on PowerShell 7 and 5.1"
+# 5.1's ConvertFrom-Json writes a top-level JSON array to the pipeline as ONE object,
+# so @($raw | ConvertFrom-Json) was a one-element list holding the whole array and two
+# or more installed plugins matched nothing. The marketplace list was built the same
+# way; its callers happened to unroll it again. The driver takes the
+# readers out of the shipped script and gives them made-up listings; 'claude' is a
+# function there, so nothing is run or installed.
+cat > "$TMP/listing.ps1" <<'DRIVER'
+param([string]$Script, [string]$Case)
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
+$want = 'Get-ClaudeMarketplaces', 'Test-MarketplaceInstalled', 'Get-ClaudePlugins', 'Add-ClaudeMarketplace'
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+    if ($want -contains $f.Name) { Invoke-Expression $f.Extent.Text }
+}
+function Test-ClaudeAvailable { $true }
+function Write-Warn2 { param($m) Write-Output "WARN $m" }
+function Write-Skip { param($m) }
+function Write-Ok { param($m) }
+$plugins = @('{"id":"alpha@mkt-a","version":"1.0.0","enabled":true}', '{"id":"beta@mkt-b","version":"2.0.0","enabled":false}')
+$markets = @('{"name":"mkt-a","repo":"own/repo-a"}', '{"name":"mkt-b","repo":"own/repo-b"}')
+$n = [int]$Case
+$script:Calls = @()
+function claude {
+    $line = $args -join ' '
+    $rows = if ($line -eq 'plugin list --json') { $plugins } elseif ($line -eq 'plugin marketplace list --json') { $markets } else { $script:Calls += $line; return }
+    # One string per output line, as a native command gives it.
+    '['
+    if ($n -gt 0) { ($rows[0..($n - 1)] -join ",`n") -split "`n" }
+    ']'
+}
+$NoUpdate = $false
+$map = Get-ClaudePlugins
+"plugins=$((@($map.Keys) | Sort-Object) -join ',')"
+"beta=$($map['beta'].Version) $($map['beta'].Marketplaces -join ',')"
+"markets=$(@(Get-ClaudeMarketplaces).Count)"
+"absent=$(Test-MarketplaceInstalled 'mkt-z')"
+if ($n -ge 2) {
+    Add-ClaudeMarketplace 'own/repo-b' 'mkt-b'
+    "calls=$($script:Calls -join ';')"
+}
+DRIVER
+WDRIVER="$(win "$TMP/listing.ps1")"
+listing() {
+  # $1 the interpreter, $2 how many entries each listing holds.
+  OUT="$("$1" -NoProfile -ExecutionPolicy Bypass -File "$WDRIVER" -Script "$WSCRIPT" -Case "$2" 2>&1 | tr -d '\r')"
+}
+line() { printf '%s\n' "$OUT" | grep "^$1=" || echo "no '$1=' line in: $OUT"; }
+for shell in "$PWSH" "$WINPS"; do
+  name="$(basename "$shell")"
+  listing "$shell" 2
+  check "$name: two plugins are two entries"       "plugins=alpha,beta" "$(line plugins)"
+  check "$name: with their own version and market" "beta=2.0.0 mkt-b"   "$(line beta)"
+  check "$name: two marketplaces are two entries"  "markets=2"          "$(line markets)"
+  check "$name: an absent marketplace is absent"   "absent=False"       "$(line absent)"
+  check "$name: only the asked one is refreshed"   "calls=plugin marketplace update mkt-b" "$(line calls)"
+  listing "$shell" 1
+  check "$name: one plugin is one entry"           "plugins=alpha"      "$(line plugins)"
+  check "$name: one marketplace is one entry"      "markets=1"          "$(line markets)"
+  listing "$shell" 0
+  check "$name: an empty plugin list is empty"     "plugins="           "$(line plugins)"
+  check "$name: an empty marketplace list is empty" "markets=0"         "$(line markets)"
+done
+
 echo
 if [ "$FAIL" -eq 0 ]; then green "$PASS passed, 0 failed"; exit 0; fi
 red "$PASS passed, $FAIL FAILED"
