@@ -4,6 +4,7 @@ real repository, its ledger directory, or ~/.claude."""
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -32,9 +33,14 @@ import review_run
 ESCAPE_CHILD_LIFETIME_S = review_run.POST_KILL_TIMEOUT + 15
 
 
+# Found once, before any test changes PATH: a test may put `.` there, and a bare
+# `git` started in a repository that holds a file of that name would be that file.
+GIT = os.path.abspath(shutil.which("git") or "git")
+
+
 def git(root, *args, check=True):
     return subprocess.run(
-        ("git",) + args, cwd=root, check=check, capture_output=True,
+        (GIT,) + args, cwd=root, check=check, capture_output=True,
         text=True, stdin=subprocess.DEVNULL,
     ).stdout.strip()
 
