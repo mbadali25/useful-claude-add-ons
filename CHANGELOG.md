@@ -46,7 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-### Fixed - crew 2.0.180: three false trust refusals in the scope guard
+- crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.181.
+
+### Fixed - crew 2.0.181: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
 - The limits of each case are in the crew README and the troubleshooting guide.
