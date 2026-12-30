@@ -244,6 +244,7 @@ platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and now runs only for Codex's
 `crew_hook.dispatch` runs `DIRECT`'s Python files without their `.sh` wrappers (`crew_hook.py`, `DIRECT`, `direct_plan`; the
 wrapper is the fallback for any exit it would not pass through) and resolves Git Bash lazily; `CREW_HOOK_DIRECT=0` turns it off.
 DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`, only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `_ISOLATED`): `handoff-read.sh` and `handoff-write.sh` are in `DIRECT` (accept `(0,)`, wrapper flags `-I -X utf8`); `context-watch.sh` is not.
 DERIVED (crew 1.3.99, `crew_hook.py`: `DIRECT["completion-audit.sh"]`, `_audit_marker`, `_audit_marker_clear`, `direct_plan`): the Stop
 row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher keeps the wrapper's blocked-once marker itself (the
 `crew-completion-audit.<session>-<cksum>` file, a Python POSIX cksum), skips python on a `stop_hook_active` continuation and clears the
