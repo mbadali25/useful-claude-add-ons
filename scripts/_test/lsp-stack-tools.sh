@@ -764,6 +764,17 @@ else
   install_pses >/dev/null 2>&1; rc=$?
   check "pses: second run -> already installed" "0 1" "$rc $COUNT_SKIPPED"
   check "pses: second run -> no download"       ""    "$(cat "$PSES_URLS")"
+
+  # CLDDEV-336: the comparison ignores case (a pin may be pasted in capitals), and
+  # does so without ${var,,}, which bash 3.2 cannot run.
+  newstubs; pses_reset
+  stub pwsh 'exit 0'
+  pses_curl_stub
+  upper="$FIXTURE_SHA"
+  for pair in aA bB cC dD eE fF; do upper="${upper//${pair:0:1}/${pair:1:1}}"; done
+  PSES_SHA256="$upper"
+  install_pses >/dev/null 2>&1; rc=$?
+  check "pses: an upper-case pin still matches" 0 "$rc"
 fi
 PSES_SHA256="$REAL_PSES_SHA256"
 pses_reset

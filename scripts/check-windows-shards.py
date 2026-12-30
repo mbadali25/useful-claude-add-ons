@@ -47,6 +47,10 @@ path loses `.py` and its separators become dots, `::` parts join with dots,
 and the last part (with any `[params]`) is the name. Two node ids that map to
 the same pair make the run fail as ambiguous rather than be counted once.
 
+`--core-shards N` is for pr-tests.yml, whose one Windows job is `core`, a list of
+whole test files: the same rules over `crew-windows-core-<k>/` (k = 1..N), in place
+of the three sets.
+
 Exit 0: pass. Exit 1: a failure, one `::error::` line per problem. Exit 2: usage.
 """
 
@@ -71,7 +75,8 @@ REQUIRED_JOBS = ("default", "slow", "wallclock")
 # The split sets, each in shards `crew-windows-<name>-<k>/`: set name -> the
 # label its problems are reported under. An unsplit `crew-windows-<name>/`
 # beside a split set's shards is a stale layout and fails.
-SPLIT_SETS = {"default": "shard", "slow": "slow shard", "wallclock": "wallclock part"}
+SPLIT_SETS = {"default": "shard", "slow": "slow shard", "wallclock": "wallclock part",
+              "core": "core shard"}
 
 
 def escape_annotation(text: str) -> str:
@@ -222,14 +227,14 @@ def check_partition(artifacts: str, shards: int, set_name: str = "default",
     return problems
 
 
-def check_skips(artifacts: str) -> list:
+def check_skips(artifacts: str, core: bool = False) -> list:
     """A skipped test is in the JUnit, so check_partition counts it as run. This
     fails one that is not on the recorded list (CLDDEV-331)."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check-test-skips.py")
     spec = importlib.util.spec_from_file_location("check_test_skips", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    problems, notices = module.check_skips(artifacts)
+    problems, notices = (module.check_core_skips if core else module.check_skips)(artifacts)
     for notice in notices:
         print(f"::notice::{escape_annotation(notice)}")
     return problems
@@ -244,9 +249,10 @@ def _job(text: str) -> tuple:
 
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    ap.add_argument("--shards", type=int, required=True, help="default-set shard count")
-    ap.add_argument("--slow-shards", type=int, required=True, help="slow-set shard count")
-    ap.add_argument("--wallclock-parts", type=int, required=True, help="wallclock-set part count")
+    ap.add_argument("--shards", type=int, help="default-set shard count")
+    ap.add_argument("--slow-shards", type=int, help="slow-set shard count")
+    ap.add_argument("--wallclock-parts", type=int, help="wallclock-set part count")
+    ap.add_argument("--core-shards", type=int, help="core-set shard count, in place of the three above")
     ap.add_argument("--artifacts", required=True)
     ap.add_argument("--decide-result", required=True)
     ap.add_argument("--run", required=True)
@@ -254,6 +260,15 @@ def parse_args(argv):
     ap.add_argument("--job", type=_job, action="append", required=True,
                     help="NAME=RESULT for every Windows job; repeat")
     args = ap.parse_args(argv)
+    full = (args.shards, args.slow_shards, args.wallclock_parts)
+    if args.core_shards is not None:
+        if full != (None, None, None):
+            ap.error("--core-shards replaces --shards, --slow-shards and --wallclock-parts")
+        if args.core_shards < 1:
+            ap.error("--core-shards must be >= 1")
+        return args
+    if None in full:
+        ap.error("--shards, --slow-shards and --wallclock-parts are required without --core-shards")
     if args.shards < 1:
         ap.error("--shards must be >= 1")
     if args.slow_shards < 1:
@@ -267,7 +282,7 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     problems = []
     named = [name for name, _ in args.job]
-    for name in REQUIRED_JOBS:
+    for name in REQUIRED_JOBS if args.core_shards is None else ("core",):
         if name not in named:
             problems.append(f"no result given for Windows job {name}")
     for name in sorted({n for n in named if named.count(n) > 1}):
@@ -287,16 +302,18 @@ def main(argv=None) -> int:
                             + ", ".join(ran))
         else:
             print("::notice::crew-shell-matrix (windows-latest) SKIPPED, not passed: this PR "
-                  "changes nothing under plugin/crew/ or .github/workflows/pytest-crew.yml. "
-                  "It runs on push to main, the nightly schedule and workflow_dispatch.")
+                  "changes nothing under plugin/crew/ or in the workflow that runs them.")
     else:
         for name, result in args.job:
             if result != "success":
                 problems.append(f"Windows job {name}: result {result!r}")
-        problems += check_partition(args.artifacts, args.shards, "default")
-        problems += check_partition(args.artifacts, args.slow_shards, "slow")
-        problems += check_partition(args.artifacts, args.wallclock_parts, "wallclock")
-        problems += check_skips(args.artifacts)
+        if args.core_shards is None:
+            problems += check_partition(args.artifacts, args.shards, "default")
+            problems += check_partition(args.artifacts, args.slow_shards, "slow")
+            problems += check_partition(args.artifacts, args.wallclock_parts, "wallclock")
+        else:
+            problems += check_partition(args.artifacts, args.core_shards, "core")
+        problems += check_skips(args.artifacts, core=args.core_shards is not None)
     for problem in problems:
         print(f"::error::{escape_annotation(problem)}")
     if problems:
