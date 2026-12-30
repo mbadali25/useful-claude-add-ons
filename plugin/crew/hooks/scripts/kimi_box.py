@@ -47,7 +47,6 @@ import subprocess
 import sys
 
 import crew_graph_ignore
-import crew_never
 import crew_reference
 import env_guard
 import kimi_probe
@@ -184,11 +183,17 @@ def _project_file(rel):
     return any(part in names for part in _segments(rel))
 
 
+# Restated, not imported: the module that also holds these two is report-only and
+# nothing in the plugin may use it yet. test_kimi_box.py pins them to it.
+ENV_VALUE_MIN = 8
+BEARER_RE = re.compile(r"(?i)\bbearer\s+(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{8,}")
+
+
 def secret_values(env=None):
     """(name, value) of each secret-named variable long enough to look for."""
     source = os.environ if env is None else env
     return tuple((name, value) for name, value in source.items()
-                 if len(value) >= crew_never.ENV_VALUE_MIN and env_guard.is_secret_name(name))
+                 if len(value) >= ENV_VALUE_MIN and env_guard.is_secret_name(name))
 
 
 def _quick(pattern):
@@ -236,7 +241,7 @@ _SETTINGS = (
         r"(?i)\b(?:accountkey|sharedaccesskey|sharedaccesssignature)[ \t]*=[ \t]*"
         r"[A-Za-z0-9+/=%&-]{8,}")),
 )
-_SHARED = (*crew_reference.SECRET_PATTERNS, ("bearer-token", crew_never.BEARER_RE))
+_SHARED = (*crew_reference.SECRET_PATTERNS, ("bearer-token", BEARER_RE))
 _RULES = tuple((name, _quick(pattern)) for name, pattern in _SHARED) + _SETTINGS
 
 

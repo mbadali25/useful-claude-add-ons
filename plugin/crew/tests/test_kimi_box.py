@@ -14,6 +14,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_kimi_agent as cka
+import crew_never
 import kimi_box
 import kimi_probe
 from kimi_fixtures import fake_kimi_bin, kimi_home, pass_knobs
@@ -740,6 +741,12 @@ def test_an_unverified_version_launches_nothing(role, monkeypatch):
     code, out, call = role()
 
     assert (code, call) == (3, None) and "KIMI UNAVAILABLE: unverified-version" in out
+
+
+def test_the_restated_secret_shapes_are_the_shared_ones():
+    ours, shared = kimi_box.BEARER_RE, crew_never.BEARER_RE
+    assert (ours.pattern, ours.flags) == (shared.pattern, shared.flags)
+    assert kimi_box.ENV_VALUE_MIN == crew_never.ENV_VALUE_MIN
 
 
 def test_a_copy_that_cannot_be_made_launches_nothing(role, monkeypatch):
