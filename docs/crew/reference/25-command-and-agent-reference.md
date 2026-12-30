@@ -39,8 +39,8 @@ the event's rows at once with the payload bytes it was given, and combines what 
 
 In a repo crew governs ("armed": a repo config, a linked worktree's main checkout config, or the machine
 config) a dispatcher fault, a missing script or a guard past its timeout is exit 2 with the cause named, on
-`PreToolUse`, `UserPromptSubmit` and `Stop`; anywhere else it is exit 0. Without python the POSIX launcher
-runs the scripts itself and each script's own fallback decides. The design, the merge rule and the latency
+`PreToolUse`, `UserPromptSubmit` and `Stop`; anywhere else it is exit 0. With no working
+Python no script runs and nothing is refused: the launcher asks for Python (below). The design, the merge rule and the latency
 figures are in [ADR 0009](../../adr/0009-hook-single-dispatch.md).
 
 **Every hook is inert until a repository has `.crew/config.json`.** Installing the
@@ -300,10 +300,8 @@ Two things worth knowing:
   Bash the command runs in PowerShell and fails: from 2.1.299 a `PreToolUse` guard that fails this way blocks the
   tool call, and before that the call went through unguarded. The changelog names `PreToolUse` and
   `PermissionRequest` only, so do not count on it for `UserPromptSubmit` or `Stop`.
-- **With no python on Windows** an armed repo is refused on the same three events and an unarmed one is not,
-  except that a `PreToolUse` write by a restricted or unreadable role is still refused (the config-independent
-  fallback the deleted `role-write-guard.ps1` always had).
+- **With no working Python** the answer is the same on every platform, armed or not: the next paragraph.
 
-**`python3` is not required by the hooks.** Every hook script resolves `python3`, then `python`, then `py` — that is `crew_py()` in `hooks/scripts/_common.sh` — and `guard.sh` prefers `jq` when present. With none available the hook says so on stderr and exits 0 — loudly inert rather than silently passing.
+**Python 3.8 or later is required.** The launcher tries `python3`, then `python`, then `py`, and believes one only after it has run. With no working Python, crew does not run: no hook script starts, nothing is refused, and every event answers with a message, to you and to Claude, that Python is required, with the command to install it (`winget`, `apt-get`, `dnf` or `brew`). The message repeats at each session start until Python works. A Python check that runs out of time is not a missing Python: crew could not tell, and a repo crew governs still refuses.
 
 The **commands** are the other half, and they do require it: 14 of the files under `commands/` now invoke `python3` by name (re-measure with `grep -l python3 plugin/crew/commands/*.md`). Those are instructions to the model rather than scripts that source `_common.sh`, so they get no resolution step. On a machine where only `python` or `py` resolves, the hooks stay inert-but-honest and the slash commands fail at the call site. At `61af85cb` that count was **nine**: `commands/emergency.md` invoked bare `python` at five call sites while its own text claimed all three names were resolved — the one command meant to be run under pressure was the only one that broke on a default Ubuntu or WSL box. It was brought into line on 2026-09-14, which is what moved the count to 10.

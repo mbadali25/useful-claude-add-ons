@@ -5,8 +5,10 @@
 # crew_hook.py, which picks the event's hook scripts, runs them concurrently and
 # merges their results (see crew_hook.py).
 #
-# This launcher SUPERVISES crew_hook.py, it does not `exec` it. Exit 0 and 2
-# pass through. Anything else (an import error, a syntax error, a signal, the
+# This launcher SUPERVISES crew_hook.py, it does not `exec` it. It asks for a
+# proof (CREW_HOOK_PROOF) and believes exit 60 (allow) and 62 (block); a plain
+# 0 or 2 can come from a program that is not python, so python is then proved
+# and the dispatcher run again. Anything else (an import error, a syntax error, a signal, the
 # deadline) means the dispatcher never reached a decision, and PreToolUse,
 # UserPromptSubmit and Stop are events where a hook may block: in an ARMED repo
 # that is exit 2 with a named reason, otherwise exit 0 (spec A7, B8). One
@@ -22,11 +24,10 @@
 # it for the `.sh` rows it does not run directly. crew-hook.ps1 stays for Codex's `commandWindows`. Nothing
 # here stands the guards down by the OS, the environment or the shell's build triple (L-0850).
 #
-# With no usable python it runs the event's `.sh` scripts directly from the
-# static list in `_rows_for` below, in parallel, and combines them by exit code
-# (any 2 -> 2) and stdout order. Each script's own no-python fallback then
-# decides, exactly as it did when it was registered alone. The list is asserted
-# equal to crew_hook.TABLE by tests/test_hooks_json_shape.py.
+# PYTHON IS REQUIRED (CLDDEV-338, owner decision 2026-12-29). With no working python crew does not run:
+# this launcher runs no hook, refuses nothing, and says that Python is required with the command that
+# installs it (`_python_required`). That is only for a python that is not there or does not work. A
+# dispatcher that started and then failed, and a python that did not answer in time, are faults (`_fail`).
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
   */*) DIR="$(cd "${_src%/*}" && pwd)" ;;
@@ -119,53 +120,37 @@ _fail() {
   exit 0
 }
 
-# --- no python: the event's scripts, straight from a static list -------------
-# script;extra args;matcher ("" = every payload, "@vault" = the obsidian/vault
-# MCP tools, otherwise a |-separated tool list). One line per crew_hook.TABLE row.
-_rows_for() {
-  if [ "$HARNESS" = codex ]; then
-    case "$EVENT" in
-      SessionStart|UserPromptSubmit|SubagentStart) printf '%s\n' 'crew-context.sh;--harness codex;' ;;
-      PostToolUse) printf '%s\n' 'crew-context.sh;--harness codex;apply_patch|Edit|Write' \
-                                 'crew-context.sh;--harness codex;@vault' ;;
-    esac
-    return 0
-  fi
-  case "$EVENT" in
-    SessionStart) printf '%s\n' 'handoff-read.sh;;' 'platform-sync.sh;;' 'crew-context.sh;;' ;;
-    UserPromptSubmit) printf '%s\n' 'crew-context.sh;;' 'approval-hook.sh;;' ;;
-    PreToolUse) printf '%s\n' 'promote-gate.sh;;Bash|PowerShell' 'role-write-guard.sh;;Write|Edit' \
-                              'cloud-guard.sh;;Bash|PowerShell' 'env-guard.sh;;Bash|PowerShell' \
-                              'scope-guard.sh;;Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell' ;;
-    PostToolUse) printf '%s\n' 'crew-context.sh;;Read|Edit|Write|MultiEdit' 'crew-context.sh;;@vault' ;;
-    SubagentStart) printf '%s\n' 'crew-context.sh;;' ;;
-    PreCompact) printf '%s\n' 'handoff-write.sh;;' ;;
-    Notification) printf '%s\n' 'notify.sh;hook;' ;;
-    Stop) printf '%s\n' 'verify-gate.sh;;' 'context-watch.sh;;' 'completion-audit.sh;;' ;;
+# --- no python: say so, and get out of the way -------------------------------
+# The install command names the system's own package manager; never a download piped to a shell. The
+# text holds no double quote and no backslash, so it needs no JSON escaping.
+_install_python() {
+  case "${OSTYPE:-}" in
+    msys*|cygwin*) echo "winget install -e --id Python.Python.3.13" ;;
+    darwin*) echo "brew install python3" ;;
+    *)
+      if type -P apt-get >/dev/null 2>&1; then echo "sudo apt-get install -y python3"
+      elif type -P dnf >/dev/null 2>&1; then echo "sudo dnf install -y python3"
+      elif type -P brew >/dev/null 2>&1; then echo "brew install python3"
+      else echo ""
+      fi ;;
   esac
 }
 
-_tool_matches() {
-  # $1 matcher, $2 tool ("" = could not tell: run the row)
-  local matcher="$1" tool="$2" name
-  [ -z "$matcher" ] && return 0
-  [ -z "$tool" ] && return 0
-  if [ "$matcher" = "@vault" ]; then
-    case "$tool" in
-      mcp__*obsidian*|mcp__*vault*|mcp__*basic-memory*|mcp__*basic_memory*) return 0 ;;
-    esac
-    return 1
-  fi
-  # A matcher that is not a plain |-list (a regex) cannot be judged here: run the row and
-  # let the script decide (tests/test_hooks_json_shape.py pins what TABLE may hold).
-  case "$matcher" in
-    *[!A-Za-z0-9_\|]*) return 0 ;;
+_python_required() {
+  local how text
+  how=$(_install_python)
+  if [ -n "$how" ]; then how="Install it now with: $how"; else how="Install it now with this system's package manager"; fi
+  text="crew: Python 3.8 or later is required and no working one was found, so crew is not running and checked nothing. $how - then start a new session. This repeats until Python works."
+  # let the harness finish writing the payload; bounded, because stdin may never close
+  IFS= read -r -t 1 -d '' _ <&3 || :
+  # systemMessage is shown to the user on every event; additionalContext reaches Claude on these three
+  case "$EVENT" in
+    SessionStart|UserPromptSubmit|SubagentStart)
+      printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "%s", "additionalContext": "%s"}}\n' \
+        "$text" "$EVENT" "$text" ;;
+    *) printf '{"systemMessage": "%s"}\n' "$text" ;;
   esac
-  local IFS='|'
-  for name in $matcher; do
-    [ "$name" = "$tool" ] && return 0
-  done
-  return 1
+  exit 0
 }
 
 # Kill `$2...` after `$1` seconds unless the watchdog is stopped first. Sets WATCHDOG
@@ -197,89 +182,6 @@ _remaining_s() {
   echo $(( DEADLINE_MS / 1000 - now_s ))
 }
 
-# No python: the event's scripts run directly, each reading the payload from a file,
-# under the same deadline as the dispatcher. A script that exits 2 blocks; one that
-# exits anything else (a crash, a signal, the deadline) never decided, which is a
-# fault on the events where a hook may block.
-_run_without_python() {
-  local tool tmp n=0 script extra matcher rc i left size pids="" fault="" pid
-  local names=()
-  tmp=$(mktemp -d 2>/dev/null) || _fail "no temporary directory for the no-python path"
-  left=$(_remaining_s)
-  [ "$left" -gt 0 ] || { rm -rf "$tmp"; _fail "the python probe used the whole deadline"; }
-  # at most 8 MiB, like crew_hook.py: head stops reading there
-  head -c 8388609 <&3 >"$tmp/in" &
-  local readpid=$!
-  _watchdog "$((left + 2))" "$readpid"
-  wait "$readpid"
-  rc=$?
-  _unwatch
-  if [ "$rc" != 0 ]; then
-    rm -rf "$tmp"
-    _fail "stdin did not close before the deadline"
-  fi
-  size=$(wc -c <"$tmp/in" | tr -d ' ')
-  if [ "$size" -gt 8388608 ]; then
-    rm -rf "$tmp"
-    _fail "stdin is larger than 8388608 bytes"
-  fi
-  tool=""
-  # The tool name is read only from a payload that at least ends like a JSON
-  # object and names it once; anything else runs every row of the event, as
-  # crew_hook.py does for a payload that does not parse.
-  if [ "$(grep -o '"tool_name"' "$tmp/in" | wc -l | tr -d ' ')" = 1 ] \
-     && [ "$(tr -d '\r\n\t ' <"$tmp/in" | tail -c 1)" = "}" ]; then
-    tool=$(tr -d '\r\n' <"$tmp/in" \
-           | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-  fi
-  while IFS=';' read -r script extra matcher; do
-    [ -n "$script" ] || continue
-    _tool_matches "$matcher" "$tool" || continue
-    if [ ! -f "$DIR/$script" ]; then
-      rm -rf "$tmp"
-      _fail "$script is missing at $DIR/$script"
-    fi
-    n=$((n + 1))
-    # shellcheck disable=SC2086
-    CREW_HOOK_FLAVOUR=bash bash "$DIR/$script" $extra <"$tmp/in" >"$tmp/$n.out" 2>"$tmp/$n.err" &
-    pids="$pids $!"
-    names+=("$script")
-  done < <(_rows_for)
-  left=$(_remaining_s)
-  _watchdog "$((left + 2))" $pids
-  i=0
-  for pid in $pids; do
-    i=$((i + 1))
-    wait "$pid"
-    echo $? >"$tmp/$i.rc"
-  done
-  _unwatch
-  local blocked=0
-  for i in $(seq 1 "$n"); do
-    rc=$(cat "$tmp/$i.rc" 2>/dev/null || echo 255)
-    case "$rc" in
-      0) ;;
-      2) blocked=1; cat "$tmp/$i.err" >&2 ;;
-      *) script="${names[$((i - 1))]}"; fault="$fault $script exited $rc without a decision;" ;;
-    esac
-  done
-  if [ "$blocked" = 1 ]; then
-    rm -rf "$tmp"
-    exit 2
-  fi
-  if [ -n "$fault" ]; then
-    for i in $(seq 1 "$n"); do cat "$tmp/$i.err" >&2; done
-    rm -rf "$tmp"
-    _fail "${fault# }"
-  fi
-  for i in $(seq 1 "$n"); do
-    cat "$tmp/$i.out"
-    cat "$tmp/$i.err" >&2
-  done
-  rm -rf "$tmp"
-  exit 0
-}
-
 exec 3<&0
 
 # Run the dispatcher under `$1` and set STATUS. The launcher SUPERVISES it: a
@@ -287,6 +189,9 @@ exec 3<&0
 # handling (which names the cause) wins the race; the watchdog is for a
 # dispatcher that cannot run its own handling at all, and stays inside the outer
 # timeout by 3 s.
+#
+# CREW_HOOK_PROOF asks crew_hook.py to answer 60 for 0 and 62 for 2. A program that is not python can exit
+# 0 or 2 as well, so only those two prove that the dispatcher ran and decided.
 _dispatch() {
   local remaining
   remaining=$(_remaining_s)
@@ -298,7 +203,7 @@ _dispatch() {
   # nothing reads it yet (PR B makes crew_py_strict consume it). CREW_HOOK_POSIX_TMP tells the dispatcher
   # where THIS bash's /tmp is: the MSYS runtime rewrites the value to the Windows directory on the way into
   # a native python (no fork), and python cannot derive it. Without it the Stop audit keeps its wrapper.
-  CREW_PYTHON="$1" PYTHONUTF8=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" "$DIR/crew_hook.py" "${args[@]}" <&3 &
+  CREW_PYTHON="$1" PYTHONUTF8=1 CREW_HOOK_PROOF=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" "$DIR/crew_hook.py" "${args[@]}" <&3 &
   local pypid=$!
   _watchdog "$((remaining + 2))" "$pypid"
   wait "$pypid"
@@ -308,36 +213,44 @@ _dispatch() {
 
 # Fast path: the first python3 on PATH, run as it is. Resolving a python the
 # slow, proven way (`crew_py_strict` runs a probe of its own, about 17 ms) is
-# kept for when this one cannot run the dispatcher. Exit 0 and 2 are decisions.
-# Exit 1, 126 and 127 mean the interpreter itself failed (a shim, a stub, a
-# syntax or import error), and so does 49: the Windows Store "python3" stub
-# answers 9009, which a shell reports modulo 256 (MEASURED on Windows 11). It is
-# the first python3 on some Windows PATHs while a real one sits further down, and
-# without it here the stub would fail every armed call closed. All of these come
-# before the dispatcher ran any hook -- crew_hook.main
-# returns only 0 or 2 once it has started, tests/test_crew_hook_faults.py holds
-# it to that -- so nothing has been run twice, and stdin not yet read, if the
-# slow resolution below tries again.
+# kept for when this one cannot run the dispatcher. 60 and 62 are decisions.
+# 120 (python could not flush its output as it ended), a signal and the deadline
+# (128 and up) come after the dispatcher may have run hooks, so they are faults.
+# Anything else came from something that never ran it: a shim, a syntax or
+# import error, or the Windows Store "python3" stub, which answers 9009 (49 to a
+# shell, MEASURED on Windows 11) and is first on some PATHs while a real python
+# sits further down. crew_hook.main returns only 0 or 2 once it has started
+# (tests/test_crew_hook_faults.py), so nothing runs twice when the slow
+# resolution below tries again.
 STATUS=
 FAST=$(type -P python3 2>/dev/null) || FAST=""
 if [ -n "$FAST" ]; then
   _dispatch "$FAST"
   case "$STATUS" in
-    0|2) exit "$STATUS" ;;
-    1|126|127|49) ;;
-    *) _fail "crew_hook.py failed (exit $STATUS)" ;;
+    60) exit 0 ;;
+    62) exit 2 ;;
   esac
+  if [ "$STATUS" -eq 120 ] || [ "$STATUS" -ge 128 ]; then _fail "crew_hook.py failed (exit $STATUS)"; fi
 fi
 
 # shellcheck source=_common.sh
 . "$DIR/_common.sh" 2>/dev/null || _fail "_common.sh could not be loaded from $DIR"
 
+# crew_py_strict gives each candidate 3 s. A walk that failed sooner saw every candidate answer, or found
+# none: python is missing or broken. One that took longer may have had a candidate killed at its bound,
+# which says nothing about python, and neither does a machine that cannot start a process (the control).
+PROBED=$SECONDS
 PY=$(crew_py_strict </dev/null) || PY=""
 if [ -z "$PY" ]; then
-  _run_without_python
+  if [ $(( SECONDS - PROBED )) -ge 3 ] || [ "$("${BASH:-bash}" -c 'echo up' 2>/dev/null)" != up ]; then
+    _fail "could not tell whether python works (its check ran out of time, or no process could start)"
+  fi
+  _python_required
 fi
 _dispatch "$PY"
+# this python was proven above, so a plain 0 or 2 is its answer too
 case "$STATUS" in
-  0|2) exit "$STATUS" ;;
+  0|60) exit 0 ;;
+  2|62) exit 2 ;;
 esac
 _fail "crew_hook.py failed (exit $STATUS)"

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.193**: Crew needs Python, and says so. crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
 - **crew 2.0.179**: The auto-clear sender runs in Python. The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
-- **crew 2.0.178**: Changes to flaky Windows CI tests. Tests only; nothing crew does on your machine changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

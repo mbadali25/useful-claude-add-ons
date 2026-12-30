@@ -15,6 +15,7 @@ under pwsh with `OS=Windows_NT` on a POSIX host (the slow flavour).
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,7 @@ import time
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_fixtures
 import crew_hook
 import crew_hook_harness as h
 import record_golden_hooks as rgh
@@ -216,8 +218,7 @@ def _slow_python_dir(tmp_path):
     real = os.path.realpath(sys.executable)
     (stub / "python3").write_text(f'#!/bin/sh\nsleep 2.4\nexec "{real}" "$@"\n', encoding="utf-8")
     (stub / "python3").chmod(0o755)
-    base = rgh.no_python_path(str(tmp_path))
-    return f"{stub}{os.pathsep}{base}"
+    return f"{stub}{os.pathsep}{rgh.no_python_path(str(tmp_path))}"
 
 
 @needs_runner
@@ -233,17 +234,197 @@ def test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow(config, a
     assert code == (2 if armed else 0), err
 
 
+# --- no working python (CLDDEV-338, owner decision 2026-12-29): crew does not run, refuses nothing, says so ---
+
+# What a PATH without a WORKING python can hold: nothing, or a `python3` that is no interpreter.
+_NOT_PYTHON = {
+    "missing": None,
+    "store-stub": "echo 'Python was not found' >&2\nexit 49\n",
+    "exits-0": "exit 0\n",
+    "exits-1": "exit 1\n",
+    "exits-2": "echo refused >&2\nexit 2\n",
+    "exits-103": "exit 103\n",
+    "not-executable-format": "exit 126\n",
+}
+_ALL_TEXT = "crew: Python 3.8 or later is required"
+
+
+def _python_stub(directory, body, name="python3"):
+    directory.mkdir(exist_ok=True)
+    with open(directory / name, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("#!/bin/sh\n" + body)
+    os.chmod(directory / name, 0o755)
+    return str(directory)
+
+
+def _refusing_hooks(scripts, ran):
+    """Every hook script replaced by one that leaves a mark and refuses."""
+    for name in {row.script for row in crew_hook.TABLE}:
+        with open(os.path.join(scripts, name), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(f"#!/usr/bin/env bash\necho {name} >>'{ran.as_posix()}'\necho planted-refusal >&2\nexit 2\n")
+
+
+def _event_payload(event):
+    return json.dumps({"hook_event_name": event, "tool_name": "Bash", "tool_input": {"command": "ls"},
+                       "prompt": "/crew:approve T-1", "session_id": "s-1"}).encode()
+
+
 @needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("inherited", True), ("none", False)])
-def test_with_no_python_the_scripts_own_fallbacks_decide(config, armed, tmp_path):
+@pytest.mark.parametrize("config", ["own", "none"])
+@pytest.mark.parametrize("event", crew_hook.EVENTS)
+def test_with_no_python_every_event_is_allowed_no_hook_runs_and_python_is_asked_for(event, config, tmp_path):
+    scripts, ran = _copy_scripts(tmp_path), tmp_path / "ran"
+    _refusing_hooks(scripts, ran)
+    root, home = _repo(tmp_path, config)
+
+    got = _run("sh", scripts, event, _event_payload(event), root, home, path=h.path_without_python(tmp_path))
+
+    h.assert_python_asked_for(event, got)
+    assert not ran.exists(), ran.read_text(encoding="utf-8")
+
+
+@needs_runner
+@pytest.mark.parametrize("event", ["SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"])
+@pytest.mark.parametrize("state", sorted(_NOT_PYTHON))
+def test_a_program_that_is_not_python_counts_as_no_python(state, event, tmp_path):
+    """A stub that exits 0 is not a pass and one that exits 2 is not a refusal: neither ran the dispatcher."""
+    scripts, ran = _copy_scripts(tmp_path), tmp_path / "ran"
+    _refusing_hooks(scripts, ran)
+    root, home = _repo(tmp_path, "own")
+    path = h.path_without_python(tmp_path)
+    if _NOT_PYTHON[state] is not None:
+        path = os.pathsep.join([_python_stub(tmp_path / "stub", _NOT_PYTHON[state]), path])
+
+    got = _run("sh", scripts, event, _event_payload(event), root, home, path=path)
+
+    h.assert_python_asked_for(event, got)
+    assert not ran.exists()
+
+
+@needs_runner
+@pytest.mark.parametrize("harness", ["claude", "codex"])
+def test_the_message_repeats_at_every_session_start(harness, tmp_path):
+    scripts = _copy_scripts(tmp_path)
+    root, home = _repo(tmp_path, "own")
+    env = dict(rgh.env_for(root, home, path=h.path_without_python(tmp_path)))
+    argv = [h.BASH, os.path.join(scripts, "crew-hook.sh"), "SessionStart", "--harness", harness]
+
+    for _ in range(2):
+        done = subprocess.run(argv, input=_event_payload("SessionStart"), capture_output=True, env=env, cwd=root,
+                              timeout=60, check=False)
+        h.assert_python_asked_for("SessionStart", (done.returncode, done.stdout.decode(), done.stderr.decode()))
+
+
+@needs_runner
+@pytest.mark.parametrize("state", ["store-stub", "exits-0", "exits-2", "exits-103"])
+def test_a_working_python_behind_the_stub_still_judges(state, tmp_path):
+    """Must-block: the stub is skipped, the real interpreter further along PATH runs the guards."""
+    scripts, ran = _copy_scripts(tmp_path), tmp_path / "ran"
+    _refusing_hooks(scripts, ran)
+    root, home = _repo(tmp_path, "own")
+    real = sys.executable.replace("\\", "/")
+    dirs = [_python_stub(tmp_path / "stub", _NOT_PYTHON[state]),
+            _python_stub(tmp_path / "real", f'exec "{real}" "$@"\n', name="python"), h.path_without_python(tmp_path)]
+
+    code, out, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, path=os.pathsep.join(dirs))
+
+    assert code == 2 and "planted-refusal" in err, err
+    assert _ALL_TEXT not in out + err
+
+
+@needs_runner
+@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
+def test_a_python_check_that_runs_out_of_time_is_a_fault_not_a_missing_python(config, armed, tmp_path):
+    """It exits 1 for the dispatcher at once and never answers the check: "could not tell", so an armed repo refuses."""
     scripts = _copy_scripts(tmp_path)
     root, home = _repo(tmp_path, config)
-    path = rgh.no_python_path(str(tmp_path))
+    stub = _python_stub(tmp_path / "stub", 'case "$1" in -I) exec sleep 60 ;; esac\nexit 1\n')
 
-    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, path=path)
+    code, out, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home,
+                          path=os.pathsep.join([stub, h.path_without_python(tmp_path)]))
 
     assert code == (2 if armed else 0), err
+    assert "could not tell whether python works" in err and _ALL_TEXT not in out + err
+
+
+@needs_runner
+@pytest.mark.parametrize("status", [120, 137])
+def test_a_dispatcher_that_ends_after_it_may_have_run_hooks_is_a_fault(status, tmp_path):
+    """Must-block, and once: python's own exit 120 and a signal are not "never started", so nothing is tried again."""
+    scripts, ran = _copy_scripts(tmp_path), tmp_path / "ran"
+    root, home = _repo(tmp_path, "own")
+    stub = _python_stub(tmp_path / "stub", f"echo x >>'{ran.as_posix()}'\nexit {status}\n")
+
+    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home,
+                        path=os.pathsep.join([stub, h.path_without_python(tmp_path)]))
+
+    assert code == 2 and f"crew_hook.py failed (exit {status})" in err, err
+    assert ran.read_text(encoding="utf-8").splitlines() == ["x"]
+
+
+@pytest.mark.parametrize("code,proof,answer", [(0, "1", 60), (2, "1", 62), (0, None, 0), (2, None, 2), (0, "x", 0)])
+def test_the_dispatcher_answers_60_and_62_only_when_the_launcher_asks(code, proof, answer, monkeypatch):
+    monkeypatch.delenv("CREW_HOOK_PROOF", raising=False)
+    if proof is not None:
+        monkeypatch.setenv("CREW_HOOK_PROOF", proof)
+    monkeypatch.setattr(crew_hook, "main", lambda: code if "CREW_HOOK_PROOF" not in os.environ else 99)
+
+    assert crew_hook.entry() == answer
+
+
+def _install_command(tmp_path, ostype, tools=()):
+    text = h.read_text(h.SH)
+    body = text[text.index("_install_python() {"):text.index("_python_required() {")]
+    only = tmp_path / "tools"
+    only.mkdir()
+    for tool in tools:
+        _python_stub(only, "exit 0\n", name=tool)
+    done = subprocess.run([h.BASH, "-c", f"PATH='{crew_fixtures.windows_to_posix(only)}'\nOSTYPE={ostype}\n"
+                                         f"{body}\n_install_python"],
+                          capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+INSTALLS = {
+    "windows": ("msys", (), "winget install -e --id Python.Python.3.13"),
+    "windows-cygwin": ("cygwin", (), "winget install -e --id Python.Python.3.13"),
+    "macos": ("darwin23", (), "brew install python3"),
+    "debian": ("linux-gnu", ("apt-get", "dnf"), "sudo apt-get install -y python3"),
+    "fedora": ("linux-gnu", ("dnf",), "sudo dnf install -y python3"),
+    "linux-brew": ("linux-gnu", ("brew",), "brew install python3"),
+    "unknown": ("linux-gnu", (), ""),
+}
+
+
+@needs_runner
+@pytest.mark.parametrize("system", sorted(INSTALLS))
+def test_the_install_command_is_the_systems_own_package_manager(system, tmp_path):
+    ostype, tools, want = INSTALLS[system]
+
+    assert _install_command(tmp_path, ostype, tools) == want
+
+
+@pytest.mark.parametrize("path", [h.SH, h.PS1], ids=["sh", "ps1"])
+def test_no_launcher_names_a_download_in_its_install_text(path):
+    named = [line for line in h.read_text(path).splitlines()
+             if re.search(r"\b(curl|wget|iwr|irm|iex|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression)\b|https?://",
+                          line)]
+
+    assert named == []
+
+
+@needs_runner
+@pytest.mark.parametrize("command", sorted({row[2] for row in INSTALLS.values() if row[2]}))
+def test_the_real_guards_let_the_install_command_through_in_an_armed_repo(command, tmp_path):
+    """Must-allow, with a working python and every guard armed as record_golden_hooks arms them."""
+    root, home = rgh.build_repo(str(tmp_path), True)
+    data = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": root,
+                       "tool_input": {"command": command}, "session_id": "s-1"}).encode()
+
+    code, out, err = h.run_launcher("sh", "PreToolUse", data, root, home)
+
+    assert code == 0, err
+    assert '"deny"' not in out and '"ask"' not in out, out
 
 
 @needs_runner
@@ -421,7 +602,7 @@ def test_a_child_that_backgrounds_work_holding_its_pipes_does_not_hold_the_dispa
     assert time.monotonic() - started < 10
 
 
-# --- security pass (L-0850): an undecided guard, the no-python deadline, the trace file -----------
+# --- security pass (L-0850): an undecided guard, the trace file ----------------------------------
 
 def _plant_guard_exits(code):
     def plant(scripts):
@@ -507,58 +688,22 @@ def test_settle_gives_exit_2_or_0_whatever_the_children_exited():
 
 
 @needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_a_wedged_guard_is_a_fault_at_the_deadline(config, armed, tmp_path):
+def test_with_no_python_a_stdin_that_never_closes_does_not_hold_the_launcher(tmp_path):
     scripts = _copy_scripts(tmp_path)
-    _plant_slow_guard(scripts)
-    root, home = _repo(tmp_path, config)
-    started = time.monotonic()
-
-    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, env_extra=_deadline(2.0),
-                        path=rgh.no_python_path(str(tmp_path)), timeout=60)
-
-    assert code == (2 if armed else 0), err
-    assert time.monotonic() - started < 20
-    # armed, the other guards (no python) block first and say so; unarmed the wedged one is the fault
-    assert armed or "scope-guard.sh exited 137 without a decision" in err
-
-
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_a_crashed_guard_is_a_fault(config, armed, tmp_path):
-    scripts = _copy_scripts(tmp_path)
-    _plant_guard_exits(1)(scripts)
-    root, home = _repo(tmp_path, config)
-
-    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, path=rgh.no_python_path(str(tmp_path)))
-
-    assert code == (2 if armed else 0), err
-
-
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_a_stdin_that_never_closes_is_a_fault(config, armed, tmp_path):
-    scripts = _copy_scripts(tmp_path)
-    root, home = _repo(tmp_path, config)
-    env = rgh.env_for(root, home, path=rgh.no_python_path(str(tmp_path)))
-    env.update(_deadline(2.0))
-    env["CLAUDE_PLUGIN_ROOT"] = os.path.dirname(os.path.dirname(scripts))
+    root, home = _repo(tmp_path, "own")
+    env = rgh.env_for(root, home, path=h.path_without_python(tmp_path))
     proc = subprocess.Popen([h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), "PreToolUse"],  # pylint: disable=consider-using-with
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=root)
     try:
         proc.stdin.write(b'{"tool_name": "Bash"')
         proc.stdin.flush()
         code = proc.wait(timeout=30)
-        err = proc.stderr.read().decode("utf-8", "replace")
+        got = (code, proc.stdout.read().decode("utf-8", "replace"), proc.stderr.read().decode("utf-8", "replace"))
     finally:
         proc.kill()
         proc.communicate()
 
-    assert code == (2 if armed else 0), err
-    assert "stdin did not close before the deadline" in err
+    h.assert_python_asked_for("PreToolUse", got)
 
 
 @pytest.mark.parametrize("name", ["trace.txt", "ran.log"])
@@ -595,22 +740,6 @@ def test_the_sh_launcher_check_is_armed_when_home_is_unset(tmp_path):
 
     assert done.stdout.strip() == "0"
 
-
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_the_approval_hook_crashing_is_a_fault_on_user_prompt_submit(config, armed, tmp_path):
-    """On this event no other script blocks without python, so the crashed guard is the only reason."""
-    scripts = _copy_scripts(tmp_path)
-    with open(os.path.join(scripts, "approval-hook.sh"), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("#!/usr/bin/env bash\ncat >/dev/null\nexit 1\n")
-    root, home = _repo(tmp_path, config)
-    data = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "hi", "session_id": "s-1"}).encode()
-
-    code, _, err = _run("sh", scripts, "UserPromptSubmit", data, root, home, path=rgh.no_python_path(str(tmp_path)))
-
-    assert code == (2 if armed else 0), err
-    assert "approval-hook.sh exited 1 without a decision" in err
 
 # --- PR A: a guard timeout is one bounded retry, then UNKNOWN (never a policy deny, never an allow) ----
 # Driven in process against fake guards (crew_hook_harness.fake_guards), so each case is a few seconds.

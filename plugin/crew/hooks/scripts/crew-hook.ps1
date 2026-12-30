@@ -13,10 +13,9 @@
 # probe, the stdin read, the dispatcher and the cleanup: the registration
 # timeout in hooks.json minus 5 s.
 #
-# No python: an armed repo gets exit 2 on those three events, naming python
-# (B10); an unarmed one exit 0, except a PreToolUse write by a restricted (or
-# unreadable) role, which is role-write-guard.ps1's config-independent fallback,
-# kept.
+# Python is required (CLDDEV-338, owner decision 2026-12-29): with no working one crew does not run. This
+# launcher then runs no hook, refuses nothing, and says that Python is required with the command that
+# installs it. A probe that ran out of time is "could not tell", which stays a fault (Exit-Fault).
 # The empty catch blocks are deliberate: a failed cleanup of a probe or a child
 # must not replace the decision being reported, and Resolve-CrewPython's own are
 # the shared copy the tests hold byte-identical.
@@ -359,47 +358,19 @@ if (-not $readTask.Wait((Get-RemainingMs))) {
 }
 $stdinBytes = $memStream.ToArray()
 
-# role-write-guard.ps1's no-python contract, kept: only a restricted role, or a
-# role that cannot be read, is refused. The list is asserted equal to
-# role-write-guard's by the tests.
-$crewRestrictedRoles = @('explorer', 'researcher', 'reviewer', 'security', 'pm')
-$crewWriteTools = @('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
-
-function Test-RestrictedWrite([byte[]]$Bytes) {
-  try {
-    $text = [System.Text.Encoding]::UTF8.GetString($Bytes).TrimStart([char]0xFEFF)
-    $obj = $text | ConvertFrom-Json -ErrorAction Stop
-  } catch {
-    return $true
-  }
-  if ($obj -isnot [System.Management.Automation.PSCustomObject]) { return $true }
-  $hasTool = Get-Member -InputObject $obj -Name 'tool_name' -MemberType NoteProperty -ErrorAction SilentlyContinue
-  if (-not $hasTool -or $obj.tool_name -isnot [string]) { return $false }
-  if ($crewWriteTools -notcontains $obj.tool_name) { return $false }
-  $hasRole = Get-Member -InputObject $obj -Name 'agent_type' -MemberType NoteProperty -ErrorAction SilentlyContinue
-  if (-not $hasRole) { return $false }
-  if ($obj.agent_type -isnot [string]) { return $true }
-  $role = $obj.agent_type.Trim().ToLowerInvariant()
-  if ($role.StartsWith('crew:')) { $role = $role.Substring(5).Trim() }
-  if (-not $role) { return $false }
-  return ($crewRestrictedRoles -contains $role)
-}
-
 $py = Resolve-CrewPython
 if (-not $py) {
-  $crewWhy = if ($script:CrewPythonOutcome -eq 'timed-out') { 'the python probe timed out, so python could not be found' } else { 'no usable python was found' }
-  if ($crewBlocking -and (Test-CrewArmed)) {
-    [Console]::Error.WriteLine("crew-hook: $crewWhy and crew governs this repo; failing closed. Install python 3.8 or later.")
-    Write-CrewPythonTrail
-    exit 2
-  }
-  if ($HookEvent -eq 'PreToolUse' -and (Test-RestrictedWrite $stdinBytes)) {
-    [Console]::Error.WriteLine("crew-hook: $crewWhy; a write by a restricted or unreadable role is refused without python (role-write-guard's fallback).")
-    Write-CrewPythonTrail
-    exit 2
-  }
-  [Console]::Error.WriteLine("crew-hook: $crewWhy; no hook ran.")
   Write-CrewPythonTrail
+  if ($script:CrewPythonOutcome -eq 'timed-out') {
+    Exit-Fault 'the python probe timed out, so python could not be found'
+  }
+  $crewText = 'crew: Python 3.8 or later is required and no working one was found, so crew is not running and checked nothing. Install it now with: winget install -e --id Python.Python.3.13 - then start a new session. This repeats until Python works.'
+  # systemMessage is shown to the user on every event; additionalContext reaches Claude on these three
+  $crewAnswer = [ordered]@{ systemMessage = $crewText }
+  if (@('SessionStart', 'UserPromptSubmit', 'SubagentStart') -contains $HookEvent) {
+    $crewAnswer['hookSpecificOutput'] = [ordered]@{ hookEventName = $HookEvent; additionalContext = $crewText }
+  }
+  [Console]::Out.WriteLine(($crewAnswer | ConvertTo-Json -Compress))
   exit 0
 }
 

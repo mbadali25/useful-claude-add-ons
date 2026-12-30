@@ -74,6 +74,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
+### `crew 2.0.193`: crew needs Python, and says so (CLDDEV-338)
+
+- **Summary.** crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
+- **Behaviour change.** With no working Python, the hook launchers start no hook script and answer every event with a message, in
+  any repo. The message gives the command for the system's package manager and repeats at each session start until Python works.
+- A `python3` that is not Python, such as the Microsoft Store stub, counts as missing. A working Python further along `PATH` is used.
+- A dispatcher that starts and then fails, and a Python check that runs out of time, still refuse in a repo crew governs. With a
+  working Python the guards decide as before.
+- No config key.
+
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
 - **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.

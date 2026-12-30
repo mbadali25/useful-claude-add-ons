@@ -373,9 +373,7 @@ contract itself. This section is what goes wrong with the approval and the audit
   handoff scripts, `context-watch`; crew 1.0.343, L-0680): a lane notifies with the main
   checkout's settings, and a relative handoff path still names a file in the lane. Since
   L-0681 the verify gate (both flavours), `review_gate.py` and the scope and completion
-  wrappers inherit as well: an inherited `"verifyGate": false` stands a lane's Stop gate down,
-  and with no python a lane whose main checkout has a config blocks writes and the Stop (the
-  PowerShell 7 wrappers still allow one that strictly says `scope.mode: off`).
+  wrappers inherit as well: an inherited `"verifyGate": false` stands a lane's Stop gate down.
 - **Symptom: which tickets still need my approval?**
   **Check:** `/crew:status --approvals`. It prints one ready-to-paste `/crew:approve <id>` line, with a
   `  why: <why>` line under it, per open ticket whose approval is missing, stale or unaccepted, and nothing for merged,
@@ -477,18 +475,15 @@ contract itself. This section is what goes wrong with the approval and the audit
   (`safe.directory`), or a linked worktree whose record was removed (`git worktree repair`, run in the main
   checkout, or remove the leftover folder).
 
-- **No-python fail-closed, and why it is not a bug:** if none of `python3`/`python`/`py` resolves to
-  a *proved* working interpreter, `scope-guard.sh` (and `completion-audit.sh`, byte-for-byte the same
-  logic) does **not** silently allow the write. It checks whether `.crew/config.json` **provably**
-  sets `scope.mode` to `off` — a crude, non-JSON textual check, because it runs in exactly the
-  situation where python cannot parse the file for it — and only then exits 0. Anything it cannot
-  prove `off` (a corrupt file, `report`, `auto`, `block`, or no `scope` key at all) fails **closed**
-  with exit 2: "no usable python ... failing closed". Fix by installing a real Python 3, not by
-  reading the closed refusal as a false positive.
+- **"crew: Python 3.8 or later is required and no working one was found" (CLDDEV-338):** none of
+  `python3`/`python`/`py` on `PATH` runs, so crew is not running and checked nothing: no hook script starts and
+  nothing is refused, on any event. Install Python with the command the message gives (`winget`, `apt-get`,
+  `dnf` or `brew`), then start a new session; the message repeats at each session start until Python works. A
+  `python3` that opens the Microsoft Store is not Python.
 - **"the python probe timed out" (the PowerShell scope guard, completion audit, approval hook and
   verify gate, crew 1.1.4, L-0690).** The probe gives each candidate 3 s and the whole walk 8 s; when
   it runs out of time, or kills a candidate at its bound, it says "the python probe timed out" (could
-  not tell) instead of "no usable python", with the same exit code. Whenever the probe finds nothing,
+  not tell) and, in a repo crew governs, refuses; a missing Python does not. Whenever the probe finds nothing,
   `python probe:` lines follow on stderr: a summary (`found`, `not-found`, `rejected` or
   `timed-out`, the elapsed milliseconds and both bounds), then each candidate tried with its path,
   its time and what happened (`killed-at-bound`, `exit-nonzero`, `not-python-proof`,
@@ -1096,7 +1091,8 @@ off** (`guards.profile: off`); turn it on with `{"guards": {"overrides": {"envGu
   `python3`), a command substitution
   inside `(( ))`, or a non-literal path ending in `environ` (`cat $d/environ`). Write the command
   out literally. Under `report` these are logged, not refused.
-- **Refused although the config says `off`, with no python:** the shell fallback reads the config
+- **Refused although the config says `off`, with no python** (only when the script is started directly; through
+  the launcher nothing runs without Python): the shell fallback reads the config
   file itself and arms the guard for a file it cannot judge: unreadable, under a directory it cannot
   enter, not one strict JSON object (a trailing comma, a comment, a bare word), holding a `\u`
   escape, or with `envGuard` set to anything but `off` anywhere

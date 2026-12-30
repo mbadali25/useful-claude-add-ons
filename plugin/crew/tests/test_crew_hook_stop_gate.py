@@ -30,11 +30,9 @@ and a third copy would be duplication, not coverage:
     and `::test_unarmed_with_no_git_bash_the_blocking_events_exit_0`, both
     parametrized over `Stop`. What they do NOT assert is that the refusal
     happens *before* any child runs, so that one case is added below.
-  * The no-python POSIX path is `test_crew_hook_faults.py`'s
-    (`::test_with_no_python_the_scripts_own_fallbacks_decide`), which is
-    explicitly `skipif(WINDOWS)` - "the no-python POSIX path is not a Windows
-    path (B10)". The Windows dispatcher resolves python itself
-    (`crew-hook.ps1:390-399`), and nothing covered that, so it is added below.
+  * crew-hook.sh with no python is `test_crew_hook_faults.py`'s
+    (`::test_with_no_python_every_event_is_allowed_no_hook_runs_and_python_is_asked_for`).
+    `crew-hook.ps1` resolves python itself, so its own answer is added below.
 
 This file is NOT Windows-only. `crew-hook.ps1` runs under pwsh on a POSIX host
 with `OS=Windows_NT` (what `crew_hook_harness.run_launcher` sets up), so the
@@ -359,49 +357,29 @@ def test_only_one_of_two_concurrent_stop_events_runs_the_gate_and_neither_leaks_
         f"a backed-off loser must not fail the turn: {[p.returncode for p in procs]}"
 
 
-# --- the dispatcher refuses BEFORE running a child ------------------------------
+# --- crew-hook.ps1 with no python ------------------------------------------------
 
-def test_an_armed_stop_with_no_python_exits_2_naming_python_and_runs_no_child(tmp_path):
-    """The Windows dispatcher resolves python itself (`crew-hook.ps1:390-399`)
-    and fails closed when it cannot. `test_crew_hook_faults.py`'s no-python
-    case is `skipif(WINDOWS)` by design - "the no-python POSIX path is not a
-    Windows path (B10)" - so this is the only cover for the dispatcher's own
-    refusal. An EMPTY PATH is the honest model: nothing named python, python3
-    or py is reachable.
-    """
+@pytest.mark.parametrize("armed", [True, False], ids=["armed", "unarmed"])
+@pytest.mark.parametrize("event", ["SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"])
+def test_with_no_python_the_ps1_launcher_allows_runs_no_child_and_asks_for_python(event, armed, tmp_path):
+    """CLDDEV-338. An EMPTY PATH is the honest model: nothing named python, python3 or py is reachable. The
+    PreToolUse payload is a write by a restricted role, which this launcher used to refuse by itself."""
     root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 0"]}])
+    if not armed:
+        shutil.rmtree(os.path.join(root, ".crew"))
     trace = tmp_path / "trace.crew-trace"
     empty = tmp_path / "emptybin"
     empty.mkdir()
+    data = _stop_payload(root) if event == "Stop" else json.dumps(
+        {"hook_event_name": event, "tool_name": "Write", "agent_type": "crew:reviewer", "prompt": "/crew:approve T-1",
+         "tool_input": {"file_path": os.path.join(root, "x.py"), "content": "x"}, "session_id": "s-1"}).encode()
 
-    code, _, err = h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
-                                  path=str(empty), env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
-                                  timeout=_LAUNCHER_TIMEOUT)
+    got = h.run_launcher("ps1", event, data, root, home, path=str(empty),
+                         env_extra={"CREW_HOOK_TRACE_FILE": str(trace)}, timeout=_LAUNCHER_TIMEOUT)
 
-    assert code == 2, f"an armed Stop with no python must fail closed; stderr: {err}"
-    assert "python" in err.lower(), err
-    assert _children(trace) == [], f"a refusal must not have run a gate: {_children(trace)}"
-
-
-def test_an_unarmed_stop_with_no_python_exits_0(tmp_path):
-    """The other half of fail-closed: it must not turn an ungoverned repo into
-    a broken one."""
-    root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 0"]}])
-    # The WHOLE `.crew` directory, not just config.json: with no python the
-    # launcher answers "armed?" itself, and `Test-CrewArmed`
-    # (`crew-hook.ps1:328`) treats the bare directory's presence as governed.
-    # Deleting only the config file leaves the repo armed and this case would
-    # have asserted the opposite of what it names.
-    shutil.rmtree(os.path.join(root, ".crew"))
-    trace = tmp_path / "trace.crew-trace"
-    empty = tmp_path / "emptybin"
-    empty.mkdir()
-
-    code, _, err = h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
-                                  path=str(empty), env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
-                                  timeout=_LAUNCHER_TIMEOUT)
-
-    assert code == 0, f"an unarmed repo must not be refused; stderr: {err}"
+    h.assert_python_asked_for(event, got)
+    assert "winget install -e --id Python.Python.3.13" in got[1]
+    assert _children(trace) == [], _children(trace)
 
 
 # --- the completion audit through the dispatcher (G4) ---------------------------

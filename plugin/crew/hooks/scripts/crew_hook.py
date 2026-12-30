@@ -8,7 +8,7 @@ merges their results into the single result Claude Code sees. It ports no hook
 logic: every script is still the program that decides.
 
 `TABLE` is the one contract for hooks.json, crew_instructions.py (which renders
-both registrations from it), crew-hook.sh's no-python list and the tests.
+both registrations from it) and the tests.
 
 Result merge (`merge`, pure, spec U2):
   * exit 2 from any child -> exit 2, stderr of each blocking child in order;
@@ -1294,5 +1294,13 @@ def _fault(event, root, message, notification=False):
     return 0, f"{message}; the repo is not armed, or this event cannot block, so nothing is blocked.\n".encode("utf-8")
 
 
+def entry():
+    """`main`, answering crew-hook.sh's CREW_HOOK_PROOF: 60 for 0 and 62 for 2, which no other program it may have
+    taken for python would exit with. The variable is dropped first, so no hook started here inherits it."""
+    asked = os.environ.pop("CREW_HOOK_PROOF", "")
+    code = main()
+    return code + 60 if asked == "1" and code in (0, 2) else code
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entry())

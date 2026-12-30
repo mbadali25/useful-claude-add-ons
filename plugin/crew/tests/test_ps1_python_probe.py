@@ -45,6 +45,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
+import crew_hook_harness
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "hooks" / "scripts"
 PWSH = crew_fixtures.resolve_pwsh()
@@ -397,12 +398,9 @@ def test_a_proven_python_37_is_rejected_by_both_flavours(tmp_path):
 
 
 def _stop_hook(tmp_path, armed):
-    """crew-hook.ps1 on a Stop with no usable python. Its documented
-    behaviour: fail CLOSED (exit 2, "no usable python") in an armed repo and
-    let the Stop through in one that is not. Armed means `.crew/` exists;
-    unarmed is a bare directory with no `.crew`, no `.git` and a HOME that
-    holds no `.claude/crew/config.json`. (completion-audit.ps1 keyed this on
-    scope.mode instead; it was deleted in L-0869.)"""
+    """crew-hook.ps1 on a Stop with no usable python: (exit, stdout, stderr).
+    Armed means `.crew/` exists; unarmed is a bare directory with no `.crew`,
+    no `.git` and a HOME that holds no `.claude/crew/config.json`."""
     root = tmp_path / "repo"
     root.mkdir(parents=True)
     if armed:
@@ -419,21 +417,14 @@ def _stop_hook(tmp_path, armed):
     done = subprocess.run([PWSH, "-NoProfile", "-File", str(SCRIPTS / "crew-hook.ps1"), "Stop"],
                           input=payload, cwd=str(root), env=env, capture_output=True,
                           text=True, check=False, timeout=60)
-    return done.returncode, done.stderr
+    return done.returncode, done.stdout, done.stderr
 
 
 @needs_pwsh
-def test_no_python_fails_the_hook_closed_when_the_repo_is_armed(tmp_path):
-    code, err = _stop_hook(tmp_path, armed=True)
-
-    assert (code, "crew-hook: no usable python was found and crew governs this repo" in err) == (2, True)
-
-
-@needs_pwsh
-def test_no_python_lets_the_stop_through_when_the_repo_is_not_armed(tmp_path):
-    code, err = _stop_hook(tmp_path, armed=False)
-
-    assert (code, "crew-hook: no usable python was found; no hook ran." in err) == (0, True)
+@pytest.mark.parametrize("armed", [True, False], ids=["armed", "unarmed"])
+def test_no_python_lets_the_stop_through_and_asks_for_python(tmp_path, armed):
+    """Owner decision 2026-12-29 (CLDDEV-338): armed or not, crew does not run and says why."""
+    crew_hook_harness.assert_python_asked_for("Stop", _stop_hook(tmp_path, armed=armed))
 
 
 # --- L-0690: a timed-out probe says so, and a failed probe shows its trail -----
@@ -513,9 +504,7 @@ def test_a_refused_candidate_is_still_no_usable_python(tmp_path):
 
     code, err = _stop(tmp_path, [apps, _tools(tmp_path)], {"scope": {"mode": "block"}})
 
-    assert code == 2, err
-    assert ("crew-hook: no usable python was found and crew governs this repo; failing "
-            "closed. Install python 3.8 or later.") in err.splitlines()
+    assert code == 0, err
     assert "rejected" in _trail(err)[0]
     assert "timed out" not in err
 
@@ -524,9 +513,8 @@ def test_a_refused_candidate_is_still_no_usable_python(tmp_path):
 def test_no_python_on_path_is_not_found(tmp_path):
     code, err = _stop(tmp_path, [_tools(tmp_path)], {"scope": {"mode": "block"}})
 
-    assert code == 2, err
-    assert ("crew-hook: no usable python was found and crew governs this repo; failing "
-            "closed. Install python 3.8 or later.") in err.splitlines()
+    assert code == 0, err
+    assert "not-found" in _trail(err)[0]
     assert len(_trail(err)) == 1, _trail(err)
     assert "not-found" in _trail(err)[0]
 
@@ -570,8 +558,9 @@ def test_an_armed_repo_blocks_and_an_unarmed_one_allows_on_a_timeout(tmp_path):
     assert armed[0] == 2, armed[1]
     assert "the python probe timed out" in armed[1]
     assert unarmed.returncode == 0, unarmed.stderr
-    assert ("crew-hook: the python probe timed out, so python could not be found; no hook ran."
-            in unarmed.stderr.splitlines())
+    assert ("crew-hook: the python probe timed out, so python could not be found; the repo is not armed, or this "
+            "event cannot block, so nothing is blocked.") in unarmed.stderr.splitlines()
+    assert "Python 3.8 or later is required" not in unarmed.stdout + armed[1]
 
 
 @needs_pwsh

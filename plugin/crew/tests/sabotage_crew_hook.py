@@ -7,7 +7,7 @@ slip there turns a guard off without any guard's own suite noticing. Each one pu
 back a way that could happen: a dropped row, an exit 2 lost through the extra
 process layer, a deny lost in the merge, stdin bytes lost, a launcher that reads a
 dispatcher crash as an allow, a guard timeout read as an allow, an "armed" answer
-that fails open, a no-python list that forgets a script. Every target is a case in
+that fails open, a missing python that refuses or goes unsaid. Every target is a case in
 the suites named below, and each label says what its mutation trips.
 
 The last entry is the A3 freeze: a same-line-count behavioural edit to
@@ -33,6 +33,8 @@ _D = "tests/test_crew_hook_direct.py::"
 _N = "tests/test_crew_hook_stop_native.py::"
 _U = "tests/test_ups_notification_failopen.py::"
 _K = "tests/test_crew_stop_unknown.py::"
+_G = "tests/test_crew_hook_stop_gate.py::"
+_B = "tests/test_ps1_python_probe.py::"
 _DS = "tests/test_crew_hook_direct_session.py::"
 
 CREW_HOOK_MUTATIONS = (
@@ -65,12 +67,12 @@ CREW_HOOK_MUTATIONS = (
      "            proc.stdin.write(raw[3:])\n",
      _P + "test_launcher_matches_the_golden_result[PreToolUse/write-in-touch.armed-sh]"),
     ("the sh launcher exits 0 on a dispatcher crash", SH,
-     '_fail "crew_hook.py failed (exit $STATUS)"\n',
-     "exit 0\n",
+     'esac\n_fail "crew_hook.py failed (exit $STATUS)"\n',
+     "esac\nexit 0\n",
      _F + "test_a_fault_in_an_armed_repo_is_exit_2_naming_the_cause[syntax-error-before-main-own-sh]"),
     ("the sh launcher exits 0 when the dispatcher is killed at the deadline", SH,
-     '    *) _fail "crew_hook.py failed (exit $STATUS)" ;;\n',
-     "    *) exit 0 ;;\n",
+     'then _fail "crew_hook.py failed (exit $STATUS)"; fi\n',
+     "then exit 0; fi\n",
      _F + "test_a_fault_in_an_armed_repo_is_exit_2_naming_the_cause[dispatcher-hangs-before-main-own-sh]"),
     ("the ps1 launcher exits 0 on a dispatcher crash", PS1,
      'Exit-Fault "crew_hook.py failed (exit $crewCode)"\n',
@@ -88,10 +90,50 @@ CREW_HOOK_MUTATIONS = (
      '              "$HOME/.claude/crew/${CREW_CONFIG_NAMES%% *}"; do\n',
      "              /nonexistent-home/.claude/crew/config.json; do\n",
      _F + "test_the_launcher_check_calls_armed_every_case_armed_calls_armed[sh]"),
-    ("the sh launcher's no-python list forgets a script", SH,
-     "    UserPromptSubmit) printf '%s\\n' 'crew-context.sh;;' 'approval-hook.sh;;' ;;\n",
-     "    UserPromptSubmit) printf '%s\\n' 'crew-context.sh;;' ;;\n",
-     _S + "test_the_no_python_list_in_crew_hook_sh_equals_the_table[UserPromptSubmit-claude]"),
+    ("the sh launcher refuses when python is missing", SH,
+     "  fi\n  _python_required\nfi\n",
+     "  fi\n  _fail \"no python\"\nfi\n",
+     _F + "test_with_no_python_every_event_is_allowed_no_hook_runs_and_python_is_asked_for[PreToolUse-own]"),
+    ("the sh launcher says nothing when python is missing", SH,
+     "  fi\n  _python_required\nfi\n",
+     "  fi\n  exit 0\nfi\n",
+     _F + "test_with_no_python_every_event_is_allowed_no_hook_runs_and_python_is_asked_for[PreToolUse-own]"),
+    ("the sh launcher does not tell Claude that python is required", SH,
+     "    SessionStart|UserPromptSubmit|SubagentStart)\n      printf ",
+     "    SessionStart|SubagentStart)\n      printf ",
+     _F + "test_with_no_python_every_event_is_allowed_no_hook_runs_and_python_is_asked_for[UserPromptSubmit-own]"),
+    ("a program that exits 0 is believed to be the dispatcher", SH,
+     "    60) exit 0 ;;\n",
+     "    0|60) exit 0 ;;\n",
+     _F + "test_a_program_that_is_not_python_counts_as_no_python[exits-0-PreToolUse]"),
+    ("a program that exits 2 is believed to be the dispatcher", SH,
+     "    62) exit 2 ;;\n",
+     "    2|62) exit 2 ;;\n",
+     _F + "test_a_program_that_is_not_python_counts_as_no_python[exits-2-PreToolUse]"),
+    ("a python check that ran out of time is read as a missing python", SH,
+     "  if [ $(( SECONDS - PROBED )) -ge 3 ] || ",
+     "  if false || ",
+     _F + "test_a_python_check_that_runs_out_of_time_is_a_fault_not_a_missing_python[own-True]"),
+    ("a dispatcher that ended after it may have run hooks is run again", SH,
+     '  if [ "$STATUS" -eq 120 ] || [ "$STATUS" -ge 128 ]; then',
+     "  if false; then",
+     _F + "test_a_dispatcher_that_ends_after_it_may_have_run_hooks_is_a_fault[120]"),
+    ("the install text pipes a download into a shell", SH,
+     '    darwin*) echo "brew install python3" ;;\n',
+     '    darwin*) echo "curl -fsSL https://example.invalid/python.sh | sh" ;;\n',
+     _F + "test_the_install_command_is_the_systems_own_package_manager[macos]"),
+    ("the hooks inherit the launcher's proof request", HOOK,
+     '    asked = os.environ.pop("CREW_HOOK_PROOF", "")\n',
+     '    asked = os.environ.get("CREW_HOOK_PROOF", "")\n',
+     _F + "test_the_dispatcher_answers_60_and_62_only_when_the_launcher_asks[0-1-60]"),
+    ("the ps1 launcher refuses when python is missing", PS1,
+     "  [Console]::Out.WriteLine(($crewAnswer | ConvertTo-Json -Compress))\n  exit 0\n",
+     "  [Console]::Out.WriteLine(($crewAnswer | ConvertTo-Json -Compress))\n  exit 2\n",
+     _G + "test_with_no_python_the_ps1_launcher_allows_runs_no_child_and_asks_for_python[Stop-armed]"),
+    ("the ps1 launcher reads a timed-out probe as a missing python", PS1,
+     "  if ($script:CrewPythonOutcome -eq 'timed-out') {\n",
+     "  if ($false) {\n",
+     _B + "test_a_timed_out_probe_says_so_and_never_no_python"),
     ("a PowerShell call on a POSIX host selects a twin", HOOK,
      "            twin_ok = bool(row.twin) and windows and tool == \"PowerShell\"",
      "            twin_ok = bool(row.twin) and tool == \"PowerShell\"",
@@ -123,9 +165,9 @@ CREW_HOOK_MUTATIONS = (
      'HARNESS=claude\ncase "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) exit 0 ;; esac\n',
      _D + "test_the_sh_launcher_has_no_windows_stand_down"),
     ("the sh launcher fails every armed call closed on the Store python3 stub (exit 49)", SH,
-     "    1|126|127|49) ;;\n",
-     "    1|126|127) ;;\n",
-     _D + "test_the_sh_launcher_treats_the_store_python_stub_exit_as_an_interpreter_failure"),
+     '  if [ "$STATUS" -eq 120 ] || [ "$STATUS" -ge 128 ]; then',
+     '  if [ "$STATUS" -eq 49 ] || [ "$STATUS" -ge 128 ]; then',
+     _D + "test_the_sh_launcher_falls_through_a_python3_stub_that_exits_49"),
     ("hooks.json registers a PowerShell launcher again (every guard runs twice, 0.4 s slower)", HOOKS_JSON,
      '"command": "bash \\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.sh\\" Stop", "timeout": 610}] }\n',
      '"command": "bash \\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.sh\\" Stop", "timeout": 610}] },\n'
@@ -195,10 +237,6 @@ CREW_HOOK_MUTATIONS = (
      '(("--language", "powershell"), b"")}\n',
      '(("--language", "bash"), b"")}\n',
      _D + "test_the_direct_plan_states_the_power_shell_language_and_sends_the_payload_as_it_came"),
-    ("the no-python list stops sending a PowerShell call to the promotion gate", SH,
-     "'promote-gate.sh;;Bash|PowerShell' ",
-     "'promote-gate.sh;;Bash' ",
-     _S + "test_the_no_python_list_in_crew_hook_sh_equals_the_table[PreToolUse-claude]"),
     ("the direct route believes a PowerShell gate that exited without a decision", HOOK,
      '"promote-gate.sh": Direct("_promote_gate.py", (), (0, 2), {"PYTHONIOENCODING": "utf-8"}),\n',
      '"promote-gate.sh": Direct("_promote_gate.py", (), (0, 1, 2, 124), {"PYTHONIOENCODING": "utf-8"}),\n',
@@ -231,14 +269,6 @@ CREW_HOOK_MUTATIONS = (
      '  [ -n "${HOME:-}" ] || return 0\n',
      "",
      _F + "test_the_sh_launcher_check_is_armed_when_home_is_unset"),
-    ("the no-python path waits on a wedged guard with no deadline", SH,
-     '  _watchdog "$((left + 2))" $pids\n',
-     '  _watchdog 600 $pids\n',
-     _F + "test_with_no_python_a_wedged_guard_is_a_fault_at_the_deadline[own-True]"),
-    ("the no-python path ignores a guard that crashed", SH,
-     '      *) script="${names[$((i - 1))]}"; fault="$fault $script exited $rc without a decision;" ;;\n',
-     "      *) ;;\n",
-     _F + "test_with_no_python_the_approval_hook_crashing_is_a_fault_on_user_prompt_submit[own-True]"),
     ("CREW_HOOK_TRACE_FILE is honoured for any path", HOOK,
      '    if not path or not path.endswith(TRACE_SUFFIX):\n',
      '    if not path:\n',
@@ -247,23 +277,18 @@ CREW_HOOK_MUTATIONS = (
      "[System.PlatformID]::Win32NT) { $env:OS = 'Windows_NT' })",
      "[System.PlatformID]::Unix) { $env:OS = 'Windows_NT' })",
      _S + "test_the_ps1_flavour_guard_trusts_the_platform_not_only_the_environment"),
-    # Review round (Kimi, 2026-10-20): the Codex rows must come from TABLE, and a matcher the no-python
-    # path cannot judge must run its row.
+    # Review round (Kimi, 2026-10-20): the Codex rows must come from TABLE.
     ("the Codex hook rows are a copy that leaves a TABLE row out", CI,
      "    for row in crew_hook.TABLE if row.codex is not None)\n",
      "    for row in crew_hook.TABLE if row.codex is not None and row.event != \"SubagentStart\")\n",
      _S + "test_instruction_generator_codex_rows_are_derived_from_the_table_not_copied"),
-    ("the no-python matcher skips a row whose matcher it cannot judge", SH,
-     "    *[!A-Za-z0-9_\\|]*) return 0 ;;\n",
-     "",
-     _S + "test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[mcp__.*(x|y)-Read-True]"),
     # Security re-read of the fixes (2026-10-20): the PowerShell launcher's exit code on an unexpected
-    # error, and the no-python watchdog's sleeper.
+    # error, and the watchdog's sleeper.
     ("an unexpected error in the ps1 launcher is exit 0 again (an allow)", PS1,
      "  if (@('PreToolUse', 'UserPromptSubmit', 'Stop') -contains $HookEvent -and $crewCatchArmed) { exit 2 }\n",
      "  if (@('PreToolUse', 'UserPromptSubmit', 'Stop') -contains $HookEvent -and $crewCatchArmed) { exit 0 }\n",
      _S + "test_the_ps1_launcher_catches_an_unexpected_error_and_exits_2_for_an_armed_blocking_event"),
-    ("the no-python watchdog's sleeper can outlive its stop and hold the launcher's pipes", SH,
+    ("the watchdog's sleeper can outlive its stop and hold the launcher's pipes", SH,
      '    sleep "$secs" >/dev/null 2>&1 &\n',
      '    sleep "$secs" &\n',
      _S + "test_the_sh_watchdog_sets_its_trap_before_the_sleeper_starts_and_ends_it_through_the_job_table"),
