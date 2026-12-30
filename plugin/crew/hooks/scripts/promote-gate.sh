@@ -187,8 +187,8 @@ if [ -n "$PY" ]; then
     [ "$status" -eq 0 ] && exit 0
     if [ -n "$MARKER_WAS" ]; then printf '%s\n' "$MARKER_WAS" >"$MARKER"; else rm -f "$MARKER"; fi
     if [ "$status" -ne 2 ]; then
-      echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py --language powershell) failed to run (exit $status), so crew cannot tell whether this command deploys. This is not a pass. Any reason it gave is above." >&2
       ask_for_python
+      echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py --language powershell) failed to run (exit $status), so crew cannot tell whether this command deploys. This is not a pass. Any reason it gave is above." >&2
     fi
     exit 2
   }
@@ -225,8 +225,8 @@ if [ -n "$PY" ]; then
     echo "    exactly this. Fix the input and re-run; the traceback is above." >&2
     exit 2
   fi
-  echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py) failed to run (exit $GATE_STATUS), so crew cannot tell whether this command deploys. This is not a pass. Its reason is above." >&2
   ask_for_python
+  echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py) failed to run (exit $GATE_STATUS), so crew cannot tell whether this command deploys. This is not a pass. Its reason is above." >&2
   exit 2
 fi
 

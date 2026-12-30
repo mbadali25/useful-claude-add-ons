@@ -1257,7 +1257,8 @@ $reviewOut = $null
 $reviewPy = Resolve-CrewPython
 $helper = Join-Path $PSScriptRoot '_promote_review.py'
 if (-not $reviewPy) {
-  Deny-ReviewUnknown "no usable python was found (python 3.8+ is required to read the review ledgers). Install it: winget install -e --id Python.Python.3.13 (crew lets exactly this command through)."
+  [Console]::Error.WriteLine('Install python: winget install -e --id Python.Python.3.13 (crew lets exactly this command through).')
+  Deny-ReviewUnknown "no usable python was found (python 3.8+ is required to read the review ledgers)."
 } elseif (-not (Test-Path -LiteralPath $helper -PathType Leaf)) {
   Deny-ReviewUnknown "$helper is missing."
 } else {
