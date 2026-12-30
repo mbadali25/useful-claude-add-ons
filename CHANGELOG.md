@@ -53,6 +53,12 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
+### `crew 2.0.217`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
+
+- Tests only. Each test of `promote-gate.ps1` gains a successor that runs `_promote_gate.py --language powershell`,
+  apart from the cases listed in the pull request. Both gates stay and no behaviour changes.
+- crew 2.0.198: re-bump only - main was merged after this number was set, so this ships as 2.0.217.
+
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
@@ -85,12 +91,6 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
-
-### `crew 2.0.198`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
-
-- Tests only. Each test of `promote-gate.ps1` gains a successor that runs `_promote_gate.py --language powershell`,
-  apart from the cases listed in the pull request. Both gates stay and no behaviour changes.
-- 2.0.198 was picked above the versions open pull requests held at the time.
 
 ### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
 

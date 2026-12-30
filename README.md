@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.217**: Python-route tests beside the old PowerShell promote gate. Tests only.
 - **crew 2.0.193**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
-- **crew 2.0.198**: Python-route tests beside the old PowerShell promote gate. Tests only.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
