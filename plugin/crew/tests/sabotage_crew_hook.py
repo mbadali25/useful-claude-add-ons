@@ -34,6 +34,7 @@ _N = "tests/test_crew_hook_stop_native.py::"
 _U = "tests/test_ups_notification_failopen.py::"
 _K = "tests/test_crew_stop_unknown.py::"
 _DS = "tests/test_crew_hook_direct_session.py::"
+_DH = "tests/test_crew_hook_direct_handoff.py::"
 
 CREW_HOOK_MUTATIONS = (
     ("a PreToolUse row (cloud-guard) is dropped from TABLE", HOOK,
@@ -133,6 +134,10 @@ CREW_HOOK_MUTATIONS = (
      '"& \\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.ps1\\" Stop; exit $LASTEXITCODE", '
      '"timeout": 610}] }\n',
      _D + "test_hooks_json_registers_one_bash_launcher_per_event_and_no_powershell"),
+    ("direct handoff: a host with no Git Bash is no longer warned at SessionStart or PreCompact", HOOK,
+     "        if needs_bash or event in WARN_WITHOUT_BASH:\n",
+     "        if needs_bash:\n",
+     _DH + "test_a_compaction_with_no_git_bash_writes_the_handoff_and_still_notes_it"),
     ("the dispatcher resolves Git Bash up front for rows that run directly (the fan-out returns)", HOOK,
      '        needs_bash = any(argv[0].endswith(".sh") and not (direct and argv[0] in DIRECT) for _, argv in chosen)\n',
      '        needs_bash = any(argv[0].endswith(".sh") for _, argv in chosen)\n',
@@ -630,6 +635,19 @@ CREW_HOOK_MUTATIONS = (
      '        cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh\'s `cd`; a directory it cannot enter is its own exit 0\n',
      "        pass\n",
      _DS + "test_a_notification_on_windows_starts_python_only_and_needs_no_git_bash"),
+    # CLDDEV-335: the direct route for the two handoff hooks.
+    ("a direct handoff writer that failed is believed (the no-python shell route is lost)", HOOK,
+     '    "handoff-write.sh": Direct("crew_handoff_write.py", (), (0,), {}, _ISOLATED),\n',
+     '    "handoff-write.sh": Direct("crew_handoff_write.py", (), ANY_EXIT, {}, _ISOLATED),\n',
+     _DH + "test_a_handoff_module_that_dies_still_leaves_a_handoff_by_the_shell_route"),
+    ("a direct handoff reader that failed is believed (the markers are never reset)", HOOK,
+     '    "handoff-read.sh": Direct("crew_handoff_read.py", (), (0,), {}, _ISOLATED),\n',
+     '    "handoff-read.sh": Direct("crew_handoff_read.py", (), ANY_EXIT, {}, _ISOLATED),\n',
+     _DH + "test_a_module_that_did_not_run_through_reaches_the_wrapper[1-SessionStart]"),
+    ("the direct route drops the wrapper's interpreter flags", HOOK,
+     '    command = [executable, *spec.flags, module, *args, *argv[1:]]\n',
+     '    command = [executable, module, *args, *argv[1:]]\n',
+     _DH + "test_a_handoff_hook_on_windows_starts_its_module_as_its_wrapper_did[PreCompact]"),
     ("a same-line-count behavioural edit to a frozen autopilot module", PASTE,
      '"\\\\u0020" * len(run.group())',
      '"\\\\u0021" * len(run.group())',
