@@ -108,9 +108,10 @@ _CLEAR = '{"hook_event_name":"SessionStart","source":"clear","session_id":"s1"}'
 
 # id -> (script, args, stdin, the scripts that must reach python, converted)
 CALLERS = {
-    "auto-clear-plan": ("auto-clear.sh", ["--session", "s1"], "", ["crew_autocycle.py"]),
+    # CLDDEV-335: crew_auto_clear.py imports crew_autocycle.py.
+    "auto-clear-plan": ("auto-clear.sh", ["--session", "s1"], "", ["crew_auto_clear.py"]),
     "auto-clear-resume-plan": ("auto-clear.sh", ["--resume", "--session", "s1", "--source", "compact"], "",
-                               ["crew_autocycle.py"]),
+                               ["crew_auto_clear.py"]),
     # CLDDEV-335: crew_handoff_*.py import event_claim.py and crew_resume.py.
     "handoff-write": ("handoff-write.sh", [], _PRECOMPACT, ["crew_handoff_write.py"]),
     "handoff-read": ("handoff-read.sh", [], _CLEAR, ["crew_handoff_read.py"]),

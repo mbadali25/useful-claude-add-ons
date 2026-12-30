@@ -76,11 +76,10 @@ def _crlf_python_env(tmp_path):
     substituting a fake one, so it survives the resolver's own
     sys.executable indirection intact.
 
-    Sabotage-checked by hand: with `auto-clear.sh`'s own `tr -d '\\r'` on the
-    plan capture removed, a run using this env refuses (empty stdout,
-    "refusing" on stderr) instead of reporting `method: tmux`. Without this
-    fixture the same sabotage left the pre-existing test passing unchanged,
-    because a real Linux python3 never emits the CR this guards against."""
+    Since CLDDEV-335 the plan is read in-process by crew_auto_clear.py, which
+    the shell starts with `-I` (PYTHONPATH ignored) and which writes its own
+    bytes, so no CR can reach a value; test_auto_clear_port.py holds the LF
+    output."""
     sitedir = tmp_path / "crlf-sitecustomize"
     sitedir.mkdir(exist_ok=True)
     (sitedir / "sitecustomize.py").write_text(

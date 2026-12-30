@@ -1092,6 +1092,8 @@
       { "id": "auto-clear",
         "paths": [
         "plugin/crew/hooks/scripts/auto-clear.sh",
+        "plugin/crew/hooks/scripts/crew_auto_clear.py",
+        "plugin/crew/tests/test_auto_clear_port.py",
         "plugin/crew/hooks/scripts/crew_autocycle.py",
         "plugin/crew/hooks/scripts/crew-context.sh",
         "plugin/crew/tests/test_resume_typing.py",
@@ -1103,7 +1105,7 @@
       "seconds": 40,
       "coveredBy": "crew-suite",
       "run": [
-        "python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_resume_typing.py plugin/crew/tests/test_resume_typing_structure.py plugin/crew/tests/test_auto_cycle.py plugin/crew/tests/test_autoclear_binding.py plugin/crew/tests/test_auto_clear.py plugin/crew/tests/test_auto_clear_review_fixes.py plugin/crew/tests/test_autoclear_sendkeys_removed.py -q"
+        "python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_resume_typing.py plugin/crew/tests/test_resume_typing_structure.py plugin/crew/tests/test_auto_cycle.py plugin/crew/tests/test_autoclear_binding.py plugin/crew/tests/test_auto_clear.py plugin/crew/tests/test_auto_clear_review_fixes.py plugin/crew/tests/test_autoclear_sendkeys_removed.py plugin/crew/tests/test_auto_clear_port.py -q"
       ],
       "reach": "local",
       "why": "T-0016 (crew 1.0.333) adds test_autoclear_binding.py: both senders bind the session to its OWN process (a Claude Code session record with this session id and start time, under CLAUDE_CONFIG_DIR or ~/.claude), classify it terminal / headless... Full rationale: docs/crew/verify-rationale.md#auto-clear"
@@ -1114,6 +1116,7 @@
         "plugin/crew/hooks/scripts/crew_context_watch.py",
         "plugin/crew/tests/test_context_watch_port.py",
         "plugin/crew/hooks/scripts/auto-clear.sh",
+        "plugin/crew/hooks/scripts/crew_auto_clear.py",
         "plugin/crew/hooks/scripts/crew_autocycle.py",
         "plugin/crew/hooks/scripts/handoff-read.sh",
         "plugin/crew/hooks/scripts/crew_handoff_read.py",
@@ -1220,7 +1223,7 @@
       "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_provider_probe.py plugin/crew/tests/test_review_run_launch.py -q"],
       "reach": "local",
       "why": "T-0065 item 10. provider_probe.py makes one real provider call from the repo root with review_run.command_for/launch, so --skip-git-repo-check, -C <root> and cwd=<root> hold from any directory. Full rationale: docs/crew/verify-rationale.md#provider-probe" },
-    { "id": "tmp-hygiene", "paths": ["plugin/crew/hooks/scripts/auto-clear.sh", "plugin/crew/hooks/scripts/_test/run-tests.sh",
+    { "id": "tmp-hygiene", "paths": ["plugin/crew/hooks/scripts/auto-clear.sh", "plugin/crew/hooks/scripts/crew_auto_clear.py", "plugin/crew/hooks/scripts/_test/run-tests.sh",
                 "plugin/crew/tests/test_tmp_hygiene.py"],
       "seconds": 80,
       "coveredBy": "crew-suite",
@@ -1290,6 +1293,7 @@
                 "plugin/crew/hooks/scripts/_promote_ps.py", "plugin/crew/hooks/scripts/_promote_tree.py", "plugin/crew/hooks/scripts/_promote_verdict.py",
                 "plugin/crew/hooks/scripts/approval-hook.sh", "plugin/crew/hooks/scripts/approval_hook.py",
                 "plugin/crew/hooks/scripts/auto-clear.sh", "plugin/crew/hooks/scripts/cloud-guard.sh",
+                "plugin/crew/hooks/scripts/crew_auto_clear.py",
                 "plugin/crew/hooks/scripts/cloud_guard.py", "plugin/crew/hooks/scripts/completion-audit.sh",
                 "plugin/crew/hooks/scripts/completion_audit.py", "plugin/crew/hooks/scripts/context-watch.sh",
                 "plugin/crew/hooks/scripts/crew_context_watch.py",

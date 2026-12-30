@@ -21,6 +21,7 @@ refusal reason `note()` WOULD log -- so any of
 these tests going red proves the enabled/narrowing check stopped running
 before that refusal, not that no refusal exists at all.
 """
+import inspect
 import json
 import os
 import subprocess
@@ -29,6 +30,7 @@ import time
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_auto_clear
 import crew_fixtures
 
 _ROOT = context._ROOT  # pylint: disable=protected-access
@@ -139,30 +141,23 @@ def test_config_present_only_sessions_excludes_writes_no_log_sh(tmp_path):
 #     that can write ---------------------------------------------------
 
 
-def _lineno(lines, needle):
-    for i, line in enumerate(lines):
-        if needle in line:
-            return i
-    return None
-
-
 def test_sh_gate_and_off_exit_precede_the_logger():
-    with open(_ROOT + "/hooks/scripts/auto-clear.sh", encoding="utf-8") as handle:
-        lines = handle.readlines()
-    gate = _lineno(lines, "[ -d .crew ] || exit 0")
-    log_var = _lineno(lines, 'LOG=".crew/.autoclear.log"')
-    note_def = _lineno(lines, "note() {")
-    off_exit = _lineno(lines, '[ "$STATUS" = "off" ] && exit 0')
+    main = inspect.getsource(crew_auto_clear.main)
+    clear = inspect.getsource(crew_auto_clear.clear)
+    gate = main.find('if not os.path.isdir(".crew"):')
+    writers = [main.find(call) for call in ("resume(root", "clear(root", "note(")]
+    off_exit = clear.find('if status == "off":')
     # The general refusal log -- reached for every non-"off", non-"send"
-    # status (a disabled/narrowed-out repo would land here if the "off"
-    # exit above it did not run first). Deliberately NOT "the first note()
-    # call of any kind": `note "refusing - could not read the plan..."`
-    # (line ~109) is an earlier, unrelated failure mode -- crew_autocycle.py
-    # itself could not be read at all -- and logging THAT is correct
-    # regardless of enabled/narrowing, so it must not count as a violation.
-    refusal_note = _lineno(lines, 'note "refusing - $REASON"')
-    assert None not in (gate, log_var, note_def, off_exit, refusal_note), (
+    # status. Deliberately NOT "the first note() call of any kind": the
+    # "could not read the plan" refusal is earlier, and logging THAT is
+    # correct regardless of enabled/narrowing.
+    refusal_note = clear.find('note(f"refusing - {reason}")')
+    assert -1 not in (gate, off_exit, refusal_note, *writers), (
         "one of the anchors this test relies on has moved or been renamed")
-    assert gate < log_var < note_def, "the crew-repo gate must precede the logger being armed"
+    assert gate < min(writers), "the crew-repo gate must precede anything that can write"
     assert off_exit < refusal_note, (
         "the silent `off` exit must precede the general refusal that logs")
+    # The shell entry writes nothing of its own, so the gate covers every write.
+    with open(_SH, encoding="utf-8") as handle:
+        code = [line for line in handle if not line.lstrip().startswith("#")]
+    assert not [line for line in code if ">>" in line or "mkdir" in line]

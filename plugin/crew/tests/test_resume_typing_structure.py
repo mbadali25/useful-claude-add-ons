@@ -1,4 +1,4 @@
-"""T-0013: the ORDER of the resume typing path, read from the sender's source.
+"""T-0013: the ORDER of the resume typing path, read from the sender.
 
 Static text only -- nothing here executes a sender. Each check asserts that a
 gate sits before the keystroke it guards, in the one order that makes it
@@ -8,16 +8,10 @@ send-keys. A gate moved after its keystroke still passes
 every behavioural test that sets CREW_AUTOCLEAR_INHIBIT, which is why this
 file exists (after test_auto_clear_review_fixes.py's structural order test).
 """
-import os
+import inspect
 
 import context  # noqa: F401  pylint: disable=unused-import
-
-_SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
-
-
-def _read(name):
-    with open(os.path.join(_SCRIPTS, name), encoding="utf-8") as handle:
-        return handle.read()
+import crew_auto_clear
 
 
 def _in_order(text, markers):
@@ -31,24 +25,23 @@ def _in_order(text, markers):
     return offsets
 
 
-def _sh_resume_block():
-    source = _read("auto-clear.sh")
-    start = source.index('if [ "$RESUME" -eq 1 ]; then')
-    return source[start:source.index("\nFORCE_ARG=()", start)]
+def _sender():
+    return crew_auto_clear.resume_script(
+        "/t/own", "/r", {"target": "%1", "command": "/crew:done", "timeout": "15", "delay": "2"})
 
 
 def test_sh_resume_block_claims_records_then_spawns():
-    block = _sh_resume_block()
-    markers = ['crew_autocycle.py")" resume-plan', '[ "$STATUS" = "send" ] || refuse',
-               '( set -o noclobber; : > "$MARKER" )', 'crew_resume.py")" record',
-               '[ "$RECORDED" = "ok" ] || refuse', 'setsid bash "$send_script"']
+    block = inspect.getsource(crew_auto_clear.resume)
+    markers = ['read_plan("resume_plan"', 'if status != "send":', "claim(marker)", "record_run(root",
+               'if recorded != "ok":', "spawn(sender)"]
 
     assert -1 not in _in_order(block, markers), list(zip(markers, _in_order(block, markers)))
+    assert '"crew_resume.py"), "record"' in inspect.getsource(crew_auto_clear.record_run)
 
 
 def test_sh_sender_delays_probes_then_inhibits_then_sends():
-    block = _sh_resume_block()
-    markers = ["printf 'sleep %q\\n' \"$DELAY\"", 'while [ "$state" != "ready" ]; do',
+    block = _sender()
+    markers = ["sleep 2\n", 'while [ "$state" != "ready" ]; do',
                'if [ -n "${CREW_AUTOCLEAR_INHIBIT:-}" ]; then', 'tmux send-keys -t "$PANE" -l "$TEXT"',
                "sleep 0.5", 'tmux send-keys -t "$PANE" Enter']
 
@@ -57,6 +50,8 @@ def test_sh_sender_delays_probes_then_inhibits_then_sends():
 
 
 def test_sh_resume_block_exits_before_the_clear_path():
-    block = _sh_resume_block()
+    main = inspect.getsource(crew_auto_clear.main)
+    markers = ['if resuming == "1":', "resume(root", "else:", "clear(root"]
 
-    assert block.rstrip().endswith("exit 0\nfi")
+    assert -1 not in _in_order(main, markers), main
+    assert "clear_script" not in inspect.getsource(crew_auto_clear.resume)
