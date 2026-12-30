@@ -65,8 +65,8 @@ cleanly, clear, and pick up where it stopped.
    auto-resume; `internal error` (the decision itself failed, and the handoff is still injected).
    Never on a plain `startup`.
 
-   **Crew types it where it can (T-0013).** The context hook runs the `auto-clear.sh`
-   sender in resume mode (under Git Bash on Windows). Consent is `resume.auto`; `context.autoClear` only describes the terminal.
+   **Crew types it where it can (T-0013).** The context hook runs the auto-clear
+   sender (`crew_auto_clear.py`) in resume mode directly, so starting it needs no Git Bash on Windows. Consent is `resume.auto`; `context.autoClear` only describes the terminal.
    In tmux it waits 2 seconds, polls the pane for an idle, empty input
    line for up to 15 seconds (both fixed), then sends the command and, half a
    second later, Enter. On native Windows it types nothing (`auto` there is `notify`; the `sendkeys` method was removed in crew 1.2.61). It types once per

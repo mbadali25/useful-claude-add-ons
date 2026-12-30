@@ -241,8 +241,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.243**: Auto-resume starts its sender without a shell. On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
 - **crew 2.0.241**: The promote gate lets you install Python. When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
-- **crew 2.0.240**: The promote gates refuse a deployment map that names one environment twice. The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
