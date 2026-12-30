@@ -407,7 +407,7 @@ def test_the_install_command_is_the_systems_own_package_manager(system, tmp_path
 @pytest.mark.parametrize("path", [h.SH, h.PS1], ids=["sh", "ps1"])
 def test_no_launcher_names_a_download_in_its_install_text(path):
     named = [line for line in h.read_text(path).splitlines()
-             if re.search(r"\b(curl|wget|iwr|irm|iex|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression)\b|https?://",
+             if re.search(r"\b(curl|wget|iwr|irm|iex|Invoke-(WebRequest|RestMethod|Expression))\b|https?://",
                           line)]
 
     assert named == []
