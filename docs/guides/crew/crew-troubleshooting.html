@@ -851,7 +851,18 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   (<code>Select-String</code>, <code>Get-Content</code>, <code>Get-ChildItem</code>, <code>Select-Object</code> and the like), <code>git</code> readers and <code>rg</code> are
   allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no <code>$</code>,
   parenthesis, brace, redirect, backtick or carriage return. So a Windows line ending is refused: join the
-  commands with <code>;</code>. A <code>for</code> loop over a wildcard is still judged as before: give the wildcard to <code>grep</code> itself.</li>
+  commands with <code>;</code>. A <code>for</code> loop over a wildcard is still judged as before: give the wildcard to <code>grep</code> itself.
+  The same message appears for text that only mentions a copy: a word such as <code>copy</code>, <code>move</code>, <code>install</code> or
+  <code>CI</code>, and later a <code>/</code> standing alone (<code>M / H</code>, <code>split("/", x)</code>), read like a copy to the root of the drive.
+  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
+  script file by its path. The <code>\(</code> of a <code>find</code> is not such a <code>/</code> when every word of the command is plain and
+  none begins <code>-exec</code> or <code>-ok</code>. With any other word (<code>$x</code>, <code>~</code>, a brace, a wildcard) it is refused as before.
+  A copy into a folder taken from <code>[Environment]::GetFolderPath(...)</code> is refused too, because the guard does not
+  know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.</li>
+<li>“A wildcard script path is given a variable” means a word with <code>*</code>, <code>?</code> or <code>[</code> that may name a Python script
+  stands before a variable. A PowerShell property (<code>$_.Properties[0].Value</code>) is not such a word in a command made
+  only of common readers such as <code>Get-WinEvent</code> and <code>ForEach-Object {</code>. Nor is the text in single quotes after
+  <code>--query</code>, when the whole command is only AWS CLI calls and one-letter assignments in plain words.</li>
 </ul>
 <p>The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
 variable or a substitution in it and may be the machine config, it refuses:</p>

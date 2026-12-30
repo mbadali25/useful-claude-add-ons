@@ -669,6 +669,17 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no `$`,
   parenthesis, brace, redirect, backtick or carriage return. So a Windows line ending is refused: join the
   commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
+  The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
+  `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
+  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
+  script file by its path. The `\(` of a `find` is not such a `/` when every word of the command is plain and
+  none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
+  A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
+  know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
+- “A wildcard script path is given a variable” means a word with `*`, `?` or `[` that may name a Python script
+  stands before a variable. A PowerShell property (`$_.Properties[0].Value`) is not such a word in a command made
+  only of common readers such as `Get-WinEvent` and `ForEach-Object {`. Nor is the text in single quotes after
+  `--query`, when the whole command is only AWS CLI calls and one-letter assignments in plain words.
 
 The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
 variable or a substitution in it and may be the machine config, it refuses:
