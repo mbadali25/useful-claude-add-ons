@@ -2,10 +2,9 @@
 snapshot the transcript, and make sure a handoff exists before detail is
 discarded (CLDDEV-335, ported from handoff-write.sh).
 
-On Windows the hook dispatcher runs this directly; otherwise, or when that run
-does not exit 0, handoff-write.sh runs it with the hook payload on stdin and keeps
-its own route for a host where no python can run it: the old record is removed,
-the transcript copied and a skeleton written.
+handoff-write.sh is still the hook entry. It runs this with the hook payload on
+stdin, and keeps its own route for a host where no python can run it: the old
+record is removed, the transcript copied and a skeleton written.
 
 Exit 0 once the PreCompact record step is past, whatever the writes after it
 did; anything else makes the shell take its own route. Prints nothing on stdout; a directory it cannot make, a
