@@ -149,8 +149,8 @@ an accepted review receipt covers that tree (or `requireReview: false` with a
 The review evidence proves the tracked tree deployed is one a reviewer was
 shown under a standing receipt - not that paths the bundle left out or ignored
 build output were reviewed, nor who wrote the ledger (local, unauthenticated).
-With no Python installed at all crew does not run: the command is allowed and you are asked to install Python. An
-installed Python that does not work blocks instead of standing down. These cannot be skipped by deciding to skip them.
+With no Python that works the gate blocks instead of standing down, except for the exact commands that install
+Python, which its message names. These cannot be skipped by deciding to skip them.
 
 The tree is the Bash call's `cwd`, moved by a leading `cd <dir> &&` chain and
 named by git's global `-C <dir>` inside `$(...)` (a `git -C` whose output feeds

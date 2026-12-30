@@ -203,10 +203,6 @@ def _ps_run(tmp_path, command, *, state=None, tool="PowerShell", os_name=None, p
         env["OS"] = os_name
     if not python:
         del env["CREW_PYTHON"]
-        # installed, but not on PATH: with none installed at all the gate allows (test_promote_gate_python_absent.py)
-        place = tmp_path / "home" / ".local" / "bin"
-        place.mkdir(parents=True)
-        (place / "python3.exe").write_bytes(b"")
     if path is None:
         crew_fixtures.write_shim(tmp_path / "ps-bin", "pwsh")
         path = crew_fixtures.shell_path("sh", [tmp_path / "ps-bin"])

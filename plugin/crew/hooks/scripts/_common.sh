@@ -458,45 +458,72 @@ crew_py_strict() {
   return 1
 }
 
-# BEGIN CREW_PY_ABSENT
-# Is Python not installed at all? True only when neither PATH nor a standard install directory holds a
-# file named like one, or all it finds is the Windows Store placeholder, told by where its link points.
-# Nothing is run: a python that fails, is old, locked, slow, wrapped or has lost its interpreter IS
-# installed, and is judged as before (CLDDEV-338, owner decision 2026-12-30).
-crew_py_places() {
-  local home=${HOME:-/nonexistent} data=${LOCALAPPDATA:-/nonexistent} drive=${SYSTEMDRIVE:-C:}
-  data=${data//\\//}
-  CREW_PY_PLACES=(/usr/bin /usr/local/bin /bin /opt/homebrew/bin /opt/local/bin /snap/bin /opt/python*/bin
-    /usr/local/opt/python*/bin "$home/.local/bin" "$home/.pyenv/shims" "$home"/*conda3/bin /opt/*conda3/bin)
+# BEGIN CREW_PY_INSTALL
+# When crew cannot run a Python its guards refuse what they cannot judge, which would also refuse the
+# command that installs one. So exactly these commands are let through (CLDDEV-338, owner decision
+# 2026-12-30), each compared whole: nothing before, after or inside it may differ.
+crew_py_install_listed() {
+  case "$1" in
+    "winget install -e --id Python.Python.3.13" | "brew install python3" | \
+    "sudo apt-get install -y python3" | "apt-get install -y python3" | \
+    "sudo dnf install -y python3" | "dnf install -y python3") return 0 ;;
+  esac
+  return 1
+}
+
+# The listed command for this system, or nothing when it has none of these package managers.
+crew_py_install_command() {
+  local _crew_pi_sudo="sudo "
+  [ "${EUID:-1}" = 0 ] && _crew_pi_sudo=""
   case "${OSTYPE:-}" in
-    msys*|cygwin*)
-      CREW_PY_PLACES+=("$drive/Windows" "$drive"/Python* "$drive/Program Files"/Python* "$drive/Program Files (x86)"/Python*
-        "$drive"/ProgramData/*conda3 "$data"/Programs/Python/* "$data"/Python/* "$data/Microsoft/WindowsApps"
-        "$home"/*conda3 "$home/.pyenv/pyenv-win/shims" "$home/scoop/shims") ;;
+    msys*|cygwin*) echo "winget install -e --id Python.Python.3.13" ;;
+    darwin*) echo "brew install python3" ;;
+    *)
+      if type -P apt-get >/dev/null 2>&1; then echo "${_crew_pi_sudo}apt-get install -y python3"
+      elif type -P dnf >/dev/null 2>&1; then echo "${_crew_pi_sudo}dnf install -y python3"
+      elif type -P brew >/dev/null 2>&1; then echo "brew install python3"
+      fi ;;
   esac
 }
 
-crew_py_absent() {
-  local rest="${PATH:-}:" dir file CREW_PY_PLACES
-  crew_py_places
-  while [ -n "$rest" ]; do
-    CREW_PY_PLACES+=("${rest%%:*}")
-    rest=${rest#*:}
-  done
-  for dir in "${CREW_PY_PLACES[@]}"; do
-    for file in "${dir:-.}"/python "${dir:-.}"/py "${dir:-.}"/python[23]*; do
-      [ -e "$file" ] || [ -L "$file" ] || continue
-      [ -d "$file" ] && continue
-      case "$file" in
-        */WindowsApps/*)
-          case "$(readlink -- "$file" 2>/dev/null)" in */AppInstallerPythonRedirector.exe) continue ;; esac ;;
-      esac
-      return 1
-    done
+# What the user and Claude are told. It holds no double quote and no backslash, so it needs no JSON escaping.
+crew_py_install_text() {
+  local _crew_pi_cmd
+  _crew_pi_cmd=$(crew_py_install_command)
+  if [ -n "$_crew_pi_cmd" ]; then
+    echo "crew: Python 3.8 or later is required and none works here. Install it now with exactly this command, which crew lets through: $_crew_pi_cmd - then start a new session."
+  else
+    echo "crew: Python 3.8 or later is required and none works here. Install it now with this system's package manager, in a terminal, then start a new session."
+  fi
+}
+
+# Is the hook payload $1 a Bash or PowerShell call whose whole command is one of the listed ones? Read
+# without python, so strictly: each key once and unescaped, the value unescaped, the payload complete.
+# Anything else is not recognised, and is refused as it was.
+crew_py_install_call() {
+  local _crew_pi_rest _crew_pi_key _crew_pi_val
+  case "$1" in *Python.Python.*|*"install -y python3"*|*"install python3"*) ;; *) return 1 ;; esac
+  _crew_pi_val='\}[[:space:]]*$'
+  [[ $1 =~ $_crew_pi_val ]] || return 1
+  # a key written with an escape could repeat one of the keys below
+  _crew_pi_val='"[^"\]*\\[^"]*"[[:space:]]*:'
+  [[ $1 =~ $_crew_pi_val ]] && return 1
+  for _crew_pi_key in '"tool_input"' '"tool_name"' '"command"'; do
+    _crew_pi_rest=${1#*"$_crew_pi_key"}
+    [ "$_crew_pi_rest" != "$1" ] || return 1
+    case "$_crew_pi_rest" in *"$_crew_pi_key"*) return 1 ;; esac
+    [ "$_crew_pi_key" = '"tool_input"' ] && continue
+    _crew_pi_val='^[[:space:]]*:[[:space:]]*"([^"\]*)"[[:space:]]*[,}]'
+    [[ $_crew_pi_rest =~ $_crew_pi_val ]] || return 1
+    if [ "$_crew_pi_key" = '"tool_name"' ]; then
+      case "${BASH_REMATCH[1]}" in Bash|PowerShell) ;; *) return 1 ;; esac
+    else
+      crew_py_install_listed "${BASH_REMATCH[1]}" || return 1
+    fi
   done
   return 0
 }
-# END CREW_PY_ABSENT
+# END CREW_PY_INSTALL
 
 # --- A script path native python can open (L-0868) -------------------------
 #

@@ -682,24 +682,28 @@ PROMOTE_TREE_MUTATIONS += (
 sabotage_platform.PLATFORM_ONLY[_UNREADABLE_PS1] = (
     frozenset({"win"}), "its target test is the native-Windows .ps1 flavour (skipif off Windows)")
 
-# CLDDEV-338: only "no Python installed" is allowed; every installed one keeps the paths above.
+# CLDDEV-338: with no python that works, only the listed install commands are let through.
 _COMMON = os.path.join(_SCRIPTS, "_common.sh")
-_ABSENT = "tests/test_promote_gate_python_absent.py::"
+_INSTALL = "tests/test_promote_gate_python_install.py::"
 PROMOTE_TREE_MUTATIONS += (
-    ("promote-gate.sh blocks when no python is installed", SH,
-     '  "" | */WindowsApps/*) allow_when_python_is_absent ;;\n',
-     '  "" | */WindowsApps/*) ;;\n',
-     _ABSENT + "test_with_no_python_installed_the_command_is_allowed_and_python_is_asked_for[bash-deploy-prod]"),
-    ("promote-gate.sh takes any installed python for none", SH,
-     "  crew_py_absent || return 0\n",
+    ("promote-gate.sh refuses the command that installs python", SH,
+     'if crew_py_install_call "$INPUT" && [ -z "$(crew_py_strict </dev/null)" ]; then\n',
+     "if false; then\n",
+     _INSTALL + "test_a_command_that_installs_python_is_let_through[bash-winget install -e --id Python.Python.3.13]"),
+    ("promote-gate.sh lets an install command through with a working python", SH,
+     'if crew_py_install_call "$INPUT" && [ -z "$(crew_py_strict </dev/null)" ]; then\n',
+     'if crew_py_install_call "$INPUT"; then\n',
+     _INSTALL + "test_with_a_working_python_an_install_command_is_judged_like_any_other"),
+    ("crew_py_install_listed lets a longer command through that starts with an install", _COMMON,
+     '"brew install python3" | \\\n',
+     '"brew install python3"* | \\\n',
+     _INSTALL + "test_a_command_that_is_more_than_the_install_is_refused[then]"),
+    ("crew_py_install_call reads the first of two command keys", _COMMON,
+     """    case "$_crew_pi_rest" in *"$_crew_pi_key"*) return 1 ;; esac\n""",
      "",
-     _ABSENT + "test_a_python_in_a_standard_place_and_not_on_path_still_blocks_a_deploy[bash]"),
-    ("crew_py_absent takes any program under WindowsApps for the placeholder", _COMMON,
-     "in */AppInstallerPythonRedirector.exe) continue ;; esac ;;\n",
-     "in *) continue ;; esac ;;\n",
-     _ABSENT + "test_a_python_that_is_not_the_placeholder_still_blocks_a_deploy[in-windowsapps]"),
-    ("crew_py_absent misses a python installed under a versioned name", _COMMON,
-     '"${dir:-.}"/python[23]*; do\n',
-     '"${dir:-.}"/python3; do\n',
-     _ABSENT + "test_an_installed_python_that_does_not_work_still_blocks_a_deploy[only-a-versioned-name]"),
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[two-commands]"),
+    ("crew_py_install_call takes a key written with an escape", _COMMON,
+     "  [[ $1 =~ $_crew_pi_val ]] && return 1\n",
+     "",
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[escaped-key]"),
 )
