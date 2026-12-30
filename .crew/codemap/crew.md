@@ -3124,7 +3124,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
   `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
   with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
-  (`plugin/crew/hooks/scripts/kimi_probe.py:780`) must find the asked-for alias and model in the run's session
+  (`plugin/crew/hooks/scripts/kimi_probe.py:782`) must find the asked-for alias and model in the run's session
   log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client
   requested, not what the server used, so a server-side substitution cannot be detected.
 - **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:251`) takes
