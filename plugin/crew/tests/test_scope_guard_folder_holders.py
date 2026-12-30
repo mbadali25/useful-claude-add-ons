@@ -115,6 +115,32 @@ PS_REFUSED = {
     "item-method": f"(Get-Item $HOME\\{_DOT}).Delete($true)",
     "robocopy-mirror": f"robocopy C:\\empty $HOME\\{_DOT} /MIR",
     "inner-shell": f"pwsh -Command \"Remove-Item -Recurse $HOME\\{_DOT}\"",
+    "assigned-null": f"$null = Remove-Item $HOME\\{_DOT} -Recurse -Force",
+    "assigned-short": f"$null = ri -r -fo ~\\{_DOT}",
+    "assigned-no-space": f"$null=Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-half-space": f"$out =Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-chain": f"$a = $b = Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-append": f"$out += Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-typed": f"[object]$out = Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-typed-apart": f"[object[]] $out = Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-call": f"$null = & Remove-Item $HOME\\{_DOT} -Recurse",
+    "assigned-in-block": f"if ($true) {{ $null = Remove-Item $HOME\\{_DOT} -Recurse }}",
+    "assigned-in-each": f"gci $HOME\\{_DOT} | % {{ $null = Remove-Item $_ -Recurse }}",
+    "assigned-in-each-tight": f"gci $HOME\\{_DOT} | % {{$null=Remove-Item $_ -Recurse}}",
+    "assigned-over-itself": f"$d = \"$HOME\\{_DOT}\"; $d = Remove-Item $d -Recurse",
+    "added-tight": f"$x = $HOME+\"\\{_DOT}\"; Remove-Item $x -Recurse",
+    "added-tight-all": f"$x=$HOME+'\\{_DOT}'; Remove-Item $x -Recurse",
+    "added-half": f"$x = $HOME +\"\\{_DOT}\"; Remove-Item $x -Recurse",
+    "added-empty": f"$x = $HOME + \"\\{_DOT}\" + $null; Remove-Item $x -Recurse",
+    "typed-value": f"[string]$x = $HOME + \"\\{_DOT}\"; Remove-Item $x -Recurse",
+    "typed-value-apart": f"[string] $x = \"$HOME\\{_DOT}\"; Remove-Item $x -Recurse",
+    "typed-value-tight": f"[System.String]$x=\"$HOME\\{_DOT}\"; Remove-Item $x -Recurse",
+    "kept-many-targets": f"$d = \"$HOME\\{_DOT}\"; $e, $d = 1, $d; Remove-Item $d -Recurse",
+    "kept-tight-block": f"$d = \"$HOME\\{_DOT}\"; if ($false) {{$d = \"build\"}}; Remove-Item $d -Recurse",
+    "kept-tight-block-typed": f"$d = \"$HOME\\{_DOT}\"; if ($false) {{[string]$d = \"build\"}}; Remove-Item $d -r",
+    "kept-parameter": f"$d = \"$HOME\\{_DOT}\"; function f([string]$d = \"build\") {{ }}; Remove-Item $d -Recurse",
+    "kept-typed": f"$d = \"$HOME\\{_DOT}\"; [string] $d = \"build\"; Remove-Item $d -Recurse",
+    "kept-inner-shell": f"$d = \"$HOME\"; $x = pwsh -c '$d = 1'; cd $d; Remove-Item {_DOT} -Recurse",
 }
 
 ALLOWED = {
@@ -166,6 +192,28 @@ PS_ALLOWED = {
     "find-searching": f"find {_U} -type f -exec grep -c mv {{}} +",
     "message": f"Write-Output 'Remove-Item -Recurse $HOME\\{_DOT}'",
     "dotnet-other": "[IO.Directory]::Delete(\".\\build\", $true)",
+    "assigned-build": "$null = Remove-Item .\\build -Recurse -Force",
+    "assigned-cache": f"$null = Remove-Item $HOME\\{_DOT}\\cache -Recurse",
+    "assigned-new-folder": f"$null = New-Item -ItemType Directory -Force $HOME\\{_DOT}\\cache",
+    "assigned-listing": f"[object[]]$files = Get-ChildItem $HOME\\{_DOT}",
+    "assigned-double-quoted": f"$note = \"Remove-Item -Recurse $HOME\\{_DOT}\"",
+    "assigned-single-quoted": f"$note='Remove-Item -Recurse $HOME\\{_DOT}'",
+    "typed-quoted": f"[string]$note = 'ri -r ~\\{_DOT}'",
+    "assigned-variable": "$a = $b; $n += 1; $ok = $x -eq 'mv'",
+    "assigned-in-each-read": f"gci $HOME\\{_DOT} | % {{ $n = $_.Length }}",
+    "compared-in-each": f"gci $HOME\\{_DOT} | % {{ $_.Name -eq 'mv' }}",
+    "added-subfolder": f"$x = $HOME+\"\\{_DOT}\\cache\"; Remove-Item $x -Recurse",
+    "added-empty-subfolder": f"$x = $HOME + \"\\{_DOT}\\cache\" + $null; Remove-Item $x -Recurse",
+    "added-sibling": f"$x=$HOME+\"{_DOT}\"; Remove-Item $x -Recurse",
+    "plus-in-name": "$x = \"$HOME\\a+b\"; Remove-Item $x -Recurse",
+    "typed-subfolder": f"[string]$x = \"$HOME\\{_DOT}\\cache\"; Remove-Item $x -Recurse",
+    "reassigned": f"$d = \"$HOME\\{_DOT}\"; $d = \"build\"; Remove-Item $d -Recurse",
+    "reassigned-tight": f"$d=\"$HOME\\{_DOT}\"; $d=\"$HOME\\{_DOT}\\cache\"; Remove-Item $d -Recurse",
+    "word-in-each": f"gci $HOME\\{_DOT} | % {{ $x = \"move\" }}",
+    "word-in-each-short": f"gci $HOME\\{_DOT} | % {{ $x = \"del\" }}",
+    "word-in-each-tight": f"gci $HOME\\{_DOT} | % {{$x=\"del\"}}",
+    "word-in-each-half": f"gci $HOME\\{_DOT} | % {{ $x =\"move\" }}",
+    "word-in-each-typed": f"gci $HOME\\{_DOT} | % {{ [string]$x = 'ri' }}",
 }
 
 # Another rule already refuses these; the reader for holding folders must not be what does.
@@ -179,6 +227,7 @@ OTHER_RULES = {
 }
 
 PS_OTHER_RULES = {
+    "compared-string": f"$same = \"move\" -eq \"$HOME\\{_DOT}\"",
     "filtered": f"Remove-Item $HOME\\{_DOT}\\* -Recurse -Include *.log",
     "excluded": f"Remove-Item $HOME\\{_DOT}\\* -Recurse -Exclude {_S}",
     "move-into": f"Move-Item notes.md $HOME\\{_DOT}\\",
@@ -217,6 +266,11 @@ def test_the_folder_reader_adds_nothing_to_other_rules(tool, name, tmp_path):
     assert _reader_alone(command, _project(tmp_path), tool) is None
 
 
+def test_a_folder_change_on_an_assignment_line_keeps_the_folder(tmp_path):
+    command = f"$null = Set-Location work; Remove-Item {_DOT} -Recurse"
+    assert refusal(command, tmp_path / "home", "PowerShell")
+
+
 @pytest.mark.parametrize("command", (f"rm -rf {_DOT}", "rm -rf .", "rm -rf ..", "find . -delete"))
 def test_the_same_words_inside_the_home_folder_are_refused(command, tmp_path):
     cwd = tmp_path / "home"
@@ -247,9 +301,23 @@ def test_the_full_path_is_refused_in_both_shells(tmp_path):
     "find " + "~ " * 30_000 + "-delete",
     "(gi " + " " * 100_000 + "rm",
     "rsync " + "--exclude a " * 20_000 + "--delete " + "b " * 20_000 + "c",
+    "$a=" * 60_000 + "rm x",
+    "$a = " * 40_000 + "rm x",
+    "[a]" * 60_000 + "$a=rm x",
+    "[a] " * 40_000 + "$a = rm x",
+    "{" * 100_000 + "$a=rm x",
+    "$" + "a" * 200_000 + "; rm x",
+    "[" + "a." * 100_000 + " rm x",
+    "$x = a" + "+a" * 100_000 + "; rm $x",
+    "$x = " + "'" + " + a" * 40_000 + "; rm $x",
+    "$a=" * 20_000 + "a" * 100_000 + "; rm x",
+    "[a]$a=x; " * 5_000 + "rm $a",
+    "".join(f"$v{n}=x; " for n in range(5_000)) + "rm " + "$v1" * 2_000,
 ), ids=("long-word", "many-stars", "many-parts", "many-ups", "many-words", "long-flag", "many-commands",
         "many-parens", "dotnet-spaces", "join-spaces", "many-variables", "growing-variable", "many-starts",
-        "item-spaces", "many-excludes"))
+        "item-spaces", "many-excludes", "chain-tight", "chain-apart", "casts-tight", "casts-apart", "many-braces",
+        "long-name", "open-cast", "many-plus", "open-quote-plus", "chain-long-value", "many-assignments",
+        "many-names"))
 @pytest.mark.parametrize("tool", ("Bash", "PowerShell"))
 def test_long_and_repeated_input_is_judged_quickly(command, tool, tmp_path):
     start = time.monotonic()

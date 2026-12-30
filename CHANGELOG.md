@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
+- crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
 - crew 2.0.162: re-bump only - main took 2.0.163 and open PR #1077 holds 2.0.164, so this ships as 2.0.165 (CLDDEV-396)
 - crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.170
@@ -60,14 +62,21 @@ read entries under any `## [` heading.
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+- crew 2.0.171: re-bump only - main took 2.0.172, so this ships as 2.0.173 (CLDDEV-397)
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
+- crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
+
+### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
+
+- The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
 
 ### `crew 2.0.174`: sabotage checks ready for the auto-clear port (CLDDEV-335)
 
 - **Summary.** Test tables are prepared for moving auto-clear to Python; crew behaves as before.
 - The six sabotage mutations that match `auto-clear.sh`'s lines move into `tests/sabotage_ported.py`: unchanged while
   `crew_auto_clear.py` does not exist, aimed at that module once it does.
+
 
 ### `crew 2.0.172`: the context watcher runs in Python (CLDDEV-335)
 
