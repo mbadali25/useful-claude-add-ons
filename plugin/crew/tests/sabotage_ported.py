@@ -22,12 +22,19 @@ WHAT THE PORT HAS TO PROVIDE:
   `sabotage_resume.py` still anchors on in `handoff-write.sh`;
 - the two no-python tests the `after` shell mutations name.
 
-THE CONTEXT WATCHER. The eight `WATCH_*` and `SENDER_STDOUT` entries below follow
+THE CONTEXT WATCHER. The eight `WATCH_*` entries below follow
 `context-watch.sh` to `crew_context_watch.py` the same way, and the port has to
 provide that module with each `after` anchor exactly once. It has no shell
 mutation: with no python, auto-clear.sh stands down, so the markers and the
-handover have no shell behaviour left to hold. The python route opens no fd 3,
-so once ported the sender mutation drops every redirect instead.
+handover have no shell behaviour left to hold.
+
+THE SENDER. `SENDER_STDOUT` and the five `CLEAR_*` entries follow `auto-clear.sh`
+to `crew_auto_clear.py`. The port has to provide that module with each `after`
+anchor exactly once (the two gate entries share one), still writing its detached
+sender as a script whose delay line is `f"sleep {delay}\\n"`, and starting it from
+one place. `auto-clear.sh` must keep no `.crew/` gate of its own, or the gate
+mutations are never reached. It has no shell mutation: with no python nothing is
+checked, and nothing checked never clears.
 """
 import os
 
@@ -40,6 +47,7 @@ WRITE_PY = os.path.join(SCRIPTS, "crew_handoff_write.py")
 WATCH_SH = os.path.join(SCRIPTS, "context-watch.sh")
 CLEAR_SH = os.path.join(SCRIPTS, "auto-clear.sh")
 WATCH_PY = os.path.join(SCRIPTS, "crew_context_watch.py")
+CLEAR_PY = os.path.join(SCRIPTS, "crew_auto_clear.py")
 _CYCLE = "tests/test_auto_cycle.py::"
 _HOOK = "tests/test_crew_resume_hook.py::"
 _OFF = "  # pylint: disable=using-constant-test\n"
@@ -174,15 +182,102 @@ WATCH_COMPACTION = Port(
       "stale-stale-reading-before-compaction-sh]"),))
 
 SENDER_STDOUT = Port(
-    WATCH_PY,
-    ("auto-clear.sh's detached sender inherits fd 3 again", CLEAR_SH,
+    CLEAR_PY,
+    ("auto-clear.sh's detached sender keeps the hook's stdout", CLEAR_SH,
      'setsid bash "$send_script" 3>&- >/dev/null 2>&1 &',
-     'setsid bash "$send_script" >/dev/null 2>&1 &',
+     'setsid bash "$send_script" &',
      _CYCLE + "test_context_watch_stdout_reaches_eof_promptly_even_with_a_long_delay"),
-    (("auto-clear.sh's detached sender keeps the hook's stdout", CLEAR_SH,
-      'setsid bash "$send_script" 3>&- >/dev/null 2>&1 &',
-      'setsid bash "$send_script" &',
+    (("auto-clear's detached sender keeps the hook's stdout", CLEAR_PY,
+      "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True",
+      "start_new_session=True",
       _CYCLE + "test_context_watch_stdout_reaches_eof_promptly_even_with_a_long_delay"),))
+
+_CLEAR = "tests/test_auto_clear.py::"
+_NO_CONFIG = _CLEAR + "test_a_crew_directory_with_no_config_json_arms_and_reaches_the_session_check_sh"
+_NO_CREW = _CLEAR + "test_no_crew_directory_at_all_stays_silent_and_creates_nothing_sh"
+_PY_GATE = '    if not os.path.isdir(".crew"):\n        return 0\n'
+
+# The `.crew/` directory gate (crew 1.0 F4): a `.crew/` with no config.json must ARM.
+CLEAR_GATE = Port(
+    CLEAR_PY,
+    ("auto-clear.sh's .crew/ directory gate reverts to the old config.json check", CLEAR_SH,
+     "[ -d .crew ] || exit 0\nLOG=\".crew/.autoclear.log\"\n",
+     "[ -f .crew/config.json ] || exit 0\nLOG=\".crew/.autoclear.log\"\n",
+     _NO_CONFIG),
+    (("auto-clear's .crew/ directory gate reverts to the old config.json check", CLEAR_PY,
+      _PY_GATE,
+      '    if not os.path.isfile(".crew/config.json"):\n        return 0\n',
+      _NO_CONFIG),))
+
+# A repo with no `.crew/` must never get one. In shell the gate has to go with the
+# mkdir, or the mkdir is dead code; in python one edit does both.
+CLEAR_NEVER_CREATE = Port(
+    CLEAR_PY,
+    ("auto-clear.sh's directory gate is gone and note() creates .crew/ again", CLEAR_SH,
+     "[ -d .crew ] || exit 0\n"
+     "LOG=\".crew/.autoclear.log\"\n"
+     "\n"
+     "note() {  # one line to the log and to stderr; the log is the one anybody reads\n"
+     "  # `.crew/` is guaranteed to exist by the gate above, which runs before this\n"
+     "  # function is ever called -- no mkdir needed, and none may run here: a\n"
+     "  # repo with no `.crew/` must never get one created as a side effect.\n"
+     "  printf",
+     "LOG=\".crew/.autoclear.log\"\n"
+     "\n"
+     "note() {  # one line to the log and to stderr; the log is the one anybody reads\n"
+     "  mkdir -p .crew 2>/dev/null\n"
+     "  printf",
+     _NO_CREW),
+    (("auto-clear's directory gate is gone and it creates .crew/ again", CLEAR_PY,
+      _PY_GATE,
+      '    os.makedirs(".crew", exist_ok=True)\n',
+      _NO_CREW),))
+
+_NOTIFY_DELAY = _CYCLE + "test_notify_dry_run_never_reports_a_delay_number[sh]"
+
+CLEAR_NOTIFY_DELAY = Port(
+    CLEAR_PY,
+    ("auto-clear.sh's notify dry-run echoes the configured delay again", CLEAR_SH,
+     '  [ "$RESOLVED" = "notify" ] && DELAY_LINE="delay: n/a (notify sends no keystroke)"\n',
+     "",
+     _NOTIFY_DELAY),
+    (("auto-clear's notify dry-run echoes the configured delay again", CLEAR_PY,
+      'delay_line = "delay: n/a (notify sends no keystroke)"\n',
+      'delay_line = delay_line\n',
+      _NOTIFY_DELAY),))
+
+_SENDER_SLEEP = _CYCLE + "test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[9]"
+
+CLEAR_SENDER_SLEEP = Port(
+    CLEAR_PY,
+    ("auto-clear.sh's detached sender hardcodes its own sleep again", CLEAR_SH,
+     'echo "sleep $DELAY"\n',
+     'echo "sleep 3"\n',
+     _SENDER_SLEEP),
+    (("auto-clear's detached sender hardcodes its own sleep again", CLEAR_PY,
+      'f"sleep {delay}\\n"',
+      '"sleep 3\\n"',
+      _SENDER_SLEEP),))
+
+_NO_TARGET = _CYCLE + "test_notifys_dry_run_plan_has_no_target_line[sh]"
+
+CLEAR_TARGET_LINE = Port(
+    CLEAR_PY,
+    ("auto-clear.sh prints an empty target line for notify again", CLEAR_SH,
+     '  if [ -n "$LABEL" ]; then\n'
+     "    printf 'autoclear: would send\\n  method: %s\\n  target: %s\\n  command: %s\\n  %s\\n' \\\n"
+     '      "$RESOLVED" "$LABEL" "$COMMAND" "$DELAY_LINE"\n'
+     "  else\n"
+     "    printf 'autoclear: would send\\n  method: %s\\n  command: %s\\n  %s\\n' \\\n"
+     '      "$RESOLVED" "$COMMAND" "$DELAY_LINE"\n'
+     "  fi\n",
+     "  printf 'autoclear: would send\\n  method: %s\\n  target: %s\\n  command: %s\\n  %s\\n' \\\n"
+     '    "$RESOLVED" "$LABEL" "$COMMAND" "$DELAY_LINE"\n',
+     _NO_TARGET),
+    (("auto-clear prints an empty target line for notify again", CLEAR_PY,
+      '    if label:\n',
+      '    if True:' + _OFF,
+      _NO_TARGET),))
 
 WATCH_NOTIFY = Port(
     WATCH_PY,
@@ -221,4 +316,9 @@ PORTS = (READ_RESET, WRITE_RECORD, WRITE_GATE,
          WATCH_ESTIMATE,
          WATCH_COMPACTION,
          SENDER_STDOUT,
-         WATCH_NOTIFY)
+         WATCH_NOTIFY,
+         CLEAR_GATE,
+         CLEAR_NEVER_CREATE,
+         CLEAR_NOTIFY_DELAY,
+         CLEAR_SENDER_SLEEP,
+         CLEAR_TARGET_LINE)
