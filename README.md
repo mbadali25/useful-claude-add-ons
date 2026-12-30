@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.245**: Tests for the Python gate before the PowerShell one is removed. No behaviour change; new tests show the Python promote gate reads UTF-8 and non-ASCII paths on a Windows console.
 - **crew 2.0.244**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
-- **crew 2.0.243**: Auto-resume starts its sender without a shell. On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

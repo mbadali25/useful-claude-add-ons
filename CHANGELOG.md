@@ -78,6 +78,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### `crew 2.0.245`: tests for the Python gate before the PowerShell one is removed (CLDDEV-334)
+
+- **Summary.** No behaviour change; new tests show the Python promote gate reads UTF-8 and non-ASCII paths on a Windows console.
+- Tests only: the three UTF-8 console cases and a non-ASCII deploy, through the gate, the dispatcher and `promote-gate.sh`; a lane below an accented folder on a Latin-1 console; one sabotage row. Docs: none - no behaviour, config or command changed.
+
 ### Changed - crew 2.0.244: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.

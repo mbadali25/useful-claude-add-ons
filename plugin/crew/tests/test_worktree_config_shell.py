@@ -22,6 +22,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
@@ -422,6 +423,39 @@ def test_incident_stand_down_false_is_inherited(tmp_path, flavour, lane_cfg, act
     else:
         stood_down = _incident_active_sh(wt) if flavour == "sh" else _promote_ps1(wt)
     assert stood_down is active
+
+
+# Run by a child that owns a private console, so no shared one changes.
+_LATIN1_CONSOLE = (
+    "import ctypes, subprocess, sys; k = ctypes.windll.kernel32; "
+    "assert k.SetConsoleCP(28591) and k.SetConsoleOutputCP(28591); "
+    "sys.exit(subprocess.run(sys.argv[1:], check=False).returncode)")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs a Windows console")
+@pytest.mark.parametrize("route", ["python-route",
+                                   pytest.param("wrapper", marks=[needs_bash, pytest.mark.slow])])
+def test_the_gate_reads_a_non_ascii_lane_path_on_a_latin1_console(tmp_path, route):
+    """git prints paths as UTF-8. A lane below `Jos\u00e9` still finds its main
+    checkout, whose `standDown: false` keeps an open incident from standing the
+    gate down (CLDDEV-334)."""
+    base = tmp_path / "Jos\u00e9"
+    base.mkdir()
+    wt = _incident_lane(base, None)
+    argv = (crew_fixtures.python_gate_argv(SCRIPTS) if route == "python-route"
+            else [_BASH, _posix(os.path.join(SCRIPTS, "promote-gate.sh"))])
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(wt), OS="Windows_NT")
+    for name in ("PYTHONUTF8", "PYTHONIOENCODING"):
+        env.pop(name, None)
+    proc = subprocess.run(
+        [sys.executable, "-c", _LATIN1_CONSOLE, *argv],
+        input=json.dumps({"tool_name": "PowerShell",
+                          "tool_input": {"command": "./deploy.sh prod"}}).encode("utf-8"),
+        cwd=str(wt), env=env, capture_output=True, check=False, timeout=120,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    err = proc.stderr.decode("utf-8", "replace")
+    assert proc.returncode == 2, err
+    assert "PROMOTION BLOCKED" in err, err
 
 
 # --- auto-clear.sh's repo veto -----------------------------------------------------------
