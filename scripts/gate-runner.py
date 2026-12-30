@@ -287,6 +287,7 @@ TABLE = (
          ci=(("marketplace.yml", "python3 scripts/check-changelog.py"),)),
     _py_suite("check-changelog-suite", "scripts/_test/check-changelog.py"),
     _py_suite("ci-timings-suite", "scripts/_test/ci-timings.py"),
+    _py_suite("preflight-suite", "scripts/_test/preflight.py", timeout=600),
     # CLDDEV-166: local-only until marketplace.yml runs it (no ci= pin, so --check-ci
     # does not demand a workflow line; table steps CI does not run are allowed).
     Step("next-free-version-suite", "cheap", (PY, "scripts/_test/next-free-version.py")),

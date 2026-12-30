@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Suite for scripts/preflight.py.
+
+Every case works in a throwaway repository under a temp directory. That repository holds
+the real gate-runner.py, ci-select.py, check-test-skips.py and gate-venv.py beside stub
+checks, so a run is real but takes seconds. WSL is never started: the cases that need a
+second platform replace the one function that finds it. Nothing is installed.
+
+Needs pytest and pytest-xdist, as the gate runner's pytest steps do; without them the
+suite exits 77 (NOT VERIFIED).
+
+Run: python3 scripts/_test/preflight.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.dirname(HERE)
+COPIED = ("gate-runner.py", "ci-select.py", "check-test-skips.py", "gate-venv.py")
+# Each stub check fails when its own file name is listed in fail.txt.
+STUB = ("import os, sys\n"
+        "sys.exit(1 if os.path.basename(__file__) in open('fail.txt').read().split() else 0)\n")
+STUBS = ("scripts/check-marketplace.py", "scripts/check-changelog.py", "scripts/check-crew-docs.py",
+         "scripts/check_instructions.py", "scripts/sync-updates.py", "scripts/check-tooling-pr.py",
+         "scripts/run-pylint.py", "scripts/_test/tool.py", "docs/guides/crew/src/build.py",
+         "docs/guides/crew/src/config_reference.py", "plugin/crew/hooks/scripts/crew_standards.py",
+         "plugin/crew/hooks/scripts/crew_instructions.py")
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("preflight", os.path.join(SCRIPTS, "preflight.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+preflight = load()
+
+
+def git(cwd: str, *args: str) -> str:
+    done = subprocess.run(["git", "-C", cwd, *args], capture_output=True, encoding="utf-8",
+                          check=False, stdin=subprocess.DEVNULL)
+    if done.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {done.stderr}")
+    return done.stdout.strip()
+
+
+def write(root: str, path: str, text: str) -> None:
+    full = os.path.join(root, path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+class Repo:
+    """`work`, on branch `feat`, one commit ahead of its origin's main."""
+
+    def __init__(self, tmp: str):
+        self.origin, self.work = os.path.join(tmp, "origin.git"), os.path.join(tmp, "work")
+        git(tmp, "init", "-q", "--bare", "-b", "main", self.origin)
+        git(tmp, "init", "-q", "-b", "main", self.work)
+        git(self.work, "remote", "add", "origin", self.origin)
+        for name in COPIED:
+            os.makedirs(os.path.join(self.work, "scripts"), exist_ok=True)
+            shutil.copy(os.path.join(SCRIPTS, name), os.path.join(self.work, "scripts", name))
+        for path in STUBS:
+            write(self.work, path, STUB)
+        for path in preflight.WHOLE_TREE:
+            write(self.work, path, "def test_ok():\n    pass\n")
+        write(self.work, "plugin/crew/tests/test_sendkeys_structural_gate.py",
+              "def test_ok():\n    pass\n")
+        write(self.work, "plugin/gizmoduck/pytest.ini", "[pytest]\n")
+        write(self.work, "scripts/baselines/windows-skips.json", json.dumps(
+            {"sets": {name: [] for name in ("default", "slow", "wallclock")}}))
+        write(self.work, ".crew/verify.json", json.dumps({"rules": [
+            {"paths": ["scripts/tool.py"], "run": ["python3 scripts/_test/tool.py"]},
+            {"paths": ["plugin/crew/hooks/scripts/alpha.py"],
+             "run": ["python3 -m pytest plugin/crew/tests/test_mapped.py -q"]}]}))
+        write(self.work, "plugin/crew/tests/test_mapped.py", "def test_ok():\n    pass\n")
+        write(self.work, "fail.txt", "")
+        write(self.work, ".gitignore", ".work/\n__pycache__/\n")
+        write(self.work, "shared.txt", "base\n")
+        write(self.work, "ruff.toml", 'exclude = ["*"]\n')  # the stubs are not lint clean
+        self.commit("main")
+        git(self.work, "push", "-q", "origin", "main")
+        git(self.work, "checkout", "-q", "-b", "feat")
+
+    def commit(self, message: str) -> str:
+        git(self.work, "add", "-A")
+        git(self.work, "commit", "-q", "-m", message)
+        return git(self.work, "rev-parse", "HEAD")
+
+    def advance_main(self, path: str, text: str) -> str:
+        """One more commit on origin's main, which `work` has not fetched."""
+        other = self.work + "-other"
+        git(os.path.dirname(self.work), "clone", "-q", self.origin, other)
+        write(other, path, text)
+        git(other, "add", "-A")
+        git(other, "commit", "-q", "-m", "main moved")
+        git(other, "push", "-q", "origin", "main")
+        return git(other, "rev-parse", "HEAD")
+
+    def state(self) -> tuple:
+        return (git(self.work, "rev-parse", "HEAD"), git(self.work, "symbolic-ref", "HEAD"),
+                git(self.work, "status", "--porcelain"), git(self.work, "worktree", "list"),
+                git(self.work, "for-each-ref", "refs/heads"))
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        holder = self.enterContext(tempfile.TemporaryDirectory(
+            prefix="preflight-suite-", ignore_cleanup_errors=True))
+        self.tmp = os.path.join(holder, "tmp")
+        os.mkdir(self.tmp)
+        env = mock.patch.dict(os.environ, {**GIT_ENV, "HEAVY_RUN": "none", "CREW_GATE_VENV": "none"})
+        env.start()
+        self.addCleanup(env.stop)
+        # The throwaway checkouts go here, so a case can see that none is left.
+        temp = mock.patch.object(tempfile, "tempdir", self.tmp)
+        temp.start()
+        self.addCleanup(temp.stop)
+        self.repo = Repo(holder)
+
+    def run_it(self, *args: str, wsl=(None, "no wsl.exe on this machine")):
+        out = io.StringIO()
+        with mock.patch.object(preflight, "find_wsl", return_value=wsl), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = preflight.main(["--root", self.repo.work, *args])
+        path = os.path.join(self.repo.work, ".work", "preflight",
+                            git(self.repo.work, "rev-parse", "HEAD") + ".json")
+        result = None
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                result = json.load(fh)
+        return code, out.getvalue(), result
+
+    def host(self, result) -> dict:
+        leg = result["legs"][preflight.host_platform()]
+        return {step["name"]: step for step in leg["steps"]}
+
+
+class Runs(Case):
+    def test_clean_change_runs_and_reports_the_other_platform_as_not_run(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        before = self.repo.state()
+        code, out, result = self.run_it()
+        steps = self.host(result)
+        for name in ("check-marketplace", "check-changelog", "check-crew-docs", "check-instructions",
+                     "sync-updates", "rules-fresh", "standards-export", "suite-tool", "pytest-crew"):
+            self.assertEqual(steps[name]["state"], "PASS", (name, out))
+        other = preflight.other_platform()
+        self.assertEqual(result["legs"][other]["state"], "NOT RUN")
+        self.assertIn(f"{other}: NOT RUN", out)
+        self.assertEqual(result["overall"], "INCOMPLETE", out)
+        self.assertEqual(code, 3)
+        self.assertEqual(self.repo.state(), before)
+        self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_every_failing_check_is_reported_in_one_run(self):
+        write(self.repo.work, "fail.txt", "check-changelog.py crew_instructions.py tool.py")
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("broken")
+        code, out, result = self.run_it()
+        steps = self.host(result)
+        self.assertEqual(code, 1)
+        for name in ("check-changelog", "rules-fresh", "suite-tool"):
+            self.assertEqual(steps[name]["state"], "FAIL", out)
+        self.assertEqual(steps["check-marketplace"]["state"], "PASS")
+
+    def test_a_failing_changed_test_fails_the_run(self):
+        write(self.repo.work, "plugin/crew/tests/test_new.py", "def test_no():\n    assert False\n")
+        self.repo.commit("bad test")
+        code, out, result = self.run_it()
+        self.assertEqual(self.host(result)["pytest-crew"]["state"], "FAIL", out)
+        self.assertEqual(code, 1)
+
+    def test_it_tests_the_merge_with_a_main_that_moved(self):
+        """Green on the branch alone, red with main: only the merge shows it."""
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        moved = self.repo.advance_main("fail.txt", "tool.py")
+        code, out, result = self.run_it()
+        self.assertEqual(result["main"], moved)
+        self.assertEqual(self.host(result)["suite-tool"]["state"], "FAIL", out)
+        self.assertEqual(code, 1)
+
+    def test_a_conflict_with_main_fails_and_names_the_file(self):
+        write(self.repo.work, "shared.txt", "ours\n")
+        self.repo.commit("ours")
+        self.repo.advance_main("shared.txt", "theirs\n")
+        before = self.repo.state()
+        code, out, result = self.run_it()
+        self.assertEqual(code, 1)
+        self.assertIn("shared.txt", out)
+        self.assertEqual(self.host(result)["merge"]["state"], "FAIL")
+        self.assertEqual(self.repo.state(), before)
+
+    def test_a_failed_fetch_is_not_run_never_a_pass(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        git(self.repo.work, "remote", "set-url", "origin", os.path.join(self.tmp, "gone.git"))
+        code, out, result = self.run_it()
+        self.assertEqual(code, 3)
+        self.assertEqual(result["fetch"]["state"], "NOT RUN")
+        self.assertIn("fetch: NOT RUN", out)
+
+    def test_uncommitted_work_is_named_as_not_covered(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        write(self.repo.work, "scripts/tool.py", "x = 2\n")
+        _, out, result = self.run_it()
+        self.assertEqual(result["uncommitted"], ["scripts/tool.py"])
+        self.assertIn("NOT covered", out)
+
+    def test_nothing_ahead_of_main_is_refused(self):
+        code, out, _ = self.run_it()
+        self.assertEqual(code, 2)
+        self.assertIn("nothing", out)
+
+    def test_build_stage_defers_only_the_version_bump(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        for stage, wanted in (("build", True), ("land", False)):
+            _, out, result = self.run_it("--stage", stage)
+            argv = self.host(result)["check-marketplace"]["argv"]
+            self.assertEqual("--pending-bump" in argv, wanted, stage)
+            self.assertEqual("version bump is still owed" in out, wanted, stage)
+
+    def test_plan_runs_nothing(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        code, out, result = self.run_it("--plan")
+        self.assertEqual(code, 0)
+        self.assertIsNone(result)
+        self.assertIn("suite-tool", out)
+
+
+class KnownSkips(Case):
+    """The Windows comparison, on a JUnit a run wrote. The platform is an argument, so these
+    run everywhere."""
+
+    def junit(self, body: str) -> str:
+        out = os.path.join(self.tmp, "out")
+        write(out, "junit/crew-windows-core/junit.xml", f"<testsuites><testsuite>{body}</testsuite></testsuites>")
+        return out
+
+    SKIPPED = '<testcase classname="plugin.crew.tests.test_a" name="test_s"><skipped message="why"/></testcase>'
+
+    def test_an_unlisted_skip_fails(self):
+        step = preflight.known_skips(self.repo.work, self.junit(self.SKIPPED), "PASS")
+        self.assertEqual(step["state"], "FAIL")
+        self.assertIn("test_a::test_s", step["reason"])
+
+    def test_a_listed_skip_passes(self):
+        write(self.repo.work, "scripts/baselines/windows-skips.json", json.dumps({"sets": {
+            "default": [{"reason": "why", "tests": ["plugin.crew.tests.test_a::test_s"]}],
+            "slow": [], "wallclock": []}}))
+        step = preflight.known_skips(self.repo.work, self.junit(self.SKIPPED), "PASS")
+        self.assertEqual(step["state"], "PASS", step)
+
+    def test_no_test_result_is_not_a_pass(self):
+        for state in ("NOT RUN", "PASS"):
+            step = preflight.known_skips(self.repo.work, os.path.join(self.tmp, "none"), state)
+            self.assertNotEqual(step["state"], "PASS", state)
+
+
+class Selection(Case):
+    def pick(self, *paths: str) -> dict:
+        for path in paths:
+            if not os.path.exists(os.path.join(self.repo.work, path)):
+                write(self.repo.work, path, "")
+        return preflight.select_tests(self.repo.work, list(paths))
+
+    def test_changed_named_and_mapped_crew_tests(self):
+        write(self.repo.work, "plugin/crew/tests/test_alpha_more.py", "")
+        write(self.repo.work, "plugin/crew/tests/test_alphabet.py", "")
+        got = self.pick("plugin/crew/hooks/scripts/alpha.py", "plugin/crew/tests/test_changed.py")
+        for name in ("test_changed", "test_alpha_more", "test_mapped", "test_sabotage_harness"):
+            self.assertIn(f"plugin/crew/tests/{name}.py", got["crew"])
+        self.assertNotIn("plugin/crew/tests/test_alphabet.py", got["crew"])
+
+    def test_a_deleted_test_is_not_run(self):
+        got = preflight.select_tests(self.repo.work, ["plugin/crew/tests/test_gone.py"])
+        self.assertNotIn("plugin/crew/tests/test_gone.py", got["crew"])
+
+    def test_a_changed_script_suite_and_a_mapped_one(self):
+        write(self.repo.work, "scripts/_test/other.sh", "")
+        got = self.pick("scripts/_test/other.sh", "scripts/tool.py")
+        self.assertEqual(got["suites"], ["scripts/_test/other.sh", "scripts/_test/tool.py"])
+
+    def test_a_changed_component_runs_its_own_gate_runner_steps(self):
+        got = self.pick("skills/jira-manager/scripts/x.sh")
+        self.assertIn("jira-manager-jq-absence", got["steps"])
+
+    def test_a_changed_combined_component_runs_its_directory(self):
+        self.assertIn("skills/notify/tests/", self.pick("skills/notify/scripts/x.py")["dirs"])
+
+    def test_a_path_no_test_covers_is_listed(self):
+        self.assertIn("rust/odd.rs", self.pick("rust/odd.rs", "scripts/tool.py")["unmatched"])
+        self.assertNotIn("scripts/tool.py", self.pick("rust/odd.rs", "scripts/tool.py")["unmatched"])
+
+
+class Verdict(unittest.TestCase):
+    @staticmethod
+    def leg(*states: str) -> dict:
+        return {"state": preflight.leg_state([{"state": s} for s in states]), "tree": "t"}
+
+    def test_only_everything_run_and_green_is_a_pass(self):
+        ok = {"state": "PASS", "reason": ""}
+        table = ((("PASS",), ("PASS",), "PASS", 0), (("PASS",), ("NOT RUN",), "INCOMPLETE", 3),
+                 (("PASS", "NOT RUN"), ("PASS",), "INCOMPLETE", 3), (("PASS",), (), "INCOMPLETE", 3),
+                 (("PASS",), ("FAIL",), "FAIL", 1), (("NOT RUN", "FAIL"), ("PASS",), "FAIL", 1))
+        for windows, linux, overall, code in table:
+            legs = {"windows": self.leg(*windows), "linux": self.leg(*linux)}
+            self.assertEqual(preflight.verdict(ok, legs), (overall, code), (windows, linux))
+
+    def test_a_missing_leg_or_a_failed_fetch_is_never_a_pass(self):
+        ok, bad = {"state": "PASS"}, {"state": "NOT RUN"}
+        one = {"windows": self.leg("PASS")}
+        both = {**one, "linux": self.leg("PASS")}
+        self.assertEqual(preflight.verdict(ok, one)[0], "INCOMPLETE")
+        self.assertEqual(preflight.verdict(bad, both)[0], "INCOMPLETE")
+
+    def test_legs_that_tested_different_trees_are_never_a_pass(self):
+        legs = {"windows": self.leg("PASS"), "linux": {**self.leg("PASS"), "tree": "other"}}
+        self.assertEqual(preflight.verdict({"state": "PASS"}, legs)[0], "INCOMPLETE")
+
+
+class LinuxLeg(unittest.TestCase):
+    def test_wsl_that_dies_or_writes_nothing_is_not_run(self):
+        """The second platform's exit code alone never makes it a pass."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for argv in ([sys.executable, "-c", "raise SystemExit(0)"],
+                         [sys.executable, "-c", "raise SystemExit(9)"], [os.path.join(tmp, "absent")]):
+                leg = preflight.read_leg(argv, tmp, timeout=60)
+                self.assertEqual(leg["state"], "NOT RUN", argv)
+                self.assertTrue(leg["reason"])
+
+    def test_no_wsl_gives_a_reason(self):
+        with mock.patch.object(preflight.shutil, "which", return_value=None):
+            found, reason = preflight.find_wsl()
+        self.assertIsNone(found)
+        self.assertTrue(reason)
+
+
+def main() -> int:
+    missing = [m for m in ("pytest", "xdist") if importlib.util.find_spec(m) is None]
+    if missing:
+        print(f"preflight suite: {', '.join(missing)} not importable; NOT VERIFIED")
+        return 77
+    return 0 if unittest.main(argv=[sys.argv[0], *sys.argv[1:]], exit=False).result.wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
