@@ -148,15 +148,27 @@ LEFT = ["pwsh -c '(cp -r ./Users \\)'", 'pwsh -c "(cp -r ./Users \\)"', 'echo "$
         "find() { cp -r \"$@\"; }; find a \\( b", "find . \\( -name a \\); cp -r x \\( y"]
 
 
-# A `find` whose words the shell still has to work out may run something: its groups are left, so the verdict stands.
-UNFIXED = [head + "find . " + word + " cp -r ./Users {} + -o \\( -name b \\)" for head, word in (
+# A `find` with a word outside the plain list may run something: its groups are left, so the verdict stands.
+UNFIXED = [head + "find . " + word + " cp -r ./Users '{}' + -o \\( -name b \\)" for head, word in (
     ("x=-exec; ", "$x"), ("x=-exec; ", "\"$x\""), ("", "-e'x'ec"), ("", "-ex\"\"ec"), ("", "-e{x,}ec"),
-    ("", "-e?ec"), ("", "\"$@\""))]
+    ("", "-e?ec"), ("", "\"$@\""), ("", "-e\rxec"), ("", "\r-exec"), ("HOME=-exec; ", "~"),
+    ("PWD=-exec; ", "~+"), ("OLDPWD=-exec; ", "~-"), ("", "@(-exec)"), ("", "+(-exec)"), ("", "'-exec'"),
+    ("", "\"-execdir\""))]
+
+# A name `aws` that the line may give to another program, spelled so that no list of bad words would see it.
+SHADOWED = [head + "; aws x --query 'x[v,b.private]' $V" for head in (
+    "PA\rTH=/t", "ali\rAS aws=$PY", "ha{s,}h -p /t/x aws", "$E$F -p /t/x aws", "readonly ${h}H=/t",
+    ": ${A:=x}")]
 
 
 @pytest.mark.parametrize("command", UNFIXED)
-def test_a_find_with_a_word_to_work_out_is_blocked(command):
+def test_a_find_with_a_word_off_the_plain_list_is_blocked(command):
     assert scope_data.without_find_groups(command) == command
+    assert refusal("Bash", command) is not None
+
+
+@pytest.mark.parametrize("command", SHADOWED)
+def test_a_query_beside_a_word_off_the_plain_list_is_blocked(command):
     assert refusal("Bash", command) is not None
 
 
@@ -171,6 +183,10 @@ def test_the_groups_of_a_find_are_dropped():
 
 
 SLOW = [
+    ("Bash", "find . \\( -name a \\) \"" + "$abcdefgh" * 14 + "\" -print", "many-names-in-a-quoted-word"),
+    ("Bash", "find . \\( -name a \\) \"" + "$a/" * 2000 + "$", "many-slashes-in-a-quoted-word"),
+    ("Bash", "find . \\( -name a \\) " + "a" * 40000 + "~", "long-word"),
+    ("Bash", "A=aws; aws " + "a " * 20000 + "--query 'x'~", "many-aws-words"),
     ("PowerShell", "$a" + ".Properties[0]" * 4000 + "x $v", "long-property"),
     ("PowerShell", "$a.Properties[0] " * 4000 + "$v", "many-properties"),
     ("Bash", "x --query '" + "a.b[" * 8000 + " $q", "open-query"),

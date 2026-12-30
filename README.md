@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.177**: Three false trust refusals in the scope guard. The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
-- **crew 2.0.175**: The scope guard reads more of a PowerShell line that assigns a value. The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings.
+- **crew 2.0.180**: Three false trust refusals in the scope guard. The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
+- **crew 2.0.178**: Changes to flaky Windows CI tests. Tests only; nothing crew does on your machine changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

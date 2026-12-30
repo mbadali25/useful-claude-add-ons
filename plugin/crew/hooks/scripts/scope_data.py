@@ -1693,37 +1693,39 @@ def without_cmd_switches(text):
 
 
 # `find a \( -name b \)`: bash hands `find` the words `(` and `)`, and no `\` is a folder's separator. They are
-# dropped, so the line is judged as the same `find` without its groups. Only as whole words of a `find` with no
-# `-exec` or `-ok` spelled out; whatever could make this reading lose its place in the quotes leaves the text as it was.
-# So does a word of that `find` the shell has still to work out (`$x`, `-e'x'ec`, `-e?ec`): it may be `-exec`.
-_GROUP_TOKEN_RE = re.compile(
-    r"""(?P<quoted>'[^']*'|"(?:[^"\\$`]|\\.|\$(?!\())*")|(?P<group>(?<=[ \t])\\[()](?=\s|\Z))"""
-    r"""|[<>]&|&>|(?P<cut>[;|&\n])|(?P<unsure>['"`#\\]|\$['"]|<<)|(?P<loose>[$*?\[{])""",
-    re.DOTALL)
-# A quoted word of a `find` that is surely no action: whole, and without a `$`, or with plain names and a `/`.
-_FIXED_QUOTED_RE = re.compile(
-    r"""(?<![^ \t=])(?:'[^']*'|"[^"$]*"|"(?:\$\{?[A-Za-z_]\w*\}?|[\w. -])*/(?:\$\{?[A-Za-z_]\w*\}?|[\w./ -])*")"""
-    r"""(?=[\s;|&)]|\Z)""")
+# dropped, so the line is judged as the same `find` without its groups. Only where EVERY word of the text is on the
+# list below, so that no word is one the shell has still to work out, and no word begins a `-exec` or `-ok`. Anything
+# else (a carriage return, `~`, `$x`, a brace list, a wildcard, two quoted pieces in one word) leaves the text as it was.
+# Each form begins differently or ends at a mandatory `/`, so the text is read once.
+_FIND_WORD_RE = re.compile(
+    r"""(?P<blank>[ \t]+)|(?P<cut>&&|\|\||[;|&\n])"""
+    r"""|(?:(?P<group>\\[()])|(?P<word>2>&1|2>/dev/null|>/dev/null|[][{}!]|[\w./:=,+-]+"""
+    r"""|'[ !"#-&(-z|~]*'"""
+    r"""|"[ !#%-\[\]-_a-z|~]*\""""
+    r"""|"\$[A-Za-z_]\w*(?:/(?:\$[A-Za-z_]\w*|[\w.-]*))+\"))(?=[ \t\n;|&]|\Z)""", re.ASCII)
 _FIND_HEAD_RE = re.compile(r"[ \t]*(?:(?:do|then|else|\{|!)[ \t]+){0,4}(?:timeout[ \t]+[0-9]+[ \t]+)?find[ \t]")
-_FIND_OTHER_RE = re.compile(r"\(\s*\)|\b(?:function|alias)\b|[ \t]['\"]?-(?:exec|ok)")
 
 
 def without_find_groups(command):
     """The Bash text `command` without the `\\(` and `\\)` words of a plain `find`."""
-    if "\\(" not in command or _FIND_OTHER_RE.search(command):
+    if "\\(" not in command:
         return command
-    kept, done, head = [], 0, _FIND_HEAD_RE.match(command)
-    for hit in _GROUP_TOKEN_RE.finditer(command):
+    kept, done, at, head = [], 0, 0, _FIND_HEAD_RE.match(command)
+    while at < len(command):
+        hit = _FIND_WORD_RE.match(command, at)
+        if not hit:
+            return command
+        at = hit.end()
+        word = (hit["word"] or "").strip("\"'")
+        if word.startswith(("-exec", "-ok")) or word in ("function", "alias"):
+            return command
         if hit["cut"]:
-            head = _FIND_HEAD_RE.match(command, hit.end())
-        elif hit["unsure"] or hit["group"] and not head:
-            return command
-        elif head and hit.start() >= head.end() and (
-                hit["loose"] or hit["quoted"] and not _FIXED_QUOTED_RE.match(command, hit.start())):
-            return command
+            head = _FIND_HEAD_RE.match(command, at)
         elif hit["group"]:
+            if not head:
+                return command
             kept.append(command[done:hit.start()])
-            done = hit.end()
+            done = at
     return "".join(kept) + command[done:]
 
 
@@ -1743,27 +1745,55 @@ _PS_READS_RE = re.compile(
     r"""|(?:Get-(?:WinEvent|ChildItem|Item|Process|Service|CimInstance|AD(?:User|Group|Computer|Object))"""
     r"""|(?:Select|Sort|Group|Measure)-Object|Format-(?:Table|List)|Out-String|Write-Output)(?![\w.(:\\/-]))""",
     re.ASCII | re.IGNORECASE)
-# No `.py`, no `.p` that a bracket could end, and after a `]` only a dot or the end: `.[p]y` is a pattern.
-_QUERY_RE = re.compile(
-    r"""((?:\A|[;|\n]|&&|\|\||\$\()[ \t]*(?:aws(?:\.exe)?|"?\$(?P<name>[A-Za-z_]\w*)"?)[ \t]"""
-    r"""[^;|&\n`'"<>()#\\]*[ \t]--query )"""
-    r"""'(?![^'\n]*(?:\.p(?:y|[^a-z])|\][^.']))[\w.,: \[\]-]*'(?=[\s;|)]|\Z)""", re.ASCII | re.IGNORECASE)
-_AWS_SET = r"""(?:\A|[;\n])[ \t]*%s=(["']?)(?:[\w:/. ()-]*/Amazon/AWSCLIV2/)?aws(?:\.exe)?\1[ \t]*(?=[;\n])"""
-_BASH_OTHER_RE = re.compile(
-    r"""\(\s*\)|\\|`|<<|\$\{!|\w['"]+\w|(?<![^\s;&|(])\.[ \t]|\bexport[ \t]+["'$]|\balias\b(?!["'])"""
-    r"""|\b(?:function|eval|trap|command|ln|cp|mv|install|env|exec|source"""
-    r"""|read|readarray|mapfile|declare|typeset|local|printf|let|hash|enable|getopts|PATH|BASH_ENV)\b""")
+# The AWS relief reads the whole text as statements of this form and no other, one word at a time:
+#   X=<plain value>      X=$(<aws call>)      <aws call>
+# where X is one letter, and an `aws call` is `aws`, or a letter set once to the AWS CLI, then plain words, a single
+# letter's `$X`, and `--query '<plain text>'`. So no statement can give the name `aws` to another program.
+# No `.py` in a query, no `.p` that a bracket could end, and after a `]` only a dot or the end: `.[p]y` is a pattern.
+_AWS_WORD_RE = re.compile(
+    r"""(?P<blank>[ \t]+)|(?P<end>[;\n])|(?P<close>\))(?=[ \t]*(?:[;\n]|\Z))|(?P<open>[A-Za-z]=\$\()"""
+    r"""|(?:(?P<set>(?P<to>[A-Za-z])=(?P<value>'[\w :/.=-]*'|"[\w :/.()=-]*"|[\w:/.=-]+))(?=[ \t;\n]|\Z)"""
+    r"""|--query[ \t]+(?P<query>'(?![^'\n]*(?:\.p(?:y|[^a-z])|\][^.']))[\w.,: \[\]-]*')(?=[ \t;\n)]|\Z)"""
+    r"""|(?P<word>2>&1|\$[A-Za-z]|"\$[A-Za-z]"|[\w./:=,-]+)(?=[ \t;\n)]|\Z))""", re.ASCII | re.IGNORECASE)
+_AWS_CLI_RE = re.compile(
+    r"""(["']?)(?:(?:/c|C:)/Program Files/Amazon/AWSCLIV2/)?aws(?:\.exe)?\1""", re.ASCII)
 
 
-def _whole_lines(text):
-    """Does every quote of this Bash text close on its own line?"""
-    return not any(re.search("['\"]", re.sub(r"""'[^']*'|"[^"]*\"""", "", line)) for line in text.split("\n"))
-
-
-def _is_aws(name, text):
-    """Is the variable `name` set once in `text`, to the AWS CLI, and named nowhere else but where it is read?"""
-    return (len(re.findall(rf"(?<!\$)(?<!\$\{{)\b{name}\b", text)) == 1
-            and re.search(_AWS_SET % name, text) is not None)
+def _without_aws_queries(text):
+    """`text` with each query of the AWS CLI as a plain word, when all of it has the form above; else as it was."""
+    kept, done, at, names, clis = [], 0, 0, set(), set()
+    opened, state = False, "start"  # in `$(`; at a statement's start, in an aws call, or after an assignment
+    while at < len(text):
+        hit = _AWS_WORD_RE.match(text, at)
+        if not hit:
+            return text
+        at = hit.end()
+        if hit["blank"]:
+            continue
+        if hit["end"] and not opened:
+            state = "start"
+        elif hit["close"] and opened and state == "call":
+            opened, state = False, "set"
+        elif hit["open"] and state == "start" and not opened and hit["open"][0] not in names:
+            names.add(hit["open"][0])
+            opened = True
+        elif hit["set"] and state == "start" and not opened and hit["to"] not in names:
+            names.add(hit["to"])
+            if _AWS_CLI_RE.fullmatch(hit["value"]):
+                clis.add(hit["to"])
+            state = "set"
+        elif hit["query"] and state == "call":
+            kept.append(text[done:hit.start("query")] + "_")
+            done = at
+        elif hit["word"] and state == "call":
+            continue
+        elif hit["word"] and state == "start" and (
+                hit["word"] in ("aws", "aws.exe") or hit["word"].strip('"')[:1] == "$"
+                and hit["word"].strip('"')[1:] in clis):
+            state = "call"
+        else:
+            return text
+    return "".join(kept) + text[done:] if not opened else text
 
 
 def _only_reads(text):
@@ -1785,16 +1815,8 @@ def without_plain_members(text, tool):
         return text
     if tool == "PowerShell" and (".p" in text or ".P" in text) and _only_reads(text):
         return _MEMBER_RE.sub("_", text)
-    bare = text.replace("\\`", "")
-    if tool == "Bash" and "--query" in text and not _BASH_OTHER_RE.search(bare) and _whole_lines(bare):
-        known = {}
-
-        def plain(hit):
-            name = hit["name"]
-            if name and name not in known and len(known) < 8:
-                known[name] = _is_aws(name, text)
-            return hit[1] + "_" if not name or known.get(name) else hit[0]
-        return _QUERY_RE.sub(plain, text)
+    if tool == "Bash" and "--query" in text:
+        return _without_aws_queries(text)
     return text
 
 

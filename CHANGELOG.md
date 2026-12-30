@@ -46,14 +46,18 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.129: re-bump only - an earlier number on this branch, replaced by 2.0.177.
-- crew 2.0.132: re-bump only - an earlier number on this branch, replaced by 2.0.177.
+- crew 2.0.129: re-bump only - an earlier number on this branch, replaced by 2.0.180.
+- crew 2.0.177: re-bump only - an earlier number on this branch, replaced by 2.0.180.
+- crew 2.0.132: re-bump only - an earlier number on this branch, replaced by 2.0.180.
 
-### Fixed - crew 2.0.177: three false trust refusals in the scope guard
+### Fixed - crew 2.0.180: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
-- A PowerShell property such as `$_.Properties[0].Value` passes in a command made only of listed readers, and the single-quoted text after `--query` passes for `aws` or a variable set once to it.
-- The groups of a `find` without `-exec` or `-ok` are not the root folder, when none of its other words has still to be worked out by the shell.
+- A PowerShell property such as `$_.Properties[0].Value` passes in a command made only of listed readers.
+- The single-quoted text after `--query` passes when the whole command is only `aws` calls and one-letter
+  assignments, written with plain words.
+- The `\(` and `\)` of a `find` are not the root folder when every word of the command is a plain one and none
+  begins `-exec` or `-ok`. Any other word (`$x`, `~`, a brace, a wildcard) keeps the refusal as before.
 - Unchanged: text that mentions a copy and holds a lone `/`, such as a here-document of prose, is still refused. Write such a file with the Write or Edit tool. A copy into a folder taken from `GetFolderPath` is refused as before; name it with `$HOME`.
 
 - crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
@@ -76,6 +80,14 @@ read entries under any `## [` heading.
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
 - crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
+- crew 2.0.175: re-bump only - main took 2.0.175 (#1079), so CLDDEV-400 ships as 2.0.176
+- crew 2.0.176: re-bump only - open PR #1083 holds 2.0.177, so this ships as 2.0.178 (CLDDEV-400)
+
+### crew 2.0.178: changes to flaky Windows CI tests (CLDDEV-400)
+
+- **Summary.** Tests only; nothing crew does on your machine changes.
+- Two timing tests run in the serial `wallclock` set, the signal test waits up to 90 seconds for its helper to start, and the render test with an absolute directory holds the MSYS `/tmp` mount still while it runs. No assertion or product limit changed.
+- The kill test only gains step markers for diagnosis; its failure is not fixed, so CLDDEV-400 stays open.
 
 ### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
 
