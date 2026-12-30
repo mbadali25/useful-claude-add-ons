@@ -26,9 +26,7 @@ main's history. Only versions a branch newly sets are checked, so older history 
 each naming a marketplace entry without a version:
 
 ```markdown
-#- crew 2.0.191: re-bump only - test changes followed it, so 2.0.192 carries the entry
-
-### Fixed - crew: <title>
+#### Fixed - crew: <title>
 
 - **Summary.** <one sentence on what the change means for a user>
 ```
@@ -75,6 +73,7 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
+- crew 2.0.191: re-bump only - test changes followed it, so 2.0.192 carries the entry
 
 ### `crew 2.0.192`: the promote gate needs Python (CLDDEV-338)
 
