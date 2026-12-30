@@ -37,6 +37,13 @@ def _result(code=0, error=""):
 
 def _faked(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), env_extra=None, bash=FAKE_BASH):
     """One Windows dispatch with every child faked; returns (exit, calls, bash asks)."""
+    code, _, _, calls, asked = _faked_said(monkeypatch, tmp_path, event, decide, env_extra, bash)
+    return code, calls, asked
+
+
+def _faked_said(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), env_extra=None, bash=FAKE_BASH,
+                direct=None):
+    """`_faked` with what the dispatcher printed: (exit, stdout, stderr, calls, bash asks)."""
     calls, asked = [], []
     project = tmp_path / "project"
     (project / ".crew").mkdir(parents=True, exist_ok=True)
@@ -52,10 +59,10 @@ def _faked(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), env_ext
     monkeypatch.setattr(crew_hook, "run_child", child)
     env = {"CLAUDE_PROJECT_DIR": str(project), "MSYSTEM": "MINGW64", **(env_extra or {})}
     raw = json.dumps({"hook_event_name": event, "session_id": "s-1"}).encode()
-    code = crew_hook.dispatch(event, "claude", raw, crew_hook.now_ms() + 30000, env, str(project), windows=True,
-                              resolve_bash=resolver, resolve_pwsh=lambda: (None, ""),
-                              armed_fn=lambda _root: True)[0]
-    return code, calls, asked
+    code, out, err = crew_hook.dispatch(
+        event, "claude", raw, crew_hook.now_ms() + 30000, env, str(project), windows=True, resolve_bash=resolver,
+        resolve_pwsh=lambda: (None, ""), armed_fn=lambda _root: True, direct=direct)
+    return code, out.decode("utf-8"), err.decode("utf-8"), calls, asked
 
 
 def _named(calls, name):
@@ -74,10 +81,41 @@ def test_a_handoff_hook_on_windows_starts_its_module_as_its_wrapper_did(event, m
     assert call["cwd"] is None
 
 
-def test_a_compaction_on_windows_needs_no_git_bash(monkeypatch, tmp_path):
-    code, calls, asked = _faked(monkeypatch, tmp_path, "PreCompact", bash=None)
+def test_session_start_with_no_git_bash_runs_its_rows_and_still_warns(monkeypatch, tmp_path):
+    code, out, _, calls, asked = _faked_said(monkeypatch, tmp_path, "SessionStart", bash=None, direct=True)
 
-    assert code == 0 and asked == [] and len(calls) == 1
+    message = json.loads(out)["systemMessage"]
+    assert code == 0 and asked == [True] and "Git for Windows" in message and out.count("systemMessage") == 1
+    assert len(_named(calls, "crew_handoff_read.py")) == 1 and len(calls) == 3
+    assert [c for c in calls if any(str(a).endswith(".sh") for a in c["argv"])] == []
+
+
+def test_session_start_with_no_git_bash_keeps_what_the_handoff_reader_printed(monkeypatch, tmp_path):
+    def decide(argv):
+        said = _result()
+        if any(os.path.basename(str(a)) == "crew_handoff_read.py" for a in argv):
+            said["stdout"] = b"THE HANDOFF TEXT\n"
+        return said
+
+    out = _faked_said(monkeypatch, tmp_path, "SessionStart", decide, bash=None, direct=True)[1]
+
+    said = json.loads(out)
+    assert said["hookSpecificOutput"]["additionalContext"] == "THE HANDOFF TEXT"
+    assert "Git for Windows" in said["systemMessage"]
+
+
+def test_a_compaction_with_no_git_bash_writes_the_handoff_and_still_notes_it(monkeypatch, tmp_path):
+    code, out, err, calls, asked = _faked_said(monkeypatch, tmp_path, "PreCompact", bash=None, direct=True)
+
+    assert code == 0 and asked == [True] and out == "" and err.count("crew hooks need Git for Windows") == 1
+    assert len(calls) == 1 and len(_named(calls, "crew_handoff_write.py")) == 1
+
+
+@pytest.mark.parametrize("event", sorted(ROWS))
+def test_with_git_bash_the_direct_route_warns_of_nothing(event, monkeypatch, tmp_path):
+    code, out, err, _, _ = _faked_said(monkeypatch, tmp_path, event, direct=True)
+
+    assert (code, out, err) == (0, "", "")
 
 
 @pytest.mark.parametrize("event", sorted(ROWS))

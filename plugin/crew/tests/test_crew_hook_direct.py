@@ -174,8 +174,8 @@ def test_the_rows_with_no_direct_route_still_resolve_git_bash_up_front(monkeypat
     code, _, _, asked, _ = _dispatch(tmp_path, payload, event="Stop")
 
     assert code == 0 and asked == [True]
-    ran = [os.path.basename(c["argv"][1]) for c in spy.wrappers()]
-    assert "verify-gate.sh" in ran and "context-watch.sh" in ran
+    ran = sorted(os.path.basename(c["argv"][1]) for c in spy.wrappers())
+    assert ran == ["completion-audit.sh", "context-watch.sh", "verify-gate.sh"]
     assert all(c["argv"][0] == FAKE_BASH for c in spy.wrappers())
 
 

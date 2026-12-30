@@ -134,6 +134,10 @@ CREW_HOOK_MUTATIONS = (
      '"& \\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.ps1\\" Stop; exit $LASTEXITCODE", '
      '"timeout": 610}] }\n',
      _D + "test_hooks_json_registers_one_bash_launcher_per_event_and_no_powershell"),
+    ("direct handoff: a host with no Git Bash is no longer warned at SessionStart or PreCompact", HOOK,
+     "        if needs_bash or event in WARN_WITHOUT_BASH:\n",
+     "        if needs_bash:\n",
+     _DH + "test_a_compaction_with_no_git_bash_writes_the_handoff_and_still_notes_it"),
     ("the dispatcher resolves Git Bash up front for rows that run directly (the fan-out returns)", HOOK,
      '        needs_bash = any(argv[0].endswith(".sh") and not (direct and argv[0] in DIRECT) for _, argv in chosen)\n',
      '        needs_bash = any(argv[0].endswith(".sh") for _, argv in chosen)\n',

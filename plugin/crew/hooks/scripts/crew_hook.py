@@ -903,11 +903,12 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                 bash_state["done"] = True
             return bash_state["value"]
 
+    needs_bash, warning = False, None
     if windows:
         # A row with no direct route always needs Git Bash, so it is resolved up front and a missing one
         # refuses the event as before. A row that has one asks only if its direct run is not believed.
         needs_bash = any(argv[0].endswith(".sh") and not (direct and argv[0] in DIRECT) for _, argv in chosen)
-        if needs_bash:
+        if needs_bash or event in WARN_WITHOUT_BASH:
             path, reason = get_bash()
             if path is None:
                 bash, bash_problem = None, reason
@@ -924,6 +925,8 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         # unchecked; `_settle_stop_unknown` bounds the blocks. absent/broken, and every other event, refuse as before.
         if event == "Stop" and getattr(bash_problem, "kind", "absent") == "unknown" and armed_fn(root):
             stop_unknown = {"problem": bash_problem, "raw": raw, "state": stop_state}
+        elif not needs_bash and event in WARN_WITHOUT_BASH:
+            warning = _no_bash(event, bash_problem, root, armed_fn)  # every row can still run directly
         else:
             return _no_bash(event, bash_problem, root, armed_fn)
     elif windows and event == "Stop" and bash != "bash":
@@ -1035,8 +1038,9 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         thread.start()
     for thread in threads:
         thread.join()
-    return _settle(event, chosen, results, root, armed_fn, stop_unknown,
-                   notification=event == "UserPromptSubmit" and is_task_notification(payload))
+    outcome = _settle(event, chosen, results, root, armed_fn, stop_unknown,
+                      notification=event == "UserPromptSubmit" and is_task_notification(payload))
+    return outcome if warning is None else _with_warning(event, outcome, warning)
 
 
 def _no_bash_message(problem):
@@ -1055,6 +1059,18 @@ def _no_bash_message(problem):
         message = (f"crew hooks found Git Bash but it failed its self-test: {problem}. "
                    "Repair or reinstall Git for Windows.")
     return message
+
+
+# Their rows all have a direct route, yet they still ask for Git Bash on Windows: a host without it is warned
+# (a systemMessage at SessionStart, a stderr note before a compaction) while the rows run (CLDDEV-335).
+WARN_WITHOUT_BASH = ("SessionStart", "PreCompact")
+
+
+def _with_warning(event, outcome, warning):
+    """`outcome` (what the rows said) with `_no_bash`'s warning merged in; the rows' exit code stands."""
+    code, out, err = outcome
+    said = [{"exit": 0, "stdout": data.decode("utf-8", "replace"), "stderr": ""} for data in (out, warning[1])]
+    return code, merge(event, said)["stdout"].encode("utf-8"), err + warning[2]
 
 
 def _no_bash(event, problem, root, armed_fn):

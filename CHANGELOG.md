@@ -80,6 +80,8 @@ read entries under any `## [` heading.
 - `crew_hook.DIRECT` gains `handoff-read.sh` and `handoff-write.sh`, run with the wrapper's `-I -X utf8`. Only exit 0 is
   believed; anything else runs the `.sh`, which keeps its no-Python route. Linux, macOS and `CREW_HOOK_DIRECT=0` still run
   the wrappers. No registration changes and no script is deleted.
+- With no Git Bash on Windows the rows still run, and the warning stays: a `systemMessage` at session start and a stderr
+  note before a compaction.
 
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
