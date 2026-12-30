@@ -139,6 +139,7 @@ UNREADABLE = {
     "two-commands": f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}", "command": "ls"}}}}',
     "two-inputs": f'{{"tool_name": "Bash", {_INPUT}, "tool_input": {{"x": "ls"}}}}',
     "escaped-key": f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}", "comm\\u0061nd": "ls"}}}}',
+    "escaped-key-first": f'{{"tool_name": "Bash", "tool_input": {{"comm\\u0061nd": "ls", "command": "{WINGET}"}}}}',
     "in-another-field": f'{{"tool_name": "Bash", "tool_input": {{"command": "ls", "description": "{WINGET}"}}}}',
     "a-list": f'{{"tool_name": "Bash", "tool_input": {{"command": ["{WINGET}"]}}}}',
     "cut-short": f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}"',
@@ -175,6 +176,7 @@ def test_the_launcher_and_the_promote_gate_let_the_same_commands_through():
     blocks = []
     for name in ("crew-hook.sh", "_common.sh"):
         with open(os.path.join(h.SCRIPTS, name), encoding="utf-8") as handle:
-            blocks += [part.split("# END CREW_PY_INSTALL")[0] for part in handle.read().split("# BEGIN CREW_PY_INSTALL")[1:]]
+            parts = handle.read().split("# BEGIN CREW_PY_INSTALL")[1:]
+        blocks += [part.split("# END CREW_PY_INSTALL")[0] for part in parts]
 
     assert blocks and len(set(blocks)) == 1

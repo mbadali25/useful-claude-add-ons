@@ -261,7 +261,7 @@ CREW_HOOK_MUTATIONS = (
     ("the sh launcher refuses the command that installs python", SH,
      '&& crew_py_install_call "$payload"; then\n',
      '&& false; then\n',
-     _INSTALL + "test_a_command_that_installs_python_is_let_through[sh-Bash-winget install -e --id Python.Python.3.13]"),
+     _INSTALL + "test_a_command_that_installs_python_is_let_through[sh-Bash-brew install python3]"),
     ("the sh launcher reads the first of two command keys", SH,
      """    case "$_crew_pi_rest" in *"$_crew_pi_key"*) return 1 ;; esac\n""",
      "",
@@ -285,11 +285,11 @@ CREW_HOOK_MUTATIONS = (
     ("the ps1 launcher refuses the command that installs python", PS1,
      "(Test-CrewPythonInstall $stdinBytes)) { exit 0 }",
      "$false) { exit 0 }",
-     _INSTALL + "test_a_command_that_installs_python_is_let_through[ps1-Bash-winget install -e --id Python.Python.3.13]"),
+     _INSTALL + "test_a_command_that_installs_python_is_let_through[ps1-Bash-brew install python3]"),
     ("the ps1 launcher takes a key written with an escape", PS1,
      "\\s*:') { return $false }\n",
      "\\s*:') { }\n",
-     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[ps1-escaped-key]"),
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[ps1-escaped-key-first]"),
     # Review round (Kimi, 2026-10-20): the Codex rows must come from TABLE, and a matcher the no-python
     # path cannot judge must run its row.
     ("the Codex hook rows are a copy that leaves a TABLE row out", CI,
