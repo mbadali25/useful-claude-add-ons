@@ -131,6 +131,8 @@ def build_merge(source: str, head: str, main: str, dest: str) -> dict:
     merge commit (first parent main). It borrows `source`'s objects and writes only in `dest`.
     Returns the `merge` step."""
     git_out(os.path.dirname(dest), "init", "--quiet", "--template=", dest)
+    # LF, as CI checks out: Git for Windows' default would rewrite the generated files to CRLF.
+    git_out(dest, "config", "core.autocrlf", "false")
     info = os.path.join(dest, ".git", "objects", "info")
     os.makedirs(info, exist_ok=True)
     with open(os.path.join(info, "alternates"), "w", encoding="utf-8", newline="\n") as fh:
@@ -158,6 +160,7 @@ def throwaway():
     """A directory that is gone afterwards. git writes its objects read-only, which stops
     a delete on Windows, and a process that just ended can hold a file for a moment."""
     path = tempfile.mkdtemp(prefix="preflight-")
+    os.chmod(path, 0o755)  # a suite that drops root's privileges still reads the tree
     try:
         yield path
     finally:

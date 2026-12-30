@@ -82,7 +82,7 @@ and runs one tier or one slice of them; it is opt-in and not yet wired into the 
 ### Before a push: preflight
 
 `python3 scripts/preflight.py` runs the quick CI checks, pylint and ruff, and the tests your changed
-files can break, on HEAD merged with a freshly fetched `origin/main`. It works in a throwaway
+files can break, on HEAD merged with a freshly fetched main. It works in a throwaway
 checkout and leaves the branch alone. On Windows it also runs the tests on Linux through WSL.
 
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.

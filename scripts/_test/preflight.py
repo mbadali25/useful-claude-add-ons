@@ -123,8 +123,10 @@ class Repo:
 
 class Case(unittest.TestCase):
     def setUp(self):
-        holder = self.enterContext(tempfile.TemporaryDirectory(
-            prefix="preflight-suite-", ignore_cleanup_errors=True))
+        # pylint: disable-next=consider-using-with
+        temporary = tempfile.TemporaryDirectory(prefix="preflight-suite-", ignore_cleanup_errors=True)
+        self.addCleanup(temporary.cleanup)
+        holder = temporary.name
         self.tmp = os.path.join(holder, "tmp")
         os.mkdir(self.tmp)
         env = mock.patch.dict(os.environ, {**GIT_ENV, "HEAVY_RUN": "none", "CREW_GATE_VENV": "none"})
@@ -171,6 +173,24 @@ class Runs(Case):
         self.assertEqual(code, 3)
         self.assertEqual(self.repo.state(), before)
         self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_the_checkout_has_lf_whatever_git_is_configured_to_do(self):
+        """Git for Windows turns core.autocrlf on, and the generated-file checks need LF."""
+        write(self.repo.work, "scripts/_test/eol.py",
+              "import sys\nsys.exit(b'\\r' in open('shared.txt', 'rb').read())\n")
+        self.repo.commit("eol")
+        config = os.path.join(os.path.dirname(self.tmp), "gitconfig")
+        with open(config, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("[core]\n\tautocrlf = true\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": config}):
+            _, out, result = self.run_it()
+        self.assertEqual(self.host(result)["suite-eol"]["state"], "PASS", out)
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_another_user_can_read_the_checkout(self):
+        """Some suites drop root's privileges; mkdtemp's 0700 would hide the tree from them."""
+        with preflight.throwaway() as folder:
+            self.assertEqual(os.stat(folder).st_mode & 0o777, 0o755)
 
     def test_every_failing_check_is_reported_in_one_run(self):
         write(self.repo.work, "fail.txt", "check-changelog.py crew_instructions.py tool.py")
