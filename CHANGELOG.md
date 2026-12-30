@@ -67,6 +67,14 @@ read entries under any `## [` heading.
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
 - crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
 
+### `crew 2.0.176`: the auto-clear sender runs in Python (CLDDEV-335)
+
+- **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
+- `auto-clear.sh` stays the entry and reads the arguments; the `.crew/` gate, the plan, every refusal and both detached
+  senders are `crew_auto_clear.py`. With no python it does nothing, as before.
+- Known differences: python now starts in a repo with no `.crew/` when the script is run there (it still writes nothing);
+  lines it writes are UTF-8 with LF ends; `mktemp` and `setsid` are no longer needed.
+
 ### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
 
 - The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
