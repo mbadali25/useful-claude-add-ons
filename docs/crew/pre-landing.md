@@ -16,6 +16,25 @@ none: it declares the version of the `origin/main` it last merged, whatever its 
    add a `CHANGELOG.md` line naming the new version, refresh, commit, run the gate, review again if
    the receipt reads stale, then run `/crew:done`.
 
+`scripts/land-prep.py` does step 3's catch-up, bump, changelog line and refresh in one run, on the
+reviewed branch:
+
+```bash
+python3 scripts/land-prep.py            # dry run: works in a temporary clone, changes nothing
+python3 scripts/land-prep.py --apply    # moves the local branch to the prepared commits
+```
+
+It makes a merge commit of `origin/main` (never a rebase), then one landing commit. The number is one
+patch above main's, or the next one no open pull request or local worktree holds;
+`--set crew=2.1.0` chooses it. It resolves a conflict only in version numbers, added changelog entries
+and generated text, and stops, naming the files, on any other. It runs `check-marketplace.py`,
+`check-changelog.py`, `sync-updates.py --check` and the rules check, not the full gate, and it never
+pushes. The new head needs its own review and green CI.
+
+Keep the pull request a draft until then. A draft's Marketplace run passes the missing bump as pending;
+a ready pull request into `main` runs the full check, which fails without the bump, by design. Push the
+landing commit first, then mark it ready.
+
 Two checks would refuse an unbumped build branch. Each has a mode that says "owed at land" instead.
 
 ## check-marketplace.py --pending-bump (L-0511)
