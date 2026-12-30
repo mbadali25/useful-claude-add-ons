@@ -73,6 +73,20 @@ read entries under any `## [` heading.
 - crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
 - crew 2.0.175: re-bump only - main took 2.0.175 (#1079), so CLDDEV-400 ships as 2.0.176
 - crew 2.0.176: re-bump only - open PR #1083 holds 2.0.177, so this ships as 2.0.178 (CLDDEV-400)
+- crew 2.0.176: re-bump only - open PR #1082 holds 2.0.176, so this ships as 2.0.177 (CLDDEV-335)
+
+- crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
+
+- crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
+
+### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
+
+- **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
+- `auto-clear.sh` stays the entry and reads the arguments; the `.crew/` gate, the plan, every refusal and both detached
+  senders are `crew_auto_clear.py`. With no python it does nothing, as before.
+- Known differences: python now starts in a repo with no `.crew/` when the script is run there (it still writes nothing);
+  lines it writes are UTF-8 with LF ends; `mktemp` and `setsid` are no longer needed; bash's own extra line about a
+  log file it cannot write is no longer printed.
 
 ### crew 2.0.178: changes to flaky Windows CI tests (CLDDEV-400)
 

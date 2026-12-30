@@ -3420,4 +3420,4 @@ TRUST_MUTATIONS = (
      '        if not hit:\n            return _MEMBER_RE.sub("_", re.sub(r"--query [^;]*?(?= [$])", "--query _", text))\n        at = hit.end()\n        if hit["blank"]',
      _PLAIN_ + "test_a_query_beside_a_word_off_the_plain_list_is_blocked"),
 )
-TRUST_MUTATIONS +=__import__("sabotage_holders").HOLDER_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
