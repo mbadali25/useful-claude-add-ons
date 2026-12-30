@@ -42,15 +42,17 @@ def run(scripts, home, path, content, raw=None):
     return done.returncode, done.stderr.decode("utf-8", errors="replace")
 
 
-def sandbox(base, name, old, new):
-    """A copy of the scripts with one line of vault_guard.py mutated."""
+def sandbox(base, name, *edits):
+    """A copy of the scripts with each (old, new) applied to vault_guard.py."""
     out = base / name
     out.mkdir()
     for module in ("vault_guard.py", "obsidian_common.py"):
         shutil.copy(SCRIPTS / module, out / module)
     text = (out / "vault_guard.py").read_text(encoding="utf-8")
-    check(f"{name}: the sabotage target exists", old in text, repr(old))
-    (out / "vault_guard.py").write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+    for old, new in edits:
+        check(f"{name}: the sabotage target exists", old in text, repr(old))
+        text = text.replace(old, new)
+    (out / "vault_guard.py").write_text(text, encoding="utf-8", newline="\n")
     return out
 
 
@@ -72,8 +74,6 @@ def main():
 
         bad = note("bad.canvas", "{not json")
         good = note("good.canvas", '{"nodes":[],"edges":[]}')
-        # Valid JSON of the wrong shape: check_canvas raises on it.
-        crash = note("crash.canvas", "[]")
         # A title naming a character outside every Windows ANSI code page.
         title = note("t.md", "---\ntype: x\ntitle: \u4e2d\ncreated: 2020-01-01\n"
                              "updated: 2020-01-01\nstatus: a\ntags: [a]\n---\nbody\n")
@@ -96,21 +96,25 @@ def main():
                   "did not complete the check" in err and "NOT checked" in err, repr(err))
             check(f"{desc}: keeps the traceback", "Traceback" in err, repr(err))
 
-        stood_down("a crash inside a check", run(SCRIPTS, home, *crash))
-        broken = sandbox(base, "noimport", "", "")  # a copy; the sibling is what breaks
+        # A copy whose canvas check raises, run on an otherwise clean canvas.
+        planted = ('    nodes = data.get("nodes") or []\n',
+                   '    raise RuntimeError("planted")\n')
+        stood_down("a crash inside a check",
+                   run(sandbox(base, "raises", planted), home, *good))
+        broken = sandbox(base, "noimport")  # a copy; the sibling is what breaks
         (broken / "obsidian_common.py").write_text("raise ImportError('gone')\n", encoding="ascii")
         stood_down("a sibling module that cannot import", run(broken, home, *bad))
 
-        copy = sandbox(base, "uncontained", "sys.exit(run())", "sys.exit(main())")
+        copy = sandbox(base, "uncontained", planted, ("sys.exit(run())", "sys.exit(main())"))
         check("sabotage: without containment the crash is exit 1",
-              run(copy, home, *crash)[0] == 1)
-        copy = sandbox(base, "swallow", "        status = main()\n", "        status = 0\n")
+              run(copy, home, *good)[0] == 1)
+        copy = sandbox(base, "swallow", ("        status = main()\n", "        status = 0\n"))
         check("sabotage: an entry that skips main() no longer blocks",
               run(copy, home, *bad)[0] == 0)
-        copy = sandbox(base, "closed", "        status = 0  # stand down\n",
-                       "        status = 2  # stand down\n")
-        check("sabotage: a fail-closed stand-down is visible", run(copy, home, *crash)[0] == 2)
-        copy = sandbox(base, "locale", "    _utf8_output()\n", "")
+        copy = sandbox(base, "closed", planted, ("        status = 0  # stand down\n",
+                                                 "        status = 2  # stand down\n"))
+        check("sabotage: a fail-closed stand-down is visible", run(copy, home, *good)[0] == 2)
+        copy = sandbox(base, "locale", ("    _utf8_output()\n", ""))
         rc, err = run(copy, home, *title)
         if os.name == "nt":
             check("sabotage: without the reconfigure the text is not UTF-8",
