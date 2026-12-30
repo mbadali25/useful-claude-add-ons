@@ -2,11 +2,11 @@
 ask for the handoff and hand over to auto-clear (CLDDEV-335, ported from
 context-watch.sh).
 
-context-watch.sh is still the hook entry. It decides whether this repo is one
-it acts in, keeps the route for a host with no python, and runs this with the
-hook payload on stdin, the repo root as its directory and the arguments
-`session stop_active config bash`: the session id its own match read, whether its match saw
-`stop_hook_active`, the repo config it resolved, and its `$BASH`.
+context-watch.sh is the registered hook. It keeps the route for a host with no
+python, and runs this with the payload on stdin, the repo root as its directory
+and `session stop_active config bash`, as its own matches read them. `entry`
+(no hook table row names it yet) does the wrapper's own steps in Python and
+exits 0 or 2, or 1 when the wrapper has to run instead.
 
 The exit status is the answer, and the shell turns it into the hook's own:
 0 allow, 42 block, 43 the config's "context" value is not an object (the shell
@@ -233,7 +233,7 @@ def marker_record(session_id, used, budget, source, trusted, why):
     return json.dumps(record).encode("ascii") + b"\n"
 
 
-def main(argv):
+def main(argv, send=None):
     session_id, stop_active, config, bash = argv
     sys.stderr.reconfigure(newline="\n")  # the shell's line ends, on Windows too
     # Asked of the OS, not passed in: nothing can re-parse it on the way.
@@ -257,7 +257,7 @@ def main(argv):
     # on. Hand over to auto-clear, ask for nothing.
     if stop_active:
         if os.path.isfile(marker):
-            run_auto_clear(bash, session_id)
+            (send or run_auto_clear)(bash, session_id)
         return ALLOW
     if parsed_stop in ("True", "true"):
         return ALLOW
@@ -307,7 +307,7 @@ def main(argv):
                     + b". Fix exactly that, run /crew:handoff --wrap-up again, end the turn.")
                 return BLOCK
         # Already asked about. Never block twice for one crossing.
-        run_auto_clear(bash, session_id)
+        (send or run_auto_clear)(bash, session_id)
         return ALLOW
     if over == 0:
         return ALLOW
@@ -326,9 +326,80 @@ def main(argv):
     return BLOCK
 
 
+def _send_direct(_bash, session_id):
+    """`run_auto_clear` with no auto-clear.sh: what that script passes to the
+    sender, and what it logs when the sender does not run through."""
+    env = dict(os.environ)
+    root = os.getcwd()
+    if os.name == "nt":
+        import crew_shell  # pylint: disable=import-outside-toplevel
+        root = root.replace("\\", "/")
+        # Never a bare `bash`, which can be WSL's here. Unresolved only stops a send that needs it.
+        found = crew_shell.resolve_gitbash(strict=True, lkg=crew_shell.LastKnownGood())[0]
+        env["CREW_AC_BASH"] = found or "crew-no-git-bash"
+    # root session source resume dry_run force
+    cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(SCRIPTS, "crew_auto_clear.py"),
+           root, session_id, "", "0", "0", "0"]
+    sys.stdout.flush()
+    try:
+        done = subprocess.run(cmd, env=env, stdout=None, stderr=subprocess.PIPE, check=False)
+        status, err = done.returncode, done.stderr
+    except OSError as error:
+        status, err = 127, str(error).encode("utf-8", "replace") + b"\n"
+    if status != 0:
+        why = b"could not read the plan from crew_autocycle.py"
+        try:
+            with open(".crew/.autoclear.log", "ab") as handle:
+                handle.write(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()).encode("ascii")
+                             + b"\trefusing - " + why + b"\n")
+        except OSError:
+            pass
+        err += b"autoclear: refusing - " + why + b"\n"
+    err = err.rstrip(b"\n")
+    if err:
+        log_trouble(b"auto-clear exited 0 - stderr: " + err)
+
+
+def entry():
+    """context-watch.sh's own steps, for a caller with no shell. The status is
+    the hook's (0 or 2); anything else means the wrapper has to run."""
+    import io  # pylint: disable=import-outside-toplevel
+    import crew_common  # pylint: disable=import-outside-toplevel
+    raw = sys.stdin.buffer.read().split(b"\0", 1)[0]  # the shell's `read` stops at a NUL
+    text = raw.decode("utf-8", "surrogateescape")
+    active = '"stop_hook_active": true' in text or '"stop_hook_active":true' in text
+
+    def matched(name):
+        found = re.search(rf'"{name}"\s*:\s*"([^"]*)"', text)
+        return found.group(1) if found else ""
+
+    try:
+        target = matched("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or "."
+        os.chdir(crew_handoff_read._native(target))  # pylint: disable=protected-access
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ALLOW
+    if not os.path.isdir(".crew"):
+        return ALLOW
+    config, source = "", ""
+    if not active:
+        crew_dir, source, _ = crew_common.repo_config_dir(".")
+        config = os.path.join(crew_dir, "config.json")
+        if not os.path.isfile(config):
+            return ALLOW
+    sys.stdin = io.TextIOWrapper(io.BytesIO(raw))
+    status = main([matched("session_id"), "1" if active else "0", config, None], send=_send_direct)
+    if status == MALFORMED:
+        if source != crew_common.SOURCE_OWN:
+            return 1  # the wrapper names an inherited file in Git Bash's spelling
+        say("crew context-watch: .crew/config.json's \"context\" value is malformed (not an object, e.g. null) - "
+            "context warnings are OFF until it is fixed")
+        return ALLOW
+    return 2 if status == BLOCK else status
+
+
 if __name__ == "__main__":
     try:
-        STATUS = main(sys.argv[1:])
+        STATUS = entry() if sys.argv[1:] == ["entry"] else main(sys.argv[1:])
     except Exception:  # pylint: disable=broad-except
         STATUS = 1
     raise SystemExit(STATUS)
