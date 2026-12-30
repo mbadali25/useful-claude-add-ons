@@ -18,7 +18,7 @@ them for one deploy: eight python starts, a dozen `git` probes, and the `$(...)`
 subshells around them. That is 19-20 s best case against a 20 s hook timeout,
 and 35-50 s when several lanes run at once, so a deploy-shaped command timed
 out, which is not a block. promote-gate.sh now does only what needs a shell (the
-PowerShell hand-off, the opt-out, the python lookup, the no-python jq fallback)
+PowerShell hand-off, the opt-out, the python lookup)
 and runs this file once. Every rule below is the one the shell script held, in
 the same order and with the same messages; the matcher, the verdict, the
 dispatch, tree, github and review readers are the modules that were already

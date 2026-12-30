@@ -74,6 +74,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
+### `crew 2.0.191`: the promote gate needs Python (CLDDEV-338)
+
+- **Summary.** Without a working Python, the promote gate now makes no check, lets the command run and asks you to install Python.
+- **Behaviour change.** `promote-gate.sh` no longer reads the deployment map with `jq` or refuses a command because Python
+  is missing. It exits 0 and names winget, apt, dnf and brew on stderr. With a working Python 3.8 or later it decides as before.
+- A gate that starts and then fails, a missing `_promote_gate.py`, and a Python whose check ran out of time still block.
+- No config key.
+
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
 - **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.

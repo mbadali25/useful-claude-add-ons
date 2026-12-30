@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.191**: The promote gate needs Python. Without a working Python, the promote gate now makes no check, lets the command run and asks you to install Python.
 - **crew 2.0.179**: The auto-clear sender runs in Python. The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
-- **crew 2.0.178**: Changes to flaky Windows CI tests. Tests only; nothing crew does on your machine changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

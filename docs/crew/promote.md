@@ -149,7 +149,8 @@ an accepted review receipt covers that tree (or `requireReview: false` with a
 The review evidence proves the tracked tree deployed is one a reviewer was
 shown under a standing receipt - not that paths the bundle left out or ignored
 build output were reviewed, nor who wrote the ledger (local, unauthenticated).
-With no python the gate blocks instead of standing down. These cannot be skipped by deciding to skip them.
+The gate needs Python 3.8 or later: with no working one it makes no check, allows the command and says that Python is
+required. These cannot be skipped by deciding to skip them.
 
 The tree is the Bash call's `cwd`, moved by a leading `cd <dir> &&` chain and
 named by git's global `-C <dir>` inside `$(...)` (a `git -C` whose output feeds

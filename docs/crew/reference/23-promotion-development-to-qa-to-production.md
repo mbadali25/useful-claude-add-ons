@@ -130,9 +130,9 @@ is NOT covered: deploy the reviewed head, or review the merged tree.
 
 The review search is bounded: one 16s deadline for the whole gate, under the
 20s hook timeout, after which it is killed and the deploy blocks as
-could-not-tell. Without python the gate no longer stands down: with `jq` it
-blocks any command that and a string in the map contain one another, and
-without `jq` it blocks every command while a map exists.
+could-not-tell. The gate needs Python 3.8 or later: with no working one it makes
+no check, allows the command and says that Python is required. A gate that starts
+and then fails still blocks.
 
 Both flavours (`.sh` and `.ps1`) choose the environment by one rule, on the
 working map and, when that is dirty, the committed map alike (L-1503):
@@ -233,9 +233,7 @@ committed map's dispatches are matched too while the map is dirty, and an
 open incident turns each block into a skip row. A `requires` environment is judged by its NEWEST row for the sha in `.work/PROMOTIONS.md` (L-0665): a later failure revokes an earlier pass, a later pass clears an earlier failure. For an environment with a `github` entry
 whose `shaInput` is set, both flavours also require that input once, as the
 full lowercase HEAD of the judged tree (L-0648). The PowerShell tool is read the
-same way (L-0664), python found by the shared `Resolve-CrewPython` probe; with
-no python, a command naming `gh` with `workflow` or `dispatches` blocks when a
-declared deploy names them too. Not seen: `curl`, a script file, `gh run
+same way (L-0664), python found by the shared `Resolve-CrewPython` probe. Not seen: `curl`, a script file, `gh run
 rerun`, a `gh alias` set by an earlier command, and symbolic refs (`--ref
 <branch>`, `inputs[ref]=<branch>`), as T-0505 decided; a literal sha anywhere
 in the command must still be the tree's HEAD.

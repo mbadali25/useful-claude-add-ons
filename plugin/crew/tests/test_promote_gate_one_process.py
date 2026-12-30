@@ -285,10 +285,16 @@ def test_a_bash_call_that_only_mentions_powershell_is_still_read_as_bash(tmp_pat
 
 
 @needs_bash
-def test_a_powershell_deploy_with_no_python_blocks(tmp_path):
-    code, err, _ = _ps_run(tmp_path, "deploy-prod", python=False,
-                           path=_path_less(tmp_path, "pwsh", "powershell", "python", "pythonw", "py"))
-    assert code == 2 and "no usable python" in err, err
+@pytest.mark.parametrize("os_name", ["", "Windows_NT"])
+def test_a_powershell_deploy_with_no_python_is_allowed_and_says_python_is_required(tmp_path, os_name):
+    """Owner decision 2026-12-29 (CLDDEV-338). On Windows too: the hand-off to the .ps1 comes after the check."""
+    path = _path_less(tmp_path, "pwsh", "powershell", "python", "pythonw", "py")
+    crew_fixtures.write_shim(tmp_path / "refusing-ps", "powershell.exe", sh_body="#!/bin/sh\nexit 2\n")
+    if os_name:
+        path = os.pathsep.join([str(tmp_path / "refusing-ps"), path])
+    code, err, left = _ps_run(tmp_path, "deploy-prod", python=False, os_name=os_name, path=path)
+    assert code == 0 and "Python 3.8 or later is required" in err, err
+    assert "PROMOTION BLOCKED" not in err and left is None, err
 
 
 @needs_bash
