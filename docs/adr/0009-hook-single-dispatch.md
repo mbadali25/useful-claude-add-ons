@@ -180,12 +180,12 @@ Left for a harness-only follow-up, because each touches the review/gate harness 
 **Outcome (CLDDEV-334):** the promotion row has no `twin` and matches `Bash|PowerShell`. A `PowerShell` call
 reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` is still in the tree as the Windows fallback until a later release removes it.
 
-**Outcome (CLDDEV-338, 2026-12-30):** Python is required. With no Python installed at all, or only the Windows Store
-placeholder, neither launcher runs a script or refuses anything: it exits 0 with a message, to the user and to
-Claude, that Python is required and how to install it. The launchers look for a file named like a Python on `PATH` and
-in the standard install directories, and run nothing to decide it. For an installed Python that does not work,
-decisions 6 and 7 stand as written. So does what a launcher fault does to a `Stop`: in an armed repo it is refused each
-time, a `Stop` that is already a continuation included, until the fault is gone.
+**Outcome (CLDDEV-338, 2026-12-30):** Python is required. Decisions 6 and 7 stand: with no Python that works an armed
+repo is refused. The one exception is a Bash or PowerShell call whose whole command is one of the listed commands that
+install Python (`crew_py_install_listed` in `crew-hook.sh`, `$crewPyInstall` in `crew-hook.ps1`). Both launchers let it
+through, add the command for the system to every other refusal, and answer `SessionStart` with it. A payload that cannot
+be read plainly without Python is not such a call. What a launcher fault does to a `Stop` is unchanged: in an armed repo
+it is refused each time, a `Stop` that is already a continuation included, until the fault is gone.
 
 ## Trigger to re-evaluate
 

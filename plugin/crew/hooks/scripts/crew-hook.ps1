@@ -13,11 +13,7 @@
 # probe, the stdin read, the dispatcher and the cleanup: the registration
 # timeout in hooks.json minus 5 s.
 #
-# Python is required (CLDDEV-338, owner decision 2026-12-30): with none installed at all, or only the
-# Windows Store placeholder (Test-CrewPythonAbsent), this launcher runs no hook, refuses nothing and says
-# how to install Python.
-#
-# Python installed but not usable: an armed repo gets exit 2 on those three events, naming python
+# No python: an armed repo gets exit 2 on those three events, naming python
 # (B10); an unarmed one exit 0, except a PreToolUse write by a restricted (or
 # unreadable) role, which is role-write-guard.ps1's config-independent fallback,
 # kept.
@@ -389,79 +385,50 @@ function Test-RestrictedWrite([byte[]]$Bytes) {
   return ($crewRestrictedRoles -contains $role)
 }
 
-# Is Python not installed at all? True only when neither PATH nor a standard install directory holds a
-# file named like one, or all it finds is the Windows Store placeholder, told by where its link points.
-# Nothing is run: a python that fails, is old, locked, slow, wrapped or has lost its interpreter IS
-# installed, and is judged as before. Anything that cannot be read counts as installed too.
-function Get-CrewPythonPlace {
-  $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
-  "$userHome/.local/bin", "$userHome/*conda3", "$userHome/.pyenv/pyenv-win/shims", "$userHome/scoop/shims"
-  if ($env:SystemRoot) { $env:SystemRoot }
-  if ($env:SystemDrive) { "$env:SystemDrive/Python*", "$env:SystemDrive/ProgramData/*conda3" }
-  if ($env:ProgramFiles) { "$env:ProgramFiles/Python*", "${env:ProgramFiles} (x86)/Python*" }
-  if ($env:LOCALAPPDATA) {
-    "$env:LOCALAPPDATA/Programs/Python/*", "$env:LOCALAPPDATA/Python/*", "$env:LOCALAPPDATA/Microsoft/WindowsApps"
-  }
-}
+# The commands crew-hook.sh lets through when crew cannot run a Python (crew_py_install_listed), compared
+# whole and by ordinal: -eq and -ceq ignore some invisible characters.
+$crewPyInstall = @('winget install -e --id Python.Python.3.13', 'brew install python3',
+  'sudo apt-get install -y python3', 'apt-get install -y python3',
+  'sudo dnf install -y python3', 'dnf install -y python3')
+$crewPyInstallText = 'crew: Python 3.8 or later is required and none works here. Install it now with exactly this command, which crew lets through: winget install -e --id Python.Python.3.13 - then start a new session.'
 
-function Test-CrewStorePlaceholder([string]$Path) {
-  if ($Path -notmatch '[\\/]WindowsApps[\\/]') { return $false }
-  $target = [string](Get-Item -LiteralPath $Path -Force -ErrorAction Stop).Target
-  if (-not $target -and $env:SystemRoot) {
-    # neither PowerShell reads an app alias's target; fsutil prints its UTF-16 bytes, sixteen to a line
-    $bytes = foreach ($line in @(& (Join-Path $env:SystemRoot 'System32\fsutil.exe') reparsepoint query $Path)) {
-      if ($line -match '^[0-9a-fA-F]{4}:\s+((?:[0-9a-fA-F]{2}\s+){1,16})') {
-        -split $Matches[1] | ForEach-Object { [Convert]::ToByte($_, 16) }
-      }
-    }
-    if ($bytes) { $target = [System.Text.Encoding]::Unicode.GetString([byte[]]$bytes) }
-  }
-  return $target -match '[\\/]AppInstallerPythonRedirector\.exe'
-}
-
-function Test-CrewPythonAbsent {
+function Test-CrewPythonInstall([byte[]]$Bytes) {
   try {
-    $places = @(Get-CrewPythonPlace) + @(([string]$env:PATH).Split([System.IO.Path]::PathSeparator) | Where-Object { $_ } |
-        ForEach-Object { [System.Management.Automation.WildcardPattern]::Escape($_.Trim('"')) })
-    foreach ($place in $places) {
-      foreach ($dir in @(Get-Item -Path $place -Force -ErrorAction SilentlyContinue)) {
-        if (-not $dir.PSIsContainer) { continue }
-        foreach ($file in @(Get-ChildItem -LiteralPath $dir.FullName -Filter 'py*' -Force -ErrorAction Stop)) {
-          if ($file.PSIsContainer -or $file.Name -notmatch '^(py|python|python[23].*)(\.(exe|com|cmd|bat))?$') { continue }
-          if (-not (Test-CrewStorePlaceholder $file.FullName)) { return $false }
-        }
-      }
+    $text = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($Bytes)
+    # each key once and none written with an escape, so the parse below cannot hide a second one
+    if ($text -match '"[^"\\]*\\[^"]*"\s*:') { return $false }
+    foreach ($key in @('"tool_input"', '"tool_name"', '"command"')) {
+      if ([regex]::Matches($text, $key, 'IgnoreCase').Count -ne 1) { return $false }
     }
-    return $true
+    $obj = $text | ConvertFrom-Json -ErrorAction Stop
+    if ([Array]::IndexOf([string[]]@('Bash', 'PowerShell'), $obj.tool_name) -lt 0) { return $false }
+    $command = $obj.tool_input.command
+    return ($command -is [string] -and [Array]::IndexOf([string[]]$crewPyInstall, $command) -ge 0)
   } catch {
     return $false
   }
 }
 
 $py = Resolve-CrewPython
-if (-not $py -and (Test-CrewPythonAbsent)) {
-  $crewText = 'crew: Python 3.8 or later is required and none is installed, so crew is not running and checked nothing. Install it now with: winget install -e --id Python.Python.3.13 - then start a new session. This repeats until Python is installed.'
-  # systemMessage is shown to the user on every event; additionalContext reaches Claude on these three
-  $crewAnswer = [ordered]@{ systemMessage = $crewText }
-  if (@('SessionStart', 'UserPromptSubmit', 'SubagentStart') -contains $HookEvent) {
-    $crewAnswer['hookSpecificOutput'] = [ordered]@{ hookEventName = $HookEvent; additionalContext = $crewText }
-  }
-  [Console]::Out.WriteLine(($crewAnswer | ConvertTo-Json -Compress))
-  exit 0
-}
 if (-not $py) {
+  if ($HookEvent -eq 'PreToolUse' -and (Test-CrewPythonInstall $stdinBytes)) { exit 0 }
   $crewWhy = if ($script:CrewPythonOutcome -eq 'timed-out') { 'the python probe timed out, so python could not be found' } else { 'no usable python was found' }
   if ($crewBlocking -and (Test-CrewArmed)) {
     [Console]::Error.WriteLine("crew-hook: $crewWhy and crew governs this repo; failing closed. Install python 3.8 or later.")
+    [Console]::Error.WriteLine($crewPyInstallText)
     Write-CrewPythonTrail
     exit 2
   }
   if ($HookEvent -eq 'PreToolUse' -and (Test-RestrictedWrite $stdinBytes)) {
     [Console]::Error.WriteLine("crew-hook: $crewWhy; a write by a restricted or unreadable role is refused without python (role-write-guard's fallback).")
+    [Console]::Error.WriteLine($crewPyInstallText)
     Write-CrewPythonTrail
     exit 2
   }
   [Console]::Error.WriteLine("crew-hook: $crewWhy; no hook ran.")
+  if ($HookEvent -eq 'SessionStart') {
+    [Console]::Out.WriteLine('{"systemMessage": "' + $crewPyInstallText + '", "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "' + $crewPyInstallText + '"}}')
+  }
   Write-CrewPythonTrail
   exit 0
 }

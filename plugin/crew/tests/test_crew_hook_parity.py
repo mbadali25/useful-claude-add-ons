@@ -108,7 +108,12 @@ def test_launcher_without_python_matches_the_recorded_no_python_outcome(key, tmp
     want = h.expected_no_python(record)
     code, out, err = got
     assert code == want["exit"], err
-    assert rgh.normalise(out, root, home) == want["stdout"]
+    if record["event"] == "SessionStart":
+        # the launcher's own answer, where the recorded scripts have none (CLDDEV-338)
+        assert want["stdout"] == ""
+        assert json.loads(out)["systemMessage"].startswith("crew: Python 3.8 or later is required")
+    else:
+        assert rgh.normalise(out, root, home) == want["stdout"]
     if code == 2:
         for line in want["stderr"].splitlines():
             assert line.strip() in rgh.normalise(err, root, home)

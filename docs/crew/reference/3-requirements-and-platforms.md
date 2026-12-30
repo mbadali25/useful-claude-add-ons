@@ -4,9 +4,9 @@
 
 - Claude Code, reasonably current; **on native Windows, 2.1.299 or later** (before it, a guard hook that could
   not start let the tool call through)
-- **Python 3.8 or later on your `PATH`. Required.** With none installed crew does not run and checks nothing: its
-  hooks refuse nothing and say, at each session start, that Python is required and how to install it. Setup's
-  platform detection (below) stops without it
+- **Python 3.8 or later on your `PATH`. Required.** Without one that works, crew's guards refuse what they
+  cannot judge in a repo crew governs, except the exact commands that install Python, which the message names.
+  Setup's platform detection (below) stops without it
 - `git` and `bash`; **on native Windows, Git for Windows**, which provides both. Claude Code itself runs without
   it, crew's hooks do not
 - A repository you can commit to

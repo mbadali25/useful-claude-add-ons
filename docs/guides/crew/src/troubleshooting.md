@@ -374,7 +374,7 @@ contract itself. This section is what goes wrong with the approval and the audit
   checkout's settings, and a relative handoff path still names a file in the lane. Since
   L-0681 the verify gate (both flavours), `review_gate.py` and the scope and completion
   wrappers inherit as well: an inherited `"verifyGate": false` stands a lane's Stop gate down,
-  and with no usable python a lane whose main checkout has a config blocks writes and the Stop (the
+  and with no python a lane whose main checkout has a config blocks writes and the Stop (the
   PowerShell 7 wrappers still allow one that strictly says `scope.mode: off`).
 - **Symptom: which tickets still need my approval?**
   **Check:** `/crew:status --approvals`. It prints one ready-to-paste `/crew:approve <id>` line, with a
@@ -477,10 +477,11 @@ contract itself. This section is what goes wrong with the approval and the audit
   (`safe.directory`), or a linked worktree whose record was removed (`git worktree repair`, run in the main
   checkout, or remove the leftover folder).
 
-- **"crew: Python 3.8 or later is required and none is installed" (CLDDEV-338):** no Python is installed, or only
-  the Windows Store placeholder. crew is not running and checked nothing: no hook script starts and nothing is
-  refused. Install Python with the command the message gives (`winget`, `apt-get`, `dnf` or `brew`), then start a
-  new session. An installed Python that does not work is the next entry, not this one.
+- **"crew: Python 3.8 or later is required and none works here" (CLDDEV-338):** Python is missing, broken, too old
+  or only the Windows Store placeholder, so crew's guards refuse what they cannot judge. Run exactly the command the
+  message gives, or ask Claude to: crew lets that one command through (`winget`, `apt-get`, `dnf` or `brew`) and
+  refuses it with anything added. Then start a new session.
+
 - **No-python fail-closed, and why it is not a bug:** if none of `python3`/`python`/`py` resolves to
   a *proved* working interpreter, `scope-guard.sh` (and `completion-audit.sh`, byte-for-byte the same
   logic) does **not** silently allow the write. It checks whether `.crew/config.json` **provably**
@@ -1111,7 +1112,7 @@ off** (`guards.profile: off`); turn it on with `{"guards": {"overrides": {"envGu
   `python3`), a command substitution
   inside `(( ))`, or a non-literal path ending in `environ` (`cat $d/environ`). Write the command
   out literally. Under `report` these are logged, not refused.
-- **Refused although the config says `off`, with no usable python:** the shell fallback reads the config
+- **Refused although the config says `off`, with no python:** the shell fallback reads the config
   file itself and arms the guard for a file it cannot judge: unreadable, under a directory it cannot
   enter, not one strict JSON object (a trailing comma, a comment, a bare word), holding a `\u`
   escape, or with `envGuard` set to anything but `off` anywhere

@@ -361,15 +361,6 @@ def test_only_one_of_two_concurrent_stop_events_runs_the_gate_and_neither_leaks_
 
 # --- the dispatcher refuses BEFORE running a child ------------------------------
 
-def _installed_off_path(home):
-    """Python installed, but not on PATH (CLDDEV-338):
-    ~/.local/bin is one of the places the launcher looks in."""
-    place = os.path.join(home, ".local", "bin")
-    os.makedirs(place)
-    with open(os.path.join(place, "python3.exe"), "wb"):
-        pass
-
-
 def test_an_armed_stop_with_no_python_exits_2_naming_python_and_runs_no_child(tmp_path):
     """The Windows dispatcher resolves python itself (`crew-hook.ps1:390-399`)
     and fails closed when it cannot. `test_crew_hook_faults.py`'s no-python
@@ -382,7 +373,6 @@ def test_an_armed_stop_with_no_python_exits_2_naming_python_and_runs_no_child(tm
     trace = tmp_path / "trace.crew-trace"
     empty = tmp_path / "emptybin"
     empty.mkdir()
-    _installed_off_path(home)
 
     code, _, err = h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
                                   path=str(empty), env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
@@ -406,7 +396,6 @@ def test_an_unarmed_stop_with_no_python_exits_0(tmp_path):
     trace = tmp_path / "trace.crew-trace"
     empty = tmp_path / "emptybin"
     empty.mkdir()
-    _installed_off_path(home)
 
     code, _, err = h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
                                   path=str(empty), env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},

@@ -1171,8 +1171,7 @@ question with better information. Leaving both in would mean
 configurable and is not. With nothing declared, that rule behaves exactly as it
 did before schema 6.
 
-**No python is a stand-down; a failed resolver is a refusal.** (With none
-installed the launcher starts no guard, CLDDEV-338.) Without any
+**No python is a stand-down; a failed resolver is a refusal.** Without any
 python crew can read no config at all, so refusing every `ssh` in every repo
 would be the guard people switch off — and the unconfigurable rule above still
 blocks on its own regex with no python, so the floor does not move. A python
@@ -2463,10 +2462,7 @@ header states — "one mechanism can be wrong; two can disagree, and then only
 one of them gets fixed." Adding `"roleWrites"` to `crew_guards.ALL_GUARD_NAMES`
 and one branch to `crew_guards.guard_tiers` was the whole cost of reusing it.
 
-### Without a usable Python, a restricted role's write is always blocked
-
-This is for a Python that is installed and cannot be used. With none installed
-the launcher starts no guard and asks for Python (CLDDEV-338).
+### Without Python, a restricted role's write is always blocked
 
 `role_write_guard.py` is what actually reads `guards.overrides.roleWrites` (both
 layers, ratcheted) and pm's own path allowances. `role-write-guard.sh` /

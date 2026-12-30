@@ -521,12 +521,7 @@ def test_a_refused_candidate_is_still_no_usable_python(tmp_path):
 
 
 @needs_pwsh
-def test_no_python_on_path_is_not_found(tmp_path, monkeypatch):
-    # installed, but not on PATH (CLDDEV-338): ~/.local/bin is one of the places the launcher looks in
-    place = tmp_path / "home" / ".local" / "bin"
-    place.mkdir(parents=True)
-    (place / "python3.exe").write_bytes(b"")
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+def test_no_python_on_path_is_not_found(tmp_path):
     code, err = _stop(tmp_path, [_tools(tmp_path)], {"scope": {"mode": "block"}})
 
     assert code == 2, err

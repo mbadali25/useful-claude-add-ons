@@ -263,7 +263,7 @@ up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it th
 it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
 outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
 (the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
-Tests: `test_crew_hook_direct.py`. With no Python installed, or only the Windows Store placeholder (`crew_py_absent`; `Test-CrewPythonAbsent` in `crew-hook.ps1`), neither launcher runs a script or refuses: exit 0 with a `systemMessage`, plus `additionalContext` on SessionStart, UserPromptSubmit and SubagentStart, that asks for Python (CLDDEV-338). With one installed that is not usable `crew-hook.sh` runs the event's `.sh` scripts directly from a static
+Tests: `test_crew_hook_direct.py`. With no usable python both launchers let through a PreToolUse call that is exactly one of the listed Python install commands (`crew_py_install_call`; `Test-CrewPythonInstall` in `crew-hook.ps1`), add the install message to a refusal and answer SessionStart with it (CLDDEV-338). For anything else `crew-hook.sh` runs the event's `.sh` scripts directly from a static
 list and `crew-hook.ps1` fails an armed repo closed on the three blocking events. Tests:
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
 `test_crew_hook_windows.py`, `test_hooks_json_shape.py`, recorded goldens in

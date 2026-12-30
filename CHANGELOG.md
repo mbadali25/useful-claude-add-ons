@@ -61,14 +61,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.201: re-bump only - 2.0.203 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
 
-### `crew 2.0.203`: crew needs Python, and says so (CLDDEV-338)
+- crew 2.0.203: re-bump only - 2.0.220 carries the owner's rule of 2026-12-30 (CLDDEV-338)
 
-- **Summary.** crew needs Python 3.8 or later. With no Python installed, crew doesn't run, refuses nothing and tells you and Claude how to install it.
-- **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, the hook launchers start no hook
-  script and answer every event with a message, in any repo. The message gives the command for the system's package manager and
-  repeats at each session start until Python is installed.
-- Nothing is run to decide this: any other file named like a Python, on `PATH` or in a standard install directory, counts as
-  installed. An installed Python that doesn't work is judged as before, and launcher faults refuse as before, each `Stop` included.
+### `crew 2.0.220`: crew needs Python, and lets you install it (CLDDEV-338)
+
+- **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
+- **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is
+  one of: `winget install -e --id Python.Python.3.13`, `brew install python3`, `sudo apt-get install -y python3`,
+  `sudo dnf install -y python3`, or the last two without `sudo`. A longer or different command is refused as before.
+- Each refusal for want of Python, and each session start, names the command for this system.
+- Unchanged: a machine with a working Python, and launcher faults, which refuse each `Stop` in a repo crew governs until fixed.
 - No config key.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
