@@ -24,6 +24,15 @@ post-hoc advisory look like a gate.)
 The regression suite is still load-bearing: exit 2 is the only thing that makes a contract
 violation visible at all. (JUDGEMENT.)
 
+## CLDDEV-360, Python side (2026-12-30)
+
+DERIVED, by symbol rather than line: `vault_guard.py` contains a crash per file, reports an
+unchecked file in `systemMessage` (`_stand_down`, `_not_checked`) and blocks a canvas of the
+wrong JSON shape (`_objects`). `vault_capture.main(trigger)` and `bridge_status.main()` read
+stdin bytes as UTF-8 and catch a failing import of `obsidian_common`. Covered by
+`_test/test_vault_guard_entry.py` and `_test/test_bridge_capture_entry.py`, run by the
+`vault-hooks` rule in `.crew/verify.json`. Line numbers below predate this change.
+
 ## Entry points
 
 - `plugin/obsidian-vault/hooks/hooks.json:3-15` - registers SessionStart, PostToolUse, SessionEnd

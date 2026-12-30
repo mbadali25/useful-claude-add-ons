@@ -61,7 +61,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
+try:
+    import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
+    _IMPORT_ERROR = None
+except Exception as _exc:  # reported by main()  pylint: disable=broad-exception-caught
+    obsidian_common, _IMPORT_ERROR = None, _exc
 
 # The four states, plus the line printed when the evidence picks none of them
 # out. Named constants rather than literals at the call sites so the suite can
@@ -383,9 +387,13 @@ def status_line(name, entry, collisions=(), all_paths=None, settings=None, procs
 
 
 def main():
+    if _IMPORT_ERROR is not None:
+        raise _IMPORT_ERROR  # pylint: disable=raising-bad-type
     try:
-        payload = json.load(sys.stdin)
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except (ValueError, OSError):
+        payload = {}
+    if not isinstance(payload, dict):
         payload = {}
     if not claim(payload.get("session_id")):
         return 0

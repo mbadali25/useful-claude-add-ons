@@ -25,7 +25,11 @@ import hashlib
 import pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
+try:
+    import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
+    _IMPORT_ERROR = None
+except Exception as _exc:  # reported by main()  pylint: disable=broad-exception-caught
+    obsidian_common, _IMPORT_ERROR = None, _exc
 
 HEADER = (
     "# Pending reflection queue\n\n"
@@ -82,11 +86,21 @@ def already_queued(vault, sid, key=None):
     return False
 
 
-def main():
-    trigger = sys.argv[1] if len(sys.argv) > 1 else "unknown"
+def main(trigger=None):
+    if trigger is None:
+        trigger = sys.argv[1] if len(sys.argv) > 1 else "unknown"
     # The primary vault only - never a recall/ignore vault standing in for an
     # unmounted primary (obsidian_common.writer_vault explains why).
-    _, vault, problem = obsidian_common.writer_vault()
+    try:
+        if _IMPORT_ERROR is not None:
+            raise _IMPORT_ERROR  # pylint: disable=raising-bad-type
+        _, vault, problem = obsidian_common.writer_vault()
+    except Exception as e:  # the lookup  pylint: disable=broad-exception-caught
+        print(f"obsidian-vault vault-capture.py: not captured: {type(e).__name__}: {e}",
+              file=sys.stderr)
+        if trigger == "--selftest":
+            sys.exit(1)
+        return
 
     if trigger == "--selftest":
         if not vault:
@@ -118,7 +132,9 @@ def main():
 
     try:
         try:
-            data = json.loads(sys.stdin.read() or "{}")
+            # Bytes, not sys.stdin's text: that decodes in the Windows code
+            # page and garbles a non-ASCII path. "replace" never raises.
+            data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         except Exception:
             data = {}
         if not isinstance(data, dict):
