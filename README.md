@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.211**: The CI receipt check is ready for the rule matcher's own file. Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
 - **crew 2.0.191**: The context watcher gets a Python entry. Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.
-- **obsidian-vault 0.5.16**: The vault guard handles its own failures in Python. The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
