@@ -947,7 +947,7 @@ KIMI_MUTATIONS = (
      _B + "test_a_timed_out_round_is_still_the_tools_failure"),
     ("kimi round: the prompt still names the scratch directory", KIMI,
      "        if name in listing:\n", "        if False:\n",
-     _B + "test_the_bundle_is_read_beside_the_copy"),
+     _B + "test_the_copied_manifest_does_not_name_the_scratch_directory"),
     ("kimi round: the answer names the copy", RUN,
      'review_kimi.moved(message_text or "", beside, args.scratch)', '(message_text or "")',
      _B + "test_the_bundle_is_read_beside_the_copy"),
