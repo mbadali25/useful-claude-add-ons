@@ -82,6 +82,16 @@ read entries under any `## [` heading.
 - A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
 - No config key.
 
+- crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+
+### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
+
+- **Summary.** Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
+- `ci_receipt.py` names `verify_match.py` as a gate file that may be absent. While it is absent the gate digest is the same
+  as before. Once present its content is in the digest, and a branch that adds, edits or removes it cannot use its own receipt.
+- `scripts/_test/gate-runner.py` reads the matcher from whichever of `verify-gate.sh` and `verify_match.py` defines it, and
+  fails when none or more than one does. A change to either file now selects that suite.
+
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
