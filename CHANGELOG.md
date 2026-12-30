@@ -26,7 +26,9 @@ main's history. Only versions a branch newly sets are checked, so older history 
 each naming a marketplace entry without a version:
 
 ```markdown
-#### Fixed - crew: <title>
+#- crew 2.0.191: re-bump only - test changes followed it, so 2.0.192 carries the entry
+
+### Fixed - crew: <title>
 
 - **Summary.** <one sentence on what the change means for a user>
 ```
