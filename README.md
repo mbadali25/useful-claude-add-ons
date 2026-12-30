@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.202**: The promote gate asks for Python when none is installed. With no Python installed, the promote gate now makes no check, lets the command run and asks you to install Python.
-- **crew 2.0.191**: The context watcher gets a Python entry. Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.
+- **crew 2.0.193**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
+- **crew 2.0.204**: The promote gate asks for Python when none is installed. With no Python installed, the promote gate now makes no check, lets the command run and asks you to install Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

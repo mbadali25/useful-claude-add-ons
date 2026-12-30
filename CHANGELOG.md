@@ -47,6 +47,17 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
+- crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
+- crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
+- crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
+- crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
+- crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
+
+### Fixed - crew 2.0.193: three false trust refusals in the scope guard
+
+- **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
+- The limits of each case are in the crew README and the troubleshooting guide.
+
 - crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
 - crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
@@ -81,7 +92,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.200: re-bump only - 2.0.202 carries the owner's narrower rule (CLDDEV-338)
 
-### `crew 2.0.202`: the promote gate asks for Python when none is installed (CLDDEV-338)
+- crew 2.0.202: re-bump only - 2.0.204 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+### `crew 2.0.204`: the promote gate asks for Python when none is installed (CLDDEV-338)
 
 - **Summary.** With no Python installed, the promote gate now makes no check, lets the command run and asks you to install Python.
 - **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, `promote-gate.sh` exits 0 and names

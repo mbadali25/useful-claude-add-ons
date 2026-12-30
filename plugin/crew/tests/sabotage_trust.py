@@ -1387,8 +1387,8 @@ TRUST_MUTATIONS = (
      'hit = _CMD_SWITCHES_RE.match(text, stage.start)', 'hit = _CMD_SWITCHES_RE.search(text, stage.start)',
      _S_ + "test_machine_drive_destination[cmd-operand]"),
     ("scope guard: a cmd switch is looked for once the quotes are gone (CLDDEV-328)", GUARD,
-     'given = (command, _QUOTE_RE.sub("", command))\n    msys',
-     'given = (command, scope_data.without_cmd_switches(_QUOTE_RE.sub("", command)))\n    msys',
+     'bare := _QUOTE_RE.sub("", command)',
+     'bare := scope_data.without_cmd_switches(_QUOTE_RE.sub("", command))',
      _S_ + "test_machine_drive_destination[cmd-nested]"),
     ("scope guard: a command that gives cmd another meaning is not seen (CLDDEV-328)", DATA,
      'if any(_RENAMES_CMD_RE.search(', 'if False and any(_RENAMES_CMD_RE.search(',
@@ -3392,3 +3392,4 @@ TRUST_MUTATIONS = (
      _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
 )
 TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_plain").PLAIN_MUTATIONS
