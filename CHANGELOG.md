@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
 - install-prerequisites.sh and .ps1 (no version): where the package manager cannot provide Rust, rustup's own installer is downloaded, checked against a pinned version and sha256, and run. A rustup in `~/.cargo/bin` is now found when an older Rust is on PATH. On macOS, the `cc` placeholder no longer counts as a linker (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
@@ -76,7 +77,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - obsidian-vault 0.5.17: the hooks read UTF-8 and report what they could not check (CLDDEV-360)
+### Fixed - obsidian-vault 0.5.18: the hooks read UTF-8 and report what they could not check (CLDDEV-360)
 
 - **Summary.** The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
 - **Behaviour change.** A `.canvas` holding valid JSON of the wrong shape (a list at the top level, nodes that are not objects, an id that is a list) was silently left unchecked. It is now a violation, so an edit to it blocks.

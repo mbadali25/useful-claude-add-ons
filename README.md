@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **obsidian-vault 0.5.17**: The hooks read UTF-8 and report what they could not check. The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
+- **obsidian-vault 0.5.18**: The hooks read UTF-8 and report what they could not check. The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
 - **crew 2.0.244**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
