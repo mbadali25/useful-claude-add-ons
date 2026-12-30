@@ -53,7 +53,7 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
-### `crew 2.0.218`: auto-resume starts its sender without a shell (CLDDEV-335)
+### `crew 2.0.220`: auto-resume starts its sender without a shell (CLDDEV-335)
 
 - **Summary.** On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
 - `crew_context.py` runs `crew_auto_clear.py` directly instead of `bash auto-clear.sh --resume`. On Windows the hook
@@ -62,6 +62,7 @@ read entries under any `## [` heading.
 - `auto-clear.sh` is unchanged and stays. The module docstrings of the handoff reader, writer and sender now say who
   runs them. No hook table change.
 - crew 2.0.201: re-bump only - 2.0.218 follows the merge of main at 2.0.193 (CLDDEV-335)
+- crew 2.0.218: re-bump only - 2.0.220 follows a test's line reference to `crew_shell.py` (CLDDEV-335)
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
