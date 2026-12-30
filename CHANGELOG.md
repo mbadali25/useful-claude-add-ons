@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- obsidian-vault 0.5.19: re-bump only - main took 0.5.18 (CLDDEV-360), so the CLDDEV-338 probe-test move in the 0.5.17 entry ships as 0.5.19.
 - crew 2.0.248: re-bump only - 2.0.252 adds the merge of main and the Windows skip entry for the FIFO test (CLDDEV-338)
 - crew 2.0.247: re-bump only - 2.0.248 adds the README trim, the regenerated crew rules and the line count (CLDDEV-338)
 - crew 2.0.246: re-bump only - 2.0.247 adds the fix to the no-map answer of `--as-wrapper` (CLDDEV-338)
