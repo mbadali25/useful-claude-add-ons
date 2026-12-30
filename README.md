@@ -241,7 +241,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.245**: The scope guard knows a copied file by its variable. The scope guard now refuses a copy of `config.json` into a folder it cannot tell when a variable holds the file's name, as it already did when the name was written out.
+- **crew 2.0.246**: The scope guard knows a copied file by its variable. The scope guard now refuses a copy of `config.json` into a folder it cannot tell when a variable holds the file's name, as it already did when the name was written out.
 - **crew 2.0.244**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

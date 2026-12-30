@@ -74,8 +74,9 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+- crew 2.0.245: re-bump only - 2.0.246 adds the bracket patterns
 
-### `crew 2.0.245`: the scope guard knows a copied file by its variable
+### `crew 2.0.246`: the scope guard knows a copied file by its variable
 
 - **Summary.** The scope guard now refuses a copy of `config.json` into a folder it cannot tell when a variable holds the file's name, as it already did when the name was written out.
 - **Behaviour change.** `D=config.json; cp $D "$S/"` is refused like `cp config.json "$S/"`, in Bash and in PowerShell. Set `S` in the same command, or write the folder out, and the copy is allowed.
