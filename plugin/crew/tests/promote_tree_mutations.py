@@ -711,3 +711,8 @@ PROMOTE_TREE_MUTATIONS += (
      "",
      _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[escaped-key]"),
 )
+
+# CLDDEV-334: the Python-route successors of the .ps1 rows.
+from promote_python_route_mutations import PROMOTE_PYTHON_ROUTE_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
+
+PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_PYTHON_ROUTE_MUTATIONS

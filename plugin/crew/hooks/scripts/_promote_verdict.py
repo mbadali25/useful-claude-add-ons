@@ -26,6 +26,8 @@ import shutil
 import subprocess
 import time
 
+import _promote_match
+
 
 class CouldNotTell(Exception):
     """The map that is policy for this sha could not be read or parsed (old exit 5)."""
@@ -92,12 +94,16 @@ def verdict(tree, blob, deadline, sha, full, envs, language="bash"):
                 text = fh.read()
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as exc:
         raise CouldNotTell(f"the deployment map that is policy for this sha could not be read: {exc}") from exc
+    where = "the deployed sha's committed .crew/verify.json" if source == "sha" \
+        else ".crew/verify.json"
     try:
         doc = json.loads(text, object_pairs_hook=no_case_twins)
     except ValueError as exc:
-        where = "the deployed sha's committed .crew/verify.json" if source == "sha" \
-            else ".crew/verify.json"
         raise CouldNotTell(f"{where} does not parse as a deployment map: {exc}") from exc
+    named = doc.get("ENVIRONMENTS") if isinstance(doc, dict) else None
+    same = _promote_match.same_names(named) if isinstance(named, dict) else ""
+    if same:
+        raise CouldNotTell(f"{where} {same}.")
     out = []
 
     rows = ""

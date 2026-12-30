@@ -157,6 +157,7 @@
     "reason": "PATH shims are POSIX scripts",
     "tests": [
      "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[sh]",
+     "plugin.crew.tests.test_promote_gate_review::test_a_map_reached_through_a_link_to_a_regular_file_is_read[powershell]",
      "plugin.crew.tests.test_promote_gate_review::test_a_map_reached_through_a_link_to_a_regular_file_is_read[sh]",
      "plugin.crew.tests.test_promote_gate_review::test_sh_refuses_a_map_that_is_not_a_regular_file[False]",
      "plugin.crew.tests.test_promote_gate_review::test_sh_refuses_a_map_that_is_not_a_regular_file[True]",
@@ -230,6 +231,7 @@
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-require-human-list]",
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_well_formed_github_entry_is_classified[list-of-objects]",
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_well_formed_github_entry_is_classified[object]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_failed_listing_of_the_deployed_map_blocks[powershell]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_failed_listing_of_the_deployed_map_blocks[sh]"
     ]
    },
@@ -2162,8 +2164,10 @@
    {
     "reason": "PATH shims are POSIX scripts",
     "tests": [
+     "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[powershell]",
      "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[ps1]",
      "plugin.crew.tests.test_promote_gate_review::test_a_slow_first_git_probe_counts_against_the_deadline",
+     "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[powershell]",
      "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[ps1]",
      "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[sh]"
     ]
@@ -2337,6 +2341,8 @@
      "plugin.crew.tests.test_promote_gate_review::test_ps1_refuses_a_map_that_is_not_a_regular_file[link-to-fifo]",
      "plugin.crew.tests.test_promote_gate_review::test_ps1_without_python_blocks_a_declared_deploy",
      "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_scans_a_large_map_quickly",
+     "plugin.crew.tests.test_promote_gate_review::test_the_python_route_refuses_a_map_that_is_not_a_regular_file[fifo]",
+     "plugin.crew.tests.test_promote_gate_review::test_the_python_route_refuses_a_map_that_is_not_a_regular_file[link-to-fifo]",
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-case-twin-envs]",
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-case-twin-keys]",
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-case-key]",
@@ -2358,6 +2364,8 @@
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-string]",
      "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-require-human-list]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_failed_listing_of_the_deployed_map_blocks[ps1]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[powershell-cat-file blob]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[powershell-ls-tree --full-tree]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-cat-file blob]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-ls-tree --full-tree]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[sh-cat-file blob]",

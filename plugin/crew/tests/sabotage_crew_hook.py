@@ -28,6 +28,7 @@ _P = "tests/test_crew_hook_parity.py::"
 _M = "tests/test_crew_hook_merge.py::"
 _F = "tests/test_crew_hook_faults.py::"
 _S = "tests/test_hooks_json_shape.py::"
+_INSTALL = "tests/test_crew_hook_python_install.py::"
 _W = "tests/test_crew_hook_windows.py::"
 _D = "tests/test_crew_hook_direct.py::"
 _N = "tests/test_crew_hook_stop_native.py::"
@@ -252,6 +253,51 @@ CREW_HOOK_MUTATIONS = (
      "[System.PlatformID]::Win32NT) { $env:OS = 'Windows_NT' })",
      "[System.PlatformID]::Unix) { $env:OS = 'Windows_NT' })",
      _S + "test_the_ps1_flavour_guard_trusts_the_platform_not_only_the_environment"),
+    # CLDDEV-338: with no python that works, only the listed install commands are let through.
+    ("the sh launcher lets a longer command through that starts with an install", SH,
+     '"brew install python3" | \\\n',
+     '"brew install python3"* | \\\n',
+     _INSTALL + "test_any_other_command_is_refused_with_the_install_message[sh-longer-name]"),
+    ("the sh launcher refuses the command that installs python", SH,
+     '&& crew_py_install_call "$payload"; then\n',
+     '&& false; then\n',
+     _INSTALL + "test_a_command_that_installs_python_is_let_through[sh-Bash-brew install python3]"),
+    ("the sh launcher reads the first of two command keys", SH,
+     """      *"$_crew_pi_key"*"$_crew_pi_key"*) return 1 ;;\n""",
+     "",
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[sh-two-commands]"),
+    ("the sh launcher takes a key written with an escape", SH,
+     "  [[ $1 =~ $_crew_pi_val ]] && return 1\n",
+     "",
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[sh-escaped-key]"),
+    ("the sh launcher judges the start of a payload that is too long", SH,
+     '  [ "${#1}" -le 16384 ] || return 1\n',
+     "",
+     _INSTALL + "test_a_payload_over_the_limit_is_refused[sh-cut-at-a-brace]"),
+    ("the ps1 launcher reads a payload of any length", PS1,
+     "  if ($Bytes.Length -gt 16384) { return $false }\n",
+     "",
+     _INSTALL + "test_a_payload_over_the_limit_is_refused[ps1-an-install]"),
+    ("the sh launcher lets an install through for any tool", SH,
+     'in Bash|PowerShell) ;; *) return 1 ;; esac\n',
+     'in *) ;; esac\n',
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[sh-another-tool]"),
+    ("the sh launcher refuses an install when python3 exits 103", SH,
+     '  [ "$EVENT" = PreToolUse ] && crew_py_install_call "$payload" && exit 0\n',
+     "",
+     _INSTALL + "test_a_python_that_runs_nothing_lets_the_install_through_and_nothing_else[sh-exits-103]"),
+    ("the ps1 launcher ignores an invisible character in an install command", PS1,
+     "[Array]::IndexOf([string[]]$crewPyInstall, $command) -ge 0)",
+     "$crewPyInstall -match [regex]::Escape($command.Trim([char]0x200b)))",
+     _INSTALL + "test_any_other_command_is_refused_with_the_install_message[ps1-zero-width]"),
+    ("the ps1 launcher refuses the command that installs python", PS1,
+     "(Test-CrewPythonInstall $stdinBytes)) { exit 0 }",
+     "$false) { exit 0 }",
+     _INSTALL + "test_a_command_that_installs_python_is_let_through[ps1-Bash-brew install python3]"),
+    ("the ps1 launcher takes a key written with an escape", PS1,
+     "\\s*:') { return $false }\n",
+     "\\s*:') { }\n",
+     _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[ps1-escaped-key-first]"),
     # Review round (Kimi, 2026-10-20): the Codex rows must come from TABLE, and a matcher the no-python
     # path cannot judge must run its row.
     ("the Codex hook rows are a copy that leaves a TABLE row out", CI,
