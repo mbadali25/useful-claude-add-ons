@@ -79,6 +79,7 @@ read entries under any `## [` heading.
 
 - **Summary.** The scope guard now refuses a copy of `config.json` into a folder it cannot tell when a variable holds the file's name, as it already did when the name was written out.
 - **Behaviour change.** `D=config.json; cp $D "$S/"` is refused like `cp config.json "$S/"`, in Bash and in PowerShell. Set `S` in the same command, or write the folder out, and the copy is allowed.
+- **Behaviour change.** A bracket pattern that may name the file (`cp [c]onfig.json "$S/"`) is refused there too, like `cp co* "$S/"`.
 - Nothing that was refused is allowed now. No config key.
 
 ### Changed - crew 2.0.244: Kimi roles run in an isolated copy

@@ -77,6 +77,10 @@ CONFIG = "config" + ".json"
     "name": f'D={CONFIG}; cp $D "$S/"', "quoted": f'D="{CONFIG}"; cp "${{D}}" "$S"', "path": f'D=/a/{CONFIG}; cp "$D" "$S/"',
     "path-with-a-space": f'D="/a b/{CONFIG}"; cp "$D" "$S/"', "below-a-folder": f'D={CONFIG}; cp /a/$D "$S/"',
     "part": 'D=config; cp $D.json "$S/"', "wildcard": 'D=co*; cp $D "$S/"',
+    "bracket-written-out": 'cp [c]onfig.json "$S/"', "bracket-range": 'cp /a/confi[a-z].json "$S/"',
+    "bracket-not": 'cp config[!x]json "$S/"', "brackets-alone": 'cp [c][o]* "$S/"',
+    "bracket": 'D=[c]onfig.json; cp $D "$S/"', "bracket-in-a-path": 'D=/a/config.[jx]son; cp $D "$S/"',
+    "bracket-in-a-part": 'D=[c]onfig; cp $D.json "$S/"',
     "through-another": f'B={CONFIG}; D=$B; cp $D "$S/"', "below-an-unknown": f'D=$X/{CONFIG}; cp "$D" "$S/"',
     "one-of-two-values": f'D={CONFIG}; D=x; cp $D "$S/"', "in-a-branch": f'if a; then D={CONFIG}; fi; cp $D "$S/"',
     "one-of-two-files": f'D={CONFIG}; cp x $D "$S/"', "target-first": f'D={CONFIG}; cp -t "$S" $D',
@@ -89,13 +93,14 @@ def test_a_copy_of_the_config_by_a_name_that_holds_it_is_refused(command):
 
 @pytest.mark.parametrize("command", [
     f'Copy-Item {CONFIG} "$S/"', f'$D="{CONFIG}"; Copy-Item $D "$S/"', f"$d='/a/{CONFIG}'; cp $D $S",
-    f'$D="{CONFIG}"; Copy-Item -Path $D -Destination $S'])
+    f'$D="{CONFIG}"; Copy-Item -Path $D -Destination $S',
+    'Copy-Item [c]onfig.json "$S/"', '$D="[c]onfig.json"; Copy-Item $D "$S/"'])
 def test_a_powershell_copy_of_the_config_by_a_name_that_holds_it_is_refused(command):
     assert refusal(command, "PowerShell") == AUTO
 
 
 @rows({
-    "another-file": 'D=a.json; cp $D "$S/"', "longer-name": f'D={CONFIG}.bak; cp $D "$S/"',
+    "another-file": 'D=a.json; cp $D "$S/"', "bracket-of-another-file": 'D=[a]b.json; cp $D [x]y.json "$S/"', "longer-name": f'D={CONFIG}.bak; cp $D "$S/"',
     "not-set": 'cp "$D" "$S/"', "value-not-known": 'D=$(basename "$X"); cp "$D.json" "$S/"',
     "known-folder": f'D={CONFIG}; cp $D /g/out/', "known-folder-in-a-name": f'D={CONFIG}; S=/g/out; cp $D "$S/"',
     "new-folder": f'D={CONFIG}; S=$(mktemp -d); cp $D "$S/"', "beside-it": f'D=/r/{CONFIG}; cp "$D" "$D.bak"',

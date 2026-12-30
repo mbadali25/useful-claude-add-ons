@@ -60,7 +60,8 @@ _REDIRECT_RE = re.compile(r"(?<![0-9])[0-9]*&?>>?[&|]?(?:[0-9-](?![\w.]))?")
 _SAFE_COPY_OPTION_RE = re.compile(r"-[bfinpuvT]+|-[bfinpuv]*t.*|--target-directory(?:=.*)?")
 # Steps joined by `&&` alone, in one shell: each runs only where the one before it worked.
 _CHAIN_RE = re.compile(r"""(?!.*(?<!&)&(?!&))[^;|\n(){}'\"`$\\#]*""")
-_PS_RECURSES_RE = re.compile(r"-r[a-z]*(?::.*)?", re.IGNORECASE)
+_WILDCARD_RE = re.compile(r"[*?]|\[[^\[\]/]*\]")
+_PS_RECURSES_RE =re.compile(r"-r[a-z]*(?::.*)?", re.IGNORECASE)
 # The options of a copy after which no value stands, so what follows one is an operand.
 _NO_VALUE_RE = re.compile(r"-[abdhnpruvxz]*|--(?:recursive|archive|force|verbose|delete[a-z-]*)")
 _PS_SWITCH_RE = re.compile(r"/[A-Za-z-]+(?::.*)?")  # `robocopy a b /E`
@@ -1506,7 +1507,7 @@ def _above_config(home, machine):
 
 def _is_above(path, above, home):
     """True when `path`, which holds something unknown or is under `~`, may be one of `above`."""
-    path = re.sub(r"[*?]|\[[^\[\]/]*\]", _SOME, path)
+    path = _WILDCARD_RE.sub(_SOME, path)
     if _UNKNOWN not in path:  # `/./c` is `/c` too; what leaves an unknown folder is read below
         path = scope_data.drive_path(path) or path
     elif os.name == "nt" and re.match(r"/[A-Za-z](?:/|\Z)", path):
@@ -1553,8 +1554,9 @@ def _may_copy_config(word, each):
     """True when a file that a copy names may be the config itself: as it is written, or by a value that the
     command gives a name in it. A value that is not known tells nothing (`F=$(x); cp "$F.json" b`)."""
     for one in dict.fromkeys((word, *each(word))):
-        base = re.sub(r"[*?]", _SOME, one.rstrip("/").rsplit("/", 1)[-1])
-        if (one == word or _UNKNOWN not in base) and re.search(r"\w", base) and _may_be([base.lower()], "config.json"):
+        name = one.rstrip("/").rsplit("/", 1)[-1]
+        base = _WILDCARD_RE.sub(_SOME, name)
+        if (one == word or _UNKNOWN not in base) and re.search(r"\w", name) and _may_be([base.lower()], "config.json"):
             return True
     return False
 
