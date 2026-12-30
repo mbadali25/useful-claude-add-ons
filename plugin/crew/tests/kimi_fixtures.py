@@ -39,6 +39,9 @@ import textwrap
 #   FAKE_KIMI_PUT    a JSON object {repo-relative path: text}; a review call
 #                    overwrites each path with its text, in order, before
 #                    it answers (parent dirs created)
+#   FAKE_KIMI_ROOT   the directory those relative paths, and FAKE_KIMI_GIT and
+#                    FAKE_KIMI_CHMOD, are taken from: the repository. The working
+#                    directory is crew's copy, so a write there changes nothing
 #   FAKE_KIMI_CHMOD  comma-separated repo-relative paths a review call sets
 #                    executable (chmod +x) before it answers, contents untouched
 #   FAKE_KIMI_PROBE_WRITE  an absolute path the PROBE call appends to
@@ -59,7 +62,9 @@ import textwrap
 #                    `agent_file` is the text --agent-file named AT CALL TIME,
 #                    `skills` the listing of --skills-dir, `names` every
 #                    environment variable's name, `files` the text of every
-#                    file under the working directory.
+#                    file under the working directory, `path` the PATH it was given.
+#   FAKE_KIMI_LISTED when set, a review call opens every part at the path its prompt
+#                    lists and answers READ with that path, not the bare name
 #   FAKE_KIMI_VERSION what `kimi --version` prints (default 2.11.1)
 #   FAKE_KIMI_CALLS  a JSON list of [tool name, arguments] a review call reports
 #                    in its stream, in place of one Read of seed.txt
@@ -104,6 +109,7 @@ if dump:
                              "skills": sorted(os.listdir(skills))
                              if skills and os.path.isdir(skills) else None,
                              "names": sorted(os.environ), "files": files,
+                             "path": os.environ.get("PATH", ""),
                              "env": {k: v for k, v in os.environ.items()
                                      if k.startswith("KIMI_")}}) + "\n")
 prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
@@ -183,6 +189,8 @@ if mode == "hang":
 if mode == "empty":
     say(VERSION, RESUME)
     sys.exit(0)
+here = os.getcwd()
+os.chdir(os.environ.get("FAKE_KIMI_ROOT") or here)
 if mode == "write":
     with open("seed.txt", "a", encoding="utf-8") as fh:
         fh.write("fixed it instead of reporting it\n")
@@ -202,6 +210,7 @@ for git_argv in json.loads(os.environ.get("FAKE_KIMI_GIT") or "[]"):
     import subprocess
     subprocess.run(["git", *git_argv], check=True, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+os.chdir(here)
 def session_log():
     # The record Kimi Code keeps per session (read from a 2.x probe session):
     # usage.record names the alias, turn.ended.replyModel the model id.
@@ -228,6 +237,11 @@ if prompt.startswith("Your complete instructions are in the file "):
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
 parts = sorted(set(re.findall(r"part-\d{3}-of-\d{3}\.patch", text)))
+if os.environ.get("FAKE_KIMI_LISTED"):
+    parts = re.findall(r"(?m)^  (.*part-\d{3}-of-\d{3}\.patch)$", text)
+    for part in parts:
+        with open(part, encoding="utf-8") as fh:
+            fh.read()
 body = "\n".join("READ|" + p for p in parts)
 body += "\nFIX|seed.txt:1|breaks|repro" if mode == "findings" else "\nCLEAN"
 body = os.environ.get("FAKE_KIMI_ANSWER") or body
@@ -253,6 +267,16 @@ say(VERSION,
 '''
 
 
+# review_run.py as a process, told that the fake's version is a verified one on
+# this platform and that a retry waits for nothing: argv[1:] are review_run's own.
+KIMI_REVIEW = [
+    sys.executable, "-c",
+    "import sys; sys.path.insert(0, sys.argv.pop(1)); import kimi_box, review_run; "
+    "kimi_box.VERIFIED = {('2.11.1', sys.platform)}; review_run.RETRY_BACKOFF_SECONDS = 0; "
+    "sys.exit(review_run.main(sys.argv[1:]))",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")]
+
+
 # How long a FAKE_KIMI_LATE process waits before it writes: long enough that
 # the call has answered and review_run.py has moved on, short enough to wait for.
 LATE_WRITE_S = 1.5
@@ -269,6 +293,43 @@ def fake_kimi_bin(directory):
     (directory / "kimi.cmd").write_text(
         f'@"{sys.executable}" "%~dp0kimi" %*\r\n', encoding="utf-8", newline="")
     return directory
+
+
+def npm_kimi_bin(directory, node):
+    """`fake_kimi_bin`, installed as npm installs it: the launcher starts a bare
+    `node`. A stand-in for that `node` is written into the directory `node`."""
+    fake_kimi_bin(directory)
+    os.replace(directory / "kimi", directory / "main.mjs")
+    node.mkdir(parents=True, exist_ok=True)
+    for path, text in ((directory / "kimi",
+                        '#!/bin/sh\nexec node "$(dirname "$0")/main.mjs" "$@"\n'),
+                       (node / "node", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')):
+        path.write_text(text, encoding="utf-8", newline="\n")
+        path.chmod(0o755)
+    (directory / "kimi.cmd").write_text("\r\n".join((
+        "@ECHO off", "GOTO start", ":find_dp0", "SET dp0=%~dp0", "EXIT /b", ":start", "SETLOCAL",
+        "CALL :find_dp0", "", 'IF EXIST "%dp0%\\node.exe" (', '  SET "_prog=%dp0%\\node.exe"',
+        ") ELSE (", '  SET "_prog=node"', "  SET PATHEXT=%PATHEXT:;.JS;=;%", ")", "",
+        'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\main.mjs" %*',
+        "")), encoding="utf-8", newline="")
+    (node / "node.cmd").write_text(f'@"{sys.executable}" %*\r\n', encoding="utf-8", newline="")
+    return directory
+
+
+def plant(folder, marker, *names):
+    """Put programs called `names` into `folder`; one that is run writes `marker`."""
+    for name in names:
+        (folder / name).write_text(f'#!/bin/sh\necho {name} >> "{marker}"\nexit 1\n',
+                                   encoding="utf-8", newline="\n")
+        (folder / name).chmod(0o755)
+        (folder / f"{name}.cmd").write_text(f'@echo {name}>>"{marker}"\r\n@exit /b 1\r\n',
+                                            encoding="utf-8", newline="")
+
+
+def only_absolute(call):
+    """True when the PATH a dumped `call` was given has absolute folders only. The copy's
+    files are not executable on POSIX, so what ran does not show a relative entry there."""
+    return all(os.path.isabs(folder) for folder in call["path"].split(os.pathsep))
 
 
 def pass_knobs(monkeypatch):

@@ -225,7 +225,7 @@ def _spec_block(root, ticket):
         source = legacy if text is not None else None
     out = [f"== Ticket {ticket}: spec =="]
     if text is None:
-        out.append(f"MISSING: no spec at {spec_path} (nor .work/tickets/{ticket}.md). "
+        out.append(f"MISSING: no spec at {_relpath(spec_path, root)} (nor .work/tickets/{ticket}.md). "
                    "Review against the diff alone and say that you had no spec.")
         return out
     out.append(f"(from {_relpath(source, root)})")

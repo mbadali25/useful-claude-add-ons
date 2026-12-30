@@ -3061,7 +3061,13 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   (`plugin/crew/hooks/scripts/review_run.py`), which is what makes the launch gate admit it.
   `run` takes the "before" `tree_fingerprint` and resolves `graph_out` first, then `_probe_kimi`
   (`kimi_probe.probe` with `_probe_runner`, which stops survivors), all before `preflight` and
-  `reserve`; a probe that changed the tree is `EXIT_PROBE_CHANGED` (8). `_run_kimi` launches with
+  `reserve`; a probe that changed the tree is `EXIT_PROBE_CHANGED` (8). CLDDEV-403 (read on its own
+  branch): `_kimi_sent` asks `review_kimi.sent` before the probe, `_probe_kimi` asks
+  `kimi_box.version_problem` first, `_box_kimi` builds the copy just before `reserve`, `run` wraps `_run`
+  and removes it, and `_run_kimi` starts Kimi in the copy, audits its calls and turns the paths back
+  (`plugin/crew/hooks/scripts/review_kimi.py`; cases `test_review_run_kimi_box.py`). `launch`, which every
+  provider and the crew roles on Kimi start from, asks `settle` in `plugin/crew/hooks/scripts/review_launch.py`
+  where programs may come from (cases `test_review_launch.py`). `_run_kimi` launches with
   `kimi_probe.read_only_flags` and `kimi_env`, `stop_survivors`, fingerprints again, and
   `reviewer_changes` splits the changed paths from those set aside (graph.out, and ignored
   IDE_DIRS / CREW_LOGS / CREW_MARKERS); the stream is read by `kimi_probe.final_message`, the one
@@ -3113,7 +3119,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool
   calls (`escaped`). `ROLE_TOOLS` is `Read`, plus `WebSearch` for `researcher`. `kimi_probe.kimi_env` gives a
   child `CHILD_ENV` and proxies without user info only; the review round gets that too.
-  Cases: `plugin/crew/tests/test_kimi_box.py`; mutations, unwired: `kimi_box_mutations.py`.
+  Cases: `plugin/crew/tests/test_kimi_box.py`; mutations: `kimi_box_mutations.py` (registered in `sabotage.py`).
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
   `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
   with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`

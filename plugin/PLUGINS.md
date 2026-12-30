@@ -309,7 +309,8 @@ the Kimi CLI's default), and it falls back as `model-unconfirmed` when the Kimi
 session log does not show that request; what the server ran cannot be detected.
 A Kimi run sends the task and the diff to Moonshot. It works in a filtered
 temporary copy of the repository (CLDDEV-403), on a Kimi Code version crew has
-checked, and falls back to Claude otherwise.
+checked, and falls back to Claude otherwise. A Kimi round of `/crew:review`
+works in the same kind of copy, and falls to the next provider.
 
 ### Bundled skills — 29
 
