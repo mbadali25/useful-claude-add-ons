@@ -136,7 +136,7 @@ def test_a_dispatch_the_gate_cannot_read_is_could_not_tell(flavour, repo, comman
     and the reason is never "dirty". On PowerShell the nested-shell case is
     spelled `Invoke-Expression '...'`: T-0009's PowerShell reading does not
     follow text piped into `bash` (a reader gap, reported, not this file's)."""
-    if flavour == "ps1" and command.endswith("| bash"):
+    if flavour != "sh" and command.endswith("| bash"):
         command = "Invoke-Expression 'gh workflow run deploy.yml -f environment=production'"
     repo.dirty_main()
     code, err = gate(repo, command, flavour)

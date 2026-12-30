@@ -116,6 +116,15 @@ def _ps1(root, command=_DEPLOY):
         cwd=str(root), env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
 
 
+def _python_route(root, command=_DEPLOY):
+    payload = json.dumps({"tool_name": "PowerShell",
+                          "tool_input": {"command": command}})
+    return subprocess.run(
+        crew_fixtures.python_gate_argv(_HOOKS),
+        input=payload, capture_output=True, text=True, check=False, timeout=120,
+        cwd=str(root), env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root), OS="Windows_NT"))
+
+
 def _marker(root):
     return (root / ".crew" / ".deploy-in-flight").exists()
 
@@ -295,4 +304,65 @@ def test_ps1_a_string_deploy_is_one_command(tmp_path):
     assert _ps1(root, "echo done").returncode == 0
     assert not _marker(root)
     assert _ps1(root, _DEPLOY).returncode == 0
+    assert _marker(root)
+
+
+# --- the Python route: the successors of the .ps1 cases above (CLDDEV-334) --
+
+
+@pytest.mark.parametrize("label", sorted(_UNREADABLE))
+def test_python_route_blocks_on_a_map_it_cannot_read(tmp_path, label):
+    root = _fixture(tmp_path, _UNREADABLE[label])
+
+    proc = _python_route(root)
+
+    assert proc.returncode == 2, f"{label}: exit {proc.returncode}"
+    assert "PROMOTION BLOCKED" in proc.stderr
+    assert "NOT a pass" in proc.stderr
+    assert not _marker(root)
+
+
+def test_python_route_blocks_when_the_map_is_not_a_file_at_all(tmp_path):
+    root = _fixture(tmp_path, None)
+    (root / ".crew" / "verify.json").mkdir()
+
+    proc = _python_route(root)
+
+    assert proc.returncode == 2, proc.stderr
+    assert "PROMOTION BLOCKED" in proc.stderr
+    assert "could not be read or parsed" in proc.stderr
+
+
+def test_python_route_an_absent_map_is_still_an_opt_out(tmp_path):
+    root = _fixture(tmp_path, None)
+
+    assert _python_route(root).returncode == 0
+
+
+def test_python_route_a_readable_map_still_gates_and_still_allows(tmp_path):
+    root = _fixture(tmp_path, json.dumps(_GOOD))
+
+    proc = _python_route(root)
+
+    assert proc.returncode == 0, proc.stderr
+    assert _marker(root)
+
+
+def test_python_route_an_unrelated_command_passes_straight_through(tmp_path):
+    root = _fixture(tmp_path, json.dumps(_GOOD))
+
+    assert _python_route(root, "npm test").returncode == 0
+    assert not _marker(root)
+
+
+def test_python_route_a_string_deploy_is_one_command(tmp_path):
+    body = json.dumps({"environments": {"prod": {
+        "deploy": _DEPLOY, "rollback": "none", "rollbackReason": "x",
+        "requireReview": False, "reviewReason": "x",
+        "reviewWaiverSha": TRAIN_BASE}}})
+    root = _fixture(tmp_path, body)
+
+    assert _python_route(root, "echo done").returncode == 0
+    assert not _marker(root)
+    assert _python_route(root, _DEPLOY).returncode == 0
     assert _marker(root)
