@@ -27,6 +27,9 @@ import review_checks
 import review_prompt
 import review_providers
 
+# The one line of crew's own standards checklist that has the shape of a password
+# setting, as `crew_standards.checklist_block` prints it. Nothing else on a line.
+_OWN_ANSWER = re.compile(r"(?m)^ {4,}Pass: yes\.$")
 REMOVE_TRIES = 5
 REMOVE_WAIT_S = 0.2
 
@@ -54,7 +57,10 @@ def sent(root, scratch, manifest_path, manifest):
             data = review_checks.read_regular(path, top)
             if path in shas and hashlib.sha256(data).hexdigest() != shas[path]:
                 raise kimi_box.Refused("a bundle part does not match its manifest entry")
-            why = kimi_box.withheld(data.decode("utf-8", errors="replace"), paths)
+            text = data.decode("utf-8", errors="replace")
+            if os.path.basename(path) == "prompt.txt":
+                text = _OWN_ANSWER.sub("", text)
+            why = kimi_box.withheld(text, paths)
             if why:
                 raise kimi_box.Refused(why)
             found[os.path.relpath(path, top)] = data

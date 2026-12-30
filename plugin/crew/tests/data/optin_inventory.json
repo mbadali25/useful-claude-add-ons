@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4774,
+  "mutations_total": 4791,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1085,6 +1085,7 @@
    "plugin/crew/hooks/scripts/review_delta.py",
    "plugin/crew/hooks/scripts/review_gate.py",
    "plugin/crew/hooks/scripts/review_kimi.py",
+   "plugin/crew/hooks/scripts/review_launch.py",
    "plugin/crew/hooks/scripts/review_ledger.py",
    "plugin/crew/hooks/scripts/review_limit.py",
    "plugin/crew/hooks/scripts/review_metrics.py",

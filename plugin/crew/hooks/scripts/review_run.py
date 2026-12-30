@@ -279,7 +279,6 @@ import os
 import random
 import re
 import shlex
-import shutil
 import signal
 import stat
 import subprocess
@@ -298,6 +297,7 @@ import kimi_probe
 import review_checks
 import review_gate
 import review_kimi
+import review_launch
 import review_ledger
 import review_limit
 import review_metrics
@@ -885,7 +885,7 @@ def command_for(provider, exe, root, prompt, model, effort, scratch=None):
     return review_providers.ROWS[provider].command(exe, root, prompt, model, effort, scratch)
 
 
-def launch(cmd, root, timeout, env=None, started=None):
+def launch(cmd, root, timeout, env=None, started=None, repo=None):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     """(stdout, stderr, exit_code, timed_out). stdin is always closed. When
     `started` is a list, the leader's pid -- its process group's id on POSIX
     -- is appended to it once the process exists (see `stop_survivors`).
@@ -934,7 +934,13 @@ def launch(cmd, root, timeout, env=None, started=None):
     FIX :574) the provider runs in a job object: a timeout ends every process
     in it, a descendant whose leader already exited included, so nothing is
     left holding the pipe. Membership is by handle, never a reusable pid.
+
+    `review_launch.settle` decides first where the provider's programs may
+    come from (CLDDEV-403); `repo` is the repository under review.
     """
+    env, why = review_launch.settle(cmd, env, repo)
+    if why:
+        return "", f"could not start {cmd[0]}: {why}", None, False
     job = _reviewer_job()
     try:
         return _launch(job, cmd, root, timeout, env, started)
@@ -1457,7 +1463,7 @@ def _after_the_gates(args, before):
     return now if changed and set(changed) <= {crew_incident.SKIP_LOG_PATH} else before
 
 
-def _probe_runner(cmd, env, timeout, cwd, unstopped=None):  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def _probe_runner(cmd, env, timeout, cwd, unstopped=None, repo=None):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     """`kimi_probe.probe`'s runner: `launch`, in a process group of its own,
     then `stop_survivors`, so the probe call cannot leave a writer running
     past the fingerprint taken after it. A survivor that could not be stopped
@@ -1465,7 +1471,8 @@ def _probe_runner(cmd, env, timeout, cwd, unstopped=None):  # pylint: disable=to
     `unknown`, and is appended to `unstopped`: `_probe_kimi` then stops the
     review (exit 8), since that process may still write after any check."""
     started = []
-    stdout, stderr, code, timed_out = launch(cmd, cwd, timeout, env=env, started=started)
+    stdout, stderr, code, timed_out = launch(cmd, cwd, timeout, env=env, started=started,
+                                             repo=repo)
     if stop_survivors(started)[1]:  # after a timeout too (group review r3)
         if unstopped is not None:
             unstopped.append(cmd[0])
@@ -1481,12 +1488,13 @@ def _probe_kimi(args, before):
     returned EXIT_USAGE, and /crew:review walked on to the next provider
     against a tree the probe had changed): a change is EXIT_PROBE_CHANGED."""
     unstopped = []
-    runner = functools.partial(_probe_runner, unstopped=unstopped)
-    exe = shutil.which("kimi")  # the lookup `kimi_probe.probe` makes
+    runner = functools.partial(_probe_runner, unstopped=unstopped, repo=args.root)
+    which = review_checks.resolve_executable
+    exe = which("kimi")
     why = exe and kimi_box.version_problem(os.path.abspath(exe), runner, tempfile.gettempdir())
     # A version call that left a process running told nothing: `unknown`.
     probed = ({"state": "unknown" if unstopped else "unverified-version", "reason": why} if why
-              else kimi_probe.probe(args.model or None, runner=runner))
+              else kimi_probe.probe(args.model or None, which=which, runner=runner))
     answer = f"kimi probe: {probed['state']} - {probed['reason']}"
     problems = []
     mid = tree_fingerprint(args.root, problems)
@@ -1549,7 +1557,7 @@ def _run_kimi(args, number, prompt, before):
     cmd = command_for("kimi", args.kimi_exe, work, prompt, args.launched_model, "", beside)
     started = []
     stdout, stderr, code, timed_out = launch(
-        cmd, work, args.timeout, started=started,
+        cmd, work, args.timeout, started=started, repo=args.root,
         env=dict(kimi_probe.kimi_env(), **{kimi_box.TRUST: "1"}))
     # A timeout too (group review r3 of #540): `launch` may leave a descendant
     # running once its leader is gone, so survivors are stopped either way.

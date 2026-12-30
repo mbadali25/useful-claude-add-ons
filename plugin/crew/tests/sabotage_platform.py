@@ -55,7 +55,13 @@ _ZERO_WHY = ("the mutation reads /dev/zero unbounded; only Linux bounds the "
 
 # label -> (platforms that can exercise it, why). Every label must name exactly
 # one entry of sabotage.MUTATIONS (test_sabotage_harness.py asserts it).
+_LOOKUP_WHY = ("only Windows looks a program up in the working directory, or starts one through "
+               "a .cmd launcher")
 PLATFORM_ONLY = {
+    "provider launch: the child looks in its working directory": (_WIN, _LOOKUP_WHY),
+    "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),
+    "kimi launch: a missing node does not stop the launcher": (_WIN, _LOOKUP_WHY),
+    "kimi launch: a launcher that cannot be read starts": (_WIN, _LOOKUP_WHY),
     "cloud guard r1: a FIFO or device is opened as a plan": (_LINUX, _ZERO_WHY),
     "cloud guard r1: azureProfile.json opened whatever it is":
         (_LINUX, _ZERO_WHY),

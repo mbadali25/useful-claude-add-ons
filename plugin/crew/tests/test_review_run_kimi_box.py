@@ -7,19 +7,22 @@ reached out. A fake `kimi`, throwaway repositories and made-up values only.
 """
 import json
 import os
+import subprocess
 import sys
 
 import pytest
 import yaml
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_standards
 import kimi_box
 import review_kimi
 import review_ledger
 import review_prompt
 import review_providers
 import review_run
-from kimi_fixtures import fake_kimi_bin, kimi_home, pass_knobs
+from kimi_fixtures import (KIMI_REVIEW, carry_knobs, fake_kimi_bin, kimi_home, npm_kimi_bin,
+                           pass_knobs, plant)
 from review_fixtures import bundle, git, init_repo
 
 # Made up, and in no format any service issues.
@@ -152,6 +155,116 @@ def test_the_copied_manifest_does_not_name_the_scratch_directory(lane, monkeypat
     assert not _names(seen["manifest.json"] + seen["prompt.txt"], lane.scratch)
     assert json.loads(seen["manifest.json"])["bundle_sha256"] == manifest["bundle_sha256"]
     assert seen["diff.txt"] == (lane.scratch / "diff.txt").read_text(encoding="utf-8")
+
+
+def _real_prompt(lane):
+    """The prompt `review_run.py --prepare` writes: `review_prompt`'s, in full."""
+    manifest = lane.cut()
+    contract = review_prompt.build(str(lane.repo), "T1", manifest, str(lane.scratch))
+    text = review_prompt.prompt_text(str(lane.scratch), contract.encode("utf-8"),
+                                     review_prompt.NO_LANDMINES)
+    (lane.scratch / "prompt.txt").write_bytes(text)
+    return text.decode("utf-8")
+
+
+def test_the_prompt_crew_really_builds_is_sent(lane, repo):
+    """With every plugin standard in it, whatever the change's language."""
+    for name in ("a.py", "a.ps1", "a.sh"):
+        (repo / name).write_text("x = 1\n", encoding="utf-8")
+    text = _real_prompt(lane)
+    sets = os.listdir(crew_standards.references_dir())
+
+    code, review = lane.run()
+
+    assert all(f"(references/{name})" in text for name in sets)
+    assert (code, review["verdict"]) == (0, "CLEAN"), review
+    assert "== Development standards checklist" in lane.calls()[-1]["prompt_file"]
+
+
+def test_the_real_prompt_does_not_name_the_repository(lane, repo):
+    assert "MISSING: no spec at .work/tickets/T1/spec.md" in _real_prompt(lane)
+    assert not _names(_real_prompt(lane), repo)
+
+
+@pytest.mark.parametrize("line", [
+    "pass: yes.", "    Pass: yes.x", "    Pass: yes.#zq81", "    Pass: zq81yes.", "Password: yes.zq",
+    "    Pass: yes. zq81", '    Pass: "yes.zq81"', "Pass: yes."])
+def test_only_crews_own_answer_line_is_passed_over(lane, line):
+    """The line as the checklist prints it, whole; anything near it is scanned."""
+    _real_prompt(lane)
+    near = kimi_box.secret_rule(line, ())
+    with open(lane.scratch / "prompt.txt", "a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+    code, _review = lane.run()
+
+    assert code == (2 if near else 0)
+
+
+def test_crews_own_answer_line_is_passed_over_in_the_prompt_only(lane, capsys):
+    (lane.repo / "change.txt").write_text("    Pass: yes.\n", encoding="utf-8")
+    _real_prompt(lane)
+
+    code, review = lane.run()
+
+    assert (code, review, lane.calls()) == (2, None, [])
+    assert "kimi probe: withheld" in capsys.readouterr().err
+
+
+def _npm(lane, tmp_path, *before):
+    """Kimi as npm installs it, with `before` ahead of it on PATH."""
+    fakes, node = npm_kimi_bin(tmp_path / "npm", tmp_path / "node"), tmp_path / "node"
+    lane.patch.setenv("PATH", os.pathsep.join([*before, str(fakes), str(node),
+                                               os.environ["PATH"]]))
+    return fakes
+
+
+@pytest.mark.parametrize("before", [(), (".",), ("",)], ids=["plain", "dot", "empty"])
+def test_a_program_the_repository_holds_is_not_run(lane, repo, tmp_path, before):
+    """The copy is the working directory, and it holds the repository's files."""
+    _npm(lane, tmp_path, *before)
+    marker = tmp_path / "ran.txt"
+    plant(repo, marker, "node", "git")
+
+    code, review = lane.run()
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert (code, review["verdict"]) == (0, "CLEAN"), review["reasons"]
+    assert "node.cmd" in lane.calls()[-1]["files"]
+
+
+@pytest.mark.parametrize("before,names", [((), ("kimi", "node", "git")), ((".",), ("kimi", "node"))],
+                         ids=["plain", "dot"])
+def test_a_review_started_in_the_repository_runs_none_of_its_programs(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        lane, repo, tmp_path, before, names):
+    fakes = _npm(lane, tmp_path, *before)
+    marker = tmp_path / "ran.txt"
+    plant(repo, marker, *names)
+    lane.cut()
+    env = {k: v for k, v in os.environ.items() if k.upper() != "NODEFAULTCURRENTDIRECTORYINEXEPATH"}
+    carry_knobs(fakes, env)
+
+    done = subprocess.run(
+        [*KIMI_REVIEW, "--root", str(repo), "--ticket", "T1", "--scratch", str(lane.scratch),
+         "--provider", "kimi", "--model", "k3", "--work-dir", str(lane.work)],
+        cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        timeout=300, check=False)
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert done.returncode in ((0,) if sys.version_info >= (3, 12) else (0, 2)), done.stderr
+
+
+@pytest.mark.parametrize("name,code", [("node", 0), ("kimi", 2)])
+def test_a_repository_folder_on_path_is_not_searched(lane, repo, tmp_path, name, code):
+    """The review is started elsewhere; only `--root` says which repository it is."""
+    tools = repo / "tools"
+    tools.mkdir()
+    marker = tmp_path / "ran.txt"
+    plant(tools, marker, name)
+    _npm(lane, tmp_path, str(tools))
+
+    assert lane.run()[0] == code
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
 
 
 def _secret_in_the_prompt(lane):

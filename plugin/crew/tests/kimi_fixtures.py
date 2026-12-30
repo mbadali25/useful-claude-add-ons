@@ -294,6 +294,37 @@ def fake_kimi_bin(directory):
     return directory
 
 
+def npm_kimi_bin(directory, node):
+    """`fake_kimi_bin`, installed as npm installs it: the launcher starts a bare
+    `node`. A stand-in for that `node` is written into the directory `node`."""
+    fake_kimi_bin(directory)
+    os.replace(directory / "kimi", directory / "main.mjs")
+    node.mkdir(parents=True, exist_ok=True)
+    for path, text in ((directory / "kimi",
+                        '#!/bin/sh\nexec node "$(dirname "$0")/main.mjs" "$@"\n'),
+                       (node / "node", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')):
+        path.write_text(text, encoding="utf-8", newline="\n")
+        path.chmod(0o755)
+    (directory / "kimi.cmd").write_text("\r\n".join((
+        "@ECHO off", "GOTO start", ":find_dp0", "SET dp0=%~dp0", "EXIT /b", ":start", "SETLOCAL",
+        "CALL :find_dp0", "", 'IF EXIST "%dp0%\\node.exe" (', '  SET "_prog=%dp0%\\node.exe"',
+        ") ELSE (", '  SET "_prog=node"', "  SET PATHEXT=%PATHEXT:;.JS;=;%", ")", "",
+        'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\main.mjs" %*',
+        "")), encoding="utf-8", newline="")
+    (node / "node.cmd").write_text(f'@"{sys.executable}" %*\r\n', encoding="utf-8", newline="")
+    return directory
+
+
+def plant(folder, marker, *names):
+    """Put programs called `names` into `folder`; one that is run writes `marker`."""
+    for name in names:
+        (folder / name).write_text(f'#!/bin/sh\necho {name} >> "{marker}"\nexit 1\n',
+                                   encoding="utf-8", newline="\n")
+        (folder / name).chmod(0o755)
+        (folder / f"{name}.cmd").write_text(f'@echo {name}>>"{marker}"\r\n@exit /b 1\r\n',
+                                            encoding="utf-8", newline="")
+
+
 def pass_knobs(monkeypatch):
     """Let this process's FAKE_KIMI_* variables reach the fake."""
     import kimi_probe  # pylint: disable=import-outside-toplevel

@@ -12,6 +12,8 @@ SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 PROBE = os.path.join(SCRIPTS, "kimi_probe.py")
 RUN = os.path.join(SCRIPTS, "review_run.py")
 KIMI = os.path.join(SCRIPTS, "review_kimi.py")
+LAUNCH = os.path.join(SCRIPTS, "review_launch.py")
+PROMPT = os.path.join(SCRIPTS, "review_prompt.py")
 PROVIDERS = os.path.join(SCRIPTS, "review_providers.py")
 STATE = os.path.join(SCRIPTS, "crew_state.py")
 CONFIG = os.path.join(SCRIPTS, "crew_config.py")
@@ -21,6 +23,7 @@ VERIFY = os.path.join(os.path.dirname(os.path.dirname(CREW)), ".crew", "verify.j
 _P = "tests/test_kimi_probe.py::"
 _R = "tests/test_review_run_kimi.py::"
 _B = "tests/test_review_run_kimi_box.py::"
+_L = "tests/test_review_launch.py::"
 _D = "tests/test_kimi_docs.py::"
 _W = "tests/test_worktree_config.py::"
 _S = "tests/test_kimi_stream.py::"
@@ -405,8 +408,8 @@ KIMI_MUTATIONS = (
      _R + "test_run_kimi_a_process_left_running_cannot_write_after_the_check"),
     ("review_run: the probe runs without its own process group again",
      RUN,
-     "              else kimi_probe.probe(args.model or None, runner=runner))\n",
-     "              else kimi_probe.probe(args.model or None))\n",
+     "              else kimi_probe.probe(args.model or None, which=which, runner=runner))\n",
+     "              else kimi_probe.probe(args.model or None, which=which))\n",
      _R + "test_run_kimi_a_process_left_running_cannot_write_after_the_check"),
     ("review_run: a zombie reads as a live survivor",
      RUN,
@@ -895,8 +898,8 @@ KIMI_MUTATIONS = (
      _P + "test_l0708_git_dir_in_the_environment_does_not_change_the_answer"),
     # --- CLDDEV-403: the round works in kimi_box's copy, never in the repository --
     ("kimi round: Kimi starts in the repository", RUN,
-     "        cmd, work, args.timeout, started=started,\n",
-     "        cmd, args.root, args.timeout, started=started,\n",
+     "        cmd, work, args.timeout, started=started, repo=args.root,\n",
+     "        cmd, args.root, args.timeout, started=started, repo=args.root,\n",
      _B + "test_the_round_runs_in_the_copy_and_nowhere_else"),
     ("kimi round: the workspace is not trusted, so the rules do not load", RUN,
      '        env=dict(kimi_probe.kimi_env(), **{kimi_box.TRUST: "1"}))\n',
@@ -960,4 +963,65 @@ KIMI_MUTATIONS = (
     ("kimi round: a copy that stays is not named", RUN,
      "            if left:\n", "            if False:\n",
      _B + "test_a_copy_that_cannot_be_removed_is_named"),
+    # --- CLDDEV-403: which programs a provider run may start ----------------------
+    ("provider launch: a refusal is not acted on", RUN,
+     '    if why:\n        return "", f"could not start {cmd[0]}: {why}", None, False\n',
+     "",
+     _L + "test_launch_starts_nothing_that_was_refused"),
+    ("provider launch: a relative PATH entry is kept", LAUNCH,
+     '            if os.path.isabs(d) and (os.name != "nt" or os.path.splitdrive(d)[0])]\n',
+     "            ]\n",
+     _L + "test_no_provider_is_given_a_relative_path_entry"),
+    ("provider launch: the child looks in its working directory", LAUNCH,
+     '    if os.name == "nt":\n        env[NO_CWD] = "1"\n    return env, None\n',
+     "    return env, None\n",
+     _L + "test_no_provider_looks_in_its_working_directory"),
+    ("provider launch: crew's own lookup reads the working directory", LAUNCH,
+     '    os.environ[NO_CWD] = "1"\n', "    pass\n",
+     _L + "test_this_process_does_not_look_in_its_working_directory"),
+    ("kimi launch: the repository's folders stay on PATH", LAUNCH,
+     " if not any(_under(d, top) for top in tops)]", "]",
+     _L + "test_the_repository_named_by_the_caller_counts_too"),
+    ("kimi launch: the repository the caller names is ignored", LAUNCH,
+     "for top in (repo, _repository(os.getcwd()))", "for top in (_repository(os.getcwd()),)",
+     _L + "test_the_repository_named_by_the_caller_counts_too"),
+    ("kimi launch: the repository crew stands in is ignored", LAUNCH,
+     "for top in (repo, _repository(os.getcwd()))", "for top in (repo,)",
+     _L + "test_a_kimi_the_repository_holds_does_not_start"),
+    ("kimi launch: kimi may come from anywhere", LAUNCH,
+     "    if not os.path.isabs(exe) or not _in(os.path.dirname(exe), folders):\n",
+     "    if False:\n",
+     _L + "test_the_repository_named_by_the_caller_counts_too"),
+    ("kimi launch: git may come from anywhere", LAUNCH,
+     "    if git and not (", "    if False and not (",
+     _L + "test_a_git_the_repository_holds_stops_kimi"),
+    ("kimi launch: a missing node does not stop the launcher", LAUNCH,
+     '    return "node is not in an absolute PATH folder outside the repository"\n',
+     "    return None\n",
+     _L + "test_a_launcher_whose_node_cannot_be_found_does_not_start"),
+    ("kimi launch: a launcher that cannot be read starts", LAUNCH,
+     '        return None, f"where its programs come from could not be told ({type(exc).__name__})"\n',
+     "        return env, None if exc else None\n",
+     _L + "test_a_launcher_that_cannot_be_read_does_not_start"),
+    ("kimi round: kimi is found by a relative PATH entry", RUN,
+     "    which = review_checks.resolve_executable\n",
+     '    which = __import__("shutil").which\n',
+     _B + "test_a_review_started_in_the_repository_runs_none_of_its_programs"),
+    ("kimi round: the launch is not told the repository", RUN,
+     "        cmd, work, args.timeout, started=started, repo=args.root,\n",
+     "        cmd, work, args.timeout, started=started,\n",
+     _B + "test_a_repository_folder_on_path_is_not_searched"),
+    ("kimi round: the probe is not told the repository", RUN,
+     "functools.partial(_probe_runner, unstopped=unstopped, repo=args.root)",
+     "functools.partial(_probe_runner, unstopped=unstopped)",
+     _B + "test_a_repository_folder_on_path_is_not_searched"),
+    ("kimi round: crew's own standards text stops every round", KIMI,
+     '                text = _OWN_ANSWER.sub("", text)\n', "                pass\n",
+     _B + "test_the_prompt_crew_really_builds_is_sent"),
+    ("kimi round: more than crew's own line is passed over", KIMI,
+     'r"(?m)^ {4,}Pass: yes\\.$"', 'r"(?m)^ *Pass: yes\\..*$"',
+     _B + "test_only_crews_own_answer_line_is_passed_over"),
+    ("review prompt: a missing spec names the repository", PROMPT,
+     "no spec at {_relpath(spec_path, root)} (nor", "no spec at {spec_path} (nor",
+     _B + "test_the_real_prompt_does_not_name_the_repository"),
 )
