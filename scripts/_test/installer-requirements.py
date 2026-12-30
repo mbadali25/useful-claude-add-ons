@@ -108,7 +108,7 @@ RUSTUP_INIT = {"rustup-init": {"rustup": "", **RUST}}
 
 def download(target, tool="curl"):
     """A machine that can fetch rustup-init and gets the file pinned for target."""
-    return {tool: "", "sha256sum": PINS[target].upper() + "  rustup-init"}
+    return {tool: "", "sha256sum": PINS[target] + "  rustup-init"}
 
 
 def case(says, gives=None, *, on, has=(), asked=(), never=(), left="", twice=False, elevated=False,
@@ -306,7 +306,7 @@ SH_HEAD = r"""set -uo pipefail
 %s
 persist_path_entry() { echo "PERSISTED $1"; }
 FAILED_STEPS=(); COUNT_INSTALLED=0; COUNT_SKIPPED=0
-for tool in mktemp rm chmod tr; do eval "$tool() { '$(command -v "$tool")' \"\$@\"; }"; done
+for tool in mktemp rm chmod; do eval "$tool() { '$(command -v "$tool")' \"\$@\"; }"; done
 export TMPDIR="$TEST_WORLD/tmp"
 PATH="$(cd "$TEST_WORLD/bin" && pwd)"; export PATH
 CARGO_HOME="${PATH%%/bin}/cargo"

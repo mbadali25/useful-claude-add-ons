@@ -348,8 +348,8 @@ uv_sha256_of() {
   else return 1
   fi
   [ -n "$out" ] || return 1
-  # tr, not ${out,,}: macOS ships bash 3.2, which cannot run that.
-  printf '%s' "$out" | tr 'A-F' 'a-f'
+  # All three print lowercase. Not ${out,,}: macOS ships bash 3.2, which cannot run that.
+  printf '%s' "$out"
 }
 
 uv_installer_verified() {
