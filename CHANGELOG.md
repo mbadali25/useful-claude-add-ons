@@ -75,6 +75,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.230: re-bump only - main was merged after this number was set, so this ships as 2.0.236 (CLDDEV-338)
 
+### `crew 2.0.239`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
+
+- Tests only. Each test of `promote-gate.ps1` gains a successor that runs `_promote_gate.py --language powershell`,
+  apart from the cases listed in the pull request. Both gates stay and no behaviour changes.
+- crew 2.0.198: re-bump only - main was merged after this number was set, so this ships as 2.0.217.
+- crew 2.0.217: re-bump only - main was merged after this number was set, so this ships as 2.0.239.
+
 ### `crew 2.0.236`: crew needs Python, and lets you install it (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.

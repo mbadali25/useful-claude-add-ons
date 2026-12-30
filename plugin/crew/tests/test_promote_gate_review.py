@@ -55,6 +55,7 @@ _NEEDS_PWSH = pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7 on this 
 FLAVOURS = [
     pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
     pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
+    pytest.param("powershell", marks=pytest.mark.slow),
 ]
 # Every default-set ps1 case is `wallclock`, and so are the two ps1-only tests
 # below (test_ps1_refuses_a_map_that_is_not_a_regular_file,
@@ -65,7 +66,8 @@ FLAVOURS = [
 # test (3.11) and test (3.13)). They run in the serial wallclock step instead.
 # FLAVOURS' ps1 is `slow`, which `-m wallclock` never selects (conftest), so
 # it stays in the slow job.
-FLAVOURS_DEFAULT = [FLAVOURS[0], pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock])]
+FLAVOURS_DEFAULT = [FLAVOURS[0], pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock]),
+                    "powershell"]
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="PATH shims are POSIX scripts")
 
 _ROLLBACK = {"rollback": "none", "rollbackReason": "fixture"}
@@ -190,6 +192,9 @@ def run_gate(flavour, repo, command, env=None, scripts=None, path=None, timeout=
     where = pathlib.Path(scripts) if scripts else _SCRIPTS
     if flavour == "sh":
         argv = [_BASH, (where / "promote-gate.sh").as_posix()]
+    elif flavour == "powershell":
+        child["OS"] = "Windows_NT"
+        argv = crew_fixtures.python_gate_argv(where, path=path)
     else:
         child["OS"] = "Windows_NT"
         argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(where / "promote-gate.ps1")]
@@ -345,7 +350,7 @@ def test_a_receipt_superseded_by_a_new_round_is_refused(flavour, tmp_path):
 # CLDDEV-400: sh is `wallclock` too: on a slow runner beside xdist workers the
 # gate spent its own deadline before it reached the review. ps1 stays `slow`.
 @pytest.mark.parametrize("flavour", [
-    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1]])
+    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1], FLAVOURS[2]])
 def test_a_receipt_whose_bundle_no_longer_matches_is_refused(flavour, tmp_path):
     repo = Repo(tmp_path, REVIEW_MAP)
     repo.clean_receipt()
@@ -950,6 +955,24 @@ def test_ps1_refuses_a_map_that_is_not_a_regular_file(kind, tmp_path):
 
 
 @_POSIX_ONLY
+@pytest.mark.wallclock
+@pytest.mark.parametrize("kind", ["fifo", "link-to-fifo"])
+def test_the_python_route_refuses_a_map_that_is_not_a_regular_file(kind, tmp_path):
+    repo = Repo(tmp_path, SHA_MAP)
+    path = repo.root / ".crew" / "verify.json"
+    path.unlink()
+    if kind == "fifo":
+        os.mkfifo(path)
+    else:
+        os.mkfifo(repo.root / ".crew" / "pipe")
+        path.symlink_to("pipe")
+    code, err, took = run_gate("powershell", repo, "deploy-dev", timeout=30)
+    assert code == 2, err
+    assert "not a regular file" in err, err
+    assert took < 10, took
+
+
+@_POSIX_ONLY
 @pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT)
 def test_a_map_reached_through_a_link_to_a_regular_file_is_read(flavour, tmp_path):
     """Must-allow twin of the two above: a link is judged by its target, so a
@@ -1053,7 +1076,8 @@ def _commit_raw_map(repo, text, message="malformed map"):
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("case", sorted(_MALFORMED_MAPS))
-@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT)
+# No Python-route successor: replaced by the owner's no-Python decision (CLDDEV-334).
+@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT[:2])
 def test_without_python_a_map_it_cannot_classify_blocks(flavour, case, tmp_path):
     """Must-block: with no python, a map the gate cannot classify is unknown,
     never "no environment matched" (L-0703 Codex r1 BLOCK 1). The .ps1 reads

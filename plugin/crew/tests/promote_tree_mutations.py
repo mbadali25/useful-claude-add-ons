@@ -681,3 +681,8 @@ PROMOTE_TREE_MUTATIONS += (
 # Its target test is skipped off Windows (the .ps1 exits 0 there), so it is not exercised there.
 sabotage_platform.PLATFORM_ONLY[_UNREADABLE_PS1] = (
     frozenset({"win"}), "its target test is the native-Windows .ps1 flavour (skipif off Windows)")
+
+# CLDDEV-334: the Python-route successors of the .ps1 rows.
+from promote_python_route_mutations import PROMOTE_PYTHON_ROUTE_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
+
+PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_PYTHON_ROUTE_MUTATIONS
