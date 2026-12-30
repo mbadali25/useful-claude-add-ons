@@ -65,7 +65,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.220: re-bump only - 2.0.222 adds test cases and the merge of main (CLDDEV-338)
 
-### `crew 2.0.222`: crew needs Python, and lets you install it (CLDDEV-338)
+- crew 2.0.222: re-bump only - 2.0.224 adds test cases and the merge of main (CLDDEV-338)
+
+### `crew 2.0.224`: crew needs Python, and lets you install it (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 - **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is

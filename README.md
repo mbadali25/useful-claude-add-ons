@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.222**: Crew needs Python, and lets you install it. crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
+- **crew 2.0.224**: Crew needs Python, and lets you install it. crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 - **crew 2.0.193**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
