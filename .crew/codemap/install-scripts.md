@@ -381,6 +381,9 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   installs what is missing and stops the run if it cannot, so a suite that runs either script past `--dry-run`
   must put `rustc` and `cargo` stand-ins on PATH or it starts a real install.
   `scripts/_test/installer-requirements.py` runs that section against stand-ins.
+  Rust comes from the package manager, then from rustup's own `rustup-init`, pinned by version and sha256 in
+  both scripts (the suite holds a second copy of every pin, so moving it means three files). The
+  downloaded file must keep the name `rustup-init`: it picks its role from its own name.
 
 - **`scripts/installer_selection.py` settles a flag-driven selection and a typed menu answer in a clone, and only there**
   (CLDDEV-336, added after this note's anchor). `shared_selection` in the `.sh` and

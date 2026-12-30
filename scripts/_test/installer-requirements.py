@@ -30,7 +30,9 @@ WINDOWS = os.name == "nt"
 
 # argv: world directory, tool name, its arguments. world.json is {"says", "gives"}, both
 # keyed by the start of a command line; the longest match wins. "says" is what to print,
-# or an exit code; "gives" is what running it adds to "says".
+# or an exit code; "gives" is what running it adds to "says". A name starting with ~ is the
+# program of that name in the world's cargo/bin, which is not on PATH. curl and wget write a
+# rustup-init that is a stand-in too; the digest it "has" is what the case's sha256sum says.
 STAND_IN = r'''
 import json, os, sys
 world, line = sys.argv[1], " ".join(sys.argv[2:])
@@ -39,6 +41,11 @@ with open(path, encoding="utf-8") as handle:
     state = json.load(handle)
 with open(os.path.join(world, "log"), "a", encoding="utf-8") as handle:
     handle.write(line + "\n")
+if sys.argv[2] in ("curl", "wget"):
+    sys.path.insert(0, world)
+    import wrappers
+    wrappers.put(world, sys.argv[max(sys.argv.index(flag) for flag in ("-o", "-O") if flag in sys.argv) + 1],
+                 "rustup-init", False)
 match = lambda table: max((key for key in table if (line + " ").startswith(key + " ")), key=len, default=None)
 said = state["says"].get(match(state["says"]), 0)
 key = match(state["gives"])
@@ -61,16 +68,18 @@ def add(world, says, folder):
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(state, handle)
     os.makedirs(os.path.join(world, folder), exist_ok=True)
-    python, root = sys.executable.replace("\\", "/"), world.replace("\\", "/")
+    os.makedirs(os.path.join(world, "cargo", "bin"), exist_ok=True)
     for name in {key.split()[0] for key in says}:
-        texts = {"": '#!/bin/sh\nexec "%s" "%s/stand_in.py" "%s" %s "$@"\n' % (python, root, root, name)}
-        if state["cmd"]:
-            texts = {".cmd": '@"%s" "%s/stand_in.py" "%s" %s %%*\r\n' % (python, root, root, name)}
-        for ending, text in texts.items():
-            target = os.path.join(world, folder, name + ending)
-            with open(target, "w", encoding="utf-8", newline="") as handle:
-                handle.write(text)
-            os.chmod(target, 0o755)
+        where = "cargo/bin" if name.startswith("~") else folder
+        put(world, os.path.join(world, where, name.lstrip("~")), name, state["cmd"])
+def put(world, target, name, cmd):
+    python, root = sys.executable.replace("\\", "/"), world.replace("\\", "/")
+    text = '#!/bin/sh\nexec "%s" "%s/stand_in.py" "%s" "%s" "$@"\n' % (python, root, root, name)
+    if cmd:
+        target, text = target + ".cmd", '@"%s" "%s/stand_in.py" "%s" "%s" %%*\r\n' % (python, root, root, name)
+    with open(target, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    os.chmod(target, 0o755)
 '''
 
 RUST = {"rustc": "rustc 1.101.0 (abc 2026-11-01)", "cargo": "cargo 1.101.0"}
@@ -80,7 +89,26 @@ BARE_RUSTUP = {"rustup": "", "rustup run": 1, "rustc": 1, "cargo": 1}
 TOOLCHAIN_STEPS = {"rustup toolchain install": {"rustup run": "cargo 1.101.0"}, "rustup default": RUST}
 PYTHON = {"python3": "3.12.1"}
 CC = {"cc": ""}
-USER = {"id": "1000"}
+# rustup beside an older Rust that is ahead of it on PATH.
+HIDDEN_RUSTUP = {"~rustup": "", "~rustc": RUST["rustc"], "~cargo": RUST["cargo"]}
+USER = {"id": "1000", "uname -s": "Linux", "uname -m": "x86_64", "ldd": "ldd (GNU libc) 2.36"}
+# The sha256 rustup publishes for 1.29.4, written out again here: a pin that changes in only
+# one place is a failure.
+PINS = {"x86_64-unknown-linux-gnu": "dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13",
+        "aarch64-unknown-linux-gnu": "62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125",
+        "x86_64-unknown-linux-musl": "a397e77f0ad7c5238e11a33ac1b3dfe93afe226fe58eea5193b137046c9e1fce",
+        "aarch64-unknown-linux-musl": "d1a89ace81f633bc00a712e34a95fb4131609ac7f1f1719657742709b18116c7",
+        "x86_64-apple-darwin": "f97e49b1b02ec47930267463c8f1167971e1cef8b664ef98eabb891cdd420d40",
+        "aarch64-apple-darwin": "217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8",
+        "x86_64-pc-windows-msvc": "0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b",
+        "aarch64-pc-windows-msvc": "0d1c9c7694cc96d5d578fbc014b0dad3ee9672759a8647e2db36198ba9fa8297"}
+ARCHIVE = "https://static.rust-lang.org/rustup/archive/1.29.4/"
+RUSTUP_INIT = {"rustup-init": {"rustup": "", **RUST}}
+
+
+def download(target, tool="curl"):
+    """A machine that can fetch rustup-init and gets the file pinned for target."""
+    return {tool: "", "sha256sum": PINS[target] + "  rustup-init"}
 
 
 def case(says, gives=None, *, on, has=(), asked=(), never=(), left="", twice=False, elevated=False,
@@ -89,7 +117,9 @@ def case(says, gives=None, *, on, has=(), asked=(), never=(), left="", twice=Fal
             "left": left, "twice": twice, "elevated": elevated, "preference": preference}
 
 
-INSTALLS = ("install ","rustup-init", "rustup default", "apk add", "pacman")
+INSTALLS = ("install ", "rustup-init", "rustup default", "apk add", "pacman")
+# A logged command line starting with ~: a program in cargo/bin ran. A "~" inside a path is not that.
+HIDDEN_RAN = "\n~"
 CASES = {"sh": {
     "all present": case({**USER, **PYTHON, **RUST, **CC, "apt-get": 0}, on=True, never=INSTALLS, left="installed=0",
                         has=("SKIP: Python already installed (python3 3.12.1)",
@@ -109,6 +139,46 @@ CASES = {"sh": {
                                {"dnf install -y cargo": RUST}, on=True, left="installed=1"),
     "apt has no rustup": case({**USER, **PYTHON, **CC, "apt-get": 0, "apt-get install": 100}, on=False,
                               has=("Missing: Rust.", "https://rustup.rs"), never=("apt-get install -y cargo",)),
+    "apt has no rustup: its own installer": case(
+        {**USER, **PYTHON, **CC, "apt-get": 0, "apt-get install": 100, **download("x86_64-unknown-linux-gnu")},
+        RUSTUP_INIT, on=True, twice=True, left="installed=1",
+        has=("OK: Rust installed (1.101.0)", "PERSISTED"), never=("rustup default",),
+        asked=("apt-get install -y rustup", "curl --proto =https --proto-redir =https -LsSf "
+               + ARCHIVE + "x86_64-unknown-linux-gnu/rustup-init",
+               "rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.101.0")),
+    "no package manager: its own installer": case(
+        {**USER, **PYTHON, **CC, **download("x86_64-unknown-linux-gnu")}, RUSTUP_INIT, on=True, left="installed=1"),
+    "wget where there is no curl": case(
+        {**USER, **PYTHON, **CC, **download("x86_64-unknown-linux-gnu", "wget")}, RUSTUP_INIT, on=True,
+        left="installed=1", asked=("wget --https-only -nv -O",)),
+    "musl on arm": case(
+        {**USER, **PYTHON, **CC, "uname -m": "aarch64", "ldd": "musl libc (aarch64)",
+         **download("aarch64-unknown-linux-musl")}, RUSTUP_INIT, on=True,
+        asked=(ARCHIVE + "aarch64-unknown-linux-musl/rustup-init",)),
+    "a Mac": case(
+        {**USER, **PYTHON, **CC, "uname -s": "Darwin", "uname -m": "arm64", "xcode-select": "/Library/Developer",
+         **download("aarch64-apple-darwin")}, RUSTUP_INIT, on=True, left="note=|",
+        has=("SKIP: C linker already installed",), asked=(ARCHIVE + "aarch64-apple-darwin/rustup-init",)),
+    "a rustup installer that is not the pinned one": case(
+        {**USER, **PYTHON, **CC, "curl": "", "sha256sum": "0" * 64 + "  rustup-init"}, RUSTUP_INIT, on=False,
+        has=("sha256 MISMATCH", "Missing: Rust."), never=("rustup-init -y",)),
+    "a rustup installer that cannot be checked": case(
+        {**USER, **PYTHON, **CC, "curl": ""}, RUSTUP_INIT, on=False,
+        has=("cannot verify rustup's installer", "Missing: Rust."), never=("rustup-init -y",)),
+    "the rustup download fails": case(
+        {**USER, **PYTHON, **CC, **download("x86_64-unknown-linux-gnu"), "curl": 22}, RUSTUP_INIT, on=False,
+        has=("could not download " + ARCHIVE,), never=("rustup-init -y",)),
+    "no pinned rustup for this machine": case(
+        {**USER, **PYTHON, **CC, "uname -m": "riscv64", **download("x86_64-unknown-linux-gnu")}, on=False,
+        has=("no pinned rustup installer for this machine (Linux riscv64)",), never=("curl",)),
+    "rustup behind an old Rust": case(
+        {**USER, **PYTHON, **CC, **OLD_RUST, **HIDDEN_RUSTUP, "apt-get": 0}, on=True, never=INSTALLS,
+        left="installed=0", has=("SKIP: Rust already installed (1.101.0)",)),
+    "a working Rust is used before a rustup off PATH": case(
+        {**USER, **PYTHON, **CC, **RUST, **HIDDEN_RUSTUP}, on=True, never=(HIDDEN_RAN,), left="installed=0"),
+    "root and somebody else's home": case(
+        {**USER, **PYTHON, **CC, **OLD_RUST, **HIDDEN_RUSTUP, "id": "0", "stat": "1000", "apt-get": 0}, on=False,
+        never=INSTALLS + (HIDDEN_RAN,), has=("not installing Rust: this is running as root", "without sudo")),
     "a failed refresh is not fatal": case({**USER, **PYTHON, **CC, "apt-get": 0, "apt-get update": 100},
                                           {"apt-get install -y rustup": {"rustup": "", **RUST}}, on=True,
                                           has=("apt-get update failed",)),
@@ -132,6 +202,9 @@ CASES = {"sh": {
                              left="installed=1", asked=("apt-get install -y gcc libc6-dev",)),
     "linker missing does not stop": case({**USER, **PYTHON, **RUST}, on=True,
                                          has=("WARN: Rust cannot build anything yet",), left="note=Rust cannot"),
+    "a Mac's cc is only a placeholder": case(
+        {**USER, **PYTHON, **RUST, **CC, "uname -s": "Darwin", "xcode-select": 2, "brew": ""}, on=True,
+        left="note=Rust cannot", has=("xcode-select --install",), never=("brew install",)),
 }, "ps1": {
     "all present": case({**PYTHON, **RUST, "winget": 0, "vswhere": "C:/VS"}, on=True, never=INSTALLS,
                         left="installed=0 note=|",
@@ -150,6 +223,25 @@ CASES = {"sh": {
                                 {"choco install rustup.install -y": {"rustup": "", **RUST}}, on=True, elevated=True),
     "no choco when not elevated": case({**PYTHON, "winget": 1, "choco": 0}, on=False, never=("choco",),
                                        has=("Missing: Rust.", "https://rustup.rs")),
+    "no winget: its own installer": case(
+        {**PYTHON, "vswhere": "C:/VS", **download("x86_64-pc-windows-msvc")}, RUSTUP_INIT, on=True, twice=True,
+        left="installed=1", has=("OK: Rust installed (1.101.0)",), never=("rustup default",),
+        asked=("curl " + ARCHIVE + "x86_64-pc-windows-msvc/rustup-init.exe",
+               "rustup-init -y --profile minimal --default-toolchain 1.101.0")),
+    "a rustup installer that is not the pinned one": case(
+        {**PYTHON, "winget": 1, "curl": "", "sha256sum": "0" * 64}, RUSTUP_INIT, on=False,
+        has=("sha256 MISMATCH", "Missing: Rust."), never=("rustup-init -y",)),
+    "a rustup installer that cannot be checked": case(
+        {**PYTHON, "curl": ""}, RUSTUP_INIT, on=False, has=("cannot verify rustup's installer",),
+        never=("rustup-init -y",)),
+    "the rustup download fails": case(
+        {**PYTHON, **download("x86_64-pc-windows-msvc"), "curl": 22}, RUSTUP_INIT, on=False,
+        has=("could not download " + ARCHIVE,), never=("rustup-init -y",)),
+    "rustup behind an old Rust": case(
+        {**PYTHON, **OLD_RUST, **HIDDEN_RUSTUP, "winget": 0, "vswhere": "C:/VS"}, on=True, never=INSTALLS,
+        left="installed=0", has=("SKIP: Rust already installed (1.101.0)",)),
+    "a working Rust is used before a rustup off PATH": case(
+        {**PYTHON, **RUST, **HIDDEN_RUSTUP, "vswhere": "C:/VS"}, on=True, never=(HIDDEN_RAN,), left="installed=0"),
     "Python too old": case({**RUST, "python": "3.5.9", "winget": 0}, on=False, has=("Missing: Python.",)),
     "the Store's python is not one": case({**RUST, "python3": 49, "python": 49, "py": "3.13.0", "vswhere": "C:/VS"},
                                           on=True, has=("(py 3.13.0)",), never=INSTALLS),
@@ -182,6 +274,26 @@ DEFECTS = [
      'version_at_least "$ver" "$REQUIRED_PYTHON" &&', "true &&"),
     ("rustup-init is not run", "sh", "dnf packages rustup-init", "have rustup-init", "false"),
     ("a partial upgrade", "sh", "pacman without a partial upgrade", "pacman -S --needed", "pacman -Sy --needed"),
+    ("an old Rust hides rustup", "sh", "rustup behind an old Rust",
+     "if have rustup || ! uv_home_is_safe; then", "if have rustup || have rustc || ! uv_home_is_safe; then"),
+    ("root runs what another user can write", "sh", "root and somebody else's home",
+     " || ! uv_home_is_safe; then", "; then"),
+    ("the digest is not compared", "sh", "a rustup installer that is not the pinned one",
+     'elif [ "$got" != "$want" ]; then', "elif false; then"),
+    ("an unknown digest passes", "sh", "a rustup installer that cannot be checked",
+     'elif ! got="$(uv_sha256_of "$dir/rustup-init")"; then',
+     'elif ! got="$(uv_sha256_of "$dir/rustup-init" || printf %s "$want")"; then'),
+    ("a failed download is run", "sh", "the rustup download fails", 'if [ "$rc" -ne 0 ]; then', "if false; then"),
+    ("musl gets the glibc build", "sh", "musl on arm", "*musl*)", "*nothing*)"),
+    ("the download is left behind", "sh", "no package manager: its own installer", '  rm -rf "$dir"\n', ""),
+    ("the placeholder counts as a linker", "sh", "a Mac's cc is only a placeholder",
+     '[ "$(uname -s)" != Darwin ] ||', "true ||"),
+    ("an old Rust hides rustup", "ps1", "rustup behind an old Rust",
+     "if (Test-Application 'rustup') { return $false }", "if (Test-Application 'rustup', 'rustc') { return $false }"),
+    ("the digest is not compared", "ps1", "a rustup installer that is not the pinned one",
+     "if ($got -ne $want)", "if ($false)"),
+    ("the download is left behind", "ps1", "no winget: its own installer",
+     "        Remove-Item -LiteralPath $dir", "        #"),
     ("a missing linker stops", "sh", "linker missing does not stop", '  warn "$LINKER_NOTE"', "  exit 1"),
     ("a missing requirement does not stop", "ps1", "nothing to install with", "    throw \"Stopping", "    \"Stopping"),
     ("a silenced throw goes on", "ps1", "stops whatever the caller's preference",
@@ -196,6 +308,8 @@ SH_HEAD = r"""set -uo pipefail
 %s
 persist_path_entry() { echo "PERSISTED $1"; }
 FAILED_STEPS=(); COUNT_INSTALLED=0; COUNT_SKIPPED=0
+for tool in mktemp rm chmod; do eval "$tool() { '$(command -v "$tool")' \"\$@\"; }"; done
+export TMPDIR="$TEST_WORLD/tmp"
 PATH="$(cd "$TEST_WORLD/bin" && pwd)"; export PATH
 CARGO_HOME="${PATH%%/bin}/cargo"
 """
@@ -208,11 +322,34 @@ $script:IsElevated = $env:TEST_ELEVATED -eq '1'
 function Sync-SessionEnvironment { }
 function Get-StandInVsWhere { return $env:TEST_VSWHERE }
 Set-Alias Get-VsWherePath Get-StandInVsWhere
+# What a stand-in cannot be on Windows is a file called rustup-init.exe that starts.
+function Save-StandIn([string]$Url, [string]$OutFile) {
+    curl $Url -o $OutFile
+    if ($LASTEXITCODE -ne 0) { throw 'the stand-in download failed' }
+}
+function Get-StandInHash {
+    if (-not (Get-Command sha256sum -ErrorAction SilentlyContinue)) { throw 'no digest' }
+    return ([string](sha256sum)).Split(' ')[0]
+}
+function Invoke-StandInInit([string]$Path, [string[]]$Arguments) {
+    if (-not (Test-Path -LiteralPath $Path) -or (Split-Path -Leaf $Path) -ne 'rustup-init.exe') { throw "not there: $Path" }
+    & $env:TEST_INIT @Arguments
+}
+Set-Alias Save-RustupInit Save-StandIn
+# The real one is checked first, on a file whose digest is known.
+$known = Join-Path $env:TEST_WORLD 'known'
+[IO.File]::WriteAllText($known, 'abc')
+if ((Get-Sha256 $known) -ne 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') { throw 'Get-Sha256 is wrong' }
+Set-Alias Get-Sha256 Get-StandInHash
+Set-Alias Invoke-RustupInit Invoke-StandInInit
+# 5.1 has an alias of its own called curl.
+if (Test-Path Alias:curl) { Remove-Item Alias:curl -Force }
+$env:PROCESSOR_ARCHITECTURE = 'AMD64'; $env:PROCESSOR_ARCHITEW6432 = ''
 $env:PATH = Join-Path $env:TEST_WORLD 'bin'
 """
 PS1_TAIL = '\nWrite-Host "CONTINUED installed=$($script:Summary.Installed) note=$($script:LinkerNote)|"\n'
-HELPERS = {"sh": ("step", "ok", "warn", "skip", "run_step", "as_root", "have", "uv_home_is_safe"),
-           "ps1": ("Write-Step", "Write-Ok", "Write-Warn2", "Write-Skip", "Invoke-Step")}
+HELPERS = {"sh": ("step", "ok", "warn", "skip", "run_step", "as_root", "have", "uv_home_is_safe", "uv_sha256_of"),
+           "ps1": ("Write-Step", "Write-Ok", "Write-Warn2", "Write-Skip", "Invoke-Step", "Get-Sha256")}
 
 
 def source(style):
@@ -240,7 +377,8 @@ def helpers(style):
 
 def run(style, shell, wanted, body):
     """Every problem with this case, as text; none is a pass."""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as world:
+    # A Windows 8.3 temp path (RUNNER~1) puts a "~" in the logged commands, so every world has one.
+    with tempfile.TemporaryDirectory(prefix="world~1-", ignore_cleanup_errors=True) as world:
         cmd = style == "ps1" and WINDOWS
         for name, text in (("stand_in.py", STAND_IN), ("wrappers.py", WRAPPERS), ("log", ""),
                            ("world.json", json.dumps({"says": {}, "gives": wanted["gives"], "cmd": cmd}))):
@@ -249,6 +387,9 @@ def run(style, shell, wanted, body):
         names = {}
         exec(compile(WRAPPERS, "wrappers", "exec"), names)  # pylint: disable=exec-used
         names["add"](world, wanted["says"], "bin")
+        for folder in ("tmp", "init"):
+            os.mkdir(os.path.join(world, folder))
+        names["put"](world, os.path.join(world, "init", "rustup-init"), "rustup-init", cmd)
         sudo = os.path.join(world, "bin", "sudo")
         if style == "sh":
             with open(sudo, "w", encoding="utf-8", newline="\n") as handle:
@@ -261,6 +402,8 @@ def run(style, shell, wanted, body):
         env = {**os.environ, "TEST_WORLD": world.replace("\\", "/"), "HOME": world, "PYTHONDONTWRITEBYTECODE": "1",
                "CARGO_HOME": world.replace("\\", "/") + "/cargo", "XDG_CACHE_HOME": os.path.join(world, "cache"),
                "TEST_PREFERENCE": wanted["preference"], "TEST_ELEVATED": str(int(wanted["elevated"])),
+               "TEST_INIT": os.path.join(world, "init", "rustup-init.cmd" if cmd else "rustup-init"),
+               **{name: os.path.join(world, "tmp") for name in ("TMP", "TEMP", "TMPDIR")},
                "TEST_VSWHERE": os.path.join(world, "bin", "vswhere.cmd" if cmd else "vswhere")}
         argv = [shell, script]
         if style == "ps1":
@@ -285,7 +428,10 @@ def run(style, shell, wanted, body):
             wrong.append(f"exit {code}")
         wrong += [f"not printed: {part}" for part in wanted["has"] + (wanted["left"],) if part not in flat]
         wrong += [f"not asked for: {part}" for part in wanted["asked"] if part not in log]
-        wrong += [f"asked for: {part}" for part in wanted["never"] if part in log]
+        wrong += [f"asked for: {part.strip()}" for part in wanted["never"] if part in "\n" + log]
+        # PowerShell keeps files of its own in there while it starts.
+        wrong += [f"left behind: {name}" for name in os.listdir(os.path.join(world, "tmp"))
+                  if name.startswith(("tmp.", "rustup-"))]
         if wanted["twice"]:
             os.remove(os.path.join(world, "log"))
             _, again, log = once()
@@ -317,26 +463,41 @@ def shells():
 
 def pair_problems():
     """What has to be equal in the two scripts, read from their text."""
-    names = {"sh": ("REQUIRED_PYTHON", "REQUIRED_RUST", "RUST_TOOLCHAIN"),
-             "ps1": (r"\$script:RequiredPython", r"\$script:RequiredRust", r"\$script:RustToolchain")}
+    unread = []
+
+    def find(pattern, text, what):
+        match = re.search(pattern, text, re.M)
+        if match:
+            return match.group(match.lastindex or 0)
+        unread.append(f"{what} was not found")
+        return ""
+
+    names = {"sh": ("REQUIRED_PYTHON", "REQUIRED_RUST", "RUST_TOOLCHAIN", "RUSTUP_VERSION"),
+             "ps1": (r"\$script:RequiredPython", r"\$script:RequiredRust", r"\$script:RustToolchain",
+                     r"\$script:RustupVersion")}
     values, titles, stops = {}, {}, {}
     for style in ("sh", "ps1"):
         text = section(style)
-        values[style] = [re.search(rf"^{name} ?= ?[\"']([^\"']+)", text, re.M).group(1) for name in names[style]]
+        values[style] = [find(rf"^{name} ?= ?[\"']([^\"']+)", text, f"{name.lstrip(chr(92))} in the .{style}")
+                         for name in names[style]]
         titles[style] = [title.split(" $")[0] for title in
                          re.findall(r'^(?:run_step|Invoke-Step) "([^"]+)"', text, re.M)]
-        stop = re.search(r"Stopping: .*? re-run\.", text).group(0)
+        stop = find(r"Stopping: .*? re-run\.", text, f"the stop message in the .{style}")
         stops[style] = re.sub(r"%s|\$\(.*?\)(?=\. Nothing)", "<names>", stop)
     problems = [f"the pair differs in its {what}: {both}" for what, both in
                 (("versions", values), ("step titles", titles), ("stop message", stops))
                 if both["sh"] != both["ps1"]]
     if len(titles["sh"]) != 3:
         problems.append(f"expected three steps: {titles['sh']}")
+    pinned = dict(re.findall(r"^\s*'?([a-z0-9_]+-[a-z0-9_-]+)'? +(?:= ')?([0-9a-f]{64})\b",
+                             section("sh") + section("ps1"), re.M))
+    if pinned != PINS or f"/{values['sh'][3]}/" not in ARCHIVE:
+        problems.append(f"the rustup pins are not the ones this suite expects: {values['sh'][3]} {pinned}")
     with open(TOOLCHAIN, encoding="utf-8") as handle:
-        channel = re.search(r'^channel = "([^"]+)"', handle.read(), re.M).group(1)
+        channel = find(r'^channel = "([^"]+)"', handle.read(), "the channel in rust-toolchain.toml")
     if values["sh"][2] != channel:
         problems.append(f"the toolchain is {values['sh'][2]} but rust-toolchain.toml pins {channel}")
-    return problems
+    return unread + problems
 
 
 def main():
