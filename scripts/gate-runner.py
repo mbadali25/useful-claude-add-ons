@@ -418,7 +418,8 @@ EXCLUDED_CI = (
     ("pytest-crew.yml", "python -m pip install *", INSTALL),
     ("pytest-crew.yml", "pip install *", INSTALL),
     ("pytest-crew.yml",
-     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml)",
+     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml "
+     "scripts/baselines/windows-durations.json scripts/build-windows-durations.py)",
      "crew-windows-decide: whether the Windows jobs run on a PR (T-0110, L-0577); checks nothing"),
     ("pytest-crew.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
     ("pytest-crew.yml", "tee crew-ci/*", "keeps a pytest step's log in the artifact"),
