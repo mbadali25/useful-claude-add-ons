@@ -306,7 +306,6 @@ def test_the_list_sees_the_known_calls():
 _KNOWN = {
     "plugin/crew/commands/done.md": 1,
     "plugin/crew/hooks/scripts/_common.sh": 4,
-    "plugin/crew/hooks/scripts/auto-clear.sh": 4,
     "plugin/crew/hooks/scripts/crew-hook.ps1": 1,
     "plugin/crew/hooks/scripts/promote-gate.ps1": 1,
     "plugin/crew/hooks/scripts/role-write-guard.sh": 1,
