@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
+- rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
 - crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
 - crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
@@ -53,10 +55,27 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
-- crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
-- crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
+- crew 2.0.195: re-bump only - 2.0.197 follows a test fix (CLDDEV-338)
 
-### `crew 2.0.238`: auto-resume starts its sender without a shell (CLDDEV-335)
+- crew 2.0.197: re-bump only - 2.0.200 carries the review fixes (CLDDEV-338)
+
+- crew 2.0.200: re-bump only - 2.0.202 carries the owner's narrower rule (CLDDEV-338)
+
+- crew 2.0.202: re-bump only - 2.0.204 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+- crew 2.0.204: re-bump only - 2.0.221 carries the owner's rule of 2026-12-30 (CLDDEV-338)
+
+- crew 2.0.221: re-bump only - 2.0.223 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.223: re-bump only - 2.0.226 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.226: re-bump only - 2.0.228 adds a size limit to the install check (CLDDEV-338)
+
+- crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
+
+- crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### `crew 2.0.243`: auto-resume starts its sender without a shell (CLDDEV-335)
 
 - **Summary.** On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
 - `crew_context.py` runs `crew_auto_clear.py` directly instead of `bash auto-clear.sh --resume`. On Windows the hook
@@ -67,6 +86,70 @@ read entries under any `## [` heading.
 - crew 2.0.201: re-bump only - 2.0.218 follows the merge of main at 2.0.193 (CLDDEV-335)
 - crew 2.0.218: re-bump only - 2.0.220 follows a test's line reference to `crew_shell.py` (CLDDEV-335)
 - crew 2.0.220: re-bump only - 2.0.238 follows the merge of main at 2.0.233 (CLDDEV-335)
+- crew 2.0.238: re-bump only - main was merged after this number was set, so this ships as 2.0.243 (CLDDEV-335)
+
+### `crew 2.0.241`: the promote gate lets you install Python (CLDDEV-338)
+
+- **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
+- **Behaviour change.** Only a Bash or PowerShell call whose whole command is one of the listed `winget`, `brew`, `apt-get` or `dnf`
+  commands that install Python is let through, and only when no Python works. A longer or different command is refused as before.
+- A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
+- No config key.
+
+### `crew 2.0.240`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
+
+- **Summary.** The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
+- This covers 27 pairs of Greek letters that Python's case rule keeps apart. `promote-gate.ps1` already refused such a map; the
+  Python reading now does too, for Bash and PowerShell commands, in the working, the committed and the deployed map.
+- **Action needed** only if a map holds such a pair: every command is refused until one of the two is renamed. Any other map is
+  read as before. No config key.
+- crew 2.0.206: re-bump only - 2.0.207 adds the README paragraph (CLDDEV-334)
+- crew 2.0.207: re-bump only - 2.0.217 follows the merge of main at 2.0.193 (CLDDEV-334)
+- crew 2.0.217: re-bump only - 2.0.219 brings the crew README back under its line limit (CLDDEV-334)
+- crew 2.0.219: re-bump only - main was merged after this number was set, so this ships as 2.0.240 (CLDDEV-334)
+
+- crew 2.0.194: re-bump only - 2.0.195 is this ticket's promote gate PR; 2.0.196 follows a lint fix (CLDDEV-338)
+
+- crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
+
+- crew 2.0.199: re-bump only - 2.0.201 carries the owner's narrower rule (CLDDEV-338)
+
+- crew 2.0.201: re-bump only - 2.0.203 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+- crew 2.0.203: re-bump only - 2.0.220 carries the owner's rule of 2026-12-30 (CLDDEV-338)
+
+- crew 2.0.220: re-bump only - 2.0.222 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.222: re-bump only - 2.0.224 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.224: re-bump only - 2.0.225 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.225: re-bump only - 2.0.227 adds a size limit to the install check (CLDDEV-338)
+
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.230 (CLDDEV-338)
+
+- crew 2.0.230: re-bump only - main was merged after this number was set, so this ships as 2.0.236 (CLDDEV-338)
+
+### `crew 2.0.239`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
+
+- Tests only. Each test of `promote-gate.ps1` gains a successor that runs `_promote_gate.py --language powershell`,
+  apart from the cases listed in the pull request. Both gates stay and no behaviour changes.
+- crew 2.0.198: re-bump only - main was merged after this number was set, so this ships as 2.0.217.
+- crew 2.0.217: re-bump only - main was merged after this number was set, so this ships as 2.0.239.
+
+### `crew 2.0.236`: crew needs Python, and lets you install it (CLDDEV-338)
+
+- **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
+- **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is
+  one of: `winget install -e --id Python.Python.3.13`, `brew install python3`, `sudo apt-get install -y python3`,
+  `sudo dnf install -y python3`, or the last two without `sudo`. A longer or different command is refused as before.
+- Each refusal for want of Python, and each session start, names the command for this system.
+- Unchanged: a machine with a working Python, and launcher faults, which refuse each `Stop` in a repo crew governs until fixed.
+- A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
+- No config key.
+
+- crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+- crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
 
 ### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
 

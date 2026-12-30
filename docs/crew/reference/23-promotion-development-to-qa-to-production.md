@@ -130,7 +130,9 @@ is NOT covered: deploy the reviewed head, or review the merged tree.
 
 The review search is bounded: one 16s deadline for the whole gate, under the
 20s hook timeout, after which it is killed and the deploy blocks as
-could-not-tell. Without python the gate no longer stands down: with `jq` it
+could-not-tell. Without a python that works the gate lets through only the exact
+commands that install one, which its refusals name (CLDDEV-338). It does not stand
+down for anything else: with `jq` it
 blocks any command that and a string in the map contain one another, and
 without `jq` it blocks every command while a map exists.
 
@@ -153,7 +155,10 @@ working map and, when that is dirty, the committed map alike (L-1503):
   or a `requireHuman` that is a list or an object refuses the map and the
   command blocks; `"deploy": []` and `[""]` declare nothing
 - an environment name that is empty, holds a control character (a newline, a
-  tab) or holds a comma refuses the map; `-`, `_` and `.` are fine
+  tab) or holds a comma refuses the map; `-`, `_` and `.` are fine. Two
+  environment names that Windows treats as the same name when it ignores case
+  refuse it too, including a few Greek letter pairs other systems keep apart
+  (CLDDEV-334). **Fix:** rename one of the two
 - the map must be strict JSON in both: a comment or a single-quoted or
   unquoted key refuses it. One difference is left: PowerShell reads a
   trailing comma that the bash flavour refuses

@@ -140,6 +140,21 @@ class Parity(unittest.TestCase):
                  for windows in (False, True)]
         self.assertEqual(differences(cases), [])
 
+    def test_an_argument_that_is_not_utf8_is_refused_by_name(self):
+        bad = "a\udcff"  # byte 0xff on Linux and macOS, a lone surrogate on Windows
+        for args in ([bad], ["table", bad], ["select", bad, "--scripts", SCRIPTS],
+                     ["select", "Stop", "--scripts", bad]):
+            got = subprocess.run([BINARY, *args], input=b"{}", capture_output=True, timeout=60, check=False)
+            self.assertEqual(got.returncode, 64, (args, got.stderr))
+            self.assertIn(f"argument {args.index(bad) + 1} is not valid UTF-8".encode(), got.stderr)
+            self.assertEqual(got.stdout, b"", args)
+
+    def test_an_environment_value_that_is_not_utf8_changes_nothing(self):
+        env = dict(os.environ, CREW_HOOK_ODD="a\udcff")
+        got = subprocess.run([BINARY, "table"], env=env, capture_output=True, timeout=60, check=False)
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual(json.loads(got.stdout.decode("utf-8")), rust_run(["table"]))
+
     def test_one_changed_row_is_seen(self):
         original = crew_hook.TABLE
         self.addCleanup(setattr, crew_hook, "TABLE", original)

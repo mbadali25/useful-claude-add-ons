@@ -61,10 +61,12 @@ FLAVOURS = [
     pytest.param("sh", marks=pytest.mark.skipif(
         _BASH is None, reason="no MSYS/POSIX bash")),
     pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
+    pytest.param("powershell", marks=pytest.mark.slow),
 ]
 FLAVOURS_DEFAULT = [
     FLAVOURS[0],
     pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock]),
+    "powershell",
 ]
 
 _WT_NAME = "deploy-worktree-t0505"
@@ -177,6 +179,9 @@ def run_gate(flavour, repo, command, cwd=None):
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main))
     if flavour == "sh":
         argv = [_BASH, _SH.as_posix()]
+    elif flavour == "powershell":
+        env["OS"] = "Windows_NT"
+        argv = crew_fixtures.python_gate_argv(_PS1.parent)
     else:
         env["OS"] = "Windows_NT"
         argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(_PS1)]
@@ -579,6 +584,15 @@ def test_a_policy_block_names_the_tree_it_judged(flavour, repo):
 def test_powershell_directory_changes_are_case_insensitive(repo):
     repo.dirty_main()
     code, err = run_gate("ps1", repo, f"SET-LOCATION {repo.wt}; deploy-dev",
+                         cwd=repo.main)
+    assert code == 0, err
+    assert repo.in_flight() == f"development {repo.wt_sha}"
+
+
+@pytest.mark.slow
+def test_the_python_route_reads_powershell_directory_changes_in_any_case(repo):
+    repo.dirty_main()
+    code, err = run_gate("powershell", repo, f"SET-LOCATION {repo.wt}; deploy-dev",
                          cwd=repo.main)
     assert code == 0, err
     assert repo.in_flight() == f"development {repo.wt_sha}"

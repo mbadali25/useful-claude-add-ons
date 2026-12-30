@@ -400,10 +400,10 @@ def _incident_active_sh(root):
     return proc.stdout.strip().splitlines()[-1] == "rc=0"
 
 
-def _promote_ps1(root):
+def _promote_ps1(root, argv=None):
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root), OS="Windows_NT")
     proc = subprocess.run(
-        [_PWSH, "-NoProfile", "-NonInteractive", "-File", os.path.join(SCRIPTS, "promote-gate.ps1")],
+        argv or [_PWSH, "-NoProfile", "-NonInteractive", "-File", os.path.join(SCRIPTS, "promote-gate.ps1")],
         input=json.dumps({"tool_name": "PowerShell", "tool_input": {"command": "./deploy.sh prod"}}),
         cwd=str(root), env=env, capture_output=True, text=True, check=False, timeout=120)
     assert proc.returncode in (0, 2), proc.stderr
@@ -411,12 +411,16 @@ def _promote_ps1(root):
 
 
 @pytest.mark.parametrize("flavour", [pytest.param("sh", marks=needs_bash),
-                                     pytest.param("promote-gate.ps1", marks=needs_pwsh)])
+                                     pytest.param("promote-gate.ps1", marks=needs_pwsh),
+                                     "python-route"])
 @pytest.mark.parametrize("lane_cfg,active", [(None, False), ({}, True)],
                          ids=["inherits-standDown-false", "own-config-without-the-key"])
 def test_incident_stand_down_false_is_inherited(tmp_path, flavour, lane_cfg, active):
     wt = _incident_lane(tmp_path, lane_cfg)
-    stood_down = _incident_active_sh(wt) if flavour == "sh" else _promote_ps1(wt)
+    if flavour == "python-route":
+        stood_down = _promote_ps1(wt, argv=crew_fixtures.python_gate_argv(SCRIPTS))
+    else:
+        stood_down = _incident_active_sh(wt) if flavour == "sh" else _promote_ps1(wt)
     assert stood_down is active
 
 

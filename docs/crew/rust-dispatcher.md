@@ -22,11 +22,14 @@ reader reads on.
 - `.github/workflows/rust-hook.yml` builds, tests and compares on five targets on GitHub-hosted runners (Windows
   x64, Linux x64 and arm64 static, macOS x64 and arm64), builds twice, and reports size and SHA-256. The files are
   workflow artifacts kept seven days.
+- Windows and macOS builds may not be byte-identical between two builds. The report says whether they are; it does not
+  fail on it, because nothing is shipped and no check relies on a binary's hash (CLDDEV-404).
 
 ## Decided, not yet built
 
-The owner decided on 2026-12-27 that CI-built binaries will be committed to the public plugin with checksums, without
-paid code signing, and with the Python dispatcher kept as the fallback. No binary is committed yet.
+No binary is shipped: the owner decided that the toolchain is installed and the crate built on each machine. This
+replaces the 2026-12-27 decision to commit CI-built binaries. Both installers now require Rust and install it
+(CLDDEV-336); they do not build the crate yet.
 
 Before any hook runs the binary, `rust/crew-hook/**`, `plugin/crew/hooks/native/**` and the workflow have to be added
 to `HARNESS` in `scripts/check-tooling-pr.py`, in a tooling-only PR. `src/table.rs` is there already (CLDDEV-334):

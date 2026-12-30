@@ -6,6 +6,7 @@
 mod payload;
 mod table;
 
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -74,13 +75,22 @@ fn select_json(args: &[String]) -> Result<String, String> {
     })))
 }
 
+/// The arguments as text. `std::env::args` panics on one that is not UTF-8, which aborts a release build.
+fn text_args<I: IntoIterator<Item = OsString>>(args: I) -> Result<Vec<String>, String> {
+    args.into_iter()
+        .enumerate()
+        .map(|(index, arg)| {
+            arg.into_string().map_err(|bad| format!("argument {} is not valid UTF-8: {bad:?}", index + 1))
+        })
+        .collect()
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match args.split_first() {
+    let result = text_args(std::env::args_os().skip(1)).and_then(|args| match args.split_first() {
         Some((command, [])) if command == "table" => Ok(table_json()),
         Some((command, rest)) if command == "select" => select_json(rest),
         _ => Err("usage: crew-hook table | select <Event> --scripts <dir>".to_string()),
-    };
+    });
     match result.and_then(|text| writeln!(std::io::stdout(), "{text}").map_err(|error| error.to_string())) {
         Ok(()) => ExitCode::SUCCESS,
         // 2 blocks a tool call, so a usage or read failure here must not be 2 either way it is wired later.
@@ -88,5 +98,32 @@ fn main() -> ExitCode {
             eprintln!("crew-hook: {message}");
             ExitCode::from(64)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OsString, text_args};
+
+    #[cfg(unix)]
+    fn not_utf8() -> OsString {
+        std::os::unix::ffi::OsStringExt::from_vec(vec![b'a', 0xff])
+    }
+
+    #[cfg(windows)]
+    fn not_utf8() -> OsString {
+        std::os::windows::ffi::OsStringExt::from_wide(&[u16::from(b'a'), 0xdcff])
+    }
+
+    #[test]
+    fn text_arguments_pass_through() {
+        let got = text_args(["select", "Stop", "h\u{e4}"].map(OsString::from));
+        assert_eq!(got.unwrap(), ["select", "Stop", "h\u{e4}"]);
+    }
+
+    #[test]
+    fn an_argument_that_is_not_utf8_is_an_error_that_names_it() {
+        let got = text_args([OsString::from("select"), not_utf8()]).unwrap_err();
+        assert!(got.starts_with("argument 2 is not valid UTF-8: "), "{got}");
     }
 }

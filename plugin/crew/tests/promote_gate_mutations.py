@@ -18,8 +18,10 @@ SH = os.path.join(_SCRIPTS, "promote-gate.sh")
 GATE = os.path.join(_SCRIPTS, "_promote_gate.py")
 VERDICT = os.path.join(_SCRIPTS, "_promote_verdict.py")
 PS = os.path.join(_SCRIPTS, "_promote_ps.py")
+MATCH = os.path.join(_SCRIPTS, "_promote_match.py")
 _P = "tests/test_promote_gate_one_process.py::"
 _PS = "tests/test_promote_gate_powershell_parity.py::test_the_python_gate_decides[{}]"
+_NAMES = "tests/test_promote_gate_match.py::test_names_equal_under_windows_case_refuse_the_{}"
 _CORPUS = _P + "test_the_corpus_decides_as_the_old_gate_did[{}]"
 
 PROMOTE_GATE_MUTATIONS = (
@@ -188,4 +190,28 @@ PROMOTE_GATE_MUTATIONS = (
      'get_ci(doc, "environments", {}) if',
      'get_ci(doc, "environments", None) if',
      _PS.format("no-environments-then-edited")),
+    # --- environment names equal under Windows' case rule (CLDDEV-334) ----------
+    ("_promote_match.py reads a map whose environment names are the same name", MATCH,
+     "    same = same_names(envs)\n",
+     "    same = \"\"\n",
+     _NAMES.format("map[echo hi-bash]")),
+    ("_promote_ps.py reads a map whose environment names are the same name", PS,
+     "    same = _promote_match.same_names(envs)\n",
+     "    same = \"\"\n",
+     _NAMES.format("map[echo hi-powershell]")),
+    ("_promote_verdict.py reads a deployed map whose environment names are the same name", VERDICT,
+     "    if same:\n",
+     "    if False:\n",
+     _NAMES.format("deployed_shas_map[powershell]")),
+    ("_promote_match.py compares environment names by python's case rule alone", MATCH,
+     "first = seen.setdefault(name_fold(name), name)",
+     "first = seen.setdefault(fold(name), name)",
+     _NAMES.format("committed_map[powershell]")),
+    ("_promote_match.py applies the name rule to every key", MATCH,
+     "    seen = {}\n    for key, _ in pairs:\n        if fold(key) in seen:\n"
+     "            first = seen[fold(key)]\n",
+     "    seen = {}\n    fold = name_fold\n    for key, _ in pairs:\n        if fold(key) in seen:\n"
+     "            first = seen[fold(key)]\n",
+     "tests/test_promote_gate_match.py::"
+     "test_a_map_with_distinct_names_is_read_as_before_must_allow[the-pair-below-a-name-powershell]"),
 )

@@ -92,6 +92,11 @@ esac
 # path of every Bash call. A payload with no trailing newline is what `-d ''`
 # copes with (it returns non-zero at end of input, hence `|| :`).
 IFS= read -r -d '' INPUT || :
+# Only when no python works: a command that installs one, exactly as crew names it, is let through
+# (CLDDEV-338). It is asked first, so both the Bash and the PowerShell route answer the same.
+if crew_py_install_call "$INPUT" && [ -z "$(crew_py_strict </dev/null)" ]; then
+  exit 0
+fi
 # A PowerShell call goes to promote-gate.ps1 only where that script judges it: it
 # answers 0 unless OS is Windows_NT (any case, as its `-ne` compares), which is no
 # decision (CLDDEV-334). Any other PowerShell call is judged below, read as
@@ -165,6 +170,8 @@ PY=$(crew_py) || PY=""
 # exits 0 (allow) or 2 (block). Any other status - a crash, a kill, an interpreter
 # that would not start - is a block too: an error is not permission.
 if [ -n "$PY" ]; then
+  # $PY is the first match on PATH and may be one that does not run
+  ask_for_python() { [ -n "$(crew_py_strict </dev/null)" ] || crew_py_install_text >&2; }
   if ! crew_py_script "$DIR/_promote_gate.py" GATE_PY; then
     echo "PROMOTION BLOCKED: _promote_gate.py is missing or its path could not be resolved, so crew cannot judge this command. This is not a pass. Reinstall crew." >&2
     exit 2
@@ -180,6 +187,7 @@ if [ -n "$PY" ]; then
     [ "$status" -eq 0 ] && exit 0
     if [ -n "$MARKER_WAS" ]; then printf '%s\n' "$MARKER_WAS" >"$MARKER"; else rm -f "$MARKER"; fi
     if [ "$status" -ne 2 ]; then
+      ask_for_python
       echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py --language powershell) failed to run (exit $status), so crew cannot tell whether this command deploys. This is not a pass. Any reason it gave is above." >&2
     fi
     exit 2
@@ -217,6 +225,7 @@ if [ -n "$PY" ]; then
     echo "    exactly this. Fix the input and re-run; the traceback is above." >&2
     exit 2
   fi
+  ask_for_python
   echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py) failed to run (exit $GATE_STATUS), so crew cannot tell whether this command deploys. This is not a pass. Its reason is above." >&2
   exit 2
 fi
@@ -237,7 +246,7 @@ fi
 
 if [ -z "$PY" ]; then
   if ! command -v jq >/dev/null 2>&1; then
-    echo "PROMOTION BLOCKED: no usable python and no jq, and this repository has a deployment map (.crew/verify.json). Crew cannot read the command or the map, so it cannot tell whether this command deploys. This is not a pass. Install python 3.8+ (every crew hook needs it)." >&2
+    echo "PROMOTION BLOCKED: no usable python and no jq, and this repository has a deployment map (.crew/verify.json). Crew cannot read the command or the map, so it cannot tell whether this command deploys. This is not a pass. Install python 3.8+ (every crew hook needs it). $(crew_py_install_text)" >&2
     exit 2
   fi
   # Every jq call is bounded by what is left of GATE_DEADLINE (a stalled jq
@@ -248,13 +257,13 @@ if [ -z "$PY" ]; then
   np_jq() {
     local left=$(( GATE_DEADLINE - $(date +%s) ))
     if [ "$left" -lt 1 ] || ! command -v timeout >/dev/null 2>&1; then
-      echo "PROMOTION BLOCKED: no usable python, and the jq fallback cannot be bounded inside the hook's deadline (no time left, or no timeout command). This is not a pass. Install python 3.8+." >&2
+      echo "PROMOTION BLOCKED: no usable python, and the jq fallback cannot be bounded inside the hook's deadline (no time left, or no timeout command). This is not a pass. Install python 3.8+. $(crew_py_install_text)" >&2
       return 2
     fi
     timeout "$left" jq "$@"
   }
   NP_RAW=$(printf '%s' "$INPUT" | np_jq -r '.tool_input.command // empty') || {
-    echo "PROMOTION BLOCKED: no usable python, and jq could not read the tool payload, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+." >&2
+    echo "PROMOTION BLOCKED: no usable python, and jq could not read the tool payload, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+. $(crew_py_install_text)" >&2
     exit 2
   }
   NP_CMD=$(crew_strip_cr "$NP_RAW")
@@ -331,12 +340,12 @@ if [ -z "$PY" ]; then
     local text=$1 where=$2 mode=$3 dup shape
     dup=$(printf '%s' "$text" | np_jq -n --stream "$NP_DUP" 2>/dev/null)
     if [ -z "${text//[[:space:]]/}" ] || [ "$dup" != "false" ]; then
-      echo "PROMOTION BLOCKED: no usable python, and $where is empty, does not parse, or repeats a key, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+, or fix the map." >&2
+      echo "PROMOTION BLOCKED: no usable python, and $where is empty, does not parse, or repeats a key, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+, or fix the map. $(crew_py_install_text)" >&2
       exit 2
     fi
     shape=$(printf '%s' "$text" | np_jq -r --arg mode "$mode" "$NP_SHAPE" 2>/dev/null)
     if [ "$shape" != "ok" ]; then
-      echo "PROMOTION BLOCKED: no usable python, and crew cannot classify $where as a deployment map: ${shape:-jq could not read it}. This is not a pass. Install python 3.8+, or fix the map." >&2
+      echo "PROMOTION BLOCKED: no usable python, and crew cannot classify $where as a deployment map: ${shape:-jq could not read it}. This is not a pass. Install python 3.8+, or fix the map. $(crew_py_install_text)" >&2
       exit 2
     fi
     # The hit is printed as JSON (`tojson`), never raw: a value of only
@@ -344,11 +353,11 @@ if [ -z "$PY" ]; then
     # "no match" (L-0703 review r1).
     NP_HIT=$(printf '%s' "$text" | np_jq -r --arg c "$NP_CMD" \
       "$NP_FOLD"' ($c | coarse) as $c | first(.. | strings | select(length > 0) | select(coarse as $v | ($c | contains($v)) or ($v | contains($c))) | tojson) // empty' 2>/dev/null) || {
-      echo "PROMOTION BLOCKED: no usable python, and jq could not scan $where, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+." >&2
+      echo "PROMOTION BLOCKED: no usable python, and jq could not scan $where, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+. $(crew_py_install_text)" >&2
       exit 2
     }
     if [ -n "$NP_HIT" ]; then
-      echo "PROMOTION BLOCKED: no usable python, and this command and the map's string $NP_HIT contain one another, so it may be a declared deploy. Without python crew cannot evaluate any pre-deploy check. This is not a pass. Install python 3.8+." >&2
+      echo "PROMOTION BLOCKED: no usable python, and this command and the map's string $NP_HIT contain one another, so it may be a declared deploy. Without python crew cannot evaluate any pre-deploy check. This is not a pass. Install python 3.8+. $(crew_py_install_text)" >&2
       exit 2
     fi
   }
@@ -373,7 +382,7 @@ if [ -z "$PY" ]; then
     NP_LEFT=$(( GATE_DEADLINE - $(date +%s) ))
     [ "$NP_LEFT" -ge 1 ] || NP_LEFT=1
     NP_HEAD_MAP=$(timeout "$NP_LEFT" git cat-file blob "$HEAD_MAP" 2>/dev/null) || {
-      echo "PROMOTION BLOCKED: no usable python, and the committed .crew/verify.json could not be read inside the hook's deadline, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+." >&2
+      echo "PROMOTION BLOCKED: no usable python, and the committed .crew/verify.json could not be read inside the hook's deadline, so crew cannot tell whether this command deploys. This is not a pass. Install python 3.8+. $(crew_py_install_text)" >&2
       exit 2
     }
     np_scan "$NP_HEAD_MAP" "the committed .crew/verify.json" lenient

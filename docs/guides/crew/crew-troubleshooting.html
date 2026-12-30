@@ -655,6 +655,12 @@ contract itself. This section is what goes wrong with the approval and the audit
   checkout, or remove the leftover folder).</p>
 </li>
 <li>
+<p><strong>"crew: Python 3.8 or later is required and none works here" (CLDDEV-338):</strong> Python is missing, broken, too old
+  or only the Windows Store placeholder, so crew's guards refuse what they cannot judge. Run exactly the command the
+  message gives, or ask Claude to: crew lets that one command through (<code>winget</code>, <code>apt-get</code>, <code>dnf</code> or <code>brew</code>) and
+  refuses it with anything added. Then start a new session.</p>
+</li>
+<li>
 <p><strong>No-python fail-closed, and why it is not a bug:</strong> if none of <code>python3</code>/<code>python</code>/<code>py</code> resolves to
   a <em>proved</em> working interpreter, <code>scope-guard.sh</code> (and <code>completion-audit.sh</code>, byte-for-byte the same
   logic) does <strong>not</strong> silently allow the write. It checks whether <code>.crew/config.json</code> <strong>provably</strong>

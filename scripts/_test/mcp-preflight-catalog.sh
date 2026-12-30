@@ -640,6 +640,11 @@ echo "20. end to end: the eli5 row registers claude-community once, and only onc
 # The real script, with a stub 'claude' that records what it was asked to do and a
 # CLAUDE_CONFIG_DIR in the temp tree. Nothing is installed and no marketplace is added.
 E2E="$TMP/e2e"; mkdir -p "$E2E/bin" "$E2E/cfg"
+# The installers require Rust and would install it: these stand in for one that is there.
+for tool in rustc cargo cc; do
+  printf '#!%s\necho "%s 1.101.0"\n' "$BASH_ABS" "$tool" > "$E2E/bin/$tool"
+  chmod +x "$E2E/bin/$tool"
+done
 rm -f "$E2E/bin/claude"
 {
   echo "#!$BASH_ABS"

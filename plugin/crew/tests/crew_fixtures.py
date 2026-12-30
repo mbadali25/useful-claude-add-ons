@@ -24,6 +24,16 @@ import repo_template
 # would not produce on its own: 127 is "command not found", 126 is "found but
 # not executable", 1 and 2 are ordinary script failures.
 _PROBE_EXIT = 37
+
+
+def python_gate_argv(scripts, path=None):
+    """The Python route's successor to a `promote-gate.ps1` run (CLDDEV-334):
+    `_promote_gate.py --language powershell`. It becomes the wrapper's argv when
+    the .ps1 is deleted. `path`, a case's own PATH, picks the interpreter as the
+    wrapper would, so a shim on it is what starts."""
+    python = shutil.which("python3", path=path) if path and os.name != "nt" else None
+    return [python or sys.executable, str(pathlib.Path(scripts) / "_promote_gate.py"),
+            "--language", "powershell"]
 _BASH = "unprobed"
 
 # Bounds every gate spawn across the verify-gate suite: a hung sh/pwsh child
