@@ -46,6 +46,18 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
+- crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
+- crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
+- crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
+- crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
+- crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
+
+### Fixed - crew 2.0.193: three false trust refusals in the scope guard
+
+- **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
+- The limits of each case are in the crew README and the troubleshooting guide.
+
 - crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
 - crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
@@ -73,6 +85,32 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
+
+### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
+
+- **Summary.** Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.
+- `crew_context_watch.py entry` does `context-watch.sh`'s own steps and hands over to `crew_auto_clear.py` directly, with
+  the same exit status, output and files. It exits neither 0 nor 2 when the script has to run instead (something it
+  cannot tell here, a malformed `context` value in an inherited config, or a module that did not run through).
+- `context-watch.sh` stays the registered hook, and keeps the route for a host with no python. No hook table change.
+- crew 2.0.190: re-bump only - 2.0.191 carries the review fixes (CLDDEV-335)
+
+### `obsidian-vault 0.5.16`: the vault guard handles its own failures in Python (CLDDEV-360)
+
+- **Summary.** The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
+- `vault_guard.py` stands down loudly with exit 0 when a check crashes or its helper module cannot import, and writes its messages as UTF-8 without `PYTHONUTF8`.
+- `vault-guard.sh` is unchanged and still finds the interpreter.
+- obsidian-vault 0.5.15: re-bump only - a test change followed it, so this ships as 0.5.16 (CLDDEV-360)
+
+### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
+
+- **Summary.** On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
+- `crew_hook.DIRECT` gains `handoff-read.sh` and `handoff-write.sh`, run with the wrapper's `-I -X utf8`. Only exit 0 is
+  believed; anything else runs the `.sh`, which keeps its no-Python route. Linux, macOS and `CREW_HOOK_DIRECT=0` still run
+  the wrappers. No registration changes and no script is deleted.
+- With no Git Bash on Windows the rows still run, and the warning stays: a `systemMessage` at session start and a stderr
+  note before a compaction.
+- crew 2.0.185: re-bump only - 2.0.186 carries the review fixes (CLDDEV-335)
 
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 

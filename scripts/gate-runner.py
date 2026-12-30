@@ -286,6 +286,7 @@ TABLE = (
     Step("check-changelog", "cheap", (PY, "scripts/check-changelog.py"),
          ci=(("marketplace.yml", "python3 scripts/check-changelog.py"),)),
     _py_suite("check-changelog-suite", "scripts/_test/check-changelog.py"),
+    _py_suite("ci-timings-suite", "scripts/_test/ci-timings.py"),
     # CLDDEV-166: local-only until marketplace.yml runs it (no ci= pin, so --check-ci
     # does not demand a workflow line; table steps CI does not run are allowed).
     Step("next-free-version-suite", "cheap", (PY, "scripts/_test/next-free-version.py")),
@@ -295,6 +296,7 @@ TABLE = (
                 ci_cmd="./scripts/_test/menu-groups.sh"),
     # CLDDEV-336: the real installers beside the Python selection; 250 s on Windows.
     _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=600),
+    _py_suite("installer-state", "scripts/_test/installer-state.py"),
     _py_suite("installer-python-isolated", "scripts/_test/installer-python-isolated.py"),
     _py_suite("bootstrap-port", "scripts/_test/bootstrap-port.py", timeout=900),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
