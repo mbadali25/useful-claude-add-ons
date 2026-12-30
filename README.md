@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.234**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
+- **crew 2.0.235**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 - **crew 2.0.229**: Crew's shell suites no longer fail at random on a line they found. Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

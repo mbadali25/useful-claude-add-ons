@@ -3106,7 +3106,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 - **DERIVED** (CLDDEV-403, read on its own branch, not at this map's `anchor:`): Kimi's working directory is a
   temporary copy, never the root. `plugin/crew/hooks/scripts/kimi_box.py`: `build` fills `<box>/tree` from
   `git ls-files` (tracked plus unignored) less `denied_name`, `_denylisted` (`crew_graph_ignore.denylist`'s file
-  and settings groups), links (`_not_itself`), binary files, `secret_rule` matches and
+  and settings groups), links (`_not_itself`), `_filtered` files, binary files, `secret_rule` matches and
   `kimi_probe.KIMI_PROJECT_FILES`, writes `.kimi-code/local.toml` (`rules_text`) and `files.txt`, and raises
   `Refused` (state `failed`) on anything it cannot do in full. `withheld` checks the prompt and the change's
   paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool

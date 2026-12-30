@@ -14,7 +14,8 @@ ignore, working-tree content. LEFT OUT, and named in `files.txt` by path and
 reason only: a name `denied_name` matches, a path the repository's own
 `.claude/secrets-denylist` or `Read(...)` deny rules cover, a link or anything
 that is not a regular file under its own full name inside the repository, a file
-`secret_rule` matches, a binary file, and the project files Kimi Code loads by
+git keeps in another form (a `filter` attribute other than LFS's), a file
+`secret_rule` matches, a file holding a NUL byte, and the project files Kimi Code loads by
 itself (`kimi_probe.KIMI_PROJECT_FILES`), because this workspace is trusted so
 that crew's own rules load.
 
@@ -39,6 +40,7 @@ secret in neither is copied when it sits in a tracked or unignored file.
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import stat
 import subprocess
@@ -108,8 +110,8 @@ TEMPLATES = (".env.example", ".env.sample", ".env.template")
 # What an editor or a hand-made backup adds to a name, taken off before the
 # name is compared (the name as it stands is compared too).
 _BACKUP = re.compile(
-    r"(?:~\d+~|~|[._-](?:bak|backup|old|orig|save|saved|copy|tmp|temp|new|rej|sw[nopx])"
-    r"(?:[._-]?\d+)*|\.\d+)$")
+    r"(?:~\d+~|~|[ ._-]+(?:bak|backup|old|orig|save|saved|copy|tmp|temp|new|rej|sw[nopx]|prev"
+    r"|previous|disabled|off|dist|local|txt)(?:[._-]?\d+)*|[._-]\d[\dtz:._-]*| ?\(\d+\))$")
 # A Windows short name stands for another file, whose own name is not known here.
 _SHORT_NAME = re.compile(r"[^.]{1,7}~\d{1,6}(?:\.[^.]{0,3})?")
 SHORT_NAME = "a short file name"
@@ -139,7 +141,7 @@ def _segments(rel):
 
 def _without_backup(part):
     """`part` as it was before an editor or a backup renamed it."""
-    bare = part.strip("#")
+    bare = part.strip("#").removeprefix("copy of ")
     while True:
         less = _BACKUP.sub("", bare)
         if less in ("", bare):
@@ -200,14 +202,30 @@ def _quick(pattern):
 
 
 # Shapes a settings file uses that the shared patterns, written for documents,
-# let through. The first two are lines of their own, so prose and calls pass.
+# let through. The unquoted ones are lines of their own, so prose and calls pass.
+_PASS = r"pass|passwd|password|passphrase|pwd"
+_WORD = _PASS + r"|secret|token|(?:api|secret|access|private)[_-]?key"
 _LINE = r"(?im)^[ \t+-]*(?:(?:export|set|env)[ \t]+)?[\"']?"
 _NOT_A_VALUE = (r"(?!(?:string|str|bool|boolean|true|false|null|nil|none|undefined|required"
                 r"|optional|yes|no|any|text|bytes|x+|\*+)[ \t]*(?:\r?$|#))")
 _SETTINGS = (
     ("password-setting", re.compile(
-        _LINE + r"[\w.-]*(?:pass|passwd|password|passphrase|pwd)[\"']?[ \t]*[:=][ \t]*"
+        _LINE + r"[\w.-]*(?:" + _WORD + r")[\"']?[ \t]*[:=][ \t]*"
         + _NOT_A_VALUE + r"[^\s\"'`$<{%(\[|>&,;#][^\s\"'`(){}\[\]<>,;]{2,}[ \t]*(?:#.*)?\r?$")),
+    # Quoted, anywhere in a line, with `:`, `=`, `:=` or `=>`; a value starting
+    # `$`, `<`, `{` or `%` is a placeholder, one of only `*`, `x` or `.` a mask,
+    # and "pass": "pass" a test's status.
+    # The closing quote is not asked for: the value may run over the line.
+    ("password-literal", re.compile(
+        r"(?i)(?:" + _PASS + r"|(?:secret|token|api[_-]?key)[\w.-]*)\\*[\"']?\]?"
+        r"\s*(?:=>|:=|[:=])\s*\\*([\"'])(?:\1\1)?\s*"
+        r"(?!\1)(?![$<{%])(?![*xX.]+\\*\1)(?!pass\1)\S")),
+    ("password-prefix", re.compile(
+        r"(?m)(?:^|[\s;&|])[A-Z][A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PASSPHRASE|PWD)="
+        r"(?![$<{%*\"'`(])[^\s\"'`<>(){}]{3,}[ \t]+\S")),
+    ("password-element", re.compile(
+        r"(?i)<([\w:.-]*(?:" + _WORD + r"))(?:\s[^<>]*)?>"
+        r"\s*(?![$<{%]|[*xX.]+\s*<)[^<>\s][^<>]*</\1\s*>")),
     ("secret-block", re.compile(
         _LINE + r"[\w.-]*(?:pass|passwd|password|passphrase|pwd|secret|token|api[_-]?key)"
         r"[\w.-]*[\"']?[ \t]*:[ \t]*[|>][-+\d]*[ \t]*\r?\n[ \t+-]+\S")),
@@ -263,11 +281,13 @@ def change_withheld(root, manifest, values=None):
     try:
         if _denylisted(root, paths):
             return f"the change touches a file crew does not send ({OWN_RULES})"
+        if _filtered(root, paths):
+            return f"the change touches a file crew does not send ({FILTERED})"
         for rel in paths:
             path = os.path.join(os.path.realpath(root), *rel.split("/"))
             if os.path.lexists(path) and _not_itself(path, os.lstat(path)):
                 return "the change touches a file crew does not send (a link)"
-        names = [entry[side + "_id"] for entry in manifest["entries"] if not entry["binary"]
+        names = [entry[side + "_id"] for entry in manifest["entries"]
                  for side in ("old", "new")
                  if entry[side + "_mode"] != review_patch.SUBMODULE_MODE
                  and not review_patch.is_null_id(entry[side + "_id"])]
@@ -283,6 +303,8 @@ def change_withheld(root, manifest, values=None):
     except (OSError, ValueError, KeyError) as exc:
         raise Refused(f"the change could not be checked ({type(exc).__name__})") from exc
     for data in blobs:
+        if b"\0" in data:  # whatever git makes of it: the patterns cannot read it
+            return "the change touches a file crew does not send (a binary file)"
         rule = secret_rule(data.decode("utf-8", errors="replace"), values)
         if rule:
             return f"a file the change touches matches {rule}"
@@ -363,6 +385,63 @@ def _blobs(root, names):
     return found
 
 
+FILTERED = "git keeps it in another form"
+
+
+def _filtered(root, paths):
+    """The `paths` with a `filter` attribute other than LFS's: what is on disk
+    is then not what git holds, which can be the reason for the filter."""
+    if not paths:
+        return set()
+    ask = b"".join(os.fsencode(path) + b"\0" for path in paths)
+    said = _git(root, ["check-attr", "-z", "--stdin", "filter"], ask).split(b"\0")[:-1]
+    if len(said) != 3 * len(paths):
+        raise Refused("git check-attr did not answer for every file")
+    return {os.fsdecode(said[at]) for at in range(0, len(said), 3)
+            if said[at + 2] not in (b"unspecified", b"unset", b"lfs")}
+
+
+def _full_path(rule):
+    """A `Read(...)` rule, or the pattern in one, as a `/`-separated path from
+    the top of the disk, in the form `crew_graph_ignore._posix` gives."""
+    inner = re.sub(r"(?s)^Read\((.*)\)$", r"\1", rule.strip()).strip().replace("\\", "/")
+    if inner == "~" or inner.startswith("~/"):
+        inner = os.path.expanduser(inner).replace("\\", "/")
+    path = re.sub(r"^/([A-Za-z]):(?=/|$)", r"/\1", "/" + inner.lstrip("/"))
+    return posixpath.normpath(path).casefold()
+
+
+def _placed(rule, root):
+    """The pattern, from the top of the repository, for a rule that names a
+    full path in it; None for one elsewhere. Refused when the rule covers the
+    whole repository or may reach into it by a wildcard."""
+    path = _full_path(rule)
+    for place in (root, os.path.realpath(root)):
+        base = _full_path(crew_graph_ignore._posix(place))  # pylint: disable=protected-access
+        if path.startswith(base + "/"):
+            return path[len(base):]
+        literal = re.split(r"[*?\[]", path, maxsplit=1)[0]
+        if (base + "/").startswith(path + "/") or literal != path and base.startswith(literal):
+            raise Refused("a Read deny rule reaches into the repository in a way crew cannot apply")
+    return None
+
+
+def _own_groups(root):
+    """The repository's own deny patterns, one list per source. Beyond
+    `crew_graph_ignore.denylist`: a full path is placed whatever its letter case
+    or drive form, and a `\\` in the denylist file also counts as `/`."""
+    groups, _sources, skipped, unknown = crew_graph_ignore.denylist(root)
+    if unknown:
+        raise Refused(f"the repository's own deny rules could not be read: {unknown}")
+    *files, settings = groups[1:]  # the first is the built-in list; DENIED_NAMES covers it
+    full = [item["rule"] for item in skipped if "carve-out" not in item["reason"]]
+    full += [pattern for pattern in settings if re.match(r"/?[A-Za-z]:(?:/|$)", pattern)]
+    placed = [_placed(rule, root) for rule in full]
+    files = [group + [line.replace("\\", "/") for line in group
+                      if "\\" in line and not line.startswith("!")] for group in files]
+    return [*files, settings + [pattern for pattern in placed if pattern]]
+
+
 OWN_RULES = "this repository's own deny rules"
 _CANARY = "zz-crew-kimi-box-canary"
 
@@ -375,11 +454,8 @@ def _denylisted(root, paths):
     top = os.fsdecode(_git(root, ["rev-parse", "--show-toplevel"])).strip("\r\n")
     if not _same(os.path.realpath(top), os.path.realpath(root)):
         raise Refused("the directory is not the top of its repository")
-    groups, _sources, _skipped, unknown = crew_graph_ignore.denylist(root)
-    if unknown:
-        raise Refused(f"the repository's own deny rules could not be read: {unknown}")
     denied = set()
-    for group in groups[1:]:  # the first is the built-in list; DENIED_NAMES covers it
+    for group in _own_groups(root):
         if not group:
             continue
         try:
@@ -424,11 +500,12 @@ def _not_itself(path, info):
 class _Copy:
     """One pass over the repository's files into `<box>/tree`."""
 
-    def __init__(self, root, tree, denied=()):
+    def __init__(self, root, tree, denied=(), filtered=()):
         self.root = os.path.realpath(root)
         self.tree = tree
         self.values = secret_values()
         self.denied = denied
+        self.filtered = filtered
         self.room = MAX_BYTES
         self.copied = []
         self.left_out = []
@@ -464,6 +541,8 @@ class _Copy:
             return f"a name crew does not send ({pattern})"
         if rel in self.denied:
             return f"a name crew does not send ({OWN_RULES})"
+        if rel in self.filtered:
+            return FILTERED
         if _project_file(rel):
             return "a file Kimi Code would load by itself"
         path = os.path.join(self.root, *rel.split("/"))
@@ -541,7 +620,7 @@ def build(root, box, tools):
         names = _listed(root)
         if len(names) > MAX_FILES:
             raise Refused(f"the repository has {len(names)} files, over the {MAX_FILES} cap")
-        copy = _Copy(root, tree, _denylisted(root, names))
+        copy = _Copy(root, tree, _denylisted(root, names), _filtered(root, names))
         for rel in names:
             copy.add(rel)
         listing = _listing(copy)

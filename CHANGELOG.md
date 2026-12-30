@@ -55,14 +55,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
 - crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
-- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.234 (CLDDEV-403)
-- crew 2.0.232: re-bump only - review fixes came after this number was set, so this ships as 2.0.234 (CLDDEV-403)
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.235 (CLDDEV-403)
+- crew 2.0.234: re-bump only - review fixes came after this number was set, so this ships as 2.0.235 (CLDDEV-403)
+- crew 2.0.232: re-bump only - review fixes came after this number was set, so this ships as 2.0.235 (CLDDEV-403)
 
-### Changed - crew 2.0.234: Kimi roles run in an isolated copy
+### Changed - crew 2.0.235: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 - The copy holds tracked and unignored files as they are on disk. It leaves out credential files, text that looks like a secret, links, binary files and Kimi's own project files, and names them in a list (CLDDEV-403).
-- It also leaves out what the repository's `.claude/secrets-denylist` and its `Read(...)` deny rules cover. A diff is held to the same rules as the copy, on the whole of each file it touches.
+- It also leaves out what the repository's `.claude/secrets-denylist` and its `Read(...)` deny rules cover, and files git keeps in another form (a clean filter other than LFS). A diff is held to the same rules as the copy, on the whole of each file it touches.
 - Kimi roles read files only: `Grep`, `Glob` and the researcher's `FetchURL` are gone. Kimi gets a short list of environment variables, and so does the Kimi round of `/crew:review`.
 - New states, each answered by running on Claude: `withheld`, `unverified-version` and `escaped`. Only Kimi Code 2.11.1 on Windows is checked so far, so on Linux, macOS and other versions these roles run on Claude.
 - This covers the crew roles only. Leave `kimi` out of `qa.order` for now.

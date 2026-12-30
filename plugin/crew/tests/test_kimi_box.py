@@ -107,6 +107,8 @@ def test_an_ordinary_file_is_copied(repo, box, name):
     ".prod.tfvars.swp", "#a.key#", "a.key.old~", ".npmrc.bak", "server.key.bak", ".secrets",
     "secrets", "secrets/db.txt", "secret.txt", "passwords.txt", ".vault_pass", ".vault-token",
     ".my.cnf", ".dockercfg", ".terraformrc", "terraform.rc", "local.settings.json", "token.json",
+    "prod.tfvars.2024-12-30", "prod.tfvars.prev", "prod.tfvars.disabled", "prod.tfvars - Copy",
+    "prod.tfvars (1)", "prod.tfvars - Copy (2)", "Copy of server.key", "server.key.txt",
     "SECRET~1.TXT", "PRODUC~1.TFV", "dir/AB12CD~1"])
 def test_a_denied_name_is_left_out_even_when_tracked(repo, box, name):
     _put(repo, name, MARK, track=True)
@@ -146,7 +148,16 @@ _IS = "="
     "password" + ": correcthorse", "password" + ": correcthorse  # local",
     "password" + ": |\n  correct horse", "Server=a;Uid=b;" + "Pwd" + _IS + "hunting;",
     "x: Pwd" + _IS + "hunting;Server=a", "AccountName=a;AccountKey" + _IS + "abcdefghij",
-    "Authorization" + ": Basic YTpi\nnext line\n"])
+    "Authorization" + ": Basic YTpi\nnext line\n",
+    "DB_PASS" + _IS + '"correcthorse"', "DB_PASS" + _IS + "'correcthorse'",
+    "db_pass" + ": 'correcthorse'", "pwd " + _IS + ' "correcthorse"',
+    "passphrase" + ": 'correct horse'", '{"a": 1, "pass"' + ': "correcthorse"}',
+    "'password' " + _IS + "> 'correcthorse',", "'api_key' " + _IS + "> 'correcthorse',",
+    "$c['pass'] " + _IS + " 'correcthorse';", "pass :" + _IS + ' "correcthorse"',
+    '\\"pass\\"' + ': \\"correcthorse\\"', "pass " + _IS + ' \"\"\"\ncorrect horse\n\"\"\"',
+    "client_secret" + _IS + "correcthorse", "API_KEY" + _IS + "correcthorse",
+    "SECRET_KEY" + _IS + "correcthorse", "PGPASSWORD" + _IS + "correcthorse psql -h x",
+    "<password" + ">correcthorse</password>"])
 @pytest.mark.parametrize("end", ["\n", "\r\n"])
 def test_a_credential_in_a_settings_file_is_left_out(repo, box, text, end):
     body = ("first line\n" + text + "\nlast line\n").replace("\n", end)
@@ -158,7 +169,8 @@ def test_a_credential_in_a_settings_file_is_left_out(repo, box, text, end):
 @pytest.mark.parametrize("text", [
     "password: string", "password: str = None", "password = get_password()", "password=$DB_PASS",
     "The password: see the vault for it.", "password:", "DB_PASS=<yours>", "password: null",
-    "pwd=$(pwd); cd /"])
+    "pwd=$(pwd); cd /", 'DB_PASS="$PASS"', "pass = ''", "pass: \"\"", "'password' => '<yours>'",
+    "pass: '***'", '{"pass": "pass"}', "<password></password>", "<password>${pw}</password>"])
 def test_a_placeholder_is_not_a_credential(text):
     assert kimi_box.secret_rule(f"first line\n{text}\nlast line\n", ()) is None
 
@@ -205,6 +217,67 @@ def test_deny_rules_that_cannot_be_read_or_applied_are_refused(repo, box, tmp_pa
     other = tmp_path / "box2"
     other.mkdir()
     assert "could not be applied" in _refused(repo, os.path.realpath(other))
+
+
+def _rule_forms(repo):
+    """Ways to write the full path of `<repo>/kept` in a Read rule."""
+    full = os.path.realpath(repo).replace("\\", "/") + "/kept/**"
+    if os.name != "nt":
+        return ["/" + full.upper(), "/" + full]
+    slashed = "//" + full[0].lower() + full[2:]
+    return [full, "//" + full, full.replace("/", "\\"), slashed, slashed.upper()]
+
+
+def test_a_full_path_rule_is_kept_in_every_form(repo, tmp_path):
+    _put(repo, "kept/a.txt", MARK)
+    _put(repo, "b.txt")
+    for at, form in enumerate(_rule_forms(repo)):
+        _put(repo, ".claude/settings.json", json.dumps(
+            {"permissions": {"deny": [f"Read({form})", "Read(//zz-elsewhere/**)"]}}))
+        box = tmp_path / f"box-{at}"
+        box.mkdir()
+        files = _build(repo, os.path.realpath(box))
+        assert "kept/a.txt" not in files and "b.txt" in files, form
+
+
+def test_a_rule_that_may_reach_into_the_repository_is_refused(repo, box):
+    above = os.path.realpath(repo.parent).replace("\\", "/")
+    for rule in (f"Read(//{above}/**)", f"Read(//{above})", f"Read(//{above}/*/x.txt)"):
+        _put(repo, ".claude/settings.json", json.dumps({"permissions": {"deny": [rule]}}))
+        with pytest.raises(kimi_box.Refused, match="reaches into the repository"):
+            kimi_box._denylisted(str(repo), ["a.txt"])  # pylint: disable=protected-access
+
+
+def test_a_backslash_in_the_denylist_is_a_separator_too(repo, box):
+    _put(repo, ".claude/secrets-denylist", "conf\\local\n")
+    _put(repo, "conf/local/a.txt", MARK)
+
+    assert "conf/local/a.txt" not in _build(repo, box)
+
+
+def _with_filter(repo):
+    git(repo, "config", "filter.other.clean", "git stripspace")
+    git(repo, "config", "filter.lfs.clean", "git stripspace")
+    _put(repo, ".gitattributes", "*.enc filter=other\n*.big filter=lfs\n")
+
+
+def test_a_file_git_keeps_in_another_form_is_left_out(repo, box):
+    _with_filter(repo)
+    _put(repo, "a.enc", MARK)
+    _put(repo, "a.big")
+
+    files = _build(repo, box)
+
+    assert "a.enc" not in files and "a.big" in files
+    assert f"a.enc - {kimi_box.FILTERED}" in _listing(files)
+
+
+def test_an_attribute_answer_that_is_short_is_refused(repo, box, monkeypatch):
+    real = kimi_box._git  # pylint: disable=protected-access
+    monkeypatch.setattr(kimi_box, "_git", lambda root, args, data=b"":
+                        b"" if args[0] == "check-attr" else real(root, args, data))
+
+    assert "check-attr" in _refused(repo, box)
 
 
 def test_a_directory_below_the_top_is_refused(repo, box):
@@ -479,6 +552,30 @@ def test_a_change_to_a_path_the_repository_denies_is_withheld(repo):
     _put(repo, "config/a.txt")
 
     assert kimi_box.OWN_RULES in _change(repo)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be", "utf-32"])
+@pytest.mark.parametrize("attribute", ["*.txt diff\n", ""])
+def test_a_change_holding_a_nul_byte_is_withheld(repo, encoding, attribute):
+    """`diff` makes git print the file as text, and not list it as binary."""
+    _put(repo, ".gitattributes", attribute)
+    (repo / "deploy.txt").write_bytes(LONG_KEY.encode(encoding))
+    manifest = cka.review_patch.compute(str(repo), "HEAD")[0]
+    entry = next(e for e in manifest["entries"] if e["path"] == "deploy.txt")
+
+    assert entry["binary"] is not bool(attribute)
+    assert "a binary file" in _change(repo)
+
+    _commit(repo)
+    (repo / "deploy.txt").write_text("plain\n", encoding="utf-8")
+    assert "a binary file" in _change(repo)
+
+
+def test_a_change_to_a_file_git_keeps_in_another_form_is_withheld(repo):
+    _with_filter(repo)
+    _put(repo, "a.enc")
+
+    assert kimi_box.FILTERED in _change(repo)
 
 
 def test_a_change_to_a_linked_file_is_withheld(repo, tmp_path):
