@@ -74,6 +74,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### `crew 2.0.243`: the scope guard closes two Windows gaps
+
+- **Summary.** On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
+- **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.
+- **Behaviour change.** `S=; cp -r home "$S/"` is refused on Windows, as it already was on Linux and as `cp -r home /` already was everywhere. So is an unpack there. A copy of one file that is not the config is still allowed.
+- Nothing that was refused is allowed now. No config key.
+
 ### `crew 2.0.241`: the promote gate lets you install Python (CLDDEV-338)
 
 - **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.

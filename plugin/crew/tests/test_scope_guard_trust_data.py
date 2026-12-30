@@ -1674,7 +1674,12 @@ def test_config_path_in_powershell_names_blocked(command):
     pytest.param(f"mkdir -p ~/.claude/$d; ls plugin/crew/{NAME}", id="folder-made"),
     pytest.param(f"echo x > /opt/$d/$F; ls plugin/crew/{NAME}", id="other-literal-folder"),
 ])
-def test_other_paths_in_names_allowed(command):
+def test_other_paths_in_names_allowed(command, monkeypatch):
+    # `tmp_path` is below the account that runs the tests, and `$S/m$b` may be any account that starts with `m`.
+    home = "C:/Users/account" if os.name == "nt" else "/Users/account"
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, home)
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: f"{home}/.claude/crew/{NAME}")
     assert refusal(command) is None
 
 
