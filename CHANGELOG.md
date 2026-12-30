@@ -74,11 +74,22 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
-### `obsidian-vault 0.5.15`: the vault guard handles its own failures in Python (CLDDEV-360)
+### `obsidian-vault 0.5.16`: the vault guard handles its own failures in Python (CLDDEV-360)
 
 - **Summary.** The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
 - `vault_guard.py` stands down loudly with exit 0 when a check crashes or its helper module cannot import, and writes its messages as UTF-8 without `PYTHONUTF8`.
 - `vault-guard.sh` is unchanged and still finds the interpreter.
+- obsidian-vault 0.5.15: re-bump only - a test change followed it, so this ships as 0.5.16 (CLDDEV-360)
+
+### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
+
+- **Summary.** On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
+- `crew_hook.DIRECT` gains `handoff-read.sh` and `handoff-write.sh`, run with the wrapper's `-I -X utf8`. Only exit 0 is
+  believed; anything else runs the `.sh`, which keeps its no-Python route. Linux, macOS and `CREW_HOOK_DIRECT=0` still run
+  the wrappers. No registration changes and no script is deleted.
+- With no Git Bash on Windows the rows still run, and the warning stays: a `systemMessage` at session start and a stderr
+  note before a compaction.
+- crew 2.0.185: re-bump only - 2.0.186 carries the review fixes (CLDDEV-335)
 
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
