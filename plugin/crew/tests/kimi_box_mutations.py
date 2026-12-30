@@ -1,8 +1,8 @@
 """CLDDEV-403 mutations (the isolated copy a Kimi role works in), in `sabotage.py`'s tuple shape.
 
-UNWIRED, as `arith_shift_mutations.py` is: `sabotage*.py` is in the review harness (`HARNESS` in
-`scripts/check-tooling-pr.py`) and `kimi_box.py` is not, so registering this family there is a
-harness-only follow-up. Until then run it with `sabotage.py`'s own machinery:
+`sabotage.py` registers this family. It keeps a name outside `sabotage*.py`, which is review
+harness (`HARNESS` in `scripts/check-tooling-pr.py`), so a change to `kimi_box.py` can carry its
+own entries. To run it alone:
 
     cd plugin/crew/tests && python3 -c "import sabotage, kimi_box_mutations as m; \
         sabotage.MUTATIONS = m.KIMI_BOX_MUTATIONS; raise SystemExit(sabotage.main())"

@@ -32,8 +32,8 @@ import review_ledger
 import review_limit
 import review_providers
 import review_run
-from kimi_fixtures import carry_knobs, fake_kimi_bin, kimi_home
-from review_fixtures import NO_BACKOFF, bundle, init_repo
+from kimi_fixtures import KIMI_REVIEW, carry_knobs, fake_kimi_bin, kimi_home
+from review_fixtures import bundle, init_repo
 
 _SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
 _RUN = os.path.join(_SCRIPTS, "review_run.py")
@@ -152,7 +152,7 @@ class Lane:  # pylint: disable=too-few-public-methods
                     USERPROFILE=str(self.home), **env)
         carry_knobs(self.bin, full)
         return subprocess.run(
-            NO_BACKOFF + ["--root", str(self.repo), "--ticket", "T1", "--scratch",
+            KIMI_REVIEW + ["--root", str(self.repo), "--ticket", "T1", "--scratch",
                           str(self.scratch), "--work-dir", str(self.work), *argv],
             capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, env=full,
             cwd=str(self.repo), timeout=180)
@@ -214,7 +214,7 @@ _ARGV = {
                 "shell", "-s"],
     "kimi": ["EXE", "-p", "PROMPT", "-m", "M", "--output-format", "stream-json",
              "--agent-file", os.path.join("SCR", "kimi-reviewer.md"),
-             "--skills-dir", os.path.join("SCR", "kimi-no-skills")],
+             "--skills-dir", os.path.join("SCR", "kimi-no-skills"), "--add-dir", "SCR"],
 }
 
 
