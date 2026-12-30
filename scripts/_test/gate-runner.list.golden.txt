@@ -31,6 +31,7 @@ cheap    next-free-version-suite      timeout=  300s  {python} scripts/_test/nex
 cheap    install-prerequisites-syntax timeout=  300s  bash -n scripts/install-prerequisites.sh
 cheap    menu-groups                  timeout=  300s  bash scripts/_test/menu-groups.sh
 cheap    installer-selection          timeout=  600s  {python} scripts/_test/installer-selection.py
+cheap    installer-state              timeout=  300s  {python} scripts/_test/installer-state.py
 cheap    installer-python-isolated    timeout=  300s  {python} scripts/_test/installer-python-isolated.py
 cheap    bootstrap-port               timeout=  900s  {python} scripts/_test/bootstrap-port.py
 cheap    check-powershell-suite       timeout=  300s  bash scripts/_test/check-powershell.sh
