@@ -56,7 +56,7 @@ matched seven others.
    `cloud_guard.py` and `env_guard.py` stand down for exactly that call), and to the `.sh` otherwise, so no
    slice leaves PowerShell cloud or environment-dump commands unjudged. With no strict Git Bash an armed
    repo is refused on PreToolUse, UserPromptSubmit and Stop, SessionStart prints one `systemMessage`, and
-   the other events exit 0. With no python on Windows an armed repo is refused on the same three events;
+   the other events exit 0 (`SessionStart` and `PreCompact` rows that have a direct route still run). With no python on Windows an armed repo is refused on the same three events;
    an unarmed one exits 0, except a PreToolUse write by a restricted or unreadable role, which keeps
    `role-write-guard.ps1`'s config-independent fallback.
 7. **No python on POSIX.** `crew-hook.sh` runs the event's `.sh` scripts itself from a static list that a
@@ -209,8 +209,11 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
    the dispatcher runs the Python file behind the hot `.sh` rows and believes the run only for an exit the
    wrapper passes through unchanged; any other exit, a failed launch or a missing file runs the wrapper.
    Rows with no direct route still resolve Git Bash up front and are refused without it, as before.
+   `SessionStart` and `PreCompact` resolve it too although their rows run directly: without it the rows still
+   run and the warning is added (a `systemMessage`, a stderr note).
    (CLDDEV-335 added `notify` and `platform-sync`, which decide nothing: they are rerun through the wrapper only
-   when the launch itself fails, so a ping is not sent twice.)
+   when the launch itself fails, so a ping is not sent twice. It then added `handoff-read` and `handoff-write`,
+   believed only on exit 0, so their wrappers' no-Python route stays reachable.)
 
 The golden corpus is still the oracle; `test_crew_hook_direct.py` holds zero `.sh` starts on the hot path,
 the fallback, the one-registration shape, and the same exit, stdout and stderr by either route.

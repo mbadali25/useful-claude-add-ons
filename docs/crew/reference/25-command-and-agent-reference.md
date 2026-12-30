@@ -269,7 +269,7 @@ model call on your own account.
 `crew-hook.ps1` was the Windows path and `crew-hook.sh` exited 0 there). Nothing stands the guards down by OS, by
 environment variable or by the shell's build triple. On Windows the dispatcher runs the Python file behind the hot
 `.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate
-for a Bash call, approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, and the Stop row `completion-audit`,
+for a Bash call, approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, handoff-read and handoff-write (CLDDEV-335), and the Stop row `completion-audit`,
 whose blocked-once marker the dispatcher keeps itself, crew 1.3.99), believes the run only when it exits
 with a code the wrapper would have passed through, and otherwise runs the wrapper (`notify` and `platform-sync`,
 CLDDEV-335, are direct too and are rerun only when the launch itself fails); `CREW_HOOK_DIRECT=0` takes the
@@ -278,7 +278,8 @@ Git Bash (`crew_shell.resolve_gitbash(strict=True)`): the `bin/bash.exe` that `g
 install names, that runs `-c 'exit 0'`, never a PATH `bash` and never `usr/bin/bash.exe`, which exits 127 on
 these scripts where `bin/bash.exe` runs them fine. With no such Git Bash an armed repo is refused on
 `PreToolUse`, `UserPromptSubmit` and `Stop` ("Git for Windows"), `SessionStart` prints one `systemMessage`
-saying so, and the other events exit 0.
+saying so, and the other events exit 0. `SessionStart` and `PreCompact` rows with a direct route still run
+there, so the handoff is read and written; `PreCompact` notes the missing Git Bash on stderr.
 
 The branch that matters is **which tool Claude used**, not which OS is running. A `Bash` tool call is bash
 syntax *even on Windows*, so judging it with PowerShell rules gets it backwards in both directions: it blocks

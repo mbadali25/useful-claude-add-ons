@@ -169,13 +169,14 @@ def test_a_prompt_the_approval_hook_cares_about_runs_its_python_directly(text, m
 
 def test_the_rows_with_no_direct_route_still_resolve_git_bash_up_front(monkeypatch, tmp_path):
     spy = Spy(monkeypatch)
-    payload = json.dumps({"hook_event_name": "SessionStart", "source": "startup"}).encode()
+    payload = json.dumps({"hook_event_name": "Stop"}).encode()
 
-    code, _, _, asked, _ = _dispatch(tmp_path, payload, event="SessionStart")
+    code, _, _, asked, _ = _dispatch(tmp_path, payload, event="Stop")
 
     assert code == 0 and asked == [True]
-    # handoff-read and platform-sync
-    assert len(spy.wrappers()) == 2 and all(c["argv"][0] == FAKE_BASH for c in spy.wrappers())
+    ran = sorted(os.path.basename(c["argv"][1]) for c in spy.wrappers())
+    assert ran == ["completion-audit.sh", "context-watch.sh", "verify-gate.sh"]
+    assert all(c["argv"][0] == FAKE_BASH for c in spy.wrappers())
 
 
 def test_no_git_bash_still_refuses_an_event_that_has_a_row_with_no_direct_route(monkeypatch, tmp_path):
