@@ -65,10 +65,18 @@ read entries under any `## [` heading.
 - crew 2.0.171: re-bump only - main took 2.0.172, so this ships as 2.0.173 (CLDDEV-397)
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
+- crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
 
-### crew 2.0.173: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
+### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
 
 - The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
+
+### `crew 2.0.174`: sabotage checks ready for the auto-clear port (CLDDEV-335)
+
+- **Summary.** Test tables are prepared for moving auto-clear to Python; crew behaves as before.
+- The six sabotage mutations that match `auto-clear.sh`'s lines move into `tests/sabotage_ported.py`: unchanged while
+  `crew_auto_clear.py` does not exist, aimed at that module once it does.
+
 
 ### `crew 2.0.172`: the context watcher runs in Python (CLDDEV-335)
 
