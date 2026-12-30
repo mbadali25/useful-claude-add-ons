@@ -167,6 +167,12 @@
       "reach": "local",
       "why": "CLDDEV-336: the shared Python selection must print what both shipped installers print, so a change to either one's catalogue or selection reruns it. It also covers the installers taking that selection from a clone. Windows 250s, dry runs only." },
 
+    { "id": "installer-state", "paths": ["scripts/install-prerequisites.sh", "scripts/install-prerequisites.ps1", "scripts/installer_state.py", "scripts/_test/installer-state.py"],
+      "seconds": 60,
+      "run": ["python3 scripts/_test/installer-state.py"],
+      "reach": "local",
+      "why": "CLDDEV-336: the shared Python reading of installed marketplaces and plugins must answer what both shipped installers' detection functions answer. claude is a stub; nothing is installed. See docs/crew/verify-rationale.md#installer-state" },
+
     { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
       "seconds": 175,
       "run": ["python3 scripts/check-marketplace.py --pending-bump",
