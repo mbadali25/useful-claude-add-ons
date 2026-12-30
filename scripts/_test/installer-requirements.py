@@ -118,6 +118,8 @@ def case(says, gives=None, *, on, has=(), asked=(), never=(), left="", twice=Fal
 
 
 INSTALLS = ("install ", "rustup-init", "rustup default", "apk add", "pacman")
+# A logged command line starting with ~: a program in cargo/bin ran. A "~" inside a path is not that.
+HIDDEN_RAN = "\n~"
 CASES = {"sh": {
     "all present": case({**USER, **PYTHON, **RUST, **CC, "apt-get": 0}, on=True, never=INSTALLS, left="installed=0",
                         has=("SKIP: Python already installed (python3 3.12.1)",
@@ -173,10 +175,10 @@ CASES = {"sh": {
         {**USER, **PYTHON, **CC, **OLD_RUST, **HIDDEN_RUSTUP, "apt-get": 0}, on=True, never=INSTALLS,
         left="installed=0", has=("SKIP: Rust already installed (1.101.0)",)),
     "a working Rust is used before a rustup off PATH": case(
-        {**USER, **PYTHON, **CC, **RUST, **HIDDEN_RUSTUP}, on=True, never=("~",), left="installed=0"),
+        {**USER, **PYTHON, **CC, **RUST, **HIDDEN_RUSTUP}, on=True, never=(HIDDEN_RAN,), left="installed=0"),
     "root and somebody else's home": case(
         {**USER, **PYTHON, **CC, **OLD_RUST, **HIDDEN_RUSTUP, "id": "0", "stat": "1000", "apt-get": 0}, on=False,
-        never=INSTALLS + ("~",), has=("not installing Rust: this is running as root", "without sudo")),
+        never=INSTALLS + (HIDDEN_RAN,), has=("not installing Rust: this is running as root", "without sudo")),
     "a failed refresh is not fatal": case({**USER, **PYTHON, **CC, "apt-get": 0, "apt-get update": 100},
                                           {"apt-get install -y rustup": {"rustup": "", **RUST}}, on=True,
                                           has=("apt-get update failed",)),
@@ -239,7 +241,7 @@ CASES = {"sh": {
         {**PYTHON, **OLD_RUST, **HIDDEN_RUSTUP, "winget": 0, "vswhere": "C:/VS"}, on=True, never=INSTALLS,
         left="installed=0", has=("SKIP: Rust already installed (1.101.0)",)),
     "a working Rust is used before a rustup off PATH": case(
-        {**PYTHON, **RUST, **HIDDEN_RUSTUP, "vswhere": "C:/VS"}, on=True, never=("~",), left="installed=0"),
+        {**PYTHON, **RUST, **HIDDEN_RUSTUP, "vswhere": "C:/VS"}, on=True, never=(HIDDEN_RAN,), left="installed=0"),
     "Python too old": case({**RUST, "python": "3.5.9", "winget": 0}, on=False, has=("Missing: Python.",)),
     "the Store's python is not one": case({**RUST, "python3": 49, "python": 49, "py": "3.13.0", "vswhere": "C:/VS"},
                                           on=True, has=("(py 3.13.0)",), never=INSTALLS),
@@ -375,7 +377,8 @@ def helpers(style):
 
 def run(style, shell, wanted, body):
     """Every problem with this case, as text; none is a pass."""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as world:
+    # A Windows 8.3 temp path (RUNNER~1) puts a "~" in the logged commands, so every world has one.
+    with tempfile.TemporaryDirectory(prefix="world~1-", ignore_cleanup_errors=True) as world:
         cmd = style == "ps1" and WINDOWS
         for name, text in (("stand_in.py", STAND_IN), ("wrappers.py", WRAPPERS), ("log", ""),
                            ("world.json", json.dumps({"says": {}, "gives": wanted["gives"], "cmd": cmd}))):
@@ -425,7 +428,7 @@ def run(style, shell, wanted, body):
             wrong.append(f"exit {code}")
         wrong += [f"not printed: {part}" for part in wanted["has"] + (wanted["left"],) if part not in flat]
         wrong += [f"not asked for: {part}" for part in wanted["asked"] if part not in log]
-        wrong += [f"asked for: {part}" for part in wanted["never"] if part in log]
+        wrong += [f"asked for: {part.strip()}" for part in wanted["never"] if part in "\n" + log]
         # PowerShell keeps files of its own in there while it starts.
         wrong += [f"left behind: {name}" for name in os.listdir(os.path.join(world, "tmp"))
                   if name.startswith(("tmp.", "rustup-"))]
