@@ -74,6 +74,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
+### `obsidian-vault 0.5.15`: the vault guard handles its own failures in Python (CLDDEV-360)
+
+- **Summary.** The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
+- `vault_guard.py` stands down loudly with exit 0 when a check crashes or its helper module cannot import, and writes its messages as UTF-8 without `PYTHONUTF8`.
+- `vault-guard.sh` is unchanged and still finds the interpreter.
+
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
 - **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
