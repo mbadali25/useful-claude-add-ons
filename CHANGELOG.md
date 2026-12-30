@@ -55,9 +55,10 @@ read entries under any `## [` heading.
 
 - crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
 - crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
-- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.232 (CLDDEV-403)
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.234 (CLDDEV-403)
+- crew 2.0.232: re-bump only - review fixes came after this number was set, so this ships as 2.0.234 (CLDDEV-403)
 
-### Changed - crew 2.0.232: Kimi roles run in an isolated copy
+### Changed - crew 2.0.234: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 - The copy holds tracked and unignored files as they are on disk. It leaves out credential files, text that looks like a secret, links, binary files and Kimi's own project files, and names them in a list (CLDDEV-403).

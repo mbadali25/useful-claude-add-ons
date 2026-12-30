@@ -201,7 +201,8 @@ def diff_bundle(root, base):
 
 
 def _bundle(root, base):
-    """(text, manifest): `manifest` is `review_patch.compute`'s. The text is the change against `base` as `/crew:review` bundles it -- committed,
+    """(text, manifest): `manifest` is `review_patch.compute`'s. The text is
+    the change against `base` as `/crew:review` bundles it -- committed,
     staged, unstaged and untracked (`review_patch.compute`, which writes
     nothing) -- as text for the task. Raises ValueError on a base that is not
     a plain ref, or a bundle that cannot be built."""
