@@ -318,7 +318,7 @@ Bash or PowerShell command whose own text prints the whole process environment
 `$env:API_KEY`) into the agent's context, where it would land in the
 transcript. A command it cannot read is refused as could-not-tell. PowerShell
 `if`, `while`, `do`, `param` and `function` statements are read, with what is
-inside them (CLDDEV-378). Set
+inside them. Set
 `report` first. *What it cannot see:* a script or program the command runs, an
 alias defined outside the command, or a renamed binary; keeping credentials out
 of the agent's environment is the stronger control (L-0776).

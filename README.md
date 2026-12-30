@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/509e54c950e6636d9939ee264a9e547e77b9cdb9/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/9968e8fe171d4ba01cf5ac245ae5e8d7d5b70ca2/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/509e54c950e6636d9939ee264a9e547e77b9cdb9/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/9968e8fe171d4ba01cf5ac245ae5e8d7d5b70ca2/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.249**: The Kimi review round runs in an isolated copy. A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
-- **crew 2.0.244**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
+- **crew 2.0.245**: Tests for the Python gate before the PowerShell one is removed. No behaviour change; new tests show the Python promote gate reads UTF-8 and non-ASCII paths on a Windows console.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

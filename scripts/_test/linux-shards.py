@@ -193,6 +193,107 @@ def case_the_wallclock_shards_have_a_machine_to_themselves(root):
     return (0 if ok else 1, f"{job['runs-on']} {runs}"), (0, "")
 
 
+# ---- pr-tests.yml: the small set a PR and a push run (owner, 2026-12-30) ----------
+
+def minimal(root, *extra, event="push", combined="true", result="success"):
+    argv = [sys.executable, CHECKER, "--minimal", "--python", "3.12", "--event", event,
+            "--artifacts", root, "--select-result", "success", "--combined", combined,
+            "--splits", "3", "--job", f"combined={result}", *extra]
+    done = subprocess.run(argv, capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=TIMEOUT)
+    return done.returncode, done.stdout + done.stderr
+
+
+def build_combined(root, lose=0):
+    for k in (1, 2, 3):
+        shard(root, "combined", k, IDS, IDS[k - 1::3][lose if k == 2 else 0:])
+
+
+def case_minimal_complete_passes(root):
+    build_combined(root)
+    return minimal(root), (0, "wallclock set NOT RUN here")
+
+
+def case_minimal_lost_test_fails(root):
+    build_combined(root, lose=1)
+    return minimal(root), (1, "was collected but ran in no combined shard")
+
+
+def case_minimal_failed_job_fails(root):
+    build_combined(root)
+    return minimal(root, result="failure"), (1, "job combined: result 'failure'")
+
+
+def case_minimal_unselected_on_a_push_fails(root):
+    return minimal(root, combined="false"), (1, "only a pull_request may skip it")
+
+
+def case_minimal_with_a_wallclock_job_fails(root):
+    build_combined(root)
+    return minimal(root, "--job", "wallclock=success"), (1, "1 results given for job wallclock, expected 0")
+
+
+def case_minimal_with_a_wallclock_artifact_fails(root):
+    build(root)
+    return minimal(root), (1, "unexpected artifact crew-linux-3.12-wallclock-1")
+
+
+def case_without_minimal_the_wallclock_arguments_are_required(root):
+    argv = [sys.executable, CHECKER, "--python", "3.12", "--event", "push", "--artifacts", root,
+            "--select-result", "success", "--combined", "true", "--splits", "3", "--job", "combined=success"]
+    done = subprocess.run(argv, capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=TIMEOUT)
+    return (done.returncode, done.stderr), (2, "required without --minimal")
+
+
+def _load_workflow(name):
+    import yaml  # pylint: disable=import-outside-toplevel
+    with open(os.path.join(REPO, ".github", "workflows", name), encoding="utf-8") as fh:
+        text = yaml.safe_load(fh)
+    # YAML 1.1 reads the bare key `on` as True.
+    return text[True], text["jobs"]
+
+
+def case_pr_tests_required_jobs_always_run_and_check_every_test_job(root):
+    del root
+    _, jobs = _load_workflow("pr-tests.yml")
+    linux, windows = jobs["test"], jobs["crew-windows-gate"]
+    ok = ("name" not in linux and linux["strategy"]["matrix"] == {"python-version": ["3.11", "3.12", "3.13"]}
+          and set(linux["needs"]) == {"select", "test-combined"}
+          and windows["name"] == "crew-shell-matrix (windows-latest)"
+          and set(windows["needs"]) == {"crew-windows-decide", "crew-windows-core"})
+    for job, script in ((linux, "scripts/check-linux-shards.py"), (windows, "scripts/check-windows-shards.py")):
+        checks = _steps(job, script)
+        # No `if:` on the check: all three legs report the one 3.12 run.
+        ok = (ok and str(job.get("if")).strip() == "always()" and "continue-on-error" not in job
+              and len(checks) == 1 and "if" not in checks[0] and "continue-on-error" not in checks[0])
+    return (0 if ok else 1, f"{linux}\n{windows}"), (0, "")
+
+
+def case_only_one_workflow_reports_the_required_test_names_on_a_pr(root):
+    # Two workflows reporting one required name: either could satisfy it.
+    del root
+    small, _ = _load_workflow("pr-tests.yml")
+    full, _ = _load_workflow("pytest-crew.yml")
+    ok = (small.keys() == {"push", "pull_request"} and small["push"] == {"branches": ["main"]}
+          and full.keys() == {"workflow_dispatch", "schedule"})
+    return (0 if ok else 1, f"pr-tests.yml: {small}\npytest-crew.yml: {full}"), (0, "")
+
+
+def case_pr_tests_shard_counts_agree(root):
+    del root
+    _, jobs = _load_workflow("pr-tests.yml")
+    core, gate = jobs["crew-windows-core"], jobs["crew-windows-gate"]
+    count = len(core["strategy"]["matrix"]["group"])
+    runs = _steps(core, "--splits")
+    ok = (len(runs) == 1 and f"--splits {count} " in runs[0]["run"]
+          and f"--core-shards {count} " in _steps(gate, "check-windows-shards.py")[0]["run"])
+    files = core["env"]["CORE_TESTS"].split()
+    gone = [path for path in files if not os.path.isfile(os.path.join(REPO, path))]
+    ok = ok and files and not gone and len(set(files)) == len(files)
+    return (0 if ok else 1, f"{count} shards; missing files: {gone}"), (0, "")
+
+
 CASES = [(name[len("case_"):], fn) for name, fn in sorted(globals().items())
          if name.startswith("case_")]
 

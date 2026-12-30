@@ -113,6 +113,10 @@ PROMOTE_PYTHON_ROUTE_MUTATIONS = (
      '                out[index].raw = ""\n',
      _D + "test_a_variable_line_that_cannot_send_a_dispatch_runs"
      "[powershell-gh api repos/o/r/commits/$SHA-gh api repos/o/r/commits/$sha]"),
+    ("python route: PowerShell input is read in the system code page", GATE,
+     '        return gate.run(sys.stdin.buffer.read().decode("utf-8", errors="replace"))\n',
+     '        return gate.run(sys.stdin.buffer.read().decode("mbcs", errors="replace"))\n',
+     _D + "test_the_python_route_on_a_utf8_console_reads_the_command[gate-non-ascii-deploy]"),
 )
 
 # POSIX-only cases (FIFO, symlink, PATH shim): their rows cannot be exercised on Windows.
@@ -134,3 +138,5 @@ for _row in _POSIX:
     sabotage_platform.PLATFORM_ONLY[_row[0]] = (
         frozenset({"linux"}), "its target test uses a FIFO, a symlink or a PATH shim (POSIX only)")
 PROMOTE_PYTHON_ROUTE_MUTATIONS += _POSIX
+sabotage_platform.PLATFORM_ONLY["python route: PowerShell input is read in the system code page"] = (
+    frozenset({"win"}), "the `mbcs` codec and the console its target needs are Windows only")

@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
+- CI (no version): pull requests and pushes to main now run a small test set (`.github/workflows/pr-tests.yml`: Linux on Python 3.12, and the guard-hook and Python tests on Windows). The full set runs nightly and by manual dispatch, until the move to Python and Rust is done.
 - install-prerequisites.sh and .ps1 (no version): where the package manager cannot provide Rust, rustup's own installer is downloaded, checked against a pinned version and sha256, and run. A rustup in `~/.cargo/bin` is now found when an older Rust is on PATH. On macOS, the `cc` placeholder no longer counts as a linker (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
@@ -88,6 +90,11 @@ read entries under any `## [` heading.
 - Tests: `test_review_run_kimi_box.py`. `sabotage.py` now runs the mutations in `kimi_box_mutations.py` too.
 - crew 2.0.246: re-bump only - a mutation row and line citations were fixed after this number was set, so this ships as 2.0.249 (CLDDEV-403)
 - crew 2.0.247: re-bump only - review fixes came after this number was set, so this ships as 2.0.249 (CLDDEV-403)
+
+### `crew 2.0.245`: tests for the Python gate before the PowerShell one is removed (CLDDEV-334)
+
+- **Summary.** No behaviour change; new tests show the Python promote gate reads UTF-8 and non-ASCII paths on a Windows console.
+- Tests only: the three UTF-8 console cases and a non-ASCII deploy, through the gate, the dispatcher and `promote-gate.sh`; a lane below an accented folder on a Latin-1 console; one sabotage row. Docs: none - no behaviour, config or command changed.
 
 ### Changed - crew 2.0.244: Kimi roles run in an isolated copy
 
