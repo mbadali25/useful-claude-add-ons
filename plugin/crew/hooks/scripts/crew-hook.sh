@@ -119,6 +119,111 @@ _fail() {
   exit 0
 }
 
+# BEGIN CREW_PY_INSTALL
+# When crew cannot run a Python its guards refuse what they cannot judge, which would also refuse the
+# command that installs one. So exactly these commands are let through (CLDDEV-338, owner decision
+# 2026-12-30), each compared whole: nothing before, after or inside it may differ.
+crew_py_install_listed() {
+  case "$1" in
+    "winget install -e --id Python.Python.3.13" | "brew install python3" | \
+    "sudo apt-get install -y python3" | "apt-get install -y python3" | \
+    "sudo dnf install -y python3" | "dnf install -y python3") return 0 ;;
+  esac
+  return 1
+}
+
+# The listed command for this system, or nothing when it has none of these package managers.
+crew_py_install_command() {
+  local _crew_pi_sudo="sudo "
+  [ "${EUID:-1}" = 0 ] && _crew_pi_sudo=""
+  case "${OSTYPE:-}" in
+    msys*|cygwin*) echo "winget install -e --id Python.Python.3.13" ;;
+    darwin*) echo "brew install python3" ;;
+    *)
+      if type -P apt-get >/dev/null 2>&1; then echo "${_crew_pi_sudo}apt-get install -y python3"
+      elif type -P dnf >/dev/null 2>&1; then echo "${_crew_pi_sudo}dnf install -y python3"
+      elif type -P brew >/dev/null 2>&1; then echo "brew install python3"
+      fi ;;
+  esac
+}
+
+# What the user and Claude are told. It holds no double quote and no backslash, so it needs no JSON escaping.
+crew_py_install_text() {
+  local _crew_pi_cmd
+  _crew_pi_cmd=$(crew_py_install_command)
+  if [ -n "$_crew_pi_cmd" ]; then
+    echo "crew: Python 3.8 or later is required and none works here. Install it now with exactly this command, which crew lets through: $_crew_pi_cmd - then start a new session."
+  else
+    echo "crew: Python 3.8 or later is required and none works here. Install it now with this system's package manager, in a terminal, then start a new session."
+  fi
+}
+
+# Is the hook payload $1 a Bash or PowerShell call whose whole command is one of the listed ones? Read
+# without python, so strictly: each key once and unescaped, the value unescaped, the payload complete.
+# Anything else is not recognised, and is refused as it was. The size comes first, so the answer takes the
+# same time for a payload of any length.
+crew_py_install_call() {
+  local _crew_pi_key _crew_pi_val
+  [ "${#1}" -le 16384 ] || return 1
+  case "$1" in *Python.Python.*|*"install -y python3"*|*"install python3"*) ;; *) return 1 ;; esac
+  _crew_pi_val='\}[[:space:]]*$'
+  [[ $1 =~ $_crew_pi_val ]] || return 1
+  # a key written with an escape could repeat one of the keys below
+  _crew_pi_val='"[^"\]*\\[^"]*"[[:space:]]*:'
+  [[ $1 =~ $_crew_pi_val ]] && return 1
+  for _crew_pi_key in '"tool_input"' '"tool_name"' '"command"'; do
+    # not ${1#*key}: its time grows with the square of the distance to the key
+    case "$1" in
+      *"$_crew_pi_key"*"$_crew_pi_key"*) return 1 ;;
+      *"$_crew_pi_key"*) ;;
+      *) return 1 ;;
+    esac
+    [ "$_crew_pi_key" = '"tool_input"' ] && continue
+    _crew_pi_val=$_crew_pi_key'[[:space:]]*:[[:space:]]*"([^"\]*)"[[:space:]]*[,}]'
+    [[ $1 =~ $_crew_pi_val ]] || return 1
+    if [ "$_crew_pi_key" = '"tool_name"' ]; then
+      case "${BASH_REMATCH[1]}" in Bash|PowerShell) ;; *) return 1 ;; esac
+    else
+      crew_py_install_listed "${BASH_REMATCH[1]}" || return 1
+    fi
+  done
+  return 0
+}
+# END CREW_PY_INSTALL
+
+# SessionStart is answered on stdout, where the user and Claude both see it; stderr elsewhere.
+_say_install_python() {
+  local text
+  text=$(crew_py_install_text)
+  if [ "$EVENT" = SessionStart ]; then
+    printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "%s"}}\n' "$text" "$text"
+  else
+    printf '%s\n' "$text" >&2
+  fi
+}
+
+# Read the payload into the caller's `payload`, at most one character over what crew_py_install_call takes, so
+# a long one costs no more than a short one. `$@` is passed to read. Fails on a NUL byte, which no JSON holds.
+_read_payload() {
+  IFS= read -r "$@" -d '' -n 16385 payload && [ "${#payload}" -lt 16385 ] && return 1
+  return 0
+}
+
+# A python that exits 103 (a venv whose base is gone), 2 or another status without judging anything also
+# leaves crew with no python. The payload is then still unread, which is how that is told from a dispatcher
+# that judged the call: an install command is let through, and anything else keeps its answer below.
+_when_no_python_runs() {
+  local payload=""
+  [ "$STATUS" -lt 128 ] || return 0
+  _read_payload -t 2 <&3 || return 0
+  [ -n "$payload" ] && [ "$(_remaining_s)" -ge 10 ] || return 0
+  # shellcheck source=_common.sh
+  . "$DIR/_common.sh" 2>/dev/null || return 0
+  [ -z "$(crew_py_strict </dev/null)" ] || return 0
+  [ "$EVENT" = PreToolUse ] && crew_py_install_call "$payload" && exit 0
+  _say_install_python
+}
+
 # --- no python: the event's scripts, straight from a static list -------------
 # script;extra args;matcher ("" = every payload, "@vault" = the obsidian/vault
 # MCP tools, otherwise a |-separated tool list). One line per crew_hook.TABLE row.
@@ -202,7 +307,7 @@ _remaining_s() {
 # exits anything else (a crash, a signal, the deadline) never decided, which is a
 # fault on the events where a hook may block.
 _run_without_python() {
-  local tool tmp n=0 script extra matcher rc i left size pids="" fault="" pid
+  local payload="" tool tmp n=0 script extra matcher rc i left size pids="" fault="" pid
   local names=()
   tmp=$(mktemp -d 2>/dev/null) || _fail "no temporary directory for the no-python path"
   left=$(_remaining_s)
@@ -222,6 +327,10 @@ _run_without_python() {
   if [ "$size" -gt 8388608 ]; then
     rm -rf "$tmp"
     _fail "stdin is larger than 8388608 bytes"
+  fi
+  if [ "$EVENT" = PreToolUse ] && _read_payload <"$tmp/in" && crew_py_install_call "$payload"; then
+    rm -rf "$tmp"
+    exit 0
   fi
   tool=""
   # The tool name is read only from a payload that at least ends like a JSON
@@ -265,17 +374,21 @@ _run_without_python() {
   done
   if [ "$blocked" = 1 ]; then
     rm -rf "$tmp"
+    _say_install_python
     exit 2
   fi
   if [ -n "$fault" ]; then
     for i in $(seq 1 "$n"); do cat "$tmp/$i.err" >&2; done
     rm -rf "$tmp"
+    _say_install_python
     _fail "${fault# }"
   fi
   for i in $(seq 1 "$n"); do
     cat "$tmp/$i.out"
     cat "$tmp/$i.err" >&2
   done
+  # without python no script answers a session start on stdout, so this is the event's one answer
+  [ "$EVENT" = SessionStart ] && [ -z "$(cat "$tmp"/*.out)" ] && _say_install_python
   rm -rf "$tmp"
   exit 0
 }
@@ -322,6 +435,7 @@ STATUS=
 FAST=$(type -P python3 2>/dev/null) || FAST=""
 if [ -n "$FAST" ]; then
   _dispatch "$FAST"
+  case "$STATUS" in 0|1|126|127|49) ;; *) _when_no_python_runs ;; esac
   case "$STATUS" in
     0|2) exit "$STATUS" ;;
     1|126|127|49) ;;

@@ -53,11 +53,72 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
-### `crew 2.0.217`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
+- crew 2.0.194: re-bump only - 2.0.195 is this ticket's promote gate PR; 2.0.196 follows a lint fix (CLDDEV-338)
+
+- crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
+
+- crew 2.0.199: re-bump only - 2.0.201 carries the owner's narrower rule (CLDDEV-338)
+
+- crew 2.0.201: re-bump only - 2.0.203 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+- crew 2.0.203: re-bump only - 2.0.220 carries the owner's rule of 2026-12-30 (CLDDEV-338)
+
+- crew 2.0.220: re-bump only - 2.0.222 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.222: re-bump only - 2.0.224 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.224: re-bump only - 2.0.225 adds test cases and the merge of main (CLDDEV-338)
+
+- crew 2.0.225: re-bump only - 2.0.227 adds a size limit to the install check (CLDDEV-338)
+
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.230 (CLDDEV-338)
+
+- crew 2.0.230: re-bump only - main was merged after this number was set, so this ships as 2.0.236 (CLDDEV-338)
+
+### `crew 2.0.239`: Python-route tests beside the old PowerShell promote gate (CLDDEV-334)
 
 - Tests only. Each test of `promote-gate.ps1` gains a successor that runs `_promote_gate.py --language powershell`,
   apart from the cases listed in the pull request. Both gates stay and no behaviour changes.
 - crew 2.0.198: re-bump only - main was merged after this number was set, so this ships as 2.0.217.
+- crew 2.0.217: re-bump only - main was merged after this number was set, so this ships as 2.0.239.
+
+### `crew 2.0.236`: crew needs Python, and lets you install it (CLDDEV-338)
+
+- **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
+- **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is
+  one of: `winget install -e --id Python.Python.3.13`, `brew install python3`, `sudo apt-get install -y python3`,
+  `sudo dnf install -y python3`, or the last two without `sudo`. A longer or different command is refused as before.
+- Each refusal for want of Python, and each session start, names the command for this system.
+- Unchanged: a machine with a working Python, and launcher faults, which refuse each `Stop` in a repo crew governs until fixed.
+- A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
+- No config key.
+
+- crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+- crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
+
+### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
+
+- **Summary.** The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
+- `git show origin/$b:plugin/crew/...` may also stand beside `cat`, `tr`, plain `sed -n`, `sort` and `uniq`, and an exported `gh auth token`.
+- A commit or pull request message given as a quoted here-document at the end of a command is read as text.
+- Everything else is judged as before. The limits are in the crew README and the troubleshooting guide.
+- crew 2.0.216: re-bump only - 2.0.221 carries the review fix (CLDDEV-402)
+- crew 2.0.221: re-bump only - main was merged after this number was set, so this ships as 2.0.233 (CLDDEV-402)
+
+### Fixed - crew 2.0.229: crew's shell suites no longer fail at random on a line they found
+
+- **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- `run-tests.sh` and `setup-walkthrough.sh` set `pipefail` and checked output with `echo "$OUT" | grep -q`. grep leaves
+  at the first match, so `echo` could die of SIGPIPE and turn a match into a failure (seen on main 78772fb45). They now
+  use a here-string, and `test_tmp_hygiene.py` holds both suites to it (CLDDEV-289).
+
+### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
+
+- **Summary.** Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
+- `ci_receipt.py` names `verify_match.py` as a gate file that may be absent. While it is absent the gate digest is the same
+  as before. Once present its content is in the digest, and a branch that adds, edits or removes it cannot use its own receipt.
+- `scripts/_test/gate-runner.py` reads the matcher from whichever of `verify-gate.sh` and `verify_match.py` defines it, and
+  fails when none or more than one does. A change to either file now selects that suite.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 

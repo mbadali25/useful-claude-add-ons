@@ -539,15 +539,17 @@ jobs:
   # `on: pull_request: paths:` filter: that would drop the whole workflow and
   # leave its required checks pending.
   #
-  # The split is by count until a durations file is committed: with none,
-  # pytest-split's least_duration weighs every test equally and deals them
-  # round-robin by name, which spreads each function's parametrisations across
-  # the shards. Each shard stores its measured durations (durations.json in
-  # its artifact) so that file can be built from real Windows timings.
-  # Measured 2026-10-03, run 37127570976, two attempts: a committed file
-  # merged from those artifacts balanced the shards but raised their total
-  # from 28 to ~35 min and the slowest from 11.2 to 12.5 min, so the split
-  # stays by count. Re-measure the slowest shard before trying it again.
+  # All three split sets are balanced by measured time, from the committed
+  # scripts/baselines/windows-durations.json (one time per test function, built
+  # from these jobs' JUnit by scripts/build-windows-durations.py). Each job
+  # expands it for the tests it collected and hands that to pytest-split; a
+  # function with no time there gets the average, so it is still assigned.
+  # Measured 2026-10-03, run 37127570976, two attempts: an earlier committed
+  # file raised the default shards' total from 28 to ~35 min and the slowest
+  # from 11.2 to 12.5 min, and was dropped. Compare the first runs with this
+  # one against that. Simulated on a held-out run (2026-12-29), it moves the
+  # wallclock parts most; the default shards were already near-even by test
+  # time, and their step times also vary with the runner.
   # L-1506 (2026-10-04): 3 -> 6 shards. The slowest of 3 was the critical path
   # of every PR's CI (~15 min under load); each shard re-collects the whole
   # default set, so the per-shard floor is setup + collection, not zero.
@@ -590,7 +592,7 @@ jobs:
       run: |
         run=true
         if [ "${{ github.event_name }}" = pull_request ]; then
-          if changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml); then
+          if changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml scripts/baselines/windows-durations.json scripts/build-windows-durations.py); then
             if [ -z "$changed" ]; then
               run=false
               echo "::notice::crew-shell-matrix (windows-latest) SKIPPED, not passed: this PR changes nothing under plugin/crew/ or .github/workflows/pytest-crew.yml. It runs on push to main, the nightly schedule and workflow_dispatch."
@@ -670,9 +672,11 @@ jobs:
       timeout-minutes: 35
       shell: pwsh
       run: |
-        python -m pytest plugin/crew/tests -n auto -m "not wallclock" -v --splits 12 --group ${{ matrix.group }} --splitting-algorithm least_duration --store-durations --durations-path crew-ci/durations.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
+        python scripts/build-windows-durations.py --expand crew-ci/collected.txt --output crew-ci/shard-times.json
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pytest plugin/crew/tests -n auto -m "not wallclock" -v --splits 12 --group ${{ matrix.group }} --splitting-algorithm least_duration --durations-path crew-ci/shard-times.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
         exit $LASTEXITCODE
-    - name: Upload the collection, JUnit and durations
+    - name: Upload the collection, JUnit and shard times
       if: always()
       uses: actions/upload-artifact@v4
       with:
@@ -727,9 +731,11 @@ jobs:
       timeout-minutes: 35
       shell: pwsh
       run: |
-        python -m pytest plugin/crew/tests -m slow -n auto -v --splits 3 --group ${{ matrix.group }} --splitting-algorithm least_duration --store-durations --durations-path crew-ci/durations.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
+        python scripts/build-windows-durations.py --expand crew-ci/collected.txt --output crew-ci/shard-times.json
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pytest plugin/crew/tests -m slow -n auto -v --splits 3 --group ${{ matrix.group }} --splitting-algorithm least_duration --durations-path crew-ci/shard-times.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
         exit $LASTEXITCODE
-    - name: Upload the collection, JUnit and durations
+    - name: Upload the collection, JUnit and shard times
       if: always()
       uses: actions/upload-artifact@v4
       with:
@@ -744,8 +750,8 @@ jobs:
     if: needs.crew-windows-decide.outputs.run == 'true'
     runs-on: ${{ fromJSON(needs.crew-windows-decide.outputs.runs-on) }}
     timeout-minutes: 30
-    # The set runs in three parts (duration_based_chunks with no durations file
-    # is contiguous chunks, in collection order), each part serially and alone
+    # The set runs in three parts (duration_based_chunks: contiguous chunks in
+    # collection order, cut by measured time), each part serially and alone
     # on its own machine, so nothing runs beside a test that asserts elapsed
     # time. Each part collects the whole set itself; the gate checks that all
     # three collected the same tests and that each test ran in exactly one part.
@@ -787,7 +793,9 @@ jobs:
       timeout-minutes: 24
       shell: pwsh
       run: |
-        python -m pytest plugin/crew/tests -m wallclock -v --splits 3 --group ${{ matrix.part }} --splitting-algorithm duration_based_chunks -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
+        python scripts/build-windows-durations.py --expand crew-ci/collected.txt --output crew-ci/shard-times.json
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        python -m pytest plugin/crew/tests -m wallclock -v --splits 3 --group ${{ matrix.part }} --splitting-algorithm duration_based_chunks --durations-path crew-ci/shard-times.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
         exit $LASTEXITCODE
     - name: Upload the part's collection, JUnit and log
       if: always()

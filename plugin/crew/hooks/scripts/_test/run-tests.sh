@@ -820,9 +820,9 @@ EOF
 export CLAUDE_PROJECT_DIR="$RD"
 OUT=$(bash "$PLUGIN/skills/crew-setup/scripts/resolve-tools.sh" 2>&1)
 unset CLAUDE_PROJECT_DIR
-echo "$OUT" | grep -qE '^terraform ' && pass || fail "resolve-tools: bash _verify/smoke.sh should surface terraform  ($OUT)"
-echo "$OUT" | grep -qE '^ruff '      && pass || fail "resolve-tools: bash _verify/smoke.sh should surface ruff      ($OUT)"
-echo "$OUT" | grep -qE '^sqlcmd '    && pass || fail "resolve-tools: bash -x \"quoted path\" should surface sqlcmd  ($OUT)"
+grep -qE '^terraform ' <<<"$OUT" && pass || fail "resolve-tools: bash _verify/smoke.sh should surface terraform  ($OUT)"
+grep -qE '^ruff ' <<<"$OUT"      && pass || fail "resolve-tools: bash _verify/smoke.sh should surface ruff      ($OUT)"
+grep -qE '^sqlcmd ' <<<"$OUT"    && pass || fail "resolve-tools: bash -x \"quoted path\" should surface sqlcmd  ($OUT)"
 rm -rf "$RD"
 
 # ---------------------------------------------------------------------------
