@@ -73,9 +73,10 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
-- crew 2.0.191: re-bump only - test changes followed it, so 2.0.192 carries the entry
+- crew 2.0.191: re-bump only - test changes followed it, so 2.0.195 carries the entry
+- crew 2.0.192: re-bump only - 2.0.195 follows the merge of main at 2.0.186 (CLDDEV-338)
 
-### `crew 2.0.192`: the promote gate needs Python (CLDDEV-338)
+### `crew 2.0.195`: the promote gate needs Python (CLDDEV-338)
 
 - **Summary.** Without a working Python, the promote gate now makes no check, lets the command run and asks you to install Python.
 - **Behaviour change.** `promote-gate.sh` no longer reads the deployment map with `jq` or refuses a command because Python
