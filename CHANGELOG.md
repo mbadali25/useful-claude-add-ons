@@ -53,13 +53,24 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
-### Changed - crew 2.0.227: Kimi roles run in an isolated copy
+- crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.232 (CLDDEV-403)
+
+### Changed - crew 2.0.232: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 - The copy holds tracked and unignored files as they are on disk. It leaves out credential files, text that looks like a secret, links, binary files and Kimi's own project files, and names them in a list (CLDDEV-403).
 - Kimi roles read files only: `Grep`, `Glob` and the researcher's `FetchURL` are gone. Kimi gets a short list of environment variables, and so does the Kimi round of `/crew:review`.
 - New states, each answered by running on Claude: `withheld`, `unverified-version` and `escaped`. Only Kimi Code 2.11.1 on Windows is checked so far, so on Linux, macOS and other versions these roles run on Claude.
 - The Kimi round of `/crew:review` does not use the copy yet: leave `kimi` out of `qa.order` for now.
+
+### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
+
+- **Summary.** Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
+- `ci_receipt.py` names `verify_match.py` as a gate file that may be absent. While it is absent the gate digest is the same
+  as before. Once present its content is in the digest, and a branch that adds, edits or removes it cannot use its own receipt.
+- `scripts/_test/gate-runner.py` reads the matcher from whichever of `verify-gate.sh` and `verify_match.py` defines it, and
+  fails when none or more than one does. A change to either file now selects that suite.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
