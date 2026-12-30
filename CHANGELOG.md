@@ -78,7 +78,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.249: the Kimi review round runs in an isolated copy
+### Changed - crew 2.0.250: the Kimi review round runs in an isolated copy
 
 - **Summary.** A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
 - Every provider run now looks programs up in absolute `PATH` folders only. Kimi, and the `git` and `node` it needs, must also come from outside the repository under review, for the crew roles too; otherwise Kimi is not started and the next provider reviews (CLDDEV-403).
@@ -88,8 +88,9 @@ read entries under any `## [` heading.
 - A run that asked for anything outside the copy is INCOMPLETE, and its answer is not used.
 - Only Kimi Code 2.11.1 on Windows is checked so far, so elsewhere the next provider reviews.
 - Tests: `test_review_run_kimi_box.py`. `sabotage.py` now runs the mutations in `kimi_box_mutations.py` too.
-- crew 2.0.246: re-bump only - a mutation row and line citations were fixed after this number was set, so this ships as 2.0.249 (CLDDEV-403)
-- crew 2.0.247: re-bump only - review fixes came after this number was set, so this ships as 2.0.249 (CLDDEV-403)
+- crew 2.0.246: re-bump only - a mutation row and line citations were fixed after this number was set, so this ships as 2.0.250 (CLDDEV-403)
+- crew 2.0.247: re-bump only - review fixes came after this number was set, so this ships as 2.0.250 (CLDDEV-403)
+- crew 2.0.249: re-bump only - main was merged after this number was set, so this ships as 2.0.250 (CLDDEV-403)
 
 ### `crew 2.0.245`: tests for the Python gate before the PowerShell one is removed (CLDDEV-334)
 
