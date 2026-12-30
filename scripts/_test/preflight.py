@@ -287,6 +287,16 @@ class Runs(Case):
             self.assertEqual("--pending-bump" in argv, wanted, stage)
             self.assertEqual("version bump is still owed" in out, wanted, stage)
 
+    def test_two_runs_in_the_same_second_keep_separate_output(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        with mock.patch.object(preflight, "datetime") as clock:
+            clock.now.return_value.strftime.return_value = "20261230T000000Z"
+            codes = [self.run_it()[0] for _ in range(2)]
+        self.assertEqual(codes[0], codes[1])
+        base = os.path.join(self.repo.work, ".work", "preflight")
+        self.assertEqual(sum("20261230T000000Z" in name for name in os.listdir(base)), 2)
+
     def test_plan_runs_nothing(self):
         write(self.repo.work, "scripts/tool.py", "x = 1\n")
         self.repo.commit("tool")

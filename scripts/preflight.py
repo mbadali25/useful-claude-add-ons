@@ -645,7 +645,7 @@ def run(args) -> int:
         return 0 if "plan" in leg else 1
     base = os.path.join(root, ".work", "preflight")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out = os.path.join(base, f"{job['head'][:12]}-{stamp}-{os.getpid()}")
+    out = os.path.join(base, f"{job['head'][:12]}-{stamp}-{os.urandom(4).hex()}")
     result = {"head": job["head"], "main": job["main"], "stage": args.stage, "full": args.full, "started": stamp,
               "overall": INCOMPLETE, "fetch": fetch, "uncommitted": loose, "legs": {}}
     receipt = os.path.join(base, job["head"] + ".json")
