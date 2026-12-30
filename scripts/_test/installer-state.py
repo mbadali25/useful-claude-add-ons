@@ -59,10 +59,6 @@ MARKETS = ("official", "Official", "useful-claude-add-ons", "anthropics/claude-p
 NAMES = ("github", "GitHub", "crew", "missing")
 WANTED = ("", "a", "b", "official", "Official")
 
-# Cases expected to differ under this shell. One that stops differing has to be reviewed.
-LEGACY = "powershell 5.1"
-LEGACY_DIFFERS = {case for case, (_, plugins) in CASES.items() if len(plugins) > 1}
-
 # (what breaks, text in installer_state.py, its replacement)
 DEFECTS = [
     ("the .sh ignores case", "return left == right if self.sh else",
@@ -262,11 +258,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for label, (style, answers) in found.items():
             got = answers(tmp)
-            if label != LEGACY:
-                reference.setdefault(style, got)
+            reference.setdefault(style, got)
             for case in CASES:
                 mine = module_answers(source, style, case)
-                if (mine != got[case]) == (label == LEGACY and case in LEGACY_DIFFERS):
+                if mine == got[case]:
                     passed += 1
                 else:
                     differ = [pair for pair in zip(mine, got[case]) if pair[0] != pair[1]]
