@@ -3119,7 +3119,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool
   calls (`escaped`). `ROLE_TOOLS` is `Read`, plus `WebSearch` for `researcher`. `kimi_probe.kimi_env` gives a
   child `CHILD_ENV` and proxies without user info only; the review round gets that too. Both launches pass
-  `repo=_repository(root)` to `review_launch.settle`; `kimi_probe.probe` with no `runner` calls `settle` itself.
+  `repo=_repository(root)` to `review_launch.settle`; `kimi_probe.probe` with no `runner` calls `settle` itself, and so does `providers_report.py` for its `kimi --version`.
   Cases: `plugin/crew/tests/test_kimi_box.py`; mutations: `kimi_box_mutations.py` (registered in `sabotage.py`).
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
   `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
