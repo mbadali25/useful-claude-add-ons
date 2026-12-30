@@ -233,6 +233,38 @@ def case_slow_set_empty_fails(root):
     return (rc if ok else 98, text), (1, "no slow shard produced a usable collection")
 
 
+def _build_durations(argv):
+    builder = os.path.join(os.path.dirname(HERE), "build-windows-durations.py")
+    proc = subprocess.run([sys.executable, builder] + argv, capture_output=True, text=True,
+                          check=False, stdin=subprocess.DEVNULL, timeout=CHECKER_TIMEOUT)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def case_durations_build_then_expand_names_only_timed_functions(root):
+    build(root, good_groups())
+    committed = os.path.join(root, "committed.json")
+    rc, text = _build_durations([root, "--output", committed])
+    if rc != 0:
+        return (rc, text), (0, "times")
+    collected = os.path.join(root, "collected.txt")
+    new = "plugin/crew/tests/test_new.py::test_never_timed"
+    write(collected, collected_text(["plugin/crew/tests/test_a.py::test_two[new-case]", new]))
+    out = os.path.join(root, "expanded.json")
+    rc, text = _build_durations(["--expand", collected, "--durations", committed, "--output", out])
+    with open(out, encoding="utf-8") as fh:
+        expanded = fh.read()
+    ok = "test_two[new-case]" in expanded and new not in expanded
+    return (rc if ok else 98, text + expanded), (0, ": 1 times")
+
+
+def case_durations_expand_without_the_file_fails(root):
+    collected = os.path.join(root, "collected.txt")
+    write(collected, collected_text(IDS))
+    return (_build_durations(["--expand", collected, "--durations", os.path.join(root, "none.json"),
+                              "--output", os.path.join(root, "out.json")]),
+            (1, "none.json"))
+
+
 def case_slow_shards_flag_missing_is_usage_error(root):
     build(root, good_groups())
     argv = [sys.executable, CHECKER, "--shards", "3", "--artifacts", root,
