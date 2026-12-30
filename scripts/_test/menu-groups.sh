@@ -182,6 +182,11 @@ echo "7. a marketplace behind several plugins is registered once, not once per p
 mkdir -p "$TMP/bin"
 printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/claude"
 chmod +x "$TMP/bin/claude"
+# The installers require Rust and would install it: these stand in for one that is there.
+for tool in rustc cargo cc; do
+  printf '#!/bin/sh\necho "%s 1.101.0"\n' "$tool" > "$TMP/bin/$tool"
+  chmod +x "$TMP/bin/$tool"
+done
 steps="$(CLAUDE_CONFIG_DIR="$TMP/cfg" PATH="$TMP/bin:$PATH" \
   bash "$SCRIPT" --select community --community all 2>&1 \
   | sed 's/\x1b\[[0-9;]*m//g' | grep -c '^==> Marketplace:')"

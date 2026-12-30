@@ -25,6 +25,9 @@
 # ('cpd-<repo>-user') that this script's detection could not match, so already-installed
 # plugins were reinstalled on every run.
 #
+# Python and Rust are both required: every run that installs anything checks for them,
+# installs what is missing with the platform's package manager, and stops if it cannot.
+#
 # Usage: ./scripts/install-prerequisites.sh [options]
 #   --all                 select every menu item, no prompt
 #   --select 1,3,7-9      select these menu items, no prompt (keys work too:
@@ -2594,6 +2597,194 @@ if is_selected "prereqs"; then
   run_step "Install git, nodejs, npm, python (missing only)" install_packages
 fi
 
+# --- 1b. Python and Rust, both required --------------------------------------
+# Not a menu row: every run that installs anything needs both, so this runs whatever was
+# selected, and the run stops here when either cannot be provided. What is already there
+# is only reported. Everything comes from the platform's package manager (rustup then
+# fetches the toolchain itself, checked against its own manifest); no download is piped
+# into a shell. The .ps1 has the same steps in the same order with the same wording.
+REQUIRED_PYTHON="3.6"
+REQUIRED_RUST="1.85"      # the first release that builds edition 2024
+RUST_TOOLCHAIN="1.101.0"  # the channel in rust/crew-hook/rust-toolchain.toml
+LINKER_NOTE=""
+
+required_manager() {
+  local mgr
+  for mgr in apt-get dnf yum pacman zypper apk brew; do
+    have "$mgr" && { printf '%s' "$mgr"; return 0; }
+  done
+  return 1
+}
+
+required_install() {
+  # $1 the manager, the rest are packages. </dev/null: under 'curl | bash' stdin is the
+  # rest of this script.
+  local mgr="$1"; shift
+  step "Installing with $mgr: $*"
+  case "$mgr" in
+    # A repository that fails to refresh is not fatal: the package may still be there.
+    apt-get) as_root apt-get update -y </dev/null || warn "apt-get update failed - trying the install anyway."
+             as_root apt-get install -y "$@" </dev/null ;;
+    dnf)     as_root dnf install -y "$@" </dev/null ;;
+    yum)     as_root yum install -y "$@" </dev/null ;;
+    # No '-Sy': that is a partial upgrade (see install_pipx_package).
+    pacman)  as_root pacman -S --needed --noconfirm "$@" </dev/null ;;
+    zypper)  as_root zypper install -y "$@" </dev/null ;;
+    apk)     as_root apk add --no-cache "$@" </dev/null ;;
+    brew)    brew install "$@" </dev/null ;;
+  esac
+}
+
+version_at_least() {
+  # $1 a version, $2 a MAJOR.MINOR. Anything that is not a version is not new enough.
+  local major minor rest="${1#*.}"
+  major="${1%%.*}"; minor="${rest%%.*}"
+  case "$1" in *.*) ;; *) return 1 ;; esac
+  case "$major$minor" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$major" -gt "${2%%.*}" ] && return 0
+  [ "$major" -eq "${2%%.*}" ] && [ "$minor" -ge "${2#*.}" ]
+}
+
+working_python() {
+  # Runs each candidate: a name on PATH is not proof that it starts or is new enough.
+  local p ver
+  for p in python3 python py; do
+    have "$p" || continue
+    ver="$("$p" -I -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' </dev/null 2>/dev/null)" || continue
+    version_at_least "$ver" "$REQUIRED_PYTHON" && { printf '%s %s' "$p" "$ver"; return 0; }
+  done
+  return 1
+}
+
+ensure_python() {
+  local found mgr pkg=python3
+  if found="$(working_python)"; then skip "Python already installed ($found)"; return 0; fi
+  if ! mgr="$(required_manager)"; then
+    warn "no supported package manager found - install Python $REQUIRED_PYTHON or later yourself."
+    return 1
+  fi
+  [ "$mgr" = pacman ] && pkg=python
+  required_install "$mgr" "$pkg"
+  hash -r 2>/dev/null || true
+  if ! found="$(working_python)"; then
+    warn "no Python $REQUIRED_PYTHON or later runs after trying to install it with $mgr."
+    return 1
+  fi
+  COUNT_INSTALLED=$((COUNT_INSTALLED+1))
+  ok "Python installed ($found)"
+}
+
+RUST_BIN=""     # the directory rust_on_path had to add
+RUST_FOUND=""
+rust_on_path() {
+  # rustup's own directory may not be on this shell's PATH; Homebrew keeps rustup apart.
+  # Root never gets a directory another user can write (see uv_home_is_safe).
+  local dir
+  if have rustup || have rustc || have cargo; then return 0; fi
+  uv_home_is_safe || return 0
+  for dir in "${CARGO_HOME:-$HOME/.cargo}/bin" "$(have brew && brew --prefix rustup 2>/dev/null)/bin"; do
+    if [ -x "$dir/rustup" ] || [ -x "$dir/cargo" ]; then
+      RUST_BIN="$dir"; export PATH="$dir:$PATH"
+      return 0
+    fi
+  done
+}
+
+rust_version() {
+  # Both have to run: rustup's proxies are on PATH even when no toolchain is installed.
+  local out
+  cargo --version </dev/null >/dev/null 2>&1 || return 1
+  out="$(rustc --version </dev/null 2>/dev/null)" || return 1
+  out="${out#rustc }"
+  printf '%s' "${out%% *}"
+}
+
+rust_ready() {
+  hash -r 2>/dev/null || true
+  rust_on_path
+  if RUST_FOUND="$(rust_version)" && version_at_least "$RUST_FOUND" "$REQUIRED_RUST"; then return 0; fi
+  # An older default is the user's choice; the toolchain this repo pins is enough.
+  if have rustup && rustup run "$RUST_TOOLCHAIN" cargo --version </dev/null >/dev/null 2>&1; then
+    RUST_FOUND="$RUST_TOOLCHAIN, a rustup toolchain that is not the default"
+    return 0
+  fi
+  return 1
+}
+
+ensure_rust() {
+  local mgr=""
+  if rust_ready; then skip "Rust already installed ($RUST_FOUND)"; return 0; fi
+  if ! uv_home_is_safe; then
+    warn "not installing Rust: this is running as root with HOME=$HOME, which root does not own. Run this script as your own user."
+    return 1
+  fi
+  if ! have rustup; then
+    # Installing rustup beside another Rust makes some package managers remove that one.
+    if have rustc || have cargo; then
+      warn "a Rust that rustup does not manage is installed (version: ${RUST_FOUND:-could not tell}) and is not a working $REQUIRED_RUST or later. This script does not replace it: update it, or remove it, and re-run."
+      return 1
+    fi
+    if ! mgr="$(required_manager)"; then
+      warn "no supported package manager found - install Rust yourself from https://rustup.rs."
+      return 1
+    fi
+    if required_install "$mgr" rustup; then
+      hash -r 2>/dev/null || true
+      # Fedora and Alpine package the installer, not rustup itself.
+      if ! have rustup && have rustup-init; then
+        rustup-init -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN" </dev/null
+      fi
+    else
+      # RHEL and openSUSE Leap have no rustup package, but do have a cargo.
+      case "$mgr" in dnf|yum|zypper) required_install "$mgr" cargo ;; esac
+    fi
+  fi
+  if ! rust_ready && have rustup; then
+    rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal </dev/null
+    # Only where there is no default that runs: an existing default is left alone.
+    rust_version >/dev/null || rustup default "$RUST_TOOLCHAIN" </dev/null
+  fi
+  if ! rust_ready; then
+    warn "no Rust $REQUIRED_RUST or later runs after trying to install it${mgr:+ with $mgr}. Install it yourself from https://rustup.rs."
+    return 1
+  fi
+  [ -z "$RUST_BIN" ] || persist_path_entry "$RUST_BIN"
+  COUNT_INSTALLED=$((COUNT_INSTALLED+1))
+  ok "Rust installed ($RUST_FOUND)"
+}
+
+ensure_linker() {
+  # Never stops the run: Rust is there, only building with it is not possible yet.
+  local mgr
+  if have cc; then skip "C linker already installed ($(command -v cc))"; return 0; fi
+  if mgr="$(required_manager)" && [ "$mgr" != brew ]; then
+    case "$mgr" in
+      apt-get) required_install "$mgr" gcc libc6-dev ;;
+      apk)     required_install "$mgr" gcc musl-dev ;;
+      *)       required_install "$mgr" gcc ;;
+    esac
+    hash -r 2>/dev/null || true
+    if have cc; then
+      COUNT_INSTALLED=$((COUNT_INSTALLED+1))
+      ok "C linker installed ($(command -v cc))"
+      return 0
+    fi
+  fi
+  LINKER_NOTE="Rust cannot build anything yet: no C linker ('cc') was found. Install your platform's C compiler (gcc, or 'xcode-select --install' on macOS)."
+  warn "$LINKER_NOTE"
+}
+
+# The calls. scripts/_test/installer-requirements.py runs this whole section.
+MISSING_REQUIRED=()
+run_step "Required: Python $REQUIRED_PYTHON or later" ensure_python || MISSING_REQUIRED+=("Python")
+run_step "Required: Rust $REQUIRED_RUST or later" ensure_rust || MISSING_REQUIRED+=("Rust")
+if [ ${#MISSING_REQUIRED[@]} -gt 0 ]; then
+  printf '\n\033[31mStopping: Python and Rust are both required. Missing: %s. Nothing after this step was installed. Install what is missing and re-run.\033[0m\n' \
+    "${MISSING_REQUIRED[*]}" >&2
+  exit 1
+fi
+run_step "Required: a C linker for Rust" ensure_linker
+
 # --- 2. Claude Code CLI ------------------------------------------------------
 claude_local_version() {
   # 'claude --version' prints '2.1.226 (Claude Code)', and anything wrapping it (a
@@ -4168,6 +4359,7 @@ else
   for s in "${FAILED_STEPS[@]}"; do echo "  - $s"; done
   printf '\033[33mRe-run this script after resolving the above; earlier successful steps are safe to repeat.\033[0m\n'
 fi
+[ -z "$LINKER_NOTE" ] || warn "$LINKER_NOTE"
 sudo_home_warning
 # Closes the group opened above 'set -uo pipefail'. Nothing may follow this line.
 }

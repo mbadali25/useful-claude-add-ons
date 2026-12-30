@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
 - crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.

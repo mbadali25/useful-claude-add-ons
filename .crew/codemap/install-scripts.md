@@ -376,6 +376,12 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   The PowerShell twin is `scripts/install-prerequisites.ps1:2244`, pinned by
   text only at `scripts/_test/menu-groups.sh:350-353`.
 
+- **Python and Rust are hard requirements, checked on every run that installs anything** (CLDDEV-336, added after this
+  note's anchor). Section 1b of both scripts, between the packages row and the Claude Code CLI, is not a menu row. It
+  installs what is missing and stops the run if it cannot, so a suite that runs either script past `--dry-run`
+  must put `rustc` and `cargo` stand-ins on PATH or it starts a real install.
+  `scripts/_test/installer-requirements.py` runs that section against stand-ins.
+
 - **`scripts/installer_selection.py` settles a flag-driven selection and a typed menu answer in a clone, and only there**
   (CLDDEV-336, added after this note's anchor). `shared_selection` in the `.sh` and
   `Invoke-SharedSelection` in the `.ps1` call it with `--plan` when the script is a file with the

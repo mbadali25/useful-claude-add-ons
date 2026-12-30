@@ -131,6 +131,8 @@ Everything that can be a plugin **is** installed as one, using the CLI's own `cl
 
 > On Windows, run from an **elevated** prompt for the full setup. Without elevation the script skips menu item 1 (Chocolatey and its packages: git/awscli/nodejs/python) and runs everything else you selected.
 
+> **Python 3.6+ and Rust 1.85+ are both required.** Every run that installs anything checks for them, whatever you selected, and reports them as already installed when they work. A missing one is installed with the platform's package manager: winget on Windows (no elevation needed), apt/dnf/yum/pacman/zypper/apk/brew elsewhere, with Rust coming through `rustup` where that is packaged. If either still does not work, the run stops before the Claude Code CLI and exits with an error. On a distribution release that has no `rustup` package (Debian 12 and Ubuntu 22.04, for example), install Rust from [rustup.rs](https://rustup.rs) first. Building also needs a linker: Linux gets `gcc`, while on Windows the script only reports missing C++ build tools and prints the command, because they need Administrator.
+
 ### Content drift
 
 `claude plugin update` decides whether to re-copy a plugin by comparing **declared versions**. A marketplace that edits a skill without bumping its `version` therefore leaves every already-installed copy silently stale: the CLI reports *"already at the latest version"* and copies nothing.
