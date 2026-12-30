@@ -338,6 +338,14 @@ UV_INSTALLER_SHA256=""
 uv_installer_url() { printf 'https://astral.sh/uv/%s/install.sh' "$UV_INSTALLER_VERSION"; }
 uv_installer_pinned() { [ -n "$UV_INSTALLER_VERSION" ] && [ -n "$UV_INSTALLER_SHA256" ]; }
 
+lower_hex() {
+  # Prints $1 with A-F lowercased, so a pin pasted in capitals still compares equal.
+  # Not the bash 4 lowercasing expansion: stock macOS has bash 3.2, which stops on it.
+  local s="$1"
+  s="${s//A/a}"; s="${s//B/b}"; s="${s//C/c}"; s="${s//D/d}"; s="${s//E/e}"; s="${s//F/f}"
+  printf '%s' "$s"
+}
+
 uv_sha256_of() {
   # Prints the lowercase sha256 of $1. Returns 1 when no digest tool is present at all,
   # which is "could not tell" - the caller refuses on that, it is never a match.
@@ -354,7 +362,8 @@ uv_sha256_of() {
 
 uv_installer_verified() {
   # 0 only when the downloaded file's digest was computed AND equals the pinned one.
-  local got want="${UV_INSTALLER_SHA256,,}"
+  local got want
+  want="$(lower_hex "$UV_INSTALLER_SHA256")"
   if ! got="$(uv_sha256_of "$1")"; then
     uv_warn "cannot verify the astral.sh installer: none of sha256sum, shasum or openssl is on PATH. Refusing to run an installer whose digest could not be checked."
     return 1
@@ -4148,7 +4157,8 @@ pses_fetch() {
   fi
 }
 install_pses() {
-  local dir start parent tmp zip got want="${PSES_SHA256,,}" rc
+  local dir start parent tmp zip got want rc
+  want="$(lower_hex "$PSES_SHA256")"
   dir="$(pses_dir)"
   start="$dir/PowerShellEditorServices/Start-EditorServices.ps1"
   if [ -f "$start" ]; then

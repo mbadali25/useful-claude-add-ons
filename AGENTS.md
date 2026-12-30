@@ -36,16 +36,22 @@ what most local runs and most changes need. To run the full matrix too, use
 `--run-slow` (everything, slow and default together) — see
 `plugin/crew/tests/conftest.py`'s own header comment for the three forms.
 
-The two CI jobs in `.github/workflows/pytest-crew.yml` split the same way:
+**What a pull request and a push to `main` run (owner, 2026-12-30, until the move to Python and
+Rust is done) is `.github/workflows/pr-tests.yml`:** the default set on Linux with Python 3.12, in
+four shards, and on Windows only the test files named in its `CORE_TESTS` (the guard hooks and
+Python behaviour), in two. It reports the required `test (3.x)` and
+`crew-shell-matrix (windows-latest)` checks; `test (3.11)` and `test (3.13)` report the 3.12 run.
+Its header says how to switch back. A green pull request therefore says nothing about 3.11, 3.13,
+`slow`, `wallclock` or the rest of the Windows set: run
+`gh workflow run pytest-crew.yml --ref <branch>` when a change needs them.
+
+The rest of this section is that full set, `.github/workflows/pytest-crew.yml`, which runs nightly
+at 07:17 UTC and by manual dispatch only. Its two CI jobs split the same way:
 the `test-combined` jobs run the DEFAULT command above (no `--run-slow`; `-m "not wallclock"`),
-on `ubuntu-latest` across three Python versions on main pushes, manual dispatch and
-the nightly schedule (on a pull request only 3.12 does work; `test (3.11)` and `test (3.13)`
-report a skipped pass so the required check names stay satisfied; the nightly runs
-at 07:17 UTC; a newer push to a pull request cancels its older run, and a main run
-is never cancelled), alongside
+on `ubuntu-latest` across three Python versions, alongside
 gizmoduck's and several skills' suites. That set is split in four by pytest-split when crew's
 whole suite is selected, and `-m wallclock` in two (`test-wallclock`, serial, always hosted).
-The required checks `test (3.11|3.12|3.13)` are their fan-in: `scripts/check-linux-shards.py`
+The jobs `test (3.11|3.12|3.13)` are their fan-in: `scripts/check-linux-shards.py`
 passes only when every collected test ran in exactly one shard. On the self-hosted pool the
 default set stays one job per Python version with `-n 16`, and on every event but a pull request
 those run one at a time (`max-parallel` 1, L-0590), because its runners share one host. The
@@ -56,14 +62,13 @@ same suite runs as parallel `crew-windows-*` jobs (L-0577): the plain default
 command split in ten by pytest-split (L-1506, CLDDEV-258; `test` already covers that set, but only
 on ubuntu, so the PowerShell parity-sample cases run natively nowhere else), `-m slow`
 split in three the same way (L-1507), and `-m wallclock` serially in one job. Their
-fan-in, `crew-windows-gate`, carries the required check name
+fan-in, `crew-windows-gate`, is named
 `crew-shell-matrix (windows-latest)` and passes only when every Windows job succeeded
 and `scripts/check-windows-shards.py` finds every collected default test, and every
-collected slow test, in exactly one of its set's shards' JUnit. On a pull request the Windows jobs do work only when the PR
-changes `plugin/crew/**` or `pytest-crew.yml` (T-0110), and otherwise the gate reports
-a skipped pass. A push to `main` runs at most 8 of this
-workflow's jobs at once (`max-parallel` shares), so it takes longer there but runs the same tests;
-`scripts/_test/draft-check-name.py` checks it. Neither job substitutes for the other: a change to `conftest.py`'s
+collected slow test, in exactly one of its set's shards' JUnit. The conditions in it for a pull request
+(Windows only when `plugin/crew/**` or the workflow changed, T-0110) and for a push to `main` (at most
+8 jobs at once, checked by `scripts/_test/draft-check-name.py`) apply again only if those triggers
+are restored; `pr-tests.yml` has the same Windows path rule and no job cap. Neither job substitutes for the other: a change to `conftest.py`'s
 slow-marker logic, or to a hook only the matrix exercises, can pass one and still be wrong.
 
 Both jobs' `ubuntu-latest` placement is the default, not a fixed fact: when the
@@ -114,7 +119,7 @@ Prefer "couldn't determine X" over a guess reported as clean.
 Claude Code sessions read `CLAUDE.md` at the repo root — the full house
 rules and incident history. This file is the short form for other tools.
 
-<!-- crew-standards-export start digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=2.0.244 -->
+<!-- crew-standards-export start digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=2.0.245 -->
 ## Code Review Rules
 
 Every standard crew applies in review is written out in `docs/review-rules/`, one file per set, each stating the files it applies to.
