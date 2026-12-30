@@ -69,6 +69,42 @@ def test_an_ordinary_use_after_it_is_allowed(move, use):
     assert refusal(f"{move}; {use}") is None
 
 
+CONFIG = "config" + ".json"
+
+
+@rows({
+    "written-out": f'cp {CONFIG} "$S/"',  # what the rest are held to
+    "name": f'D={CONFIG}; cp $D "$S/"', "quoted": f'D="{CONFIG}"; cp "${{D}}" "$S"', "path": f'D=/a/{CONFIG}; cp "$D" "$S/"',
+    "path-with-a-space": f'D="/a b/{CONFIG}"; cp "$D" "$S/"', "below-a-folder": f'D={CONFIG}; cp /a/$D "$S/"',
+    "part": 'D=config; cp $D.json "$S/"', "wildcard": 'D=co*; cp $D "$S/"',
+    "through-another": f'B={CONFIG}; D=$B; cp $D "$S/"', "below-an-unknown": f'D=$X/{CONFIG}; cp "$D" "$S/"',
+    "one-of-two-values": f'D={CONFIG}; D=x; cp $D "$S/"', "in-a-branch": f'if a; then D={CONFIG}; fi; cp $D "$S/"',
+    "one-of-two-files": f'D={CONFIG}; cp x $D "$S/"', "target-first": f'D={CONFIG}; cp -t "$S" $D',
+    "named-program": f'P=cp; D={CONFIG}; $P $D "$S/"', "prefix": f'D={CONFIG}; timeout 5 cp $D "$S/"',
+    "shell-text": f'D={CONFIG}; bash -c "cp $D $S/"', "after-a-move": f'D={CONFIG}; cp $D "$S/"; cd /g',
+})
+def test_a_copy_of_the_config_by_a_name_that_holds_it_is_refused(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    f'Copy-Item {CONFIG} "$S/"', f'$D="{CONFIG}"; Copy-Item $D "$S/"', f"$d='/a/{CONFIG}'; cp $D $S",
+    f'$D="{CONFIG}"; Copy-Item -Path $D -Destination $S'])
+def test_a_powershell_copy_of_the_config_by_a_name_that_holds_it_is_refused(command):
+    assert refusal(command, "PowerShell") == AUTO
+
+
+@rows({
+    "another-file": 'D=a.json; cp $D "$S/"', "longer-name": f'D={CONFIG}.bak; cp $D "$S/"',
+    "not-set": 'cp "$D" "$S/"', "value-not-known": 'D=$(basename "$X"); cp "$D.json" "$S/"',
+    "known-folder": f'D={CONFIG}; cp $D /g/out/', "known-folder-in-a-name": f'D={CONFIG}; S=/g/out; cp $D "$S/"',
+    "new-folder": f'D={CONFIG}; S=$(mktemp -d); cp $D "$S/"', "beside-it": f'D=/r/{CONFIG}; cp "$D" "$D.bak"',
+    "over-it": f'D=/r/{CONFIG}; cp a "$D"', "only-read": f'D={CONFIG}; cp a.json "$S/"; cat $D',
+})
+def test_an_ordinary_copy_by_a_name_is_allowed(command):
+    assert refusal(command) is None
+
+
 BLOCKED = {
     # The command sets the name, but it may be empty or another value where it is used.
     "set-then-emptied": "D=/x; D=; cd $D; tar xf a.tar",
@@ -395,7 +431,7 @@ def test_what_it_cannot_read_is_refused(monkeypatch):
     assert "could not read this command's folders (ZeroDivisionError)" in refusal("cd $E; cp a b")
 
 
-UNITS = ["cd $E; ", "cd $E/a; cp -r a b; ", "D=$D/x; ", "D=$E; ", "$D", "${D}", "$(mktemp -d) ", "$(cygpath -u ",
+UNITS = ["D=a; cp $D x; ", "cp $D/a $D ", "cd $E; ","cd $E/a; cp -r a b; ", "D=$D/x; ", "D=$E; ", "$D", "${D}", "$(mktemp -d) ", "$(cygpath -u ",
          "D=\"", "D='", "read ", "read $x; ", "for ", "tar xf a -C b ", "cp -r a .; ", "../", "a", "1", "x=1 ",
          "$(", "`", "(", ">", ">&","\\d", "a/", "-", "- ",
          "{a,", "a{b,{c,d}} ", "# ", "\\ ", "$e.x", "[a]::b", "(Join-Path a ", "'", "{ ", "a,",

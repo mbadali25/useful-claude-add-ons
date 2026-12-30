@@ -193,6 +193,7 @@ class _Values:  # pylint: disable=too-few-public-methods
 
     def each(self, word):
         """What `word` may stand for."""
+        self.budget.check()
         level = (word,)
         for _ in range(_DEPTH_LIMIT):
             hits = [_NAMES_RE.search(one) for one in level]
@@ -1548,8 +1549,18 @@ def _moves_to(program, words, folder):
     return _UNKNOWN + "/" + to if odd and to.startswith("..") else None
 
 
-def _copy_fills(program, words, powershell):
-    """The words that a copy or a move may take for the folder it fills."""
+def _may_copy_config(word, each):
+    """True when a file that a copy names may be the config itself: as it is written, or by a value that the
+    command gives a name in it. A value that is not known tells nothing (`F=$(x); cp "$F.json" b`)."""
+    for one in dict.fromkeys((word, *each(word))):
+        base = re.sub(r"[*?]", _SOME, one.rstrip("/").rsplit("/", 1)[-1])
+        if (one == word or _UNKNOWN not in base) and re.search(r"\w", base) and _may_be([base.lower()], "config.json"):
+            return True
+    return False
+
+
+def _copy_fills(program, words, powershell, each=lambda word: (word,)):
+    """The words that a copy or a move may take for the folder it fills. `each` gives what a word may stand for."""
     options = [word for word, target in words[1:] if not target and word[:1] == "-"]
     plain = [word for word, target in words[1:] if not target and word[:1] != "-"]
     if program in _SECOND_IS_WRITTEN or powershell and program in ("cp", "copy", "mv", "move"):
@@ -1570,8 +1581,7 @@ def _copy_fills(program, words, powershell):
     if program in ("scp", "rsync"):  # `host:folder`
         filled = [word for word in filled if not re.match(rf"[^/]{{2,}}:|{_UNKNOWN}:", word)]
     # One file is no folder's content, unless it may be the config itself.
-    if plain_copy and not any(re.search(r"\w", base) and _may_be([base.lower()], "config.json") for base in (
-            re.sub(r"[*?]", _SOME, word.rstrip("/").rsplit("/", 1)[-1]) for word in plain)):
+    if plain_copy and not any(_may_copy_config(word, each) for word in dict.fromkeys(plain)):
         return []
     return filled
 
@@ -1623,7 +1633,7 @@ def _unpack_fills(program, words):
     return filled or ["."]
 
 
-def _stage_fills(program, words, powershell):
+def _stage_fills(program, words, powershell, each):
     """The folders that one stage may fill, as it names them."""
     if program in _LEADS or program[:1] in ("", "-") or _UNKNOWN in program:  # `timeout 5 cp -r a b`
         at = next((at for at, (word, target) in enumerate(words)
@@ -1633,7 +1643,7 @@ def _stage_fills(program, words, powershell):
         program, words = _program(words[at][0]), words[at:]
     if program in _UNPACKS:
         return _unpack_fills(program, words)
-    return _copy_fills(program, words, powershell) if program in _COPIES else []
+    return _copy_fills(program, words, powershell, each) if program in _COPIES else []
 
 
 def _may_fill(text, powershell, above, values, marked):
@@ -1671,7 +1681,7 @@ def _may_fill(text, powershell, above, values, marked):
             continue
         for name, some in itertools.product(
                 map(_program, values.each(program)) if _NAMES_RE.search(program) else (program,), shorter):
-            for named in dict.fromkeys(_stage_fills(name, some, powershell)):
+            for named in dict.fromkeys(_stage_fills(name, some, powershell, values.each)):
                 # A function or a loop may copy after a change of folder that is written later.
                 fills.append((named, [folders, *(one for one, _ in around)] if values.reordered else [
                     tuple(folders)], _renamed(name, some) if renames else None))
