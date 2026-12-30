@@ -366,7 +366,9 @@ unreadable or malformed config, an OAuth credential it cannot locate, output pas
 its size cap, an answer other than exactly `PROBE_OK`) is `unknown`, never an
 answer. Only the provider's own credential (`credentials/<name>.json` for
 `key = "oauth/<name>"`) counts as a login. The live stage spends one tiny request. Run it with
-`bash providers.sh --probe-kimi` or `python3 kimi_probe.py --model k3`.
+`bash providers.sh --probe-kimi` or `python3 kimi_probe.py --model k3`; when
+the first `kimi` or `git` found is inside the current repository, or comes from a relative
+`PATH` entry, the answer is `unknown` and nothing is started.
 
 **Read-only is not a flag here.** `kimi -p` forces permission mode `auto`, so the
 probe runs in a throwaway directory outside the repo with an agent file allowing

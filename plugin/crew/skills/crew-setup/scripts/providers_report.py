@@ -14,6 +14,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIMI_PROBE = os.path.join(HERE, "..", "..", "..", "hooks", "scripts", "kimi_probe.py")
+if os.name == "nt":  # what this starts looks programs up on PATH only
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 TOKENS = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 
 

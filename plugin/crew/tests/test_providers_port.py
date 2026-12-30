@@ -20,6 +20,7 @@ import pytest
 
 import context
 import crew_fixtures
+from kimi_fixtures import kimi_home, npm_kimi_bin, plant
 
 _ROOT = context._ROOT  # pylint: disable=protected-access
 _DIR = os.path.join(_ROOT, "skills", "crew-setup", "scripts")
@@ -113,7 +114,8 @@ class Box:
     def run(self, script="providers.sh", args=(), python=True, first=(), cwd=None, **extra):
         """(exit code, stdout, stderr, calls). `first` goes on PATH as it is."""
         env = {k: v for k, v in os.environ.items()
-               if k not in (*_TOKENS, "GEMINI_API_KEY", "PYTHONPATH", "PYTHONHOME", "BASH_ENV")}
+               if k.upper() not in (*_TOKENS, "GEMINI_API_KEY", "PYTHONPATH", "PYTHONHOME",
+                                    "BASH_ENV", "NODEFAULTCURRENTDIRECTORYINEXEPATH")}
         path = crew_fixtures.shell_path(
             "sh", [self.bin, *self.system, *(self.python if python else ())], base="")
         env.update(HOME=str(self.home), CREW_TEST_LOG=self.log.as_posix(),
@@ -408,3 +410,24 @@ def test_programs_in_the_current_directory_are_not_run(box, entry):
     assert b"codex:         NOT FOUND" in out
     if entry or not _WINDOWS:  # Git Bash drops an empty entry it is started with.
         assert box.run("providers_old.sh", first=(entry,))[3] != []
+
+
+def test_the_shipped_probe_runs_no_program_beside_it(box):
+    """A Kimi installed as npm installs it, and the probe crew ships (CLDDEV-403)."""
+    marker, git = box.root / "ran.txt", shutil.which("git")
+    for name in ("kimi_probe.py", "review_launch.py"):
+        shutil.copy(os.path.join(_ROOT, "hooks", "scripts", name), box.hooks)
+    npm_kimi_bin(box.bin, box.bin)
+    plant(box.cwd, marker, "kimi", "node", "git")
+    if _WINDOWS:
+        box.system.append(os.path.dirname(git))
+    else:
+        (box.root / "tools" / "git").symlink_to(git)
+
+    code, out, err, _ = box.run(args=("--probe-kimi",),
+                                KIMI_CODE_HOME=str(kimi_home(box.root / "kimi-home")))
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert (code, err) == (0, b"") and b"kimi:          found (2.11.1)" in out
+    if not _WINDOWS or sys.version_info >= (3, 12):
+        assert b"probe:         kimi: ok - answered PROBE_OK" in out

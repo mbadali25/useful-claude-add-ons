@@ -52,6 +52,8 @@ than copied: an agent file per role allowing only reads (`ROLE_TOOLS`) and
 disallowing Write, Edit and Bash, an empty `--skills-dir`, and the working
 tree fingerprinted before the probe, after it, and after the run (survivors
 stopped first). A write OUTSIDE the repository is caught by neither.
+Each start is told the repository `--root` is in (`_repository`), so
+`review_launch` compares that one too, wherever the role itself is started.
 """
 from __future__ import annotations
 
@@ -69,6 +71,7 @@ import crew_config
 import crew_state
 import kimi_box
 import kimi_probe
+import review_launch
 import review_patch
 import review_run
 
@@ -279,6 +282,12 @@ def route(root, role, authors_arg):
     return row, authors, None
 
 
+def _repository(root):
+    """The repository `root` is in, or `root` when no directory above it says."""
+    real = os.path.realpath(root)
+    return review_launch._repository(real) or real  # pylint: disable=protected-access
+
+
 def _settled_problem(root, before, graph):
     """Wait `SETTLE_S`, fingerprint again and judge: what a process the call
     left outside its group wrote meanwhile. Every exit after the probe runs it."""
@@ -373,7 +382,7 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     unstopped = []
     asked = row["model"] or (SECURITY_MODEL if args.role == "security" else None)
     runner = functools.partial(review_run._probe_runner,  # pylint: disable=protected-access
-                               unstopped=unstopped)
+                               unstopped=unstopped, repo=_repository(root))
     exe = shutil.which("kimi")
     why = exe and kimi_box.version_problem(os.path.abspath(exe), runner, tempfile.gettempdir())
     if why:
@@ -418,7 +427,7 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         if not refused:
             started = []
             stdout, stderr, code, timed_out = review_run.launch(
-                cmd, workdir, args.timeout, started=started,
+                cmd, workdir, args.timeout, started=started, repo=_repository(root),
                 env=dict(kimi_probe.kimi_env(), **{kimi_box.TRUST: "1"}))
             _killed, survivor_unknown = review_run.stop_survivors(started)
             escaped = kimi_box.audit(stdout, workdir, box, tools)

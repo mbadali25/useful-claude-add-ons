@@ -711,6 +711,69 @@ def test_a_role_runs_no_program_the_repository_holds(repo, role, tmp_path, monke
     assert "node.cmd" in call["files"] and only_absolute(call)
 
 
+@pytest.mark.parametrize("name", ["kimi", "node", "git"])
+def test_a_role_started_elsewhere_runs_no_program_of_the_repository(repo, role, tmp_path,
+                                                                    monkeypatch, name):
+    """The repository is the one `--root` names, not the one the role is started in."""
+    fakes, node = npm_kimi_bin(tmp_path / "npm", tmp_path / "node"), tmp_path / "node"
+    marker, tools, git_exe = tmp_path / "ran.txt", repo / "tools", WHICH("git")
+    tools.mkdir()
+    plant(tools, marker, name)
+    _commit(repo)
+    # crew's own git calls are not what is asked here.
+    monkeypatch.setattr(kimi_box.review_checks, "resolve_executable",
+                        lambda asked, **_more: git_exe if asked == "git" else WHICH(asked))
+    monkeypatch.setattr(cka.crew_common, "resolve_tool", lambda asked, *_a, **_more: (
+        git_exe if asked == "git" else WHICH(asked)))
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tools), str(fakes), str(node),
+                                                os.environ["PATH"]]))
+    monkeypatch.chdir(tmp_path)
+
+    code, out, call = role()
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    if name == "node":  # passed over: the next one on PATH is used
+        assert code == 0 and str(tools) not in call["path"].split(os.pathsep)
+    else:
+        assert (code, call) == (3, None) and "KIMI UNAVAILABLE: unverified-version" in out
+
+
+@pytest.mark.parametrize("named", [".", "deep/er"])
+def test_the_repository_a_role_names_is_the_whole_one(repo, named):
+    (repo / "deep" / "er").mkdir(parents=True)
+
+    assert cka._repository(str(repo / named)) == os.path.realpath(repo)  # pylint: disable=protected-access
+    assert cka._repository(str(repo.parent)) == os.path.realpath(repo.parent)  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("flags", [(), ("-I",)], ids=["plain", "isolated"])
+@pytest.mark.parametrize("name", ["kimi", "node", "git"])
+@pytest.mark.parametrize("where", ["beside", "dot", "absolute"])
+def test_the_probe_by_itself_runs_no_program_of_the_repository(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        repo, tmp_path, where, name, flags):
+    """Run in the repository. `-I` is how providers_report.py starts it."""
+    fakes, node = npm_kimi_bin(tmp_path / "npm", tmp_path / "node"), tmp_path / "node"
+    marker, tools = tmp_path / "ran.txt", repo / "tools"
+    tools.mkdir()
+    plant(tools if where == "absolute" else repo, marker, name)
+    first = {"beside": [], "dot": ["."], "absolute": [str(tools)]}[where]
+    env = dict(os.environ, KIMI_CODE_HOME=str(kimi_home(tmp_path / "home")),
+               PATH=os.pathsep.join([*first, str(fakes), str(node), os.environ["PATH"]]))
+    env = {k: v for k, v in env.items() if k.upper() != "NODEFAULTCURRENTDIRECTORYINEXEPATH"}
+
+    done = subprocess.run([sys.executable, *flags, kimi_probe.__file__], cwd=repo, env=env,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
+                          check=False)
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    searched = where != "beside" or os.name == "nt" and sys.version_info < (3, 12)
+    if name == "node" or not searched:
+        assert (done.returncode, done.stdout) == (0, "kimi: ok - answered PROBE_OK\n"), done.stderr
+    else:
+        assert done.returncode == 1, done.stdout
+        assert done.stdout.startswith("kimi: unknown - kimi was not started: "), done.stdout
+
+
 def test_a_role_started_in_the_repository_does_not_run_its_kimi(repo, role, tmp_path,
                                                                monkeypatch):
     """As `shutil.which` answers on Windows before Python 3.12: the file beside it."""

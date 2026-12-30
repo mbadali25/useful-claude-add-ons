@@ -70,7 +70,7 @@ fi
 # anybody's folder, so nothing found there is run on the strength of its name.
 # Python checks it, so no sha256sum is needed, and runs the very bytes it
 # checked. They are compared with LF line endings, whatever the checkout has.
-RELEASED="8fa99def145f824a2ae782e91655538206822e7f9c5e31d6fdad8fa3bc5d0a57"
+RELEASED="9dfe8cb02b30359b798182ac6666a066bdb04a7543a86706812846ec3b778561"
 RUN="import hashlib, sys; path, want = sys.argv[1:3]; data = open(path, 'rb').read().replace(b'\r\n', b'\n'); hashlib.sha256(data).hexdigest() == want or (sys.stderr.write('providers: ' + ascii(path) + ' is not the providers_report.py this launcher was released with, so it was not run. Reinstall the crew plugin.\n'), sys.exit(1)); sys.argv[:3] = [path]; __file__ = path; exec(compile(data, path, 'exec'))"
 
 "$PY" -I -c "$RUN" "$HERE/providers_report.py" "$RELEASED" ${1+"$@"}

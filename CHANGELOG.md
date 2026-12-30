@@ -84,6 +84,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.256: every Kimi start uses the same program lookup (CLDDEV-403)
+
+- **Summary.** The Kimi probe run by itself, and a crew role on Kimi started from another folder, now look programs up the way the review round does.
+- `kimi_probe.py`, run directly or by `providers.sh --probe-kimi`, uses absolute `PATH` folders outside the current repository for `kimi`, `git` and `node`. When the first `kimi` or `git` found is anywhere else the answer is `unknown` and nothing is started; a `node` anywhere else is passed over. A `kimi` reached only through a relative `PATH` entry was `ok` before and is `unknown` now.
+- `crew_kimi_agent.py` applies the same rule to the repository its `--root` is in, not only to the one it is started in.
+
 ### Changed - crew 2.0.253: the Kimi review round runs in an isolated copy
 
 - **Summary.** A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.

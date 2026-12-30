@@ -52,6 +52,11 @@ first. The child environment is a short list of named variables (`CHILD_ENV`,
 CLDDEV-403), never a copy of the caller's; it holds no
 `KIMI_CODE_INFINITE_RETRY` (a failed request would retry forever) and no
 `KIMI_MODEL_*` override, and sets `KIMI_CODE_NO_AUTO_UPDATE=1`.
+
+WHERE PROGRAMS COME FROM (CLDDEV-403). With no `runner`, as when this file is run
+by itself or by `providers.sh --probe-kimi`, `review_launch.settle` decides what
+may start and the `PATH` it gets, as `review_run.launch` has it do for a review.
+"No" is `unknown`, and nothing is started.
 """
 import argparse
 import glob
@@ -70,6 +75,11 @@ try:
     import tomllib as _tomllib  # Python 3.11+, stdlib
 except ImportError:  # pragma: no cover - exercised only on 3.8-3.10
     _tomllib = None
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:  # `python -I`, as providers_report.py starts this file
+    sys.path.append(_HERE)
+import review_launch  # noqa: E402  pylint: disable=wrong-import-position
 
 # The bound on reading a killed probe's pipes (PYTHON-07); a descendant that
 # escaped the kill may still hold one open.
@@ -700,6 +710,11 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
         return _result("not-authenticated", "the provider has no api_key and no stored "
                                             "OAuth credential - run `kimi login`",
                        alias=alias, exe=exe)
+    env = kimi_env()
+    if runner is None:  # a caller's runner is `review_run.launch`, which asks this itself
+        env, why = review_launch.settle([exe], env)
+        if why:
+            return _result("unknown", f"kimi was not started: {why}", alias=alias, exe=exe)
     base = tempfile.gettempdir()
     if _inside_a_repository(base):
         # Round 6 of T-0028: under a repository the CLI can discover that
@@ -713,7 +728,7 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
     try:
         cmd = [exe, "-p", PROBE_PROMPT, "-m", alias, "--output-format", "stream-json",
                *read_only_flags(workdir)]
-        stdout, stderr, code, timed_out = (runner or _run)(cmd, kimi_env(), timeout, workdir)
+        stdout, stderr, code, timed_out = (runner or _run)(cmd, env, timeout, workdir)
     except Exception as exc:  # pylint: disable=broad-except  # any launch failure is `unknown`
         return _result("unknown", f"the probe could not run: {type(exc).__name__}",
                        alias=alias, exe=exe)
