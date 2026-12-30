@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.16**: The vault guard handles its own failures in Python. The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
 - **crew 2.0.186**: The handoff hooks run without their Git Bash wrappers on Windows. On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
-- **crew 2.0.179**: The auto-clear sender runs in Python. The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
