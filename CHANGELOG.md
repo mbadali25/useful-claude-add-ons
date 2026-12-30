@@ -63,7 +63,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.204: re-bump only - 2.0.221 carries the owner's rule of 2026-12-30 (CLDDEV-338)
 
-### `crew 2.0.221`: the promote gate lets you install Python (CLDDEV-338)
+- crew 2.0.221: re-bump only - 2.0.223 adds test cases and the merge of main (CLDDEV-338)
+
+### `crew 2.0.223`: the promote gate lets you install Python (CLDDEV-338)
 
 - **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
 - **Behaviour change.** Only a Bash or PowerShell call whose whole command is one of the listed `winget`, `brew`, `apt-get` or `dnf`
