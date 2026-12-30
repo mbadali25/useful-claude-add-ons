@@ -15,8 +15,9 @@ python3 scripts/ci-timings.py compare docs/ci-timings-baseline.json after.json  
 python3 scripts/ci-timings.py compare docs/ci-timings-baseline.json after.json --jobs   # every job
 ```
 
-Find green commits with `gh run list --workflow pytest-crew.yml --status success`. `record` refuses
-a commit that has a run which is not completed and successful. `record --run <id>` takes one run.
+Find green commits with `gh run list --workflow pytest-crew.yml --status success`. For each workflow
+and event, `record --commit` takes only the newest run on that commit (older ones are ignored, green
+or not) and refuses if that run is not completed and successful. `record --run <id>` takes one run.
 `show <file>` prints a table. GitHub keeps run data for a limited time, so record early.
 
 Read a comparison like this:
@@ -85,7 +86,7 @@ mostly that cap.
 | 12-25, before | PR Pytest median 46, range 35-60, queueing included (24 runs); `test (3.12)` 39-54; Windows default shards (6) 19-34 plus up to 27 queued; wall-clock 13-15; slow 5-9; about 252 job-minutes per crew PR; at most 20 jobs at once | CI notes (local, untracked) |
 | 12-25, before | Main Pytest 126-148 before PR #964; 52 in the first run after it (51853274085) | same |
 | 12-25 | Run 51846032916: `test (3.12)` 54 (40 combined set, 14 wall-clock) | workflow comment |
-| 12-26, after PR #968 | Longest job 15.5-17.0; PR wall 32 and 36 (runs 51870292466, 51863915037); main wall 32 (51873949876); job-minutes PR 238, main 310; PR longest wait 19 and 24 | CI notes |
+| 12-26, after PR #968 | Longest job 16.0-17.0; PR wall 31.6 and 37.8 (runs 51870292466, 51863915037); main wall 32.3 (51873949876); job-minutes PR 238, main 310; PR longest wait 19 and 24 | CI notes; wall and longest job re-read with gh 2026-12-30 (the notes had 15.5-17.0, and 32 and 36) |
 | 12-26, after PR #968 | Run 51870292466: 216 of 238 job-minutes running tests, 10 collecting, 12 other; Windows default 140 | same |
 | 12-23 to 12-26 | 195 Pytest runs in 57 hours: main 12,650 job-minutes, PRs 26,350; 13 of 25 red runs were unstable tests only | same |
 | 12-26 | 13 runs: wall-clock job 13.6-17.1, slowest default shard about 15 | Jira CLDDEV-344, workflow comment |
@@ -98,7 +99,7 @@ mostly that cap.
 
 | Claim | What happened |
 |---|---|
-| PR #968 would give 17-20 (27 in an earlier form) per PR run | Measured 32 and 36; the difference was queueing |
+| PR #968 would give 17-20 (27 in an earlier form) per PR run | Measured 31.6 and 37.8 by gh (local notes said 32 and 36); the difference was queueing |
 | 10x faster (about 4.6) is out of reach: 238 job-minutes on 20 slots is at least 12 | Arithmetic, not tried |
 | PR #975 saves about 3.5 job-minutes per run | Not measured |
 | Skipping the repeated 3.12 and Windows jobs on main would take the next PR from about 37 to 25 | Not built |
