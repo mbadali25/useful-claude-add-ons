@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.232**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
-- **crew 2.0.212**: The CI receipt check is ready for the rule matcher's own file. Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
+- **crew 2.0.229**: Crew's shell suites no longer fail at random on a line they found. Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

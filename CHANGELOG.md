@@ -54,6 +54,7 @@ read entries under any `## [` heading.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
 - crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+- crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
 - crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.232 (CLDDEV-403)
 
 ### Changed - crew 2.0.232: Kimi roles run in an isolated copy
@@ -64,6 +65,13 @@ read entries under any `## [` heading.
 - Kimi roles read files only: `Grep`, `Glob` and the researcher's `FetchURL` are gone. Kimi gets a short list of environment variables, and so does the Kimi round of `/crew:review`.
 - New states, each answered by running on Claude: `withheld`, `unverified-version` and `escaped`. Only Kimi Code 2.11.1 on Windows is checked so far, so on Linux, macOS and other versions these roles run on Claude.
 - This covers the crew roles only. Leave `kimi` out of `qa.order` for now.
+
+### Fixed - crew 2.0.229: crew's shell suites no longer fail at random on a line they found
+
+- **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- `run-tests.sh` and `setup-walkthrough.sh` set `pipefail` and checked output with `echo "$OUT" | grep -q`. grep leaves
+  at the first match, so `echo` could die of SIGPIPE and turn a match into a failure (seen on main 78772fb45). They now
+  use a here-string, and `test_tmp_hygiene.py` holds both suites to it (CLDDEV-289).
 
 ### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
 

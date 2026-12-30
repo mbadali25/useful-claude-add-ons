@@ -53,17 +53,17 @@ git add -A && git commit -qm "initial demo app"
 
 echo "############ PHASE 0 - platform + toolchain ############"
 OUT=$(bash "$S/platform.sh" 2>&1)
-echo "$OUT" | grep -q '"os"' && ok "platform.sh emits JSON" || bad "platform.sh JSON"
+grep -q '"os"' <<<"$OUT" && ok "platform.sh emits JSON" || bad "platform.sh JSON"
 printf '%s' "$OUT" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("       os=%s wsl=%s fs=%s crlf=%s"%(d["os"],d["wsl"],d["repoFilesystem"],d["crlfDetected"]))' 2>/dev/null \
   && ok "platform.sh JSON parses" || bad "platform.sh JSON parses"
 bash "$S/resolve-tools.sh" terraform tflint ruff python3 >/dev/null 2>&1 && ok "resolve-tools.sh runs with explicit tools" || bad "resolve-tools.sh explicit"
 
 echo "############ PHASE 1 - detect + scaffold + CLAUDE.md ############"
 D=$(bash "$S/detect.sh" 2>&1)
-echo "$D" | grep -q 'stack:' && ok "detect.sh reports a stack" || bad "detect.sh stack"
-echo "$D" | grep -qE 'stack:.*(python|terraform|node)' && ok "detect.sh found python/terraform/node" \
+grep -q 'stack:' <<<"$D" && ok "detect.sh reports a stack" || bad "detect.sh stack"
+grep -qE 'stack:.*(python|terraform|node)' <<<"$D" && ok "detect.sh found python/terraform/node" \
   || { bad "detect.sh stack detection"; echo "$D" | sed -n '1p' | sed 's/^/       /'; }
-echo "$D" | grep -q 'branch: *main\|branch: *master' && ok "detect.sh branch works (git portability)" \
+grep -q 'branch: *main\|branch: *master' <<<"$D" && ok "detect.sh branch works (git portability)" \
   || { bad "detect.sh branch"; echo "$D" | grep branch | sed 's/^/       /'; }
 
 mkdir -p .crew .work docs/adr docs/runbooks
@@ -76,13 +76,13 @@ has _verify/run-all.sh  "_verify/run-all.sh scaffolded"
 has _verify/README.md   "_verify/README.md scaffolded"
 
 A=$(bash "$S/claude-md-audit.sh" 2>&1)
-echo "$A" | grep -q "all template sections present" && ok "claude-md-audit: fresh template is complete" || bad "claude-md-audit fresh"
-echo "$A" | grep -q "placeholders" && ok "claude-md-audit flags unfilled placeholders" || bad "claude-md-audit placeholders"
+grep -q "all template sections present" <<<"$A" && ok "claude-md-audit: fresh template is complete" || bad "claude-md-audit fresh"
+grep -q "placeholders" <<<"$A" && ok "claude-md-audit flags unfilled placeholders" || bad "claude-md-audit placeholders"
 # and against a legacy file
 printf '# legacy\n\n## Commands\nmake\n\n## Gotchas\ncron\n' > /tmp/legacy-CLAUDE.md
 L=$(bash "$S/claude-md-audit.sh" /tmp/legacy-CLAUDE.md 2>&1)
-echo "$L" | grep -q "MISSING  ## Promotion" && ok "claude-md-audit: legacy file misses Promotion" || bad "claude-md-audit legacy"
-echo "$L" | grep -q "extra    ## gotchas" && ok "claude-md-audit: reports the repo's own extra sections" || bad "claude-md-audit extras"
+grep -q "MISSING  ## Promotion" <<<"$L" && ok "claude-md-audit: legacy file misses Promotion" || bad "claude-md-audit legacy"
+grep -q "extra    ## gotchas" <<<"$L" && ok "claude-md-audit: reports the repo's own extra sections" || bad "claude-md-audit extras"
 
 echo "############ PHASE 2 - providers ############"
 bash "$S/providers.sh" >/dev/null 2>&1 && ok "providers.sh runs" || bad "providers.sh"
@@ -90,14 +90,14 @@ bash "$S/providers.sh" >/dev/null 2>&1 && ok "providers.sh runs" || bad "provide
 echo "############ PHASE 3 - smoke harness ############"
 sed -i 's|^# check "boots".*|check "unit" npm test|' _verify/smoke.sh 2>/dev/null
 OUT=$(bash _verify/smoke.sh --env dev 2>&1); RC=$?
-echo "$OUT" | grep -q "SMOKE target: dev" && ok "smoke.sh prints the resolved target" || bad "smoke.sh target line"
-echo "$OUT" | grep -q "SMOKE:" && ok "smoke.sh prints a pass count" || bad "smoke.sh count"
+grep -q "SMOKE target: dev" <<<"$OUT" && ok "smoke.sh prints the resolved target" || bad "smoke.sh target line"
+grep -q "SMOKE:" <<<"$OUT" && ok "smoke.sh prints a pass count" || bad "smoke.sh count"
 [ "$RC" = "0" ] && ok "smoke.sh exits 0 when green" || bad "smoke.sh exit ($RC)"
 printf '# readonly: yes\nexit 0\n' > _verify/cases/read-orders.sh
 printf 'exit 0\n' > _verify/cases/write-order.sh
 OUT=$(bash _verify/run-all.sh --env prod --read-only 2>&1)
-echo "$OUT" | grep -q "PASS read-orders"  && ok "run-all --read-only RUNS a declared read-only case" || bad "run-all readonly runs"
-echo "$OUT" | grep -q "SKIP write-order" && ok "run-all --read-only SKIPS an undeclared case" || bad "run-all readonly skips"
+grep -q "PASS read-orders" <<<"$OUT"  && ok "run-all --read-only RUNS a declared read-only case" || bad "run-all readonly runs"
+grep -q "SKIP write-order" <<<"$OUT" && ok "run-all --read-only SKIPS an undeclared case" || bad "run-all readonly skips"
 bash _verify/run-all.sh --env prod >/dev/null 2>&1; [ "$?" = "1" ] && ok "run-all refuses writes against prod without --read-only" || bad "run-all prod refusal"
 
 echo "############ PHASE 4 - code map ############"
@@ -125,10 +125,10 @@ cat > .crew/verify.json <<'EOF'
                 "requireReview":false,"reviewReason":"walkthrough: no review ledger here"}}}
 EOF
 T=$(bash "$S/resolve-tools.sh" 2>&1)
-echo "$T" | grep -q "TOOL" && ok "resolve-tools.sh reads the map with no arguments" || bad "resolve-tools map read"
-echo "$T" | grep -qE '^terraform ' && ok "resolve-tools extracted terraform from the map" || bad "resolve-tools extract terraform"
-echo "$T" | grep -qE '^ruff ' && ok "resolve-tools extracted ruff from the map" || bad "resolve-tools extract ruff"
-echo "$T" | grep -q "WSL" && ok "resolve-tools reports WSL reachability" || bad "resolve-tools wsl line"
+grep -q "TOOL" <<<"$T" && ok "resolve-tools.sh reads the map with no arguments" || bad "resolve-tools map read"
+grep -qE '^terraform ' <<<"$T" && ok "resolve-tools extracted terraform from the map" || bad "resolve-tools extract terraform"
+grep -qE '^ruff ' <<<"$T" && ok "resolve-tools extracted ruff from the map" || bad "resolve-tools extract ruff"
+grep -q "WSL" <<<"$T" && ok "resolve-tools reports WSL reachability" || bad "resolve-tools wsl line"
 
 echo "############ PHASE 7 - a real ticket, through the hooks ############"
 # the command guard was removed in 0.19.52 - nothing inspects an ordinary

@@ -150,12 +150,12 @@ wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.</p>
 <p>A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. Kimi
 works in a temporary copy of your repository that leaves out ignored files,
-credential files and text that looks like a secret, and it has no search tool. If
+credential files, whatever your <code>.claude/secrets-denylist</code> and <code>Read(...)</code> deny
+rules cover, and text that looks like a secret, and it has no search tool. If
 the task or the diff holds something like that, nothing is sent and Claude does
 the work (<code>withheld</code>). Claude also does it on a Kimi Code version crew has not
-checked (<code>unverified-version</code>; 2.11.1 on Windows is the checked one). The Kimi
-round of <code>/crew:review</code> does not use the copy yet, so leave <code>kimi</code> out of
-<code>qa.order</code> for now. For
+checked (<code>unverified-version</code>; 2.11.1 on Windows is the checked one). This
+covers the crew roles only; leave <code>kimi</code> out of <code>qa.order</code> for now. For
 <code>security</code>, the first line also names the model that was requested; if Kimi
 errors, or its log shows another model or none, Claude does the review instead.
 The log records the request only, so a substitution on Moonshot's side cannot be
