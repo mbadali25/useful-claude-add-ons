@@ -999,6 +999,9 @@ or apostrophe inside. Everything before the message must be plain, as for a quot
 <code>GH_TOKEN="$(gh auth token)"</code> in front. Otherwise use <code>git commit -F FILE</code> or <code>gh pr create --body-file FILE</code>.</p>
 <p>A Python program typed into the command, beside a copy word such as <code>cp</code> or <code>install</code>, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.</p>
+<p>A copy to <code>"$S"/</code>, with the slash after the closing quote, is refused even when the same command sets <code>S</code> to a
+folder first. If <code>S</code> is empty, the slash is the root folder, and the guard does not work out what a variable holds.
+Write the folder out: <code>cp a.json /g/out/</code>.</p>
 <p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>. A branch such as
 <code>ci/speed</code> is not either when <code>git fetch</code>, <code>log</code>, <code>diff</code>, <code>ls-tree</code> or <code>rev-parse</code> names it, every program in the
 command is on the short list above, and the command does not mention <code>.claude</code> or <code>crew</code>.</p>

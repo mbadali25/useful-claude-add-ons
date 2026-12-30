@@ -841,6 +841,10 @@ or apostrophe inside. Everything before the message must be plain, as for a quot
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.
 
+A copy to `"$S"/`, with the slash after the closing quote, is refused even when the same command sets `S` to a
+folder first. If `S` is empty, the slash is the root folder, and the guard does not work out what a variable holds.
+Write the folder out: `cp a.json /g/out/`.
+
 A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
 `ci/speed` is not either when `git fetch`, `log`, `diff`, `ls-tree` or `rev-parse` names it, every program in the
 command is on the short list above, and the command does not mention `.claude` or `crew`.

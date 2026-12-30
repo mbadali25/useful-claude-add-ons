@@ -74,6 +74,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### `crew 2.0.242`: why a copy to `"$S"/` is refused
+
+- **Summary.** Nothing changes in the guard. The troubleshooting guide now says why a copy to `"$S"/` is refused, and what to write.
+- New tests hold the refusal for 21 ways a name can be empty or changed, such as an assignment inside a comment.
+
 ### `crew 2.0.241`: the promote gate lets you install Python (CLDDEV-338)
 
 - **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
