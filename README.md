@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.178**: The auto-clear sender runs in Python. The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
-- **crew 2.0.175**: The scope guard reads more of a PowerShell line that assigns a value. The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings.
+- **crew 2.0.178**: Changes to flaky Windows CI tests. Tests only; nothing crew does on your machine changes.
+- **crew 2.0.179**: The auto-clear sender runs in Python. The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

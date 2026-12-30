@@ -411,7 +411,9 @@ def scandir(path):
 os.scandir = scandir
 runpy.run_path(sys.argv[1], run_name="__main__")
 """
-_STARTED = "i=0; until [ -e ../side/started ] || [ $((i+=1)) -gt 600 ]; do sleep 0.05; done\n"
+# Bounded by elapsed time, not poll count: a loaded runner can take longer than
+# 600 polls to reach python (CLDDEV-400). Inside the 120 s subprocess limit.
+_STARTED = "end=$((SECONDS+90)); until [ -e ../side/started ] || [ $SECONDS -ge $end ]; do sleep 0.05; done\n"
 _SIGNAL = _PATH + """
 [ "$2" = group ] && set -m
 bash "$1" > ../side/out 2> ../side/err &

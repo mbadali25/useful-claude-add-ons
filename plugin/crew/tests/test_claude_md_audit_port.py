@@ -355,9 +355,13 @@ def test_killing_shell_entry_leaves_no_python(tmp_path):
         b"    if pathlib.Path('release').exists(): break\n"
         b"    time.sleep(0.05)\n"
         b"print('survived')\n")
-    driver = ('bash ./claude-md-audit.sh & pid=$!; '
-              'read -r -t 20 || exit 2; kill -KILL "$pid" || exit 3; '
-              'wait "$pid"; test "$?" -ne 0')
+    # CLDDEV-400: a step marker on stderr after each step, so a failure names
+    # the last one reached. stderr is only shown, never asserted.
+    driver = ('bash ./claude-md-audit.sh & pid=$!; echo "step: started $pid" >&2; '
+              'read -r -t 20 || exit 2; echo "step: read" >&2; '
+              'kill -KILL "$pid" || exit 3; echo "step: killed" >&2; '
+              'wait "$pid"; status=$?; echo "step: waited, status $status" >&2; '
+              'test "$status" -ne 0')
     with subprocess.Popen([_BASH, "-c", driver], cwd=tmp_path, env=_env(tmp_path),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE) as proc:

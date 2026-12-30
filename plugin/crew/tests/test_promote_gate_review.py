@@ -342,7 +342,10 @@ def test_a_receipt_superseded_by_a_new_round_is_refused(flavour, tmp_path):
     _blocked_for_review(code, err)
 
 
-@pytest.mark.parametrize("flavour", FLAVOURS)
+# CLDDEV-400: sh is `wallclock` too: on a slow runner beside xdist workers the
+# gate spent its own deadline before it reached the review. ps1 stays `slow`.
+@pytest.mark.parametrize("flavour", [
+    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1]])
 def test_a_receipt_whose_bundle_no_longer_matches_is_refused(flavour, tmp_path):
     repo = Repo(tmp_path, REVIEW_MAP)
     repo.clean_receipt()

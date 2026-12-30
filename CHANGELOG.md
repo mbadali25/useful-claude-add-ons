@@ -66,12 +66,22 @@ read entries under any `## [` heading.
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
 - crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
+- crew 2.0.175: re-bump only - main took 2.0.175 (#1079), so CLDDEV-400 ships as 2.0.176
+- crew 2.0.176: re-bump only - open PR #1083 holds 2.0.177, so this ships as 2.0.178 (CLDDEV-400)
+
+### crew 2.0.178: changes to flaky Windows CI tests (CLDDEV-400)
+
+- **Summary.** Tests only; nothing crew does on your machine changes.
+- Two timing tests run in the serial `wallclock` set, the signal test waits up to 90 seconds for its helper to start, and the render test with an absolute directory holds the MSYS `/tmp` mount still while it runs. No assertion or product limit changed.
+- The kill test only gains step markers for diagnosis; its failure is not fixed, so CLDDEV-400 stays open.
 
 - crew 2.0.176: re-bump only - open PR #1082 holds 2.0.176, so this ships as 2.0.177 (CLDDEV-335)
 
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
-### `crew 2.0.178`: the auto-clear sender runs in Python (CLDDEV-335)
+- crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
+
+### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
 - **Summary.** The part that types `/clear` or a resume prompt now does its work in Python and behaves as before.
 - `auto-clear.sh` stays the entry and reads the arguments; the `.crew/` gate, the plan, every refusal and both detached
