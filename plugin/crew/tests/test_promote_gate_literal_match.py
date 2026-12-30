@@ -86,7 +86,8 @@ needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
 needs_pwsh = pytest.mark.skipif(_PWSH is None,
                                 reason="no PowerShell 7 on this machine")
 # Every .ps1 case is `slow` (see the module docstring); the .sh runs by default.
-_MARKS = {"sh": [needs_bash], "ps1": [needs_pwsh, pytest.mark.slow]}
+_MARKS = {"sh": [needs_bash], "ps1": [needs_pwsh, pytest.mark.slow],
+          "powershell": [pytest.mark.slow]}
 
 # The repro from the ticket, verbatim.
 _JQ = "./deploy.sh && curl -s https://x/status | jq .items[0]"
@@ -96,12 +97,11 @@ _UNPARSEABLE = ["ship [", "ship []", "ship [z-a]", "ship [!-[]"]
 
 def _cases(values):
     """(flavour, value) params, marked per flavour by `_MARKS`."""
-    return [pytest.param(flavour, value, marks=_MARKS[flavour],
-                         id=f"{flavour}-{value!r}")
-            for flavour in ("sh", "ps1") for value in values]
+    return [pytest.param(flavour, value, marks=marks, id=f"{flavour}-{value!r}")
+            for flavour, marks in _MARKS.items() for value in values]
 
 
-FLAVOURS = [pytest.param(f, marks=_MARKS[f]) for f in ("sh", "ps1")]
+FLAVOURS = [pytest.param(f, marks=marks) for f, marks in _MARKS.items()]
 
 
 def _git(cwd, *args):
@@ -171,6 +171,9 @@ def run_gate(flavour, repo, command, path_prefix=None):
         env["PATH"] = str(path_prefix) + os.pathsep + env["PATH"]
     if flavour == "sh":
         argv = [_BASH, _SH.as_posix()]
+    elif flavour == "powershell":
+        env["OS"] = "Windows_NT"
+        argv = crew_fixtures.python_gate_argv(_PS1.parent, path=env["PATH"] if path_prefix else None)
     else:
         env["OS"] = "Windows_NT"
         argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(_PS1)]
@@ -357,7 +360,7 @@ def test_a_comparison_that_throws_blocks_instead_of_skipping(flavour, tmp_path):
     repo = Repo(tmp_path / "r", {"prod": _env("12345", human=True)})
     code, err = run_gate(flavour, repo, 12345)
     assert code == 2, err
-    if flavour == "ps1":
+    if flavour != "sh":
         assert "could not compare" in err, err
     assert repo.in_flight() is None
 
@@ -680,3 +683,17 @@ def test_both_flavours_pick_the_same_environment(index, tmp_path):
         ps1 = _chosen("ps1", repo, command)
         assert sh == ps1, (f"{command!r}: promote-gate.sh chose {sh}, "
                            f"promote-gate.ps1 chose {ps1}")
+
+
+@pytest.mark.parametrize("index", [
+    pytest.param(i, marks=[needs_bash] + ([pytest.mark.slow] if i else []), id=f"map{i}")
+    for i in range(len(_AGREEMENT))])
+def test_the_python_route_picks_the_same_environment(index, tmp_path):
+    """The successor of the case above: the .sh gate and the Python route."""
+    deploys, commands = _AGREEMENT[index]
+    repo = Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
+                {n: _cfg(d) for n, d in deploys.items()})
+    for command in commands:
+        sh = _chosen("sh", repo, command)
+        python = _chosen("powershell", repo, command)
+        assert sh == python, f"{command!r}: promote-gate.sh chose {sh}, the Python route {python}"

@@ -16,12 +16,19 @@ sites use one literal, case-insensitive containment test. Both flavours run
 every case (`ps1` slow, skipped without PowerShell 7).
 """
 import json
+import os
+import pathlib
+import subprocess
+import sys
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 from _train_base import TRAIN_BASE
+import _promote_match
+import crew_ghdeploy
 import test_promote_gate_effective_tree as tree
+import test_promote_gate_literal_match as literal
 from test_promote_gate_effective_tree import _git
 
 # L-0703: review evidence is opted out here; test_promote_gate_review.py owns
@@ -130,3 +137,88 @@ def test_a_literal_case_insensitive_match(flavour, deploy, command, tmp_path):
     code, err = tree.run_gate(flavour, repo, command)
     assert code == 2, err
     assert "PROMOTION BLOCKED (production" in err, err
+
+
+# --- environment names equal under Windows' case rule (CLDDEV-334) ------------
+#
+# Python's per-character upper case and Windows' rule differ on 27 Greek pairs.
+# Two environment names that are one such pair refuse the map, as two names that
+# differ by any other case do. Every other map is read as before.
+
+_LOW, _UP = "\u1fb3", "\u1fbc"
+_GATE_PY = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts" / "_promote_gate.py"
+_LANGUAGES = [pytest.param("bash", marks=literal.needs_bash), "powershell"]
+
+
+def _judge(language, repo, command, cwd=None):
+    """The gate for `language`: promote-gate.sh, or the Python gate that judges a PowerShell call."""
+    payload = {"tool_name": "Bash" if language == "bash" else "PowerShell",
+               "tool_input": {"command": command}, "cwd": str(cwd or repo.root)}
+    argv = ([literal._BASH, literal._SH.as_posix()] if language == "bash"  # pylint: disable=protected-access
+            else [sys.executable, str(_GATE_PY), "--language", "powershell"])
+    proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, encoding="utf-8",
+                          errors="replace", check=False, cwd=str(repo.root), timeout=120,
+                          env=dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.root)))
+    return proc.returncode, proc.stderr
+
+
+def _pair():
+    return {_LOW: literal._env("deploy-a"), _UP: literal._env("deploy-b")}  # pylint: disable=protected-access
+
+
+def _refused(answer, repo):
+    code, err = answer
+    assert code == 2, err
+    assert "PROMOTION BLOCKED" in err and "environment names" in err and "same name" in err, err
+    assert repo.in_flight() is None
+
+
+@pytest.mark.parametrize("language", _LANGUAGES)
+@pytest.mark.parametrize("command", ["deploy-b", "echo hi"])
+def test_names_equal_under_windows_case_refuse_the_map(language, command, tmp_path):
+    repo = literal.Repo(tmp_path / "r", _pair())
+    _refused(_judge(language, repo, command), repo)
+
+
+@pytest.mark.parametrize("language", _LANGUAGES)
+def test_names_equal_under_windows_case_refuse_the_committed_map(language, tmp_path):
+    """The working map was edited to one name; the committed one still holds both."""
+    repo = literal.Repo(tmp_path / "r", _pair())
+    repo.write_map({_LOW: literal._env("deploy-a")})  # pylint: disable=protected-access
+    _refused(_judge(language, repo, "echo hi"), repo)
+
+
+@pytest.mark.parametrize("language", _LANGUAGES)
+def test_names_equal_under_windows_case_refuse_the_deployed_shas_map(language, tmp_path):
+    """The project's map holds one name; the map in the sha being deployed holds both."""
+    repo = literal.Repo(tmp_path / "r", {_LOW: literal._env("deploy-a")})  # pylint: disable=protected-access
+    work = tmp_path / "work"
+    _git(repo.root, "worktree", "add", "-q", "-b", "feature", str(work))
+    (work / ".crew" / "verify.json").write_text(json.dumps({"environments": _pair()}) + "\n",
+                                                encoding="utf-8")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-q", "-m", "both")
+    _refused(_judge(language, repo, "deploy-a", cwd=work), repo)
+
+
+@pytest.mark.parametrize("language", _LANGUAGES)
+@pytest.mark.parametrize("extra", ["one-of-the-pair", "the-pair-below-a-name"])
+def test_a_map_with_distinct_names_is_read_as_before_must_allow(language, extra, tmp_path):
+    entry = literal._env("deploy-a")  # pylint: disable=protected-access
+    if extra == "the-pair-below-a-name":
+        entry.update({_LOW: 1, _UP: 2})
+    repo = literal.Repo(tmp_path / "r", {
+        _LOW: entry, "\u0391": literal._env("deploy-b"), "a": literal._env("deploy-c")})  # pylint: disable=protected-access
+    code, err = _judge(language, repo, "deploy-a")
+    assert code == 0, err
+    assert repo.in_flight() == f"{_LOW} {repo.sha}"
+
+
+def test_the_name_rule_adds_only_the_measured_pairs():
+    """`crew_ghdeploy`'s measured table and nothing else, over every character."""
+    added = {}
+    for point in range(sys.maxunicode + 1):
+        char = chr(point)
+        if _promote_match.name_fold(char) != _promote_match.fold(char):
+            added[char] = _promote_match.name_fold(char)
+    assert added == crew_ghdeploy._DOTNET_ONLY_FOLDS  # pylint: disable=protected-access

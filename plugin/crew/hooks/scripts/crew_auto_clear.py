@@ -6,9 +6,9 @@ It does not clear the conversation: a hook cannot reset its parent's state. It
 drives the terminal the way a human would -- except method `notify`, which
 types nothing and prints a systemMessage saying it is safe to run the command.
 
-auto-clear.sh is still the entry. It reads the arguments, changes to the repo
-and runs this with `root session source resume dry_run force`, and its `$BASH`
-in CREW_AC_BASH. With no python it does nothing: nothing checked never clears.
+auto-clear.sh reads its arguments, changes to the repo and runs this with `root session source resume
+dry_run force`, and its `$BASH` in CREW_AC_BASH. With no python it does nothing: nothing checked never
+clears. crew_context.py (to resume) and `crew_context_watch.py entry` run this without the script.
 
 Every condition lives in crew_autocycle.py, and every one is a refusal: the
 MACHINE opted in (context.autoClear.enabled in ~/.claude/crew/config.json; a

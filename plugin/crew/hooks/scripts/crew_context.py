@@ -45,7 +45,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -712,14 +711,44 @@ _SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 RESUME_TYPING_TIMEOUT = 10
 
 
+_NO_RESUME_PLAN = "could not read the resume plan from crew_autocycle.py"
+
+
 def _resume_typing_cmd(root, session, source):
-    """The sender in resume mode, or None when there is no bash. There is one
-    sender, `auto-clear.sh`: on native Windows the dispatcher runs this hook's
-    `.sh` under Git Bash, so it is the sender there too (L-0727 slice 3
-    deleted `auto-clear.ps1`)."""
-    bash = shutil.which("bash")
-    return None if not bash else [bash, os.path.join(_SCRIPTS, "auto-clear.sh"), "--resume",
-                                  "--session", session, "--source", source, "--root", root]
+    """The sender in resume mode: crew_auto_clear.py as `auto-clear.sh --resume`
+    runs it, with no shell (CLDDEV-335). The dispatcher starts this hook with no
+    Git Bash on Windows, where a bare `bash` is WSL's or missing."""
+    root = root.replace("\\", "/") if os.name == "nt" else root
+    # root session source resume dry_run force
+    return [sys.executable, "-I", "-X", "utf8", os.path.join(_SCRIPTS, "crew_auto_clear.py"),
+            root, session, source, "1", "0", "0"]
+
+
+def _resume_typing_env(env, windows=os.name == "nt"):
+    """`env` naming the bash the detached sender runs in. Only method tmux starts
+    one, so without $TMUX no Git Bash is looked for; never a bare `bash`. The
+    recorded one comes first: a self-test can use up this hook's own limit."""
+    env = dict(env)
+    if windows and env.get("TMUX"):
+        import crew_shell  # pylint: disable=import-outside-toplevel
+        lkg = crew_shell.LastKnownGood()
+        found = lkg.recorded()
+        if not found or not lkg.trusts(found):
+            found = crew_shell.resolve_gitbash(strict=True, lkg=lkg)[0]
+        env["CREW_AC_BASH"] = found or "crew-no-git-bash"
+    return env
+
+
+def _resume_sender_failed(root):
+    """The module always exits 0, so any other status means it did not run
+    through: logged and said as auto-clear.sh does."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        with open(os.path.join(root, ".crew", ".autoclear.log"), "ab") as handle:
+            handle.write(f"{stamp}\trefusing - auto-resume: {_NO_RESUME_PLAN}\n".encode("ascii"))
+    except OSError:
+        pass  # the context line still says it
+    return {"status": "refused", "text": f"refused - {_NO_RESUME_PLAN}"}
 
 
 def start_resume_typing(root, payload, flavour, harness="claude"):
@@ -742,12 +771,13 @@ def start_resume_typing(root, payload, flavour, harness="claude"):
             return None
         session = payload.get("session_id")
         cmd = _resume_typing_cmd(root, session if isinstance(session, str) else "", source)
-        if cmd is None:
-            return {"status": "failed", "text": "no interpreter for the sh sender"}
-        done = subprocess.run(cmd, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        done = subprocess.run(cmd, cwd=root, env=_resume_typing_env(os.environ), stdin=subprocess.DEVNULL,
+                              capture_output=True, encoding="utf-8", errors="replace",
                               timeout=RESUME_TYPING_TIMEOUT, check=False)
     except Exception as exc:  # pylint: disable=broad-except
         return {"status": "failed", "text": f"the sender did not run ({exc.__class__.__name__})"}
+    if done.returncode != 0:
+        return _resume_sender_failed(root)
     lines = [line[len("autoresume: "):] for line in (done.stdout or "").splitlines()
              if line.startswith("autoresume: ")]
     if not lines:

@@ -477,6 +477,11 @@ contract itself. This section is what goes wrong with the approval and the audit
   (`safe.directory`), or a linked worktree whose record was removed (`git worktree repair`, run in the main
   checkout, or remove the leftover folder).
 
+- **"crew: Python 3.8 or later is required and none works here" (CLDDEV-338):** Python is missing, broken, too old
+  or only the Windows Store placeholder, so crew's guards refuse what they cannot judge. Run exactly the command the
+  message gives, or ask Claude to: crew lets that one command through (`winget`, `apt-get`, `dnf` or `brew`) and
+  refuses it with anything added. Then start a new session.
+
 - **No-python fail-closed, and why it is not a bug:** if none of `python3`/`python`/`py` resolves to
   a *proved* working interpreter, `scope-guard.sh` (and `completion-audit.sh`, byte-for-byte the same
   logic) does **not** silently allow the write. It checks whether `.crew/config.json` **provably**

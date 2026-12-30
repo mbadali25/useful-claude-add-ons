@@ -239,6 +239,10 @@ jobs:
       # functions, with 'claude' replaced by a made-up listing.
       - name: Installer state parity suite
         run: python3 scripts/_test/installer-state.py
+      # CLDDEV-336: Python and Rust are required. Both installers' own section runs
+      # with only stand-ins on PATH, so nothing is installed.
+      - name: Installer requirements suite
+        run: python3 scripts/_test/installer-requirements.py
       # CLDDEV-347: the plugin installers import no Python module from the directory they
       # are run in. Lifts functions from the .sh and .ps1 files; installs nothing.
       - name: Installer Python isolation suite
@@ -398,6 +402,9 @@ jobs:
       - name: Installer state parity suite, both PowerShells
         if: runner.os == 'Windows'
         run: python scripts/_test/installer-state.py
+      - name: Installer requirements suite, Git Bash and both PowerShells
+        if: runner.os == 'Windows'
+        run: python scripts/_test/installer-requirements.py
       - name: Installer Python isolation suite
         if: runner.os == 'Windows'
         run: python scripts/_test/installer-python-isolated.py
