@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.240**: The promote gates refuse a deployment map that names one environment twice. The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
 - **crew 2.0.239**: Python-route tests beside the old PowerShell promote gate. Tests only.
-- **crew 2.0.236**: Crew needs Python, and lets you install it. crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

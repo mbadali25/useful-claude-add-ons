@@ -562,7 +562,7 @@ _CONFIGS = {
     "an empty key inside an environment (ps1 refuses)": (_raw(
         '"production": {"deploy": ["' + _PROD_PREFIX + '"], "github": ' + _GH_PROD
         + ', "note": {"": 1}, ' + _RB + '}'), {"production": "refused"}),
-    "iota-subscript twin names (ps1 refuses)": (_envs(
+    "iota-subscript twin names (both refuse)": (_envs(
         ("\u1f80", None, ["./deploy.sh a"]), ("\u1f88", None, ["./deploy.sh b"]),
         ("production", _PROD, None)), {"production": "refused"}),
     "a date-time deploy elsewhere (ps1 refuses)": (_envs(
@@ -582,7 +582,6 @@ _CONFIGS = {
 # The one gate that refuses each of these maps; the other reads it.
 _ONE_GATE_REFUSES = {
     "an empty key inside an environment (ps1 refuses)": "ps1",
-    "iota-subscript twin names (ps1 refuses)": "ps1",
     "a date-time deploy elsewhere (ps1 refuses)": "ps1",
     "a /Date()/ deploy elsewhere (ps1 refuses)": "ps1",
     "dotless-i twin names (sh refuses)": "sh",
@@ -756,7 +755,8 @@ def test_simulate_gate_agrees_with_the_real_gate(tmp_path, index, flavour):
 # names the union of what the two gates apply.
 
 _EITHER = [
-    # ps1 alone refuses (ConvertFrom-Json / OrdinalIgnoreCase / DateTime)
+    # ps1 alone refuses (ConvertFrom-Json / OrdinalIgnoreCase / DateTime), except
+    # row 1: both gates refuse two environment names of a pair (CLDDEV-334)
     (_raw('"p": {"deploy": "deploy-p", "x": {"": 1}, ' + _RB + '}'), ["deploy-p"]),
     ({"\u1f80": "deploy-a", "\u1f88": "deploy-b"}, ["deploy-a", "echo hi"]),
     ({"p": {"deploy": "deploy-p", "\u1fb3": 1, "\u1fbc": 2, "rollback": "none",
@@ -787,7 +787,7 @@ def _union(sh, ps1, names):
 
 
 @pytest.mark.parametrize("index", [
-    pytest.param(i, id=f"either{i}", marks=() if i == 1 else crew_fixtures.SLOW)
+    pytest.param(i, id=f"either{i}", marks=() if i in (0, 1) else crew_fixtures.SLOW)
     for i in range(len(_EITHER))])
 def test_simulate_gate_refuses_when_either_gate_refuses(tmp_path, index):
     deploys, commands = _EITHER[index]
@@ -799,10 +799,12 @@ def test_simulate_gate_refuses_when_either_gate_refuses(tmp_path, index):
     for command in commands:
         sh, ps1 = _gate("sh", repo.root, command), _gate("ps1", repo.root, command)
         differed |= sh != ps1
+        if index == 1:
+            assert (sh, ps1) == ("map", "map"), f"{command!r}: sh {sh!r}, ps1 {ps1!r}"
         assert crew_ghdeploy.simulate_gate(text, command) == _union(sh, ps1, names), (
             f"either{index}, {command!r}: sh {sh!r}, ps1 {ps1!r}")
-    # Each row but the both-read one is a case where the gates really differ.
-    assert differed or index == 8, f"either{index}: the gates agree; the row proves nothing"
+    # Each row but the both-refuse and both-read ones is a case where the gates really differ.
+    assert differed or index in (1, 8), f"either{index}: the gates agree; the row proves nothing"
 
 
 def test_the_dotnet_only_fold_table_is_pinned():
@@ -882,7 +884,7 @@ def test_depth_skips_brackets_inside_strings(text, depth):
     assert crew_ghdeploy._depth(text) == depth  # pylint: disable=protected-access
 
 
-@pytest.mark.parametrize("label", ["iota-subscript twin names (ps1 refuses)",
+@pytest.mark.parametrize("label", ["iota-subscript twin names (both refuse)",
                                    "dotless-i twin names (sh refuses)"])
 def test_a_non_ascii_name_in_a_message_survives_a_cp1252_stdout(tmp_path, label):
     """Windows CI: printing the refusal (which names the key) on a cp1252

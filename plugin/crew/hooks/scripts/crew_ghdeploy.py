@@ -57,9 +57,10 @@ applies it (`load_map`, `gate_problem`, `gate_matches`):
 Where the two flavours still differ, `check` takes the STRICTER answer, by
 construction rather than by luck:
   - it refuses a map EITHER gate refuses. promote-gate.ps1 alone refuses an
-    empty key at any depth (ConvertFrom-Json), keys that are twins only
-    under .NET's OrdinalIgnoreCase (`_DOTNET_ONLY_FOLDS`: 27 Greek
-    iota-subscript pairs), and a `deploy` string ConvertFrom-Json turns into
+    empty key at any depth (ConvertFrom-Json), keys other than environment
+    names that are twins only under .NET's OrdinalIgnoreCase
+    (`_DOTNET_ONLY_FOLDS`: 27 Greek iota-subscript pairs; both gates refuse
+    two environment names that are such a pair, CLDDEV-334), and a `deploy` string ConvertFrom-Json turns into
     a DateTime (`_is_dotnet_date`). promote-gate.sh alone refuses keys that
     are twins only under Python's fold (dotless i, long s), and JSON nested
     past its recursion limit (about 1,000 levels, by interpreter): `check`

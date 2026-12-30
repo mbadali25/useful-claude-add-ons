@@ -53,6 +53,18 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
+### `crew 2.0.240`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
+
+- **Summary.** The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
+- This covers 27 pairs of Greek letters that Python's case rule keeps apart. `promote-gate.ps1` already refused such a map; the
+  Python reading now does too, for Bash and PowerShell commands, in the working, the committed and the deployed map.
+- **Action needed** only if a map holds such a pair: every command is refused until one of the two is renamed. Any other map is
+  read as before. No config key.
+- crew 2.0.206: re-bump only - 2.0.207 adds the README paragraph (CLDDEV-334)
+- crew 2.0.207: re-bump only - 2.0.217 follows the merge of main at 2.0.193 (CLDDEV-334)
+- crew 2.0.217: re-bump only - 2.0.219 brings the crew README back under its line limit (CLDDEV-334)
+- crew 2.0.219: re-bump only - main was merged after this number was set, so this ships as 2.0.240 (CLDDEV-334)
+
 - crew 2.0.194: re-bump only - 2.0.195 is this ticket's promote gate PR; 2.0.196 follows a lint fix (CLDDEV-338)
 
 - crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
