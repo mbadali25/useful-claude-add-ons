@@ -66,6 +66,14 @@ read entries under any `## [` heading.
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
 - crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
+- crew 2.0.175: re-bump only - main took 2.0.175 (#1079), so CLDDEV-400 ships as 2.0.176
+- crew 2.0.176: re-bump only - open PR #1083 holds 2.0.177, so this ships as 2.0.178 (CLDDEV-400)
+
+### crew 2.0.178: changes to flaky Windows CI tests (CLDDEV-400)
+
+- **Summary.** Tests only; nothing crew does on your machine changes.
+- Two timing tests run in the serial `wallclock` set, the signal test waits up to 90 seconds for its helper to start, and the render test with an absolute directory holds the MSYS `/tmp` mount still while it runs. No assertion or product limit changed.
+- The kill test only gains step markers for diagnosis; its failure is not fixed, so CLDDEV-400 stays open.
 
 ### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
 

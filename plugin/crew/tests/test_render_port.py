@@ -148,10 +148,14 @@ def test_an_odd_directory(tmp_path, folder):
 
 def test_an_absolute_directory(tmp_path):
     _build(tmp_path, _OK)
-    where = subprocess.run([_BASH, "-c", "pwd"], cwd=tmp_path / "work", env=_env(tmp_path), check=True,
-                           stdout=subprocess.PIPE, timeout=_TIMEOUT).stdout.decode().strip()
-    assert where.startswith("/")
-    done = _same(tmp_path, _OK, f"{where}/{_D}")
+    # Pinned: `pwd` can answer under /tmp, which Git for Windows mounts from the TEMP of
+    # whichever process created the shared mount table. Unheld, that table can end between
+    # this `pwd` and the runs below, and the next one maps /tmp to this test's own TEMP.
+    with crew_fixtures.msys_tmp_pinned(_BASH, _env(tmp_path)):
+        where = subprocess.run([_BASH, "-c", "pwd"], cwd=tmp_path / "work", env=_env(tmp_path), check=True,
+                               stdout=subprocess.PIPE, timeout=_TIMEOUT).stdout.decode().strip()
+        assert where.startswith("/")
+        done = _same(tmp_path, _OK, f"{where}/{_D}")
     assert done[0] == 0 and f"output: {where}/{_D}/out\n".encode() in done[1]
 
 

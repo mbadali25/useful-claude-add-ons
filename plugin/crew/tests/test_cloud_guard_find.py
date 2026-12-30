@@ -230,6 +230,7 @@ def test_fd_inside_fd_is_refused_not_read_for_ever():
     assert not _destructive("fd -x fd -x ls")
 
 
+@pytest.mark.wallclock
 @pytest.mark.parametrize("line", LARGE, ids=[str(n) for n in range(len(LARGE))])
 def test_large_lines_are_read_quickly(line):
     started = time.monotonic()
