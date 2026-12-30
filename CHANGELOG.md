@@ -46,10 +46,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.182.
-- crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.182.
+- crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.187.
+- crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.187.
+- crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.187.
 
-### Fixed - crew 2.0.182: three false trust refusals in the scope guard
+### Fixed - crew 2.0.187: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
 - The limits of each case are in the crew README and the troubleshooting guide.
@@ -81,6 +82,16 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
+
+### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
+
+- **Summary.** On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
+- `crew_hook.DIRECT` gains `handoff-read.sh` and `handoff-write.sh`, run with the wrapper's `-I -X utf8`. Only exit 0 is
+  believed; anything else runs the `.sh`, which keeps its no-Python route. Linux, macOS and `CREW_HOOK_DIRECT=0` still run
+  the wrappers. No registration changes and no script is deleted.
+- With no Git Bash on Windows the rows still run, and the warning stays: a `systemMessage` at session start and a stderr
+  note before a compaction.
+- crew 2.0.185: re-bump only - 2.0.186 carries the review fixes (CLDDEV-335)
 
 ### `crew 2.0.179`: the auto-clear sender runs in Python (CLDDEV-335)
 
