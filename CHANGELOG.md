@@ -53,6 +53,13 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
+### Fixed - crew 2.0.222: crew's shell suites no longer fail at random on a line they found
+
+- **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- `run-tests.sh` and `setup-walkthrough.sh` set `pipefail` and checked output with `echo "$OUT" | grep -q`. grep leaves
+  at the first match, so `echo` could die of SIGPIPE and turn a match into a failure (seen on main 78772fb45). They now
+  use a here-string, and `test_tmp_hygiene.py` holds both suites to it (CLDDEV-289).
+
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
