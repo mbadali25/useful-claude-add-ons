@@ -33,6 +33,7 @@ and `_spoofed_version` -- none of their tests assert that a candidate is
 *found*, only that resolution ends in `""`, which an unrecognised `.cmd`
 body still reaches, just by a different (fail-closed) path.
 """
+import ctypes
 import json
 import os
 import pathlib
@@ -480,6 +481,80 @@ def test_a_timed_out_probe_says_so_and_never_no_python(tmp_path):
     assert "killed-at-bound" in row and _ms(row) >= 3000, here
     skipped = [r for r in here if "skipped-extension" in r]
     assert len(skipped) <= (1 if os.name == "nt" else 0), here
+
+
+# --- CLDDEV-338: a working python is never taken for a missing one -------------------
+
+_ARMED = {"scope": {"mode": "block"}}
+
+
+def _write_call(tmp_path, path_entries):
+    """One guarded call through the ps1 launcher in an armed repo."""
+    payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Write",
+                          "session_id": "s-1", "cwd": str(tmp_path / "repo"),
+                          "tool_input": {"file_path": str(tmp_path / "repo" / "x.py"), "content": "x"}})
+    return _hook_run(tmp_path, "crew-hook", path_entries, payload, _ARMED, ("PreToolUse",))
+
+
+@needs_pwsh
+def test_a_python_that_prints_a_last_line_of_its_own_still_judges(tmp_path, monkeypatch):
+    """The first probe reads the last line printed; the exit status decides before python is called missing."""
+    chatty = tmp_path / "chatty"
+    _stub(chatty, "python3", f'"{REAL}" "$@"\nstatus=$?\necho bye\nexit $status',
+          win_body=f'"{REAL}" %*\nset status=%errorlevel%\necho bye\nexit /b %status%')
+
+    trace = tmp_path / "trace.crew-trace"
+    monkeypatch.setenv("CREW_HOOK_TRACE_FILE", str(trace))
+
+    _, err = _write_call(tmp_path, [chatty, _tools(tmp_path)])
+
+    assert "could not tell" not in err, err
+    assert "scope" in trace.read_text(encoding="utf-8"), "the dispatcher never ran the guards"
+
+
+@needs_pwsh
+def test_a_python_that_cannot_be_started_is_a_fault_in_the_ps1_launcher_too(tmp_path):
+    busy = tmp_path / "busy"
+    _stub(busy, "python3", "exit 126", win_body="exit /b 126")
+
+    code, err = _write_call(tmp_path, [busy, _tools(tmp_path)])
+
+    assert code == 2 and "could not tell whether python works" in err, err
+
+
+@needs_pwsh
+@pytest.mark.skipif(os.name != "nt", reason="an exclusive open is a Windows lock")
+@pytest.mark.parametrize("launcher", ["ps1", "sh"])
+def test_a_locked_python_exe_is_a_fault_and_not_a_missing_python(launcher, tmp_path):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    shutil.copyfile(REAL, locked / "python3.exe")
+    root = tmp_path / "repo"
+    (root / ".crew").mkdir(parents=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    handle = kernel.CreateFileW(str(locked / "python3.exe"), 0x80000000, 0, None, 3, 0, None)
+    assert handle != ctypes.c_void_p(-1).value, ctypes.get_last_error()
+    try:
+        payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
+        got = crew_hook_harness.run_launcher(
+            launcher, "PreToolUse", payload.encode(), str(root), str(tmp_path / "home"),
+            path=os.pathsep.join([str(locked), crew_hook_harness.path_without_python(tmp_path)]))
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+
+    assert got[0] == 2 and "could not tell whether python works" in got[2], got
+
+
+@needs_pwsh
+def test_a_probe_fault_on_a_stop_that_is_a_continuation_does_not_refuse_again(tmp_path):
+    hang = tmp_path / "hang"
+    _hung(hang)
+    payload = json.dumps({"hook_event_name": "Stop", "stop_hook_active": True, "session_id": "s-1"})
+
+    code, err = _hook_run(tmp_path, "crew-hook", [hang, _tools(tmp_path)], payload, _ARMED, ("Stop",))
+
+    assert code == 0 and "the python probe timed out" in err and "already a continuation" in err, err
 
 
 @needs_pwsh

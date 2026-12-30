@@ -15,7 +15,8 @@
 #
 # Python is required (CLDDEV-338, owner decision 2026-12-29): with no working one crew does not run. This
 # launcher then runs no hook, refuses nothing, and says that Python is required with the command that
-# installs it. A probe that ran out of time is "could not tell", which stays a fault (Exit-Fault).
+# installs it. A probe that ran out of time, or a python that could not be started, is "could not tell",
+# which stays a fault (Exit-Fault).
 # The empty catch blocks are deliberate: a failed cleanup of a probe or a child
 # must not replace the decision being reported, and Resolve-CrewPython's own are
 # the shared copy the tests hold byte-identical.
@@ -339,8 +340,16 @@ function Test-CrewArmed {
   }
 }
 
+$stdinBytes = [byte[]]@()
+
 function Exit-Fault([string]$Message) {
   if ($crewBlocking -and (Test-CrewArmed)) {
+    # A Stop that is already a continuation is never refused again, or a fault that stays would loop.
+    if ($HookEvent -eq 'Stop' -and
+        [System.Text.Encoding]::UTF8.GetString($stdinBytes) -match '"stop_hook_active"\s*:\s*true') {
+      [Console]::Error.WriteLine("crew-hook: $Message; this Stop is already a continuation, so nothing is blocked.")
+      exit 0
+    }
     [Console]::Error.WriteLine("crew-hook: $Message; failing closed (armed repo).")
     exit 2
   }
@@ -358,11 +367,79 @@ if (-not $readTask.Wait((Get-RemainingMs))) {
 }
 $stdinBytes = $memStream.ToArray()
 
+# Resolve-CrewPython judges a candidate by the line it prints. Before python is called missing, every
+# candidate is asked again and judged by its exit status alone (71 yes, 72 an older python). One that ran
+# out of time, died by a signal or could not be started (a locked file) is "could not tell".
+$script:CrewPythonUnknown = $false
+function Find-CrewPythonByExit {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  $real = if (Test-Path variable:IsWindows) { $IsWindows } else { $true }
+  $code = '-c "import sys; sys.exit(71 if sys.version_info >= (3, 8) else 72)"'
+  foreach ($flag in @('-I ', '')) {
+    foreach ($name in @('python3', 'python', 'py')) {
+      foreach ($cmd in @(Get-Command $name -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        if (-not $cmd.Source) { continue }
+        $ext = [System.IO.Path]::GetExtension($cmd.Source)
+        if ($real -and @('.exe', '.com', '.cmd', '.bat') -notcontains $ext) { continue }
+        $wait = [Math]::Min([Math]::Min(4000, 8000 - [int]$clock.Elapsed.TotalMilliseconds), (Get-RemainingMs))
+        if ($wait -le 0) { $script:CrewPythonUnknown = $true; return $null }
+        $status = -1
+        try {
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $cmd.Source
+          $psi.Arguments = $flag + $code
+          if ($ext -match '^\.(cmd|bat)$') {
+            $psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+            $psi.Arguments = '/d /c ""' + $cmd.Source + '" ' + $flag + $code + '"'
+          }
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.CreateNoWindow = $true
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $proc.StandardInput.Close()
+          $null = $proc.StandardOutput.ReadToEndAsync()
+          $null = $proc.StandardError.ReadToEndAsync()
+          if ($proc.WaitForExit($wait)) {
+            $status = $proc.ExitCode
+          } else {
+            try { $proc.Kill($true) } catch {
+              try { & taskkill.exe /T /F /PID $proc.Id 2>&1 | Out-Null } catch { }
+              try { $proc.Kill() } catch { }
+            }
+          }
+        } catch {
+          # no such file (a script whose interpreter is gone) and "not a program" are answers; a refused or
+          # locked file is not
+          $why = $_.Exception.GetBaseException()
+          if ($why -is [System.ComponentModel.Win32Exception] -and @(2, 3, 193, 216) -contains $why.NativeErrorCode) {
+            $status = 1
+          }
+        }
+        if ($status -eq 71) { return $cmd.Source }
+        # 9009 is the Windows Store stub; 126 and 128 up are a shell's "could not start it" and a signal
+        if ($status -lt 0 -or $status -eq 126 -or ($status -ge 128 -and $status -le 255)) {
+          $script:CrewPythonUnknown = $true
+        }
+      }
+    }
+  }
+  return $null
+}
+
 $py = Resolve-CrewPython
 if (-not $py) {
-  Write-CrewPythonTrail
   if ($script:CrewPythonOutcome -eq 'timed-out') {
+    Write-CrewPythonTrail
     Exit-Fault 'the python probe timed out, so python could not be found'
+  }
+  $py = Find-CrewPythonByExit
+}
+if (-not $py) {
+  Write-CrewPythonTrail
+  if ($script:CrewPythonUnknown) {
+    Exit-Fault 'could not tell whether python works (its check ran out of time, or it could not be started)'
   }
   $crewText = 'crew: Python 3.8 or later is required and no working one was found, so crew is not running and checked nothing. Install it now with: winget install -e --id Python.Python.3.13 - then start a new session. This repeats until Python works.'
   # systemMessage is shown to the user on every event; additionalContext reaches Claude on these three

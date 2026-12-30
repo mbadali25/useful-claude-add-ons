@@ -281,8 +281,10 @@ subscription is read from `azureProfile.json`. Details and examples:
 
 **It fails closed only when it knows it is armed.** A config file that exists
 and will not parse forces `block`; so does a malformed `cloud` block under an
-armed guard. With no usable python, each wrapper greps both config files for
-`cloudGuard` and refuses (exit 2) if either arms it. The bash wrapper judges
+armed guard. With no working Python the launcher runs no hook, so nothing is
+refused and the session is told that Python is required (CLDDEV-338); only a
+wrapper started by itself greps both config files for `cloudGuard` and refuses
+(exit 2) if either arms it. The bash wrapper judges
 every Bash call and the `.ps1` wrapper judges every PowerShell call — the
 split is by tool, not by OS, decided in `cloud_guard.py`'s `stands_down` from
 which flavour set `CREW_CLOUD_GUARD_FLAVOUR`, so the guard runs once per call

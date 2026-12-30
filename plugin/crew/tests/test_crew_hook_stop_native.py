@@ -387,7 +387,7 @@ def test_the_sh_launcher_hands_the_dispatcher_its_own_slash_tmp():
 
 
 STAND_IN = """\
-import json, os, subprocess
+import json, os, subprocess, sys
 handed = os.environ.get("CREW_HOOK_POSIX_TMP")
 with open(os.environ["STAND_IN_PAYLOAD"], "rb") as handle:
     payload = handle.read()

@@ -7,8 +7,8 @@
 #
 # This launcher SUPERVISES crew_hook.py, it does not `exec` it. It asks for a
 # proof (CREW_HOOK_PROOF) and believes exit 60 (allow) and 62 (block); a plain
-# 0 or 2 can come from a program that is not python, so python is then proved
-# and the dispatcher run again. Anything else (an import error, a syntax error, a signal, the
+# 0 or 2 can come from a program that is not python, so it stands only once that
+# program has proved to be one. Anything else (an import error, a syntax error, a signal, the
 # deadline) means the dispatcher never reached a decision, and PreToolUse,
 # UserPromptSubmit and Stop are events where a hook may block: in an ARMED repo
 # that is exit 2 with a named reason, otherwise exit 0 (spec A7, B8). One
@@ -26,8 +26,9 @@
 #
 # PYTHON IS REQUIRED (CLDDEV-338, owner decision 2026-12-29). With no working python crew does not run:
 # this launcher runs no hook, refuses nothing, and says that Python is required with the command that
-# installs it (`_python_required`). That is only for a python that is not there or does not work. A
-# dispatcher that started and then failed, and a python that did not answer in time, are faults (`_fail`).
+# installs it (`_python_required`). That is only for a python that is not there or does not work, which
+# `crew_py_answer` decides by exit status. A dispatcher that started and then failed, and a python that
+# did not answer in time or could not be started, are faults (`_fail`).
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
   */*) DIR="$(cd "${_src%/*}" && pwd)" ;;
@@ -111,8 +112,22 @@ _armed() {
   return 1
 }
 
+# A Stop that is already a continuation is never refused again (verify-gate.sh's own rule), or a fault that
+# stays would hold the session in a loop. Bounded, because stdin may never close; a payload the dispatcher
+# has already read cannot be asked, and refuses as before.
+_stop_continues() {
+  [ "$EVENT" = Stop ] || return 1
+  local payload=""
+  IFS= read -r -t 1 -d '' payload <&3 || :
+  [[ $payload =~ \"stop_hook_active\"[[:space:]]*:[[:space:]]*true ]]
+}
+
 _fail() {
   if _blocking_event && _armed; then
+    if _stop_continues; then
+      echo "crew-hook: $1; this Stop is already a continuation, so nothing is blocked." >&2
+      exit 0
+    fi
     echo "crew-hook: $1; failing closed (armed repo)." >&2
     exit 2
   fi
@@ -182,6 +197,79 @@ _remaining_s() {
   echo $(( DEADLINE_MS / 1000 - now_s ))
 }
 
+# BEGIN CREW_PY_ANSWER
+# Which PATH candidate runs Python 3.8+ code, decided by its exit status alone (71 yes, 72 an older
+# python): what it prints and the path it sits under say nothing. crew_py_answer echoes the candidate
+# and returns 0; it returns 1 when every candidate answered and none is such a python (or there is
+# none), and 2 when that cannot be told: a candidate ran out of time, died by a signal or could not be
+# started, or this shell can start no process.
+_crew_py_ask() { # candidate, seconds, interpreter flags: 0 yes, 1 no, 2 could not tell, 3 out of time
+  local candidate=$1 bound=$2 began=$SECONDS status line="" interp
+  shift 2
+  [ "$bound" -gt 0 ] || return 3
+  (
+    set -m
+    "$candidate" "$@" -c 'import sys; sys.exit(71 if sys.version_info >= (3, 8) else 72)' </dev/null >/dev/null 2>&1 3>&- &
+    pid=$!
+    set +m
+    exec 4> >(
+      {
+        read -r -t "$bound" line
+        [ "$line" = "done" ] && exit 0
+        if [ -r "/proc/$pid/winpid" ] && read -r winpid < "/proc/$pid/winpid"; then
+          MSYS2_ARG_CONV_EXCL='*' taskkill /F /T /PID "$winpid"
+        fi
+        kill -9 -- "-$pid" || kill -9 "$pid"
+      } >/dev/null 2>&1
+    )
+    wait "$pid"
+    status=$?
+    trap '' PIPE
+    echo "done" >&4
+    exit "$status"
+  ) 2>/dev/null
+  status=$?
+  [ "$status" -eq 71 ] && return 0
+  # a native Windows process killed at the bound answers 1, so the clock is asked before the status
+  [ $(( SECONDS - began )) -lt "$bound" ] || return 3
+  [ "$status" -lt 126 ] || [ "$status" -eq 127 ] && return 1
+  [ "$status" -eq 126 ] || return 2
+  # 126 is the shell's "could not start it": a locked or refused file says nothing about python, but a
+  # script whose interpreter is gone is broken (an older bash answers 126 for it, a newer one 127)
+  IFS= read -r line 2>/dev/null <"$candidate" || :
+  case "$line" in
+    '#!'*)
+      read -r interp _ <<<"${line#??}"
+      [ -n "$interp" ] && [ ! -e "$interp" ] && return 1 ;;
+  esac
+  return 2
+}
+
+crew_py_answer() {
+  local candidate flag left status unknown="" late="" deadline=$(( SECONDS + 10 ))
+  # -I first, as crew_py asks; then, when none answered yes, without it: for a python that needs its
+  # environment to start, or one whose first start was cut short
+  for flag in -I ""; do
+    [ -z "$late" ] || break
+    while IFS= read -r candidate; do
+      [ -n "$candidate" ] || continue
+      left=$(( deadline - SECONDS ))
+      [ "$left" -le 6 ] || left=6
+      _crew_py_ask "$candidate" "$left" ${flag:+"$flag"}
+      status=$?
+      case "$status" in
+        0) printf '%s\n' "$candidate"; return 0 ;;
+        1) ;;
+        2) unknown=1 ;;
+        *) late=1 ;;
+      esac
+    done < <(type -ap python3 python py 2>/dev/null)
+  done
+  [ -z "$unknown$late" ] && [ "$("${BASH:-bash}" -c 'echo up' 2>/dev/null)" = up ] && return 1
+  return 2
+}
+# END CREW_PY_ANSWER
+
 exec 3<&0
 
 # Run the dispatcher under `$1` and set STATUS. The launcher SUPERVISES it: a
@@ -203,7 +291,7 @@ _dispatch() {
   # nothing reads it yet (PR B makes crew_py_strict consume it). CREW_HOOK_POSIX_TMP tells the dispatcher
   # where THIS bash's /tmp is: the MSYS runtime rewrites the value to the Windows directory on the way into
   # a native python (no fork), and python cannot derive it. Without it the Stop audit keeps its wrapper.
-  CREW_PYTHON="$1" PYTHONUTF8=1 CREW_HOOK_PROOF=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" "$DIR/crew_hook.py" "${args[@]}" <&3 &
+  CREW_PYTHON="$1" PYTHONUTF8=1 CREW_HOOK_PROOF=1 CREW_HOOK_RETRY="$RETRY" PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" "$DIR/crew_hook.py" "${args[@]}" <&3 &
   local pypid=$!
   _watchdog "$((remaining + 2))" "$pypid"
   wait "$pypid"
@@ -211,18 +299,16 @@ _dispatch() {
   _unwatch
 }
 
-# Fast path: the first python3 on PATH, run as it is. Resolving a python the
-# slow, proven way (`crew_py_strict` runs a probe of its own, about 17 ms) is
-# kept for when this one cannot run the dispatcher. 60 and 62 are decisions.
-# 120 (python could not flush its output as it ended), a signal and the deadline
-# (128 and up) come after the dispatcher may have run hooks, so they are faults.
-# Anything else came from something that never ran it: a shim, a syntax or
-# import error, or the Windows Store "python3" stub, which answers 9009 (49 to a
-# shell, MEASURED on Windows 11) and is first on some PATHs while a real python
-# sits further down. crew_hook.main returns only 0 or 2 once it has started
-# (tests/test_crew_hook_faults.py), so nothing runs twice when the slow
-# resolution below tries again.
+# Fast path: the first python3 on PATH, run as it is; proving a python first costs a start of its own.
+# 60 and 62 are decisions. 120 (python could not flush its output as it ended), a signal and the deadline
+# (128 and up) come after the dispatcher may have run hooks, so they are faults. 1, 49, 126 and 127 are a
+# program that never got to the dispatcher (a shim, a syntax or import error, a locked file, or the
+# Windows Store "python3" stub, which answers 9009, 49 to a shell, MEASURED on Windows 11, and is first on
+# some PATHs while a real python sits further down): the walk below asks every candidate. Any other
+# answer is asked about: from a python it is the dispatcher's own (a wrapper may have dropped
+# CREW_HOOK_PROOF), so 0 and 2 stand and the rest is a fault; from anything else it means nothing.
 STATUS=
+RETRY=
 FAST=$(type -P python3 2>/dev/null) || FAST=""
 if [ -n "$FAST" ]; then
   _dispatch "$FAST"
@@ -231,22 +317,24 @@ if [ -n "$FAST" ]; then
     62) exit 2 ;;
   esac
   if [ "$STATUS" -eq 120 ] || [ "$STATUS" -ge 128 ]; then _fail "crew_hook.py failed (exit $STATUS)"; fi
+  case "$STATUS" in
+    1|49|126|127) ;;
+    *)
+      if _crew_py_ask "$FAST" 6 -I || _crew_py_ask "$FAST" 6; then
+        case "$STATUS" in 0|2) exit "$STATUS" ;; esac
+        _fail "crew_hook.py failed (exit $STATUS)"
+      fi ;;
+  esac
+  # the payload may have been read by what just ran, so the next dispatcher must not judge an empty one
+  RETRY=1
 fi
 
-# shellcheck source=_common.sh
-. "$DIR/_common.sh" 2>/dev/null || _fail "_common.sh could not be loaded from $DIR"
-
-# crew_py_strict gives each candidate 3 s. A walk that failed sooner saw every candidate answer, or found
-# none: python is missing or broken. One that took longer may have had a candidate killed at its bound,
-# which says nothing about python, and neither does a machine that cannot start a process (the control).
-PROBED=$SECONDS
-PY=$(crew_py_strict </dev/null) || PY=""
-if [ -z "$PY" ]; then
-  if [ $(( SECONDS - PROBED )) -ge 3 ] || [ "$("${BASH:-bash}" -c 'echo up' 2>/dev/null)" != up ]; then
-    _fail "could not tell whether python works (its check ran out of time, or no process could start)"
-  fi
-  _python_required
-fi
+PY=$(crew_py_answer </dev/null)
+case $? in
+  0) ;;
+  1) _python_required ;;
+  *) _fail "could not tell whether python works (its check ran out of time, or it could not be started)" ;;
+esac
 _dispatch "$PY"
 # this python was proven above, so a plain 0 or 2 is its answer too
 case "$STATUS" in

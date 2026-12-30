@@ -54,9 +54,9 @@ a badly-skewed VM and not much else - anyone who wants the gates off can set
 stand-down needs a python (`python3`, `python`, or `py`) to parse the state file
 strictly - the state has to be *valid JSON*, not merely contain a future epoch,
 or `{ not json "expiresAtEpoch": 9999999999` would switch every gate off. With
-no python at all it reports no incident and the gates keep gating, which is the
-safe direction, but it does mean the lane does nothing on a python-less machine
-where the `.sh` half is what runs.
+no python at all it reports no incident. Through the launcher that case does not
+arise: with no working Python no gate runs, and the session is told that Python
+is required (CLDDEV-338).
 
 ### The debt list is the deliverable
 

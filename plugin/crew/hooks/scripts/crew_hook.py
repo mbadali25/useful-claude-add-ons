@@ -1275,6 +1275,7 @@ def parse_args(argv):
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
     env = dict(os.environ) if env is None else env
+    retried = env.pop("CREW_HOOK_RETRY", "")  # crew-hook.sh: another program was started on this stdin first
     stdin = stdin if stdin is not None else sys.stdin.buffer
     stdout = stdout if stdout is not None else sys.stdout.buffer
     stderr = stderr if stderr is not None else sys.stderr.buffer
@@ -1291,6 +1292,8 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
         except (KeyError, ValueError):
             deadline = now_ms() + (event_timeout(event) - DEADLINE_MARGIN) * 1000
         raw, problem = read_stdin(stdin, deadline)
+        if not problem and retried and parse_payload(raw) is None:
+            problem = "a program tried before this python had already read the payload"
         if problem:
             code, err = _fault(event, root, f"crew-hook: {problem}")
         else:

@@ -184,8 +184,11 @@ reaches the Python promote gate with `--language powershell`, run directly by th
 superseded. With no working Python neither launcher runs a script or refuses anything: it exits 0 with a message,
 to the user and to Claude, that Python is required and how to install it. The static list in `crew-hook.sh` and the
 restricted-role fallback in `crew-hook.ps1` are gone. The dispatcher now answers the POSIX launcher with exit 60
-(allow) or 62 (block), so a `python3` that is no interpreter is not taken for an answer. A dispatcher that starts
-and then fails, and a Python check that runs out of time, still fail closed in an armed repo.
+(allow) or 62 (block), so a `python3` that is no interpreter is not taken for an answer. Another answer stands
+only when the program that gave it proves to be Python, by the exit status of a one-line program and never by what
+it prints. A dispatcher that starts and then fails, a Python check that runs out of time, a Python that cannot be
+started (a locked file), and a payload an earlier program had already read still fail closed in an armed repo. A
+`Stop` that is already a continuation is not refused again for any of them.
 
 ## Trigger to re-evaluate
 

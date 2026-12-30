@@ -76,7 +76,9 @@ read entries under any `## [` heading.
 - crew 2.0.193: re-bump only - 2.0.194 follows the merge of main at 2.0.186 (CLDDEV-338)
 - crew 2.0.194: re-bump only - 2.0.195 is this ticket's promote gate PR; 2.0.196 follows a lint fix (CLDDEV-338)
 
-### `crew 2.0.196`: crew needs Python, and says so (CLDDEV-338)
+- crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
+
+### `crew 2.0.199`: crew needs Python, and says so (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
 - **Behaviour change.** With no working Python, the hook launchers start no hook script and answer every event with a message, in
@@ -85,6 +87,10 @@ read entries under any `## [` heading.
 - A dispatcher that starts and then fails, and a Python check that runs out of time, still refuse in a repo crew governs. With a
   working Python the guards decide as before.
 - No config key.
+- A Python that runs is used wherever it is installed and whatever it prints as it starts. One that could not be started, such as a
+  locked file, is reported as "could not tell", which still refuses in a repo crew governs.
+- A refusal stands when a `python3` wrapper drops the launcher's variable, and a payload another program has already read is a fault.
+- A `Stop` that is already a continuation is not refused again for a launcher fault.
 
 ### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
 

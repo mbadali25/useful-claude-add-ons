@@ -94,13 +94,12 @@ def test_launcher_matches_the_golden_result(key, flavour, tmp_path):
     h.assert_same(h.expected(record), got, root, home, strict=not h.WINDOWS)
 
 
-@h.needs_bash
-@pytest.mark.skipif(h.WINDOWS, reason="test_crew_hook_faults.py covers Windows; this replays the POSIX recordings")
+@pytest.mark.skipif(h.BASH is None, reason="no bash - crew-hook.sh was NOT run")
 @pytest.mark.parametrize("key", NO_PYTHON_KEYS, ids=h.golden_ids)
 def test_launcher_without_python_allows_every_recorded_case_and_asks_for_python(key, tmp_path):
     record = rgh.load_golden()[key]
     root, home = rgh.build_repo(str(tmp_path), record["armed"], record.get("dirty") or None)
-    path = rgh.no_python_path(str(tmp_path))
+    path = h.path_without_python(tmp_path)
 
     got = h.run_launcher("sh", record["event"], h.payload_bytes(record, root), root, home,
                          harness=record["harness"], path=path)

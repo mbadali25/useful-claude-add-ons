@@ -244,7 +244,7 @@ _NOT_PYTHON = {
     "exits-1": "exit 1\n",
     "exits-2": "echo refused >&2\nexit 2\n",
     "exits-103": "exit 103\n",
-    "not-executable-format": "exit 126\n",
+    "too-old": "exit 72\n",
 }
 _ALL_TEXT = "crew: Python 3.8 or later is required"
 
@@ -360,6 +360,119 @@ def test_a_dispatcher_that_ends_after_it_may_have_run_hooks_is_a_fault(status, t
 
     assert code == 2 and f"crew_hook.py failed (exit {status})" in err, err
     assert ran.read_text(encoding="utf-8").splitlines() == ["x"]
+
+
+# --- a working python is never taken for a missing one, and nothing it said is lost (CLDDEV-338) ---
+
+_EXEC = 'exec "{real}" "$@"\n'
+
+
+def _judge(tmp_path, bodies, event="PreToolUse", payload=BASH_PAYLOAD, config="own", extra=()):
+    """The launcher with every hook refusing, on a PATH of these stubs: ((name, body), ...). Returns the result and
+    the hooks that ran."""
+    scripts, ran = _copy_scripts(tmp_path), tmp_path / "ran"
+    _refusing_hooks(scripts, ran)
+    root, home = _repo(tmp_path, config)
+    real = sys.executable.replace("\\", "/")
+    once = (tmp_path / "once").as_posix()
+    dirs = [_python_stub(tmp_path / f"stub{i}", body.replace("{real}", real).replace("{once}", once), name=name)
+            for i, (name, body) in enumerate(bodies)]
+    path = os.pathsep.join([*map(str, extra), *dirs, h.path_without_python(tmp_path)])
+    got = _run("sh", scripts, event, payload, root, home, path=path)
+    return got, sorted(ran.read_text(encoding="utf-8").split()) if ran.exists() else []
+
+
+@needs_runner
+@pytest.mark.parametrize("name", ["python3", "python"])
+@pytest.mark.parametrize("body", [
+    'echo "a line sitecustomize prints"\n' + _EXEC,
+    'case " $* " in *" -I "*) exit 1 ;; esac\n' + _EXEC,
+    'sleep 4\n' + _EXEC,
+    'unset CREW_HOOK_PROOF\n' + _EXEC,
+], ids=["prints-at-start", "needs-its-environment", "slow-to-start", "drops-the-proof"])
+def test_a_python_that_runs_is_a_working_python(body, name, tmp_path):
+    """Must-block, and each hook once: the refusal of the first dispatcher is the answer."""
+    (code, out, err), ran = _judge(tmp_path, [(name, body)])
+
+    assert code == 2 and "planted-refusal" in err, err
+    assert "crew-hook: crew_hook.py failed" not in err and "already read the payload" not in err, err
+    assert _ALL_TEXT not in out + err
+    assert ran and len(ran) == len(set(ran)), ran
+
+
+@needs_runner
+def test_a_python_whose_first_start_is_killed_is_a_working_python(tmp_path):
+    (code, _, err), _ = _judge(tmp_path, [
+        ("python", 'if [ ! -e "{once}" ]; then : >"{once}"; kill -9 $$; fi\n' + _EXEC)])
+
+    assert code == 2 and "planted-refusal" in err, err
+
+
+@needs_runner
+def test_a_python_under_a_non_ascii_folder_is_a_working_python(tmp_path):
+    home = tmp_path / "Jos\u00e9"
+    if h.WINDOWS:
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(home)], check=True, timeout=120)
+        where = home / "Scripts"  # python.exe and no python3.exe, so the proven walk is what finds it
+    else:
+        where = home / "bin"
+        where.mkdir(parents=True)
+        (where / "python").symlink_to(sys.executable)
+
+    (code, _, err), _ = _judge(tmp_path, [], extra=[where])
+
+    assert code == 2 and "planted-refusal" in err, err
+
+
+@needs_runner
+@pytest.mark.parametrize("name", ["python3", "python"])
+@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
+def test_a_python_that_cannot_be_started_is_a_fault_not_a_missing_python(config, armed, name, tmp_path):
+    """A locked python.exe answers the shell's 126 ("Device or resource busy"): that says nothing about python."""
+    (code, out, err), ran = _judge(tmp_path, [(name, "exit 126\n")], config=config)
+
+    assert code == (2 if armed else 0) and not ran, err
+    assert "could not tell whether python works" in err and _ALL_TEXT not in out + err
+
+
+@needs_runner
+@pytest.mark.parametrize("body,said", [
+    ('cat >/dev/null\nexit 3\n', "had already read the payload"),
+    ('if [ ! -e "{once}" ]; then : >"{once}"; cat >/dev/null; exit 3; fi\n' + _EXEC, "crew_hook.py failed (exit 3)"),
+], ids=["not-python", "python"])
+def test_a_payload_that_was_already_read_is_never_judged_empty(body, said, tmp_path):
+    """Must-block: the next dispatcher would otherwise find an empty stdin, and the guards would allow it."""
+    (code, _, err), ran = _judge(tmp_path, [("python3", body), ("python", _EXEC)])
+
+    assert code == 2 and said in err, err
+    assert not ran
+
+
+@needs_runner
+@pytest.mark.parametrize("continues", [True, False])
+@pytest.mark.parametrize("fault", ["never-answers", "will-not-start"])
+def test_a_fault_on_a_stop_that_is_a_continuation_does_not_refuse_again(fault, continues, tmp_path):
+    body = {"never-answers": "exec sleep 60\n", "will-not-start": "exit 126\n"}[fault]
+    payload = json.dumps({"hook_event_name": "Stop", "session_id": "s-1", "stop_hook_active": continues,
+                          "last_assistant_message": 'it said "stop_hook_active": true'}).encode()
+
+    (code, _, err), _ = _judge(tmp_path, [("python", body)], event="Stop", payload=payload)
+
+    assert code == (0 if continues else 2), err
+    assert "could not tell whether python works" in err
+    assert ("already a continuation" in err) is continues
+
+
+@pytest.mark.parametrize("raw,code", [(b"", 2), (b'{"tool_name": "Ba', 2), (b'{"tool_name": "Other"}', 0)])
+def test_the_dispatcher_refuses_a_retry_without_a_whole_payload(raw, code, tmp_path):
+    root, home = _repo(tmp_path, "own")
+    env = dict(rgh.env_for(root, home), CREW_HOOK_RETRY="1")
+    err = io.BytesIO()
+
+    got = crew_hook.main(["PreToolUse"], stdin=io.BytesIO(raw), stdout=io.BytesIO(), stderr=err, env=env)
+
+    assert got == code, err.getvalue()
+    assert (b"already read the payload" in err.getvalue()) is (code == 2)
 
 
 @pytest.mark.parametrize("code,proof,answer", [(0, "1", 60), (2, "1", 62), (0, None, 0), (2, None, 2), (0, "x", 0)])
