@@ -75,6 +75,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
+### `crew 2.0.201`: auto-resume starts its sender without a shell (CLDDEV-335)
+
+- **Summary.** On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
+- `crew_context.py` runs `crew_auto_clear.py` directly instead of `bash auto-clear.sh --resume`. On Windows the hook
+  starts with no Git Bash, so a bare `bash` could be missing or WSL's, and the resume notice or refusal was lost.
+- A sender that does not run through is logged and said in the context, in the words `auto-clear.sh` uses.
+- `auto-clear.sh` is unchanged and stays. The module docstrings of the handoff reader, writer and sender now say who
+  runs them. No hook table change.
+
 ### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
 
 - **Summary.** Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.

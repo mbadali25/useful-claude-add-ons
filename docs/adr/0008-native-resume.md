@@ -28,6 +28,7 @@ Claude Code installed on the evaluating host: 2.1.293 on 2026-10-08, 2.1.302 on 
    and `crew_autoclear_setup.py` refuse `sendkeys` with "sendkeys was removed in crew 1.2.61 (L-0727); use
    notify or tmux"; `crew_platform` lists it for no OS; on native Windows the resume sender is `auto-clear.sh`
    under Git Bash, and with no tmux pane `auto` resolves to `notify`.
+   **Since crew 2.0.201 (CLDDEV-335)** the context hook runs `crew_auto_clear.py` itself, with no Git Bash.
 
 ## Rejected option
 
