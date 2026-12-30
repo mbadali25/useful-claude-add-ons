@@ -81,12 +81,14 @@ and runs one tier or one slice of them; it is opt-in and not yet wired into the 
 
 ### Before a push: preflight
 
-`python3 scripts/preflight.py` runs the quick CI checks, pylint and ruff, and the tests your changed
-files can break, on HEAD merged with a freshly fetched main. It works in a throwaway
-checkout and leaves the branch alone. On Windows it also runs the tests on Linux through WSL.
+`python3 scripts/preflight.py` runs the quick CI checks, pylint and ruff, and the test files that are
+changed or named after a changed file, on HEAD merged with a freshly fetched main. It works in a
+throwaway checkout and leaves the branch alone. On Windows it also runs the tests on Linux through WSL.
 
+- `--full` adds every test the repository's maps connect to the change. It is slow (up to 20 minutes).
+  Without it, each test it would add is listed as `NOT RUN` and a green run says `QUICK PASS`.
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
-- Exit 0: everything ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but
+- Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but
   something is `NOT RUN`, which is not a pass.
 - It runs part of what CI runs. A green preflight does not replace layers 3 to 6.
 

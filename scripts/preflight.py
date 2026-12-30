@@ -2,6 +2,7 @@
 """Run before a push: the quick CI checks and the tests the change can break.
 
     python3 scripts/preflight.py                 a branch that is ready to land
+    python3 scripts/preflight.py --full          every related test too, which can take 20 minutes
     python3 scripts/preflight.py --stage build   a draft: the version bump is still owed
     python3 scripts/preflight.py --plan          print what would run, run nothing
 
@@ -11,17 +12,19 @@ never touched. Uncommitted work is not covered, and the run names it.
 
   Quick checks (this machine): the steps of scripts/gate-runner.py's table named in QUICK,
   the generated-rules check and pylint.
-  Tests (Windows and Linux): select_tests() picks them from the changed paths. They are a
-  part of CI's set, not all of it; CI stays the gate.
+  Tests (Windows and Linux): the changed test files and those named after a changed file.
+  Everything else --full would run is listed as NOT RUN. --full adds what the repository's
+  maps connect to the change. Both are a part of CI's set, not all of it; CI stays the gate.
   Known skips (Windows): a crew test that did not run and is not in
   scripts/baselines/windows-skips.json fails, by scripts/check-test-skips.py's own rule.
 
 On Windows the Linux tests run in the default WSL distribution. A platform, tool or step that
 is not available is NOT RUN with its reason, never a pass, and nothing is installed for it.
 
-Exit 0: everything ran and passed, on both platforms. Exit 1: something failed. Exit 2:
-refused, nothing ran. Exit 3: nothing failed, but something did NOT RUN. Results:
-.work/preflight/<head sha>.json, with the logs in a directory beside it.
+Exit 0: everything selected ran and passed, on both platforms: PASS with --full,
+else QUICK PASS. Exit 1: something failed. Exit 2: refused, nothing ran. Exit 3: nothing
+failed, but something selected did NOT RUN. Results: .work/preflight/<head sha>.json, with
+the logs in a directory beside it.
 """
 
 from __future__ import annotations
@@ -47,7 +50,8 @@ from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PASS, FAIL, NOT_RUN, INCOMPLETE = "PASS", "FAIL", "NOT RUN", "INCOMPLETE"
-EXITS = {PASS: 0, FAIL: 1, INCOMPLETE: 3}
+QUICK_PASS = "QUICK PASS"
+EXITS = {PASS: 0, QUICK_PASS: 0, FAIL: 1, INCOMPLETE: 3}
 EXIT_REFUSED = 2
 PLATFORMS = ("windows", "linux")
 LINUX_SECONDS = 5400
@@ -232,7 +236,64 @@ def named_tests(path: str, crew_tests: list) -> set:
     return {test for test in crew_tests if test == wanted + ".py" or test.startswith(wanted + "_")}
 
 
-def select_tests(root: str, changed: list) -> dict:
+def named_suites(root: str, path: str) -> set:
+    """scripts/tool.py -> scripts/_test/tool.py or tool.sh; a changed suite -> itself."""
+    folder, _, name = path.rpartition("/")
+    if folder == "scripts/_test":
+        wanted = {path} if path.endswith((".py", ".sh")) else set()
+    elif folder == "scripts" and name.endswith((".py", ".sh", ".ps1")):
+        wanted = {f"scripts/_test/{os.path.splitext(name)[0]}{suffix}" for suffix in (".py", ".sh")}
+    else:
+        wanted = set()
+    return {suite for suite in wanted - set(BY_HAND) if os.path.isfile(os.path.join(root, suite))}
+
+
+def component_tests(root: str, path: str, folder: str) -> set:
+    """The test files in a component's test directory named after `path`, or `path` itself."""
+    files = [name for name in os.listdir(os.path.join(root, folder)) if fnmatch.fnmatchcase(name, "test_*.py")] \
+        if os.path.isdir(os.path.join(root, folder)) else []
+    if path in {folder + name for name in files}:
+        return {path}
+    wanted = "test_" + os.path.splitext(path.rsplit("/", 1)[-1])[0].replace("-", "_")
+    return {folder + name for name in files if name == wanted + ".py" or name.startswith(wanted + "_")}
+
+
+def select_tests(root: str, changed: list, full: bool) -> dict:
+    """wide_selection() with --full. Otherwise only the test files that are changed or named
+    after a changed file, `not_run` naming everything of the wide selection that is left out,
+    and `unmatched` the changed paths no such test covers."""
+    wide = wide_selection(root, changed)
+    if full:
+        return {**wide, "not_run": []}
+    ci = load(root, "scripts/ci-select.py")
+    folders = {key: tests for key, _, tests in ci.COMPONENTS if key != "crew" and tests}
+    crew, files, suites, unmatched = set(), set(), set(), []
+    for path in changed:
+        folder = folders.get(ci.component_of(path)[0])
+        own = named_tests(path, crew_files(root)), named_suites(root, path), \
+            component_tests(root, path, folder) if folder else set()
+        if not any(own):
+            unmatched.append(path)
+        crew |= own[0]
+        suites |= own[1]
+        files |= own[2]
+    not_run = [test for test in wide["crew"] if test not in crew]
+    not_run += [f"other tests in {folder}" if any(name.startswith(folder) for name in files) else folder
+                for folder in wide["dirs"]]
+    not_run += wide["steps"] + [suite for suite in wide["suites"] if suite not in suites]
+    if os.name == "nt" and not crew:
+        not_run.append("known-skips")
+    return {"crew": sorted(crew), "dirs": sorted(files), "steps": [], "suites": sorted(suites),
+            "unmatched": unmatched, "not_run": not_run}
+
+
+def crew_files(root: str) -> list:
+    folder = os.path.join(root, CREW_TESTS)
+    return sorted(CREW_TESTS + name for name in (os.listdir(folder) if os.path.isdir(folder) else ())
+                  if fnmatch.fnmatchcase(name, "test_*.py"))
+
+
+def wide_selection(root: str, changed: list) -> dict:
     """What the changed paths can break, as far as the repository's own maps say:
 
     crew       crew test files: the changed ones, those named after a changed script, those
@@ -243,13 +304,11 @@ def select_tests(root: str, changed: list) -> dict:
     unmatched  changed paths none of that covers; only CI tests them
     """
     gate, ci = load(root, "scripts/gate-runner.py"), load(root, "scripts/ci-select.py")
-    folder = os.path.join(root, CREW_TESTS)
-    crew_tests = sorted(CREW_TESTS + name for name in (os.listdir(folder) if os.path.isdir(folder) else ())
-                        if fnmatch.fnmatchcase(name, "test_*.py"))
+    crew_tests = crew_files(root)
     components = {key: (prefix, tests) for key, prefix, tests in ci.COMPONENTS if key != "crew"}
     tests, keys, unmatched, always = set(), set(), [], set()
     for path in changed:
-        found = named_tests(path, crew_tests) | mapped_tests(root, path)
+        found = named_tests(path, crew_tests) | mapped_tests(root, path) | named_suites(root, path)
         if path.startswith("scripts/_test/") and path.endswith((".py", ".sh")):
             found.add(path)
         for glob, target in ci.READERS:
@@ -280,9 +339,11 @@ def select_tests(root: str, changed: list) -> dict:
             "steps": steps, "suites": sorted(tests - crew - covered), "unmatched": unmatched}
 
 
-def build_table(root: str, chosen: dict, stage: str, quick: bool, out: str) -> list:
-    """The leg's steps, in gate-runner.py's --table form. The quick checks go one after the
-    other; then the tests (group A) beside pylint and the script suites (group B)."""
+def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
+    """The leg's steps, in gate-runner.py's --table form. With --full the
+    quick checks go one after the other, then the tests (group A) beside pylint and the script
+    suites (group B). Otherwise the tests are few, so everything else runs beside pylint."""
+    early, group = ({}, "B") if job["full"] else ({"phase": "heavy", "group": "A"}, "A")
     gate = load(root, "scripts/gate-runner.py")
     known = {step.name: step for step in gate.TABLE}
     missing = sorted({*QUICK, *chosen["steps"]} - known.keys())
@@ -302,12 +363,12 @@ def build_table(root: str, chosen: dict, stage: str, quick: bool, out: str) -> l
                          f"--junitxml={os.path.join(out, 'junit', junit, 'junit.xml')}"]}
 
     table = []
-    if quick:
-        table = [copied(name) for name in QUICK]
-        if stage == "build":
+    if job["quick"]:
+        table = [copied(name, **early) for name in QUICK]
+        if job["stage"] == "build":
             table[0]["argv"].append("--pending-bump")
         table.append({"name": "rules-fresh", "phase": "cheap", "argv": [
-            "{python}", "plugin/crew/hooks/scripts/crew_instructions.py", "rules", "--root", ".", "--check"]})
+            "{python}", "plugin/crew/hooks/scripts/crew_instructions.py", "rules", "--root", ".", "--check"], **early})
         # run-pylint.py, not the table's step: Windows cannot start a command that long.
         table.append({"name": "pylint", "phase": "heavy", "group": "B", "timeout": 1200,
                       "argv": ["{python}", "scripts/run-pylint.py"], "needs": ["pylint"]})
@@ -317,12 +378,12 @@ def build_table(root: str, chosen: dict, stage: str, quick: bool, out: str) -> l
                                  () if os.name == "nt" else gate.COMBINED_CONFIG))
     if chosen["dirs"]:
         table.append(pytest_step("pytest-components", chosen["dirs"], "components", gate.COMBINED_CONFIG))
-    table += [copied(name, phase="heavy", group="B") for name in chosen["steps"]]
+    table += [copied(name, phase="heavy", group=group) for name in chosen["steps"]]
     timeouts = {arg: step.timeout for step in gate.TABLE for arg in step.argv}
     for path in chosen["suites"]:
         name = path.removeprefix("scripts/_test/").removesuffix(".py").replace("/", "-")
         shell = path.endswith(".sh")
-        table.append({"name": f"suite-{name}", "phase": "heavy", "group": "B",
+        table.append({"name": f"suite-{name}", "phase": "heavy", "group": group,
                       "argv": ["bash" if shell else "{python}", path],
                       "needs": ["bash"] if shell else [], "timeout": max(900, timeouts.get(path, 0))})
     return table
@@ -426,8 +487,9 @@ def run_leg(job: dict, out: str, plan: bool = False) -> dict:
             if merge["state"] == PASS:
                 leg["tree"] = git_out(root, "rev-parse", "HEAD^{tree}")
                 changed = names(root, "diff", "--name-only", "--no-renames", "HEAD^1", "HEAD")
-                leg["selected"] = select_tests(root, changed)
-                table = build_table(root, leg["selected"], job["stage"], job["quick"], out)
+                leg["selected"] = select_tests(root, changed, job["full"])
+                leg["not_run"] = leg["selected"]["not_run"]
+                table = build_table(root, leg["selected"], job, out)
                 if plan:
                     leg["plan"] = table
                     return leg
@@ -435,8 +497,8 @@ def run_leg(job: dict, out: str, plan: bool = False) -> dict:
                 for step in leg["steps"]:
                     if step["name"] in ("pytest-crew", "pytest-components") and step["state"] != NOT_RUN:
                         step["tests"] = test_counts(out, step)
-                if os.name == "nt":
-                    crew = [step["state"] for step in leg["steps"] if step["name"] == "pytest-crew"]
+                crew = [step["state"] for step in leg["steps"] if step["name"] == "pytest-crew"]
+                if os.name == "nt" and (crew or job["full"]):
                     leg["steps"].append(known_skips(root, out, crew[0] if crew else NOT_RUN))
     except (CannotRun, OSError, subprocess.SubprocessError) as exc:
         leg["steps"].append(step_result("setup", NOT_RUN, str(exc)))
@@ -506,13 +568,13 @@ def other_leg(name: str, job: dict, out: str) -> dict:
 
 # ---- the whole run ------------------------------------------------------------
 
-def verdict(fetch: dict, legs: dict) -> tuple:
+def verdict(fetch: dict, legs: dict, full: bool) -> tuple:
     states = [leg["state"] for leg in legs.values()]
     if FAIL in states:
         return FAIL, EXITS[FAIL]
     complete = (fetch["state"] == PASS and set(PLATFORMS) <= legs.keys()
                 and set(states) == {PASS} and len({leg["tree"] for leg in legs.values()}) == 1)
-    overall = PASS if complete else INCOMPLETE
+    overall = (PASS if full else QUICK_PASS) if complete else INCOMPLETE
     return overall, EXITS[overall]
 
 
@@ -534,8 +596,10 @@ def report_leg(name: str, leg: dict, out: str) -> None:
             print(f"           log: {log}")
             for line in tail(log, 12):
                 print(f"           | {line}")
+    if leg.get("not_run"):
+        print(f"  NOT RUN, --full runs them: {', '.join(leg['not_run'])}")
     if leg.get("selected", {}).get("unmatched"):
-        print(f"  no local test covers: {', '.join(leg['selected']['unmatched'])}")
+        print(f"  no test selected for: {', '.join(leg['selected']['unmatched'])}")
 
 
 def make_job(args) -> tuple:
@@ -545,7 +609,7 @@ def make_job(args) -> tuple:
         fetch = step_result("fetch", NOT_RUN, "--no-fetch: origin/main may be old") if args.no_fetch \
             else fetch_main(root)
         job = {"source": git_out(root, "rev-parse", "--path-format=absolute", "--git-common-dir"),
-               "head": git_out(root, "rev-parse", "HEAD"), "stage": args.stage, "quick": True,
+               "head": git_out(root, "rev-parse", "HEAD"), "stage": args.stage, "quick": True, "full": args.full,
                "main": git_out(root, "rev-parse", "--verify", "refs/remotes/origin/main")}
         if git(root, "merge-base", "--is-ancestor", job["head"], job["main"]).returncode == 0:
             raise Refused("HEAD has nothing that origin/main does not have")
@@ -574,7 +638,7 @@ def run(args) -> int:
     base = os.path.join(root, ".work", "preflight")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = os.path.join(base, f"{job['head'][:12]}-{stamp}-{os.getpid()}")
-    result = {"head": job["head"], "main": job["main"], "stage": args.stage, "started": stamp,
+    result = {"head": job["head"], "main": job["main"], "stage": args.stage, "full": args.full, "started": stamp,
               "overall": INCOMPLETE, "fetch": fetch, "uncommitted": loose, "legs": {}}
     receipt = os.path.join(base, job["head"] + ".json")
     others = [name for name in PLATFORMS if name != host]
@@ -597,11 +661,13 @@ def run(args) -> int:
         leg = result["legs"].setdefault(
             name, {"state": NOT_RUN, "reason": "it ended without a result", "tree": None, "steps": []})
         report_leg(name, leg, out)
-    result["overall"], code = verdict(fetch, result["legs"])
+    result["overall"], code = verdict(fetch, result["legs"], args.full)
     result["seconds"] = round(time.monotonic() - started, 1)
     write_json(receipt, result)
     if args.stage == "build":
         print("stage build: the version bump is still owed; run --stage land before landing")
+    if result["overall"] == QUICK_PASS:
+        print("QUICK PASS covers the quick checks and the tests named after the changed files only")
     if result["overall"] == INCOMPLETE:
         print("INCOMPLETE is not a pass: see each NOT RUN above")
     print(f"preflight: {result['overall']} in {result['seconds']:g}s  {receipt}")
@@ -617,6 +683,8 @@ def main(argv=None) -> int:
     parser.add_argument("--root", default=".", help="a directory in the repository (default: here)")
     parser.add_argument("--stage", choices=("build", "land"), default="land",
                         help="build: a missing version bump is reported as pending, as CI does for a draft")
+    parser.add_argument("--full", action="store_true",
+                        help="also run every test the repository's maps connect to the change (slow)")
     parser.add_argument("--no-fetch", action="store_true", help="use origin/main as it is; never a full pass")
     parser.add_argument("--plan", action="store_true", help="print the steps and run none")
     parser.add_argument("--leg", help=argparse.SUPPRESS)

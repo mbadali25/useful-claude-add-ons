@@ -161,7 +161,7 @@ class Runs(Case):
         write(self.repo.work, "scripts/tool.py", "x = 1\n")
         self.repo.commit("tool")
         before = self.repo.state()
-        code, out, result = self.run_it()
+        code, out, result = self.run_it("--full")
         steps = self.host(result)
         for name in ("check-marketplace", "check-changelog", "check-crew-docs", "check-instructions",
                      "sync-updates", "rules-fresh", "standards-export", "suite-tool", "pytest-crew"):
@@ -173,6 +173,30 @@ class Runs(Case):
         self.assertEqual(code, 3)
         self.assertEqual(self.repo.state(), before)
         self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_the_default_runs_direct_tests_and_lists_the_rest_as_not_run(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        write(self.repo.work, "plugin/crew/hooks/scripts/alpha.py", "x = 1\n")
+        write(self.repo.work, "plugin/crew/tests/test_alpha.py", "def test_ok():\n    pass\n")
+        self.repo.commit("both")
+        _, out, result = self.run_it()
+        steps, leg = self.host(result), result["legs"][preflight.host_platform()]
+        self.assertEqual((steps["suite-tool"]["state"], steps["pytest-crew"]["state"]), ("PASS", "PASS"), out)
+        self.assertIn("plugin/crew/tests/test_alpha.py", steps["pytest-crew"]["argv"])
+        for name in ("plugin/crew/tests/test_mapped.py", *preflight.WHOLE_TREE):
+            self.assertNotIn(name, steps["pytest-crew"]["argv"])
+            self.assertIn(name, leg["not_run"])
+        self.assertIn("NOT RUN, --full runs them", out)
+        self.assertIn("plugin/crew/tests/test_mapped.py", out)
+        self.assertIs(result["full"], False)
+
+    def test_the_default_without_a_crew_test_does_not_claim_the_skip_comparison(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        _, out, result = self.run_it()
+        self.assertNotIn("known-skips", self.host(result))
+        if os.name == "nt":
+            self.assertIn("known-skips", result["legs"]["windows"]["not_run"], out)
 
     def test_the_checkout_has_lf_whatever_git_is_configured_to_do(self):
         """Git for Windows turns core.autocrlf on, and the generated-file checks need LF."""
@@ -301,11 +325,11 @@ class KnownSkips(Case):
 
 
 class Selection(Case):
-    def pick(self, *paths: str) -> dict:
+    def pick(self, *paths: str, full: bool = True) -> dict:
         for path in paths:
             if not os.path.exists(os.path.join(self.repo.work, path)):
                 write(self.repo.work, path, "")
-        return preflight.select_tests(self.repo.work, list(paths))
+        return preflight.select_tests(self.repo.work, list(paths), full)
 
     def test_changed_named_and_mapped_crew_tests(self):
         write(self.repo.work, "plugin/crew/tests/test_alpha_more.py", "")
@@ -316,7 +340,7 @@ class Selection(Case):
         self.assertNotIn("plugin/crew/tests/test_alphabet.py", got["crew"])
 
     def test_a_deleted_test_is_not_run(self):
-        got = preflight.select_tests(self.repo.work, ["plugin/crew/tests/test_gone.py"])
+        got = preflight.select_tests(self.repo.work, ["plugin/crew/tests/test_gone.py"], full=True)
         self.assertNotIn("plugin/crew/tests/test_gone.py", got["crew"])
 
     def test_a_changed_script_suite_and_a_mapped_one(self):
@@ -330,6 +354,26 @@ class Selection(Case):
 
     def test_a_changed_combined_component_runs_its_directory(self):
         self.assertIn("skills/notify/tests/", self.pick("skills/notify/scripts/x.py")["dirs"])
+
+    def test_the_default_picks_only_tests_named_after_the_change(self):
+        for name in ("test_x.py", "test_x_more.py", "test_xylophone.py"):
+            write(self.repo.work, f"skills/notify/tests/{name}", "")
+        got = self.pick("skills/notify/scripts/x.py", "scripts/tool.py", "rust/odd.rs",
+                        "plugin/crew/hooks/scripts/alpha.py", full=False)
+        self.assertEqual(got["dirs"], ["skills/notify/tests/test_x.py", "skills/notify/tests/test_x_more.py"])
+        self.assertEqual(got["suites"], ["scripts/_test/tool.py"])
+        self.assertEqual((got["crew"], got["steps"]), ([], []))
+        self.assertIn("other tests in skills/notify/tests/", got["not_run"])
+        self.assertIn("plugin/crew/tests/test_mapped.py", got["not_run"])
+        self.assertEqual(got["unmatched"], ["rust/odd.rs", "plugin/crew/hooks/scripts/alpha.py"])
+
+    def test_the_default_lists_a_component_step_it_leaves_out(self):
+        got = self.pick("skills/jira-manager/scripts/x.sh", full=False)
+        self.assertEqual(got["steps"], [])
+        self.assertIn("jira-manager-jq-absence", got["not_run"])
+
+    def test_the_full_selection_leaves_nothing_out(self):
+        self.assertEqual(self.pick("skills/jira-manager/scripts/x.sh", "scripts/tool.py")["not_run"], [])
 
     def test_a_path_no_test_covers_is_listed(self):
         self.assertIn("rust/odd.rs", self.pick("rust/odd.rs", "scripts/tool.py")["unmatched"])
@@ -348,18 +392,24 @@ class Verdict(unittest.TestCase):
                  (("PASS",), ("FAIL",), "FAIL", 1), (("NOT RUN", "FAIL"), ("PASS",), "FAIL", 1))
         for windows, linux, overall, code in table:
             legs = {"windows": self.leg(*windows), "linux": self.leg(*linux)}
-            self.assertEqual(preflight.verdict(ok, legs), (overall, code), (windows, linux))
+            self.assertEqual(preflight.verdict(ok, legs, full=True), (overall, code), (windows, linux))
+
+    def test_a_green_default_run_is_a_quick_pass_not_a_pass(self):
+        ok, green = {"state": "PASS"}, {"windows": self.leg("PASS"), "linux": self.leg("PASS")}
+        self.assertEqual(preflight.verdict(ok, green, full=False), ("QUICK PASS", 0))
+        red = {**green, "linux": self.leg("PASS", "FAIL")}
+        self.assertEqual(preflight.verdict(ok, red, full=False), ("FAIL", 1))
 
     def test_a_missing_leg_or_a_failed_fetch_is_never_a_pass(self):
         ok, bad = {"state": "PASS"}, {"state": "NOT RUN"}
         one = {"windows": self.leg("PASS")}
         both = {**one, "linux": self.leg("PASS")}
-        self.assertEqual(preflight.verdict(ok, one)[0], "INCOMPLETE")
-        self.assertEqual(preflight.verdict(bad, both)[0], "INCOMPLETE")
+        self.assertEqual(preflight.verdict(ok, one, full=False)[0], "INCOMPLETE")
+        self.assertEqual(preflight.verdict(bad, both, full=False)[0], "INCOMPLETE")
 
     def test_legs_that_tested_different_trees_are_never_a_pass(self):
         legs = {"windows": self.leg("PASS"), "linux": {**self.leg("PASS"), "tree": "other"}}
-        self.assertEqual(preflight.verdict({"state": "PASS"}, legs)[0], "INCOMPLETE")
+        self.assertEqual(preflight.verdict({"state": "PASS"}, legs, full=False)[0], "INCOMPLETE")
 
 
 class LinuxLeg(unittest.TestCase):
