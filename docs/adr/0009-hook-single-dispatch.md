@@ -203,7 +203,8 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
    wrapper passes through unchanged; any other exit, a failed launch or a missing file runs the wrapper.
    Rows with no direct route still resolve Git Bash up front and are refused without it, as before.
    (CLDDEV-335 added `notify` and `platform-sync`, which decide nothing: they are rerun through the wrapper only
-   when the launch itself fails, so a ping is not sent twice.)
+   when the launch itself fails, so a ping is not sent twice. It then added `handoff-read` and `handoff-write`,
+   believed only on exit 0, so their wrappers' no-Python route stays reachable.)
 
 The golden corpus is still the oracle; `test_crew_hook_direct.py` holds zero `.sh` starts on the hot path,
 the fallback, the one-registration shape, and the same exit, stdout and stderr by either route.

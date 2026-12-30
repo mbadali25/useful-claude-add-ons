@@ -71,7 +71,12 @@ RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh",
 # second notify run could send the ping twice; a second platform-sync finds its once-per-session claim taken and
 # hides the failure). platform-sync.sh `exec`s python, so every exit is its own (ANY_EXIT); notify.sh ends `exit 0`
 # whatever python said (ENDS_ZERO). Only a launch that failed goes to their wrappers.
-Direct = namedtuple("Direct", "module args accept env")
+# CLDDEV-335 also adds the two handoff hooks. Their wrappers believe the module only on exit 0 and otherwise take
+# their own shell route, so anything else goes to the wrapper, which tries the module again and then that route.
+# A module that died after claiming a PreCompact leaves the claim unmarked, so the second run takes it over after
+# event_claim's grace. `flags` are the wrapper's interpreter flags.
+Direct = namedtuple("Direct", "module args accept env flags", defaults=((),))
+_ISOLATED = ("-I", "-X", "utf8")
 ANY_EXIT = range(-(1 << 32), 1 << 32)
 ENDS_ZERO = frozenset({"notify.sh"})
 _UTF8 = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
@@ -88,6 +93,8 @@ DIRECT = {
     "completion-audit.sh": Direct("completion_audit.py", (), (0, 2), _UTF8),
     "platform-sync.sh": Direct("crew_platform.py", (), ANY_EXIT, {}),
     "notify.sh": Direct("crew_notify.py", ("entry",), ANY_EXIT, {}),
+    "handoff-read.sh": Direct("crew_handoff_read.py", (), (0,), {}, _ISOLATED),
+    "handoff-write.sh": Direct("crew_handoff_write.py", (), (0,), {}, _ISOLATED),
 }
 GIT_PROBE_SECONDS = 5
 
@@ -622,7 +629,7 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
         cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh's `cd`; a directory it cannot enter is its own exit 0
         if not os.path.isdir(cwd):
             return None
-    command = [executable, module, *args, *argv[1:]]
+    command = [executable, *spec.flags, module, *args, *argv[1:]]
     return command, dict(env, **spec.env, **extra), cwd, stdin, spec.accept
 
 
