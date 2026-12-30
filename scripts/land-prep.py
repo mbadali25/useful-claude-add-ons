@@ -19,9 +19,11 @@ the review: it
 
 THE DEFAULT IS A DRY RUN. All of the work happens in a temporary clone, so a dry
 run, a conflict and a failed check leave the branch, the index and the files
-alone. --apply fast-forwards the branch to the finished commits. Both fetch
-origin first (--no-fetch skips it). It never pushes and never touches a pull
-request; the new head still needs its review and its green CI.
+alone. --apply fast-forwards the branch to the finished commits, and refuses if
+the checkout has left the branch or the branch has moved since the run began. Both
+fetch origin first (--no-fetch skips it), and both refuse a branch that lacks
+commits origin/<branch> has. It never pushes and never touches a pull request;
+the new head still needs its review and its green CI.
 
 THE NUMBER is one patch above main's, and the next one up while an open pull
 request (`gh pr list`) or another local worktree holds it. When that cannot be
@@ -36,8 +38,10 @@ names the files. Merge origin/main by hand then, and run this again.
 
 LIMITS. graphify-out/GRAPH_REPORT.md is taken from main in a conflict, not
 rebuilt. Built guides (docs/guides/) are not rebuilt: a conflict there stops. The
-checks are the four above, not the whole gate. In the temporary clone the
-repository's own post-commit hooks do not run; commit-blocking hooks do.
+checks are the four above, not the whole gate. In the temporary clone only the
+commit hooks run (pre-commit, pre-merge-commit, prepare-commit-msg, commit-msg);
+post-commit, post-checkout and every other hook do not. A file a commit hook
+leaves in that tree is not committed unless the hook stages it itself.
 
 Exit: 0 ready (or nothing to do); 1 stopped: a conflict, a missing changelog note
 or a failed check; 2 usage, or a branch it refuses; 3 could not tell.
@@ -50,6 +54,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -477,6 +482,9 @@ def write_changelog(work: str, main: str, lane: str, chosen: dict[str, str], ext
 
 def landing(work: str, main: str, lane: str, chosen: dict[str, str], args) -> None:
     """Versions, changelog and generated files, in one commit when anything changed."""
+    # Whatever a hook of the merge commit left in the clone is not part of the landing.
+    git(work, "reset", "-q", "--hard")
+    git(work, "clean", "-q", "-f", "-d")
     folders = sources(read(work, MARKETPLACE))
     own_files = {f"{folders[name]}/.claude-plugin/plugin.json" for name in chosen}
     for rel in (MARKETPLACE, PLUGINS_DOC, *sorted(own_files)):
@@ -521,6 +529,20 @@ def remove(folder: str) -> None:
         print(f"land-prep: note: could not remove {folder}", file=sys.stderr)
 
 
+def commit_hooks(root: str, folder: str) -> str:
+    """A hooks folder for the clone that passes on `root`'s commit hooks and no other."""
+    theirs = git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks").strip()
+    ours = os.path.join(folder, "hooks")
+    os.mkdir(ours)
+    for name in COMMIT_HOOKS:
+        hook = os.path.join(theirs, name)
+        if os.path.isfile(hook) and os.access(hook, os.X_OK):
+            shim = os.path.join(ours, name)
+            write(ours, name, f'#!/bin/sh\nexec {shlex.quote(hook.replace(os.sep, "/"))} "$@"\n')
+            os.chmod(shim, 0o755)
+    return ours
+
+
 def make_clone(root: str, folder: str, branch: str, main: str) -> str:
     """A clone of `branch` that shares `root`'s objects, with origin/main at `main`."""
     work = os.path.join(folder, "tree")
@@ -529,10 +551,8 @@ def make_clone(root: str, folder: str, branch: str, main: str) -> str:
         value = attempt(root, "config", "--get", key).stdout.strip()
         if value:
             config[key] = value
-    hooks = git(root, "rev-parse", "--path-format=absolute", "--git-path", "hooks").strip()
-    if any(os.path.isfile(os.path.join(hooks, name)) for name in COMMIT_HOOKS):
-        config["core.hooksPath"] = hooks
-    git(root, "clone", "-q", "--shared", "--no-tags", "--single-branch", "--branch", branch,
+    config["core.hooksPath"] = commit_hooks(root, folder)
+    git(root,"clone", "-q", "--shared", "--no-tags", "--single-branch", "--branch", branch,
         *(part for key, value in config.items() for part in ("-c", f"{key}={value}")), root, work)
     git(work, "update-ref", f"refs/remotes/{MAIN}", main)
     return work
@@ -564,6 +584,10 @@ def prepare(args, root: str, branch: str) -> int:
             print("land-prep: dry run, nothing was changed. Run it again with --apply to move the branch")
             return 0
         git(root, "fetch", "-q", "--no-tags", work, "HEAD")
+        now = attempt(root, "symbolic-ref", "-q", "HEAD").stdout.strip()
+        if now != f"refs/heads/{branch}" or git(root, "rev-parse", "HEAD").strip() != lane:
+            stop(f"the checkout is no longer {branch} at {lane[:9]} (HEAD is {now or 'detached'}), "
+                 "so nothing was moved. Check the branch out again and rerun", USAGE)
         done = attempt(root, "merge", "-q", "--ff-only", head)
         if done.returncode != 0:
             stop(f"could not fast-forward {branch} to {head[:9]}: {(done.stderr or done.stdout).strip()}")
@@ -597,8 +621,14 @@ def main(argv: list[str] | None = None) -> int:
         stop("the work tree has uncommitted or untracked files; commit or move them first", USAGE)
     if not args.no_fetch:
         git(root, "fetch", "-q", "origin")
+    branch = head.removeprefix("refs/heads/")
+    pushed = f"refs/remotes/origin/{branch}"
+    if (attempt(root, "rev-parse", "-q", "--verify", pushed).returncode == 0
+            and not is_ancestor(root, pushed, "HEAD")):
+        stop(f"{branch} is behind origin/{branch}: origin/{branch} has commits it lacks. "
+             "Bring them in (git merge --ff-only, or a merge if both moved) and rerun", USAGE)
     try:
-        return prepare(args, root, head.removeprefix("refs/heads/"))
+        return prepare(args, root, branch)
     except CHANGES.Unknown as exc:
         stop(f"could not tell: {exc}", UNKNOWN)
 

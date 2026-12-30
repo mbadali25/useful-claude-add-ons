@@ -72,6 +72,10 @@ for entry in json.load(open(".claude-plugin/marketplace.json"))["plugins"]:
 if os.path.exists("FAIL-MARKETPLACE"):
     print("problem: planted")
     bad = 1
+if os.path.exists("SWITCH-CHECKOUT"):
+    import subprocess
+    target = open("SWITCH-CHECKOUT", encoding="utf-8").read().strip()
+    subprocess.run(["git", "-C", target, "checkout", "-q", "main"], check=True)
 sys.exit(bad)
 '''
 OLD_ENTRY = "### Fixed - crew 1.0.0: the first entry\n\n- **Summary.** Old.\n"
@@ -453,6 +457,47 @@ def case_refuses_dirty_main_and_detached(repo, script):
     expect(repo.run(script=script)[0] == 2, "main was accepted")
     sh(repo.root, "git", "checkout", "-q", "--detach")
     expect(repo.run(script=script)[0] == 2, "a detached HEAD was accepted")
+
+
+def case_checkout_switched_mid_run_is_refused(repo, script):
+    # The stand-in checker switches the real checkout to main while the run is under way.
+    lane_with_fragment(repo)
+    write(repo.root, "SWITCH-CHECKOUT", repo.root)
+    commit(repo.root, "planted")
+    lane = repo.state()[0]
+    local_main = sh(repo.root, "git", "rev-parse", "main")
+    code, out = repo.run("--apply", script=script)
+    expect(code == 2 and "nothing was moved" in out, f"exit {code}", out)
+    expect(sh(repo.root, "git", "rev-parse", "main") == local_main, "local main was moved", out)
+    expect(sh(repo.root, "git", "rev-parse", "lane") == lane, "the branch was moved", out)
+
+
+def case_branch_behind_its_remote_is_refused(repo, script):
+    lane_with_fragment(repo)
+    sh(repo.root, "git", "push", "-q", "origin", "lane")
+    sh(repo.root, "git", "reset", "-q", "--hard", "HEAD~1")
+    before = repo.state()
+    for flags in ((), ("--apply",)):
+        code, out = repo.run(*flags, script=script)
+        expect(code == 2 and "origin/lane" in out and "behind" in out, f"exit {code}", out)
+    expect(repo.state() == before, "a refused run changed the repository", out)
+
+
+def case_hook_written_files_are_not_committed(repo, script):
+    lane_with_fragment(repo)
+    repo.main_moves(main_lands("1.0.1"))
+    ran = os.path.join(repo.tmp, "ran").replace("\\", "/")
+    for name, body in (("post-commit", f"echo x >>'{ran}'\necho x >post-commit-wrote.txt\n"),
+                       ("post-checkout", f"echo x >>'{ran}'\necho x >post-checkout-wrote.txt\n"),
+                       ("prepare-commit-msg", "echo x >message-hook-wrote.txt\n")):
+        path = os.path.join(repo.root, ".git", "hooks", name)
+        write(repo.root, path, "#!/bin/sh\n" + body)
+        os.chmod(path, 0o755)
+    code, out = repo.run("--apply", script=script)
+    expect(code == 0, f"exit {code}", out)
+    tracked = sh(repo.root, "git", "ls-files")
+    expect("wrote.txt" not in tracked, "a file a hook wrote was committed", tracked)
+    expect(not os.path.exists(ran), "a post-commit or post-checkout hook ran", out)
 
 
 CASES = {name[5:]: fn for name, fn in list(globals().items()) if name.startswith("case_")}
