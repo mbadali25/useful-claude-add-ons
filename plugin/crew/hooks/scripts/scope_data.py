@@ -1695,7 +1695,7 @@ def without_cmd_switches(text):
 # `find a \( -name b \)`: bash hands `find` the words `(` and `)`, and no `\` is a folder's separator. They are
 # dropped, so the line is judged as the same `find` without its groups. Only where EVERY word of the text is on the
 # list below, so that no word is one the shell has still to work out, and no word begins a `-exec` or `-ok`. Anything
-# else (a carriage return, `~`, `$x`, a brace list, a wildcard, two quoted pieces in one word) leaves the text as it was.
+# else (a carriage return, `~`, `$x`, a brace list, a wildcard, two quoted pieces in one word) leaves it as it was.
 # Each form begins differently or ends at a mandatory `/`, so the text is read once.
 _FIND_WORD_RE = re.compile(
     r"""(?P<blank>[ \t]+)|(?P<cut>&&|\|\||[;|&\n])"""
@@ -1706,9 +1706,10 @@ _FIND_WORD_RE = re.compile(
 _FIND_HEAD_RE = re.compile(r"[ \t]*(?:(?:do|then|else|\{|!)[ \t]+){0,4}(?:timeout[ \t]+[0-9]+[ \t]+)?find[ \t]")
 
 
-def without_find_groups(command):
-    """The Bash text `command` without the `\\(` and `\\)` words of a plain `find`."""
-    if "\\(" not in command:
+def without_find_groups(command, written=None, as_written=None):
+    """The Bash text `command` without the `\\(` and `\\)` words of a plain `find`. `as_written`, when given, must
+    hold for `command` and `written`; it is asked only of a text that has a `\\(`."""
+    if "\\(" not in command or as_written and not as_written(command, written):
         return command
     kept, done, at, head = [], 0, 0, _FIND_HEAD_RE.match(command)
     while at < len(command):
