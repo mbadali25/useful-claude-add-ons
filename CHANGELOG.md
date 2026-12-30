@@ -56,6 +56,15 @@ read entries under any `## [` heading.
 - crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
 - crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
 
+### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
+
+- **Summary.** The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
+- `git show origin/$b:plugin/crew/...` may also stand beside `cat`, `tr`, plain `sed -n`, `sort` and `uniq`, and an exported `gh auth token`.
+- A commit or pull request message given as a quoted here-document at the end of a command is read as text.
+- Everything else is judged as before. The limits are in the crew README and the troubleshooting guide.
+- crew 2.0.216: re-bump only - 2.0.221 carries the review fix (CLDDEV-402)
+- crew 2.0.221: re-bump only - main was merged after this number was set, so this ships as 2.0.233 (CLDDEV-402)
+
 ### Fixed - crew 2.0.229: crew's shell suites no longer fail at random on a line they found
 
 - **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.

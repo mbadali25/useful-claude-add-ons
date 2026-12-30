@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.233**: Two more false trust refusals in the scope guard. The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
 - **crew 2.0.229**: Crew's shell suites no longer fail at random on a line they found. Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
-- **crew 2.0.212**: The CI receipt check is ready for the rule matcher's own file. Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
