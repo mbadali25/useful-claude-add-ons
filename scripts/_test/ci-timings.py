@@ -43,7 +43,7 @@ JOBS = [job("win (1/2)", 0, 1, 11), job("win (2/2)", 0, 5, 9), job("t (3.12, 1)"
 
 class Suite(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with
         self.addCleanup(self.tmp.cleanup)
         self.calls = []
         self.runs = [run_row()]
@@ -69,7 +69,7 @@ class Suite(unittest.TestCase):
     def path(self, name):
         return os.path.join(self.tmp.name, name)
 
-    def record(self, name="a.json", *extra):
+    def record(self, *extra, name="a.json"):
         code, _, err = self.cli("record", "--commit", SHA, "--out", self.path(name), *extra)
         self.assertEqual(code, 0, err)
         return ct.load(self.path(name))
@@ -103,7 +103,7 @@ class Suite(unittest.TestCase):
             self.assertIn("not green", err)
             self.assertFalse(os.path.exists(self.path("r.json")))
         self.runs = [run_row(conclusion="failure")]
-        self.record("r.json", "--allow-red")
+        self.record("--allow-red", name="r.json")
 
     def test_newest_run_per_workflow_wins(self):
         self.runs = [run_row(databaseId=2, createdAt="2026-01-01T00:00:00Z"),
@@ -125,9 +125,9 @@ class Suite(unittest.TestCase):
         self.assertEqual(self.cli("record", "--commit", SHA)[0], 3)
 
     def test_compare_reports_change_and_one_sided_rows(self):
-        self.record("a.json")
+        self.record()
         self.jobs = [job("win (1/2)", 0, 1, 6), job("new", 0, 1, 2)]
-        self.record("b.json")
+        self.record(name="b.json")
         code, out, err = self.cli("compare", self.path("a.json"), self.path("b.json"))
         self.assertEqual(code, 0, err)
         self.assertIn("wall 11.0 -> 6.0 (-5.0, -45%)", out)
