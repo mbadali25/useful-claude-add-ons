@@ -244,7 +244,7 @@ GHDEPLOY_MUTATIONS = (
     ("ghdeploy: twin keys only under .NET's fold are accepted", GH,
      'folds = {("py", _fold(key)), ("net", _dotnet_fold(key))}',
      'folds = {("py", _fold(key))}',
-     _C.format("iota-subscript twin names (ps1 refuses)")),
+     _C.format("iota-subscript twin names (both refuse)")),
     ("ghdeploy: twin keys only under Python's fold are accepted", GH,
      'folds = {("py", _fold(key)), ("net", _dotnet_fold(key))}',
      'folds = {("net", _dotnet_fold(key))}',
