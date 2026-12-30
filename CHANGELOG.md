@@ -63,6 +63,11 @@ read entries under any `## [` heading.
 - crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
 - crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
 
+### crew 2.0.175: four flaky Windows CI tests are hardened (CLDDEV-400)
+
+- **Summary.** Tests only; nothing crew does on your machine changes.
+- The kill test's driver reports each step, two timing tests run in the serial `wallclock` set, and the signal test waits up to 90 seconds for its helper to start. No assertion or product limit changed.
+
 ### `crew 2.0.172`: the context watcher runs in Python (CLDDEV-335)
 
 - **Summary.** The check that asks for a handoff near the context limit now does its work in Python and behaves as before.
