@@ -73,7 +73,8 @@ read entries under any `## [` heading.
 - `auto-clear.sh` stays the entry and reads the arguments; the `.crew/` gate, the plan, every refusal and both detached
   senders are `crew_auto_clear.py`. With no python it does nothing, as before.
 - Known differences: python now starts in a repo with no `.crew/` when the script is run there (it still writes nothing);
-  lines it writes are UTF-8 with LF ends; `mktemp` and `setsid` are no longer needed.
+  lines it writes are UTF-8 with LF ends; `mktemp` and `setsid` are no longer needed; bash's own extra line about a
+  log file it cannot write is no longer printed.
 
 ### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
 

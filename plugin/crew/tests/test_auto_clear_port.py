@@ -1,6 +1,6 @@
 """CLDDEV-335: auto-clear.sh hands its work to crew_auto_clear.py. What the port
 has to keep that the older suites do not drive: LF output, awkward paths, an
-unreadable plan refusing as "could not tell", and the no-python stand-down.
+unreadable plan, or a python that cannot run, refusing as "could not tell".
 
 Nothing here types: every run sets CREW_AUTOCLEAR_INHIBIT and stubs tmux."""
 import json
@@ -78,12 +78,22 @@ def test_a_plan_that_cannot_be_read_refuses_and_sends_nothing(tmp_path):
     assert "refusing - could not read the plan from crew_autocycle.py" in _log(root)
 
 
-def test_no_python_does_nothing_and_writes_nothing(tmp_path):
+@pytest.mark.parametrize("args, prefix, stdout", [
+    ((), "refusing - could not read the plan", b""),
+    (("--resume", "--source", "compact"), "refusing - auto-resume: could not read the resume plan",
+     b"autoresume: refused - could not read the resume plan from crew_autocycle.py\n"),
+], ids=["clear", "resume"])
+def test_a_python_that_resolves_and_cannot_run_is_said(tmp_path, args, prefix, stdout):
     root = _repo(tmp_path)
+    stub = tmp_path / "stub" / "python3"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
 
-    done = _run(tmp_path, root, env_extra=crew_fixtures.no_working_python(tmp_path / "nopy"))
+    done = _run(tmp_path, root, *args, env_extra={"CREW_PYTHON": str(stub)})
 
-    assert (done.returncode, done.stdout, _log(root)) == (0, b"", ""), done.stderr
+    assert (done.returncode, done.stdout) == (0, stdout), done.stderr
+    assert prefix in _log(root)
 
 
 def test_an_unknown_argument_is_refused(tmp_path):

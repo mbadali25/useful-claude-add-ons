@@ -157,7 +157,10 @@ def test_sh_gate_and_off_exit_precede_the_logger():
     assert gate < min(writers), "the crew-repo gate must precede anything that can write"
     assert off_exit < refusal_note, (
         "the silent `off` exit must precede the general refusal that logs")
-    # The shell entry writes nothing of its own, so the gate covers every write.
+    # The shell entry writes only when the module did not run, behind its own
+    # `.crew/` test, and creates no directory.
     with open(_SH, encoding="utf-8") as handle:
         code = [line for line in handle if not line.lstrip().startswith("#")]
-    assert not [line for line in code if ">>" in line or "mkdir" in line]
+    sh_gate = next(i for i, line in enumerate(code) if "[ -d .crew ] || exit 0" in line)
+    assert [i for i, line in enumerate(code) if ">> " in line and i < sh_gate] == []
+    assert not [line for line in code if "mkdir" in line]

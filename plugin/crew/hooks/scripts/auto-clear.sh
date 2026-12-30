@@ -47,11 +47,20 @@ PY=$(crew_py_strict)
 [ -n "$PY" ] || exit 0
 
 # Which repos this acts in is the module's question (the `.crew/` directory).
-if ! crew_py_script "$DIR/crew_auto_clear.py" AC_SCRIPT; then
-  echo "autoclear: refusing - crew_auto_clear.py is missing, so nothing was checked" >&2
-  exit 0
+# bash's own path travels in the environment, for the detached sender. The
+# module always exits 0, so anything else means it did not run through.
+crew_py_script "$DIR/crew_auto_clear.py" AC_SCRIPT &&
+  CREW_AC_BASH="$BASH" "$PY" -I -X utf8 "$AC_SCRIPT" "$(crew_native_path "$PWD")" \
+    "$SESSION" "$SOURCE" "$RESUME" "$DRY_RUN" "$FORCE" && exit 0
+
+# Could not tell: said, never silent, and only where `.crew/` already is.
+[ -d .crew ] || exit 0
+if [ "$RESUME" -eq 1 ]; then
+  WHY="auto-resume: could not read the resume plan from crew_autocycle.py"
+  echo "autoresume: refused - ${WHY#auto-resume: }"
+else
+  WHY="could not read the plan from crew_autocycle.py"
 fi
-# bash's own path travels in the environment, for the detached sender.
-CREW_AC_BASH="$BASH" "$PY" -I -X utf8 "$AC_SCRIPT" "$(crew_native_path "$PWD")" \
-  "$SESSION" "$SOURCE" "$RESUME" "$DRY_RUN" "$FORCE"
+printf '%s\trefusing - %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$WHY" >> .crew/.autoclear.log 2>/dev/null
+echo "autoclear: refusing - $WHY" >&2
 exit 0
