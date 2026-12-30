@@ -32,7 +32,7 @@ import review_ledger
 import review_limit
 import review_providers
 import review_run
-from kimi_fixtures import fake_kimi_bin, kimi_home
+from kimi_fixtures import carry_knobs, fake_kimi_bin, kimi_home
 from review_fixtures import NO_BACKOFF, bundle, init_repo
 
 _SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
@@ -150,6 +150,7 @@ class Lane:  # pylint: disable=too-few-public-methods
                     FAKE_KIMI_DUMP=str(self.bin / "kimi.jsonl"),
                     KIMI_CODE_HOME=str(self.kimi_home), HOME=str(self.home),
                     USERPROFILE=str(self.home), **env)
+        carry_knobs(self.bin, full)
         return subprocess.run(
             NO_BACKOFF + ["--root", str(self.repo), "--ticket", "T1", "--scratch",
                           str(self.scratch), "--work-dir", str(self.work), *argv],
