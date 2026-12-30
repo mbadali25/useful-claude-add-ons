@@ -68,6 +68,15 @@ read entries under any `## [` heading.
 - New states, each answered by running on Claude: `withheld`, `unverified-version` and `escaped`. Only Kimi Code 2.11.1 on Windows is checked so far, so on Linux, macOS and other versions these roles run on Claude.
 - This covers the crew roles only. Leave `kimi` out of `qa.order` for now.
 
+### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
+
+- **Summary.** The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
+- `git show origin/$b:plugin/crew/...` may also stand beside `cat`, `tr`, plain `sed -n`, `sort` and `uniq`, and an exported `gh auth token`.
+- A commit or pull request message given as a quoted here-document at the end of a command is read as text.
+- Everything else is judged as before. The limits are in the crew README and the troubleshooting guide.
+- crew 2.0.216: re-bump only - 2.0.221 carries the review fix (CLDDEV-402)
+- crew 2.0.221: re-bump only - main was merged after this number was set, so this ships as 2.0.233 (CLDDEV-402)
+
 ### Fixed - crew 2.0.229: crew's shell suites no longer fail at random on a line they found
 
 - **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
