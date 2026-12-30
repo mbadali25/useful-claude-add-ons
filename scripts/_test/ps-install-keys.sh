@@ -83,6 +83,8 @@ cat > "$TMP/bin/claude.cmd" <<'STUB'
 if "%~1"=="mcp" if "%~2"=="list" if not "%CLAUDE_STUB_MCP_LIST%"=="" echo %CLAUDE_STUB_MCP_LIST%
 exit /b 0
 STUB
+# The installers require Rust and would install it: these stand in for one that is there.
+for tool in rustc cargo; do printf '@echo %s 1.101.0\r\n' "$tool" > "$TMP/bin/$tool.cmd"; done
 
 SENTINEL='PPLX-SENTINEL-DO-NOT-PRINT'
 MCP_LIST=""
