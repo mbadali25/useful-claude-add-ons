@@ -47,6 +47,27 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
+- crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
+- crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
+- crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
+- crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
+- crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
+
+### `crew 2.0.217`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
+
+- **Summary.** The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
+- This covers 27 pairs of Greek letters that Python's case rule keeps apart. `promote-gate.ps1` already refused such a map; the
+  Python reading now does too, for Bash and PowerShell commands, in the working, the committed and the deployed map.
+- **Action needed** only if a map holds such a pair: every command is refused until one of the two is renamed. Any other map is
+  read as before. No config key.
+- crew 2.0.206: re-bump only - 2.0.207 adds the README paragraph (CLDDEV-334)
+- crew 2.0.207: re-bump only - 2.0.217 follows the merge of main at 2.0.193 (CLDDEV-334)
+
+### Fixed - crew 2.0.193: three false trust refusals in the scope guard
+
+- **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
+- The limits of each case are in the crew README and the troubleshooting guide.
+
 - crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
 - crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
@@ -74,15 +95,6 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
-
-### `crew 2.0.207`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
-
-- **Summary.** The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
-- This covers 27 pairs of Greek letters that Python's case rule keeps apart. `promote-gate.ps1` already refused such a map; the
-  Python reading now does too, for Bash and PowerShell commands, in the working, the committed and the deployed map.
-- **Action needed** only if a map holds such a pair: every command is refused until one of the two is renamed. Any other map is
-  read as before. No config key.
-- crew 2.0.206: re-bump only - 2.0.207 adds the README paragraph (CLDDEV-334)
 
 ### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
 
