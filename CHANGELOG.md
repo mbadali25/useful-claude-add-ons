@@ -75,13 +75,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
-### `crew 2.0.206`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
+### `crew 2.0.207`: the promote gates refuse a deployment map that names one environment twice (CLDDEV-334)
 
 - **Summary.** The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
 - This covers 27 pairs of Greek letters that Python's case rule keeps apart. `promote-gate.ps1` already refused such a map; the
   Python reading now does too, for Bash and PowerShell commands, in the working, the committed and the deployed map.
 - **Action needed** only if a map holds such a pair: every command is refused until one of the two is renamed. Any other map is
   read as before. No config key.
+- crew 2.0.206: re-bump only - 2.0.207 adds the README paragraph (CLDDEV-334)
 
 ### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
 
