@@ -88,23 +88,30 @@ case "${BASH_SOURCE[0]}" in
 esac
 . "$DIR/_common.sh"
 
-# Sets PY, or ends the script. crew_py_strict proves an interpreter by running it,
-# each candidate bounded at 3 s: a walk that failed sooner than that saw every
-# candidate answer, or found none, so python is missing or broken. A walk that took
-# 3 s or more may have had one killed at its bound, which says nothing about python.
-# Nor does a machine that cannot start a process at all: `bash -c` is the control.
+# Sets PY, or ends the script. A launcher's CREW_PYTHON is taken as every guard takes it; otherwise
+# crew_py_answer asks each candidate, and only "every one answered and none is python" is missing.
 PY=""
 require_python() {
   [ -n "$PY" ] && return 0
-  local began=$SECONDS
-  PY=$(crew_py_strict) && [ -n "$PY" ] && return 0
-  if [ $(( SECONDS - began )) -ge 3 ] || [ "$("${BASH:-bash}" -c 'echo up' 2>/dev/null)" != up ]; then
-    echo "PROMOTION BLOCKED: crew could not tell whether python works here (its check ran out of time, or no process could start), so it cannot judge this command. This is not a pass. Try again." >&2
-    exit 2
-  fi
+  [ -n "${CREW_PYTHON:-}" ] && PY=$(crew_py_strict) && [ -n "$PY" ] && return 0
+  PY=$(crew_py_answer)
+  case $? in
+    0) return 0 ;;
+    1) ;;
+    *)
+      echo "PROMOTION BLOCKED: crew could not tell whether python works here (its check ran out of time, or it could not be started), so it cannot judge this command. This is not a pass. Try again." >&2
+      exit 2 ;;
+  esac
   echo "crew: Python 3.8 or later is required and no working one was found, so crew did not run and the promotion check was not made. Install Python now with this system's package manager (winget, apt, dnf or brew)." >&2
   exit 0
 }
+
+# No deployment map in the project dir, in the working copy or at HEAD: the opt-out below, asked before
+# the hand-off so a repo with none is never refused, or told its check was skipped, over python.
+no_map() (
+  cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
+  [ ! -e .crew/verify.json ] && [ -z "$(git rev-parse -q --verify "HEAD:./.crew/verify.json" 2>/dev/null)" ]
+)
 
 # The payload is read with the `read` builtin: `$(cat)` was one fork, on the
 # path of every Bash call. A payload with no trailing newline is what `-d ''`
@@ -123,7 +130,7 @@ case "$INPUT" in
     PS_CALL=1
     case "${OS:-}" in
       [Ww][Ii][Nn][Dd][Oo][Ww][Ss]_[Nn][Tt])
-        require_python
+        no_map || require_python
         crew_tool_dispatch promote-gate.ps1 "$INPUT" ;;
       *)
         if [[ $INPUT =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"PowerShell\" ]] && [ -f "$DIR/promote-gate.ps1" ] \

@@ -73,17 +73,21 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
-- crew 2.0.191: re-bump only - test changes followed it, so 2.0.197 carries the entry
+- crew 2.0.191: re-bump only - test changes followed it, so 2.0.200 carries the entry
 - crew 2.0.192: re-bump only - 2.0.195 follows the merge of main at 2.0.186 (CLDDEV-338)
 - crew 2.0.195: re-bump only - 2.0.197 follows a test fix (CLDDEV-338)
 
-### `crew 2.0.197`: the promote gate needs Python (CLDDEV-338)
+- crew 2.0.197: re-bump only - 2.0.200 carries the review fixes (CLDDEV-338)
+
+### `crew 2.0.200`: the promote gate needs Python (CLDDEV-338)
 
 - **Summary.** Without a working Python, the promote gate now makes no check, lets the command run and asks you to install Python.
 - **Behaviour change.** `promote-gate.sh` no longer reads the deployment map with `jq` or refuses a command because Python
   is missing. It exits 0 and names winget, apt, dnf and brew on stderr. With a working Python 3.8 or later it decides as before.
 - A gate that starts and then fails, a missing `_promote_gate.py`, and a Python whose check ran out of time still block.
 - No config key.
+- A Python that runs is used wherever it is installed and whatever it prints as it starts. One that could not be started or was stopped
+  early is reported as "could not tell" and still blocks. A PowerShell call on Windows in a repo with no deployment map isn't asked about Python.
 
 ### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
 

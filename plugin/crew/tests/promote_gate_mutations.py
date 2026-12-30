@@ -67,7 +67,7 @@ PROMOTE_GATE_MUTATIONS = (
      "tests/test_guard_spawns.py::test_the_allow_path_starts_no_helper_programs[promote-gate.sh]"),
     # --- a PowerShell call the .ps1 does not judge (CLDDEV-334) ---------------
     ("promote-gate.sh hands a PowerShell call to the .ps1 whatever OS is", SH,
-     '      [Ww][Ii][Nn][Dd][Oo][Ww][Ss]_[Nn][Tt])\n        require_python\n        crew_tool_dispatch',
+     '      [Ww][Ii][Nn][Dd][Oo][Ww][Ss]_[Nn][Tt])\n        no_map || require_python\n        crew_tool_dispatch',
      '      *)\n        require_python\n        crew_tool_dispatch',
      _P + "test_a_powershell_deploy_blocks_when_os_is_not_windows[plain-unset]"),
     ("promote-gate.sh reads a PowerShell call as Bash alone", SH,

@@ -21,6 +21,7 @@ CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 SH = os.path.join(_SCRIPTS, "promote-gate.sh")
 PS1 = os.path.join(_SCRIPTS, "promote-gate.ps1")
+COMMON = os.path.join(_SCRIPTS, "_common.sh")
 TREE = os.path.join(_SCRIPTS, "_promote_tree.py")
 DISPATCH = os.path.join(_SCRIPTS, "_promote_dispatch.py")
 REVIEW = os.path.join(_SCRIPTS, "_promote_review.py")
@@ -420,13 +421,30 @@ PROMOTE_TREE_MUTATIONS = (
      '  echo "crew: Python 3.8 or later is required',
      '  : "crew: Python 3.8 or later is required',
      _V + "test_sh_without_a_working_python_allows_and_says_python_is_required[missing-ls -la]"),
-    ("promote-gate.sh takes a python that never answers for no python", SH,
-     '  if [ $(( SECONDS - began )) -ge 3 ] || ',
-     '  if false || ',
+    ("promote-gate.sh takes a python that never answers for no python", COMMON,
+     '        *) late=1 ;;\n',
+     '        *) ;;\n',
      _V + "test_sh_blocks_when_it_cannot_tell_whether_python_works"),
+    ("promote-gate.sh takes a python that could not be started for no python", COMMON,
+     '        2) unknown=1 ;;\n',
+     '        2) ;;\n',
+     "tests/test_promote_gate_one_process.py::test_a_python_that_cannot_be_asked_is_not_a_missing_one[will-not-start]"),
+    ("promote-gate.sh asks a python once, so a first start cut short hides it", COMMON,
+     '  for flag in -I ""; do\n',
+     '  for flag in -I; do\n',
+     "tests/test_promote_gate_one_process.py::test_a_python_that_runs_is_a_working_python[first-start-killed]"),
+    ("promote-gate.sh judges a python by what it prints", SH,
+     '  PY=$(crew_py_answer)\n',
+     '  PY=$(crew_py_strict)\n',
+     "tests/test_promote_gate_one_process.py::test_a_python_that_runs_is_a_working_python[prints-at-start]"),
+    ("promote-gate.sh asks for python before the no-map opt-out", SH,
+     '        no_map || require_python\n',
+     '        require_python\n',
+     "tests/test_promote_gate_one_process.py::"
+     "test_a_windows_powershell_call_with_no_map_is_not_asked_about_python[never-answers]"),
     ("promote-gate.sh believes a python it has not run", SH,
-     '  PY=$(crew_py_strict) && [ -n "$PY" ] && return 0\n',
-     '  PY=$(crew_py) && [ -n "$PY" ] && return 0\n',
+     '  PY=$(crew_py_answer)\n',
+     '  PY=$(crew_py)\n',
      _V + "test_sh_without_a_working_python_allows_and_says_python_is_required[store-stub-ls -la]"),
     ("promote-gate.ps1 allows a deploy when no python resolves", PS1,
      '  Deny-ReviewUnknown "no usable python was found (python 3.8+ is required to read the review ledgers)."\n',

@@ -53,12 +53,11 @@ crew_strip_cr() { local cr=$'\r'; printf '%s' "${1//$cr/}"; }
 # read no payload fields, while the PowerShell twin found the real python.
 #
 # When NOTHING runs it still returns the first match, as it always did,
-# rather than nothing. That is the fail-closed half of its contract: callers
-# like promote-gate.sh and verify-gate.sh invoke what this returns, check the
-# status and refuse with a named message, and "no python at all" means
-# something else to them (promote-gate.sh stands down). Returning nothing
-# for a broken stub would turn a refusal into a stand-down. Callers that
-# `exec` the interpreter and have nothing left to check use `crew_py_strict`.
+# rather than nothing: a caller invokes what this returns and checks the
+# status itself. Callers that `exec` the interpreter and have nothing left to
+# check use `crew_py_strict`. promote-gate.sh uses neither to decide that
+# python is missing: it asks `crew_py_answer`, which tells "no" from "could
+# not tell" (CLDDEV-338).
 crew_py() {
   # NOT memoized. An earlier version of this function cached its result in
   # process-global variables, but every call site invokes it as
@@ -457,6 +456,79 @@ crew_py_strict() {
   done < <(type -ap python3 python py 2>/dev/null)
   return 1
 }
+
+# BEGIN CREW_PY_ANSWER
+# Which PATH candidate runs Python 3.8+ code, decided by its exit status alone (71 yes, 72 an older
+# python): what it prints and the path it sits under say nothing. crew_py_answer echoes the candidate
+# and returns 0; it returns 1 when every candidate answered and none is such a python (or there is
+# none), and 2 when that cannot be told: a candidate ran out of time, died by a signal or could not be
+# started, or this shell can start no process.
+_crew_py_ask() { # candidate, seconds, interpreter flags: 0 yes, 1 no, 2 could not tell, 3 out of time
+  local candidate=$1 bound=$2 began=$SECONDS status line="" interp
+  shift 2
+  [ "$bound" -gt 0 ] || return 3
+  (
+    set -m
+    "$candidate" "$@" -c 'import sys; sys.exit(71 if sys.version_info >= (3, 8) else 72)' </dev/null >/dev/null 2>&1 3>&- &
+    pid=$!
+    set +m
+    exec 4> >(
+      {
+        read -r -t "$bound" line
+        [ "$line" = "done" ] && exit 0
+        if [ -r "/proc/$pid/winpid" ] && read -r winpid < "/proc/$pid/winpid"; then
+          MSYS2_ARG_CONV_EXCL='*' taskkill /F /T /PID "$winpid"
+        fi
+        kill -9 -- "-$pid" || kill -9 "$pid"
+      } >/dev/null 2>&1
+    )
+    wait "$pid"
+    status=$?
+    trap '' PIPE
+    echo "done" >&4
+    exit "$status"
+  ) 2>/dev/null
+  status=$?
+  [ "$status" -eq 71 ] && return 0
+  # a native Windows process killed at the bound answers 1, so the clock is asked before the status
+  [ $(( SECONDS - began )) -lt "$bound" ] || return 3
+  [ "$status" -lt 126 ] || [ "$status" -eq 127 ] && return 1
+  [ "$status" -eq 126 ] || return 2
+  # 126 is the shell's "could not start it": a locked or refused file says nothing about python, but a
+  # script whose interpreter is gone is broken (an older bash answers 126 for it, a newer one 127)
+  IFS= read -r line 2>/dev/null <"$candidate" || :
+  case "$line" in
+    '#!'*)
+      read -r interp _ <<<"${line#??}"
+      [ -n "$interp" ] && [ ! -e "$interp" ] && return 1 ;;
+  esac
+  return 2
+}
+
+crew_py_answer() {
+  local candidate flag left status unknown="" late="" deadline=$(( SECONDS + 10 ))
+  # -I first, as crew_py asks; then, when none answered yes, without it: for a python that needs its
+  # environment to start, or one whose first start was cut short
+  for flag in -I ""; do
+    [ -z "$late" ] || break
+    while IFS= read -r candidate; do
+      [ -n "$candidate" ] || continue
+      left=$(( deadline - SECONDS ))
+      [ "$left" -le 6 ] || left=6
+      _crew_py_ask "$candidate" "$left" ${flag:+"$flag"}
+      status=$?
+      case "$status" in
+        0) printf '%s\n' "$candidate"; return 0 ;;
+        1) ;;
+        2) unknown=1 ;;
+        *) late=1 ;;
+      esac
+    done < <(type -ap python3 python py 2>/dev/null)
+  done
+  [ -z "$unknown$late" ] && [ "$("${BASH:-bash}" -c 'echo up' 2>/dev/null)" = up ] && return 1
+  return 2
+}
+# END CREW_PY_ANSWER
 
 # --- A script path native python can open (L-0868) -------------------------
 #
