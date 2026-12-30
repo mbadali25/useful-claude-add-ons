@@ -76,6 +76,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - obsidian-vault 0.5.17: the hooks read UTF-8 and report what they could not check (CLDDEV-360)
+
+- **Summary.** The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
+- **Behaviour change.** A `.canvas` holding valid JSON of the wrong shape (a list at the top level, nodes that are not objects, an id that is a list) was silently left unchecked. It is now a violation, so an edit to it blocks.
+- A check that could not run is reported in `systemMessage` as well as on the error stream, and a crash on one file no longer loses the violations found in other files of the same edit.
+- Session capture and bridge status read their input as UTF-8. On Windows a user folder such as `José` was written to the queue garbled.
+- Bridge status given input that is not an object still reports the vaults. A shared module or vault lookup that fails ends in exit 0 and a message.
+
 ### Changed - crew 2.0.244: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
