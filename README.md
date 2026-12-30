@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.176**: Four flaky Windows CI tests are hardened. Tests only; nothing crew does on your machine changes.
+- **crew 2.0.178**: Changes to flaky Windows CI tests. Tests only; nothing crew does on your machine changes.
 - **crew 2.0.175**: The scope guard reads more of a PowerShell line that assigns a value. The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
