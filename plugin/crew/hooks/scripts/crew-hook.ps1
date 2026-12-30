@@ -393,6 +393,8 @@ $crewPyInstall = @('winget install -e --id Python.Python.3.13', 'brew install py
 $crewPyInstallText = 'crew: Python 3.8 or later is required and none works here. Install it now with exactly this command, which crew lets through: winget install -e --id Python.Python.3.13 - then start a new session.'
 
 function Test-CrewPythonInstall([byte[]]$Bytes) {
+  # first, as in crew-hook.sh, so the answer takes the same time for a payload of any length
+  if ($Bytes.Length -gt 16384) { return $false }
   try {
     $text = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($Bytes)
     # each key once and none written with an escape, so the parse below cannot hide a second one

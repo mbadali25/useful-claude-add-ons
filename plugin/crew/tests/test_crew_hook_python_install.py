@@ -5,6 +5,7 @@ the cases that matter most here are the refusals.
 """
 import json
 import os
+import time
 
 import pytest
 
@@ -151,6 +152,47 @@ UNREADABLE = {
 @pytest.mark.parametrize("flavour", FLAVOURS)
 def test_a_payload_that_is_not_plainly_an_install_is_refused(flavour, name, tmp_path):
     _assert_refused(_launch(flavour, tmp_path, UNREADABLE[name]))
+
+
+def _long(command, before=0, after=0):
+    """A call with `before` characters ahead of the command key and `after` behind it."""
+    return json.dumps({"tool_name": "Bash", "tool_input": {"description": "install python3 " + "a" * before,
+                                                           "command": command, "x": "b" * after}})
+
+
+def _cut_at_a_brace():
+    """Its first 16,385 characters end in a brace and name one install; the command that runs comes later."""
+    head = f'{{"tool_name": "Bash", "tool_input": {{"command": "{WINGET}", "x": "'
+    return head + "a" * (16384 - len(head)) + '}", "command": "ls"}}'
+
+
+LIMIT = {"an-install": _long(WINGET, 16384), "cut-at-a-brace": _cut_at_a_brace()}
+
+
+@pytest.mark.parametrize("name", sorted(LIMIT))
+@pytest.mark.parametrize("flavour", FLAVOURS)
+def test_a_payload_over_the_limit_is_refused(flavour, name, tmp_path):
+    """A payload longer than any install call is not read as one, whatever it holds."""
+    _assert_refused(_launch(flavour, tmp_path, LIMIT[name]))
+
+
+@pytest.mark.parametrize("flavour", FLAVOURS)
+def test_an_install_under_the_limit_is_let_through(flavour, tmp_path):
+    code, _, err = _launch(flavour, tmp_path, _long(WINGET, 8000, 8000))
+
+    assert code == 0, err
+
+
+@pytest.mark.parametrize("state", ["absent", "exits-103"])
+@pytest.mark.parametrize("before,after", [(1_000_000, 0), (0, 1_000_000)], ids=["before", "after"])
+@pytest.mark.parametrize("flavour", FLAVOURS)
+def test_a_long_payload_is_refused_well_inside_the_hook_timeout(flavour, before, after, state, tmp_path):
+    started = time.monotonic()
+
+    got = _launch(flavour, tmp_path, _long("ls", before, after), state=state)
+
+    assert time.monotonic() - started < 20
+    _assert_refused(got)
 
 
 @pytest.mark.parametrize("flavour", FLAVOURS)

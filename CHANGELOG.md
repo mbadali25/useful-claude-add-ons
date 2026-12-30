@@ -69,7 +69,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.224: re-bump only - 2.0.225 adds test cases and the merge of main (CLDDEV-338)
 
-### `crew 2.0.225`: crew needs Python, and lets you install it (CLDDEV-338)
+- crew 2.0.225: re-bump only - 2.0.227 adds a size limit to the install check (CLDDEV-338)
+
+### `crew 2.0.227`: crew needs Python, and lets you install it (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 - **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is
@@ -77,6 +79,7 @@ read entries under any `## [` heading.
   `sudo dnf install -y python3`, or the last two without `sudo`. A longer or different command is refused as before.
 - Each refusal for want of Python, and each session start, names the command for this system.
 - Unchanged: a machine with a working Python, and launcher faults, which refuse each `Stop` in a repo crew governs until fixed.
+- A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
 - No config key.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
