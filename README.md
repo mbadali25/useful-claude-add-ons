@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.228**: The promote gate lets you install Python. When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
+- **crew 2.0.231**: The promote gate lets you install Python. When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
 - **crew 2.0.212**: The CI receipt check is ready for the rule matcher's own file. Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

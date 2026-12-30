@@ -69,7 +69,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.226: re-bump only - 2.0.228 adds a size limit to the install check (CLDDEV-338)
 
-### `crew 2.0.228`: the promote gate lets you install Python (CLDDEV-338)
+- crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
+
+### `crew 2.0.231`: the promote gate lets you install Python (CLDDEV-338)
 
 - **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
 - **Behaviour change.** Only a Bash or PowerShell call whose whole command is one of the listed `winget`, `brew`, `apt-get` or `dnf`
