@@ -56,6 +56,7 @@ MAP = {"environments": {
 REST = ("gh api -X POST repos/o/r/actions/workflows/deploy.yml/dispatches "
         "-f ref=main -f 'inputs[environment]={env}'")
 CNT = "could not tell"
+_ACCENTED = "production-Jos\u00e9"
 
 
 def _write_map(repo, doc, commit=True):
@@ -684,3 +685,59 @@ def test_windows_powershell_on_a_utf8_console_reads_the_command(repo, command, w
     if want:
         # 5.1 wraps its error text at the console width.
         assert "PROMOTION BLOCKED" in " ".join(err.split()), err
+
+
+_WIN_CONSOLE = pytest.mark.skipif(os.name != "nt", reason="needs a Windows console")
+_UTF8_CASES = [
+    pytest.param(f"& 'gh' {_TAIL}", 2, "PROMOTION BLOCKED (prod", id="deploy"),
+    pytest.param("gh workflow run lint.yml", 0, "", id="undeclared-workflow"),
+    pytest.param("\ufeffgh workflow run lint.yml", 2, "byte order mark", id="own-mark"),
+    pytest.param(f"./deploy.sh {_ACCENTED}", 2, "PROMOTION BLOCKED (accented",
+                 id="non-ascii-deploy"),
+]
+_ROUTES = [
+    "gate",
+    "dispatcher",
+    pytest.param("wrapper", marks=[pytest.mark.slow, pytest.mark.skipif(
+        tree._BASH is None, reason="no MSYS bash")]),  # pylint: disable=protected-access
+]
+
+
+def _route_argv(route):
+    """`gate` is the Python gate itself, `dispatcher` the live path, `wrapper`
+    promote-gate.sh, which hands a Windows PowerShell call on."""
+    scripts = tree._SCRIPTS  # pylint: disable=protected-access
+    if route == "gate":
+        return crew_fixtures.python_gate_argv(scripts)
+    if route == "dispatcher":
+        return [sys.executable, str(scripts / "crew_hook.py"), "PreToolUse"]
+    return [tree._BASH, tree._SH.as_posix()]  # pylint: disable=protected-access
+
+
+@_WIN_CONSOLE
+@pytest.mark.parametrize("command,want,says", _UTF8_CASES)
+@pytest.mark.parametrize("route", _ROUTES)
+def test_the_python_route_on_a_utf8_console_reads_the_command(tmp_path, route, command,
+                                                              want, says):
+    """The Python successors of the Windows PowerShell 5.1 console cases above
+    (CLDDEV-334). The payload carries its non-ASCII characters as UTF-8 bytes,
+    not JSON escapes, so a wrong decoding changes what the gate reads."""
+    repo = tree.Repo(tmp_path)
+    doc = json.loads(json.dumps(MAP))
+    doc["environments"]["accented"] = dict(doc["environments"]["prod"],
+                                           deploy=f"./deploy.sh {_ACCENTED}")
+    _write_map(repo, doc)
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main), OS="Windows_NT")
+    for name in ("CREW_HOOK_DIRECT", "PYTHONUTF8", "PYTHONIOENCODING"):
+        env.pop(name, None)
+    proc = subprocess.run(
+        [sys.executable, "-c", _UTF8_CONSOLE, *_route_argv(route)],
+        input=json.dumps(payload, ensure_ascii=False).encode("utf-8"), capture_output=True,
+        check=False, env=env, cwd=str(repo.main), timeout=120,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    err = proc.stderr.decode("utf-8", "replace")
+    assert proc.returncode == want, err
+    # PowerShell wraps its error text at the console width.
+    assert "".join(says.split()) in "".join(err.split()), err
+    assert repo.in_flight() is None
