@@ -203,27 +203,66 @@ def check_note(path, text, issues, advisory, six_keys, type_keys, root,
         issues.append(f"updated: {upd} but you just edited it - bump to {today}")
 
 
+def _wrong_shape(issues, what):
+    issues.append(f"CANVAS HAS THE WRONG SHAPE: {what}. Obsidian cannot show it as a canvas.")
+
+
+def _objects(data, key, issues):
+    """data[key] as a list of objects; anything else is named and left out."""
+    value = data.get(key) or []
+    if not isinstance(value, list):
+        _wrong_shape(issues, f"'{key}' is not a list")
+        return []
+    out = [v for v in value if isinstance(v, dict)]
+    if len(out) != len(value):
+        _wrong_shape(issues, f"'{key}' holds an entry that is not an object")
+    return out
+
+
 def check_canvas(path, text, issues, advisory, root):
     try:
         data = json.loads(text)
     except Exception as e:
         issues.append(f"CANVAS DOES NOT PARSE AS JSON ({e}). It will open blank with no error.")
         return
-    nodes = data.get("nodes") or []
+    if not isinstance(data, dict):
+        _wrong_shape(issues, "the top level is not an object")
+        return
+    nodes = _objects(data, "nodes", issues)
     ids = [n.get("id") for n in nodes]
+    if any(isinstance(i, (list, dict)) for i in ids):
+        _wrong_shape(issues, "a node id is a list or an object")
+        ids = [i for i in ids if not isinstance(i, (list, dict))]
     dupes = {i for i in ids if i and ids.count(i) > 1}
     if dupes:
-        issues.append("duplicate node ids: " + ", ".join(sorted(dupes)))
+        issues.append("duplicate node ids: " + ", ".join(sorted(str(i) for i in dupes)))
     idset = set(ids)
-    for e in data.get("edges") or []:
+    for e in _objects(data, "edges", issues):
         for end in ("fromNode", "toNode"):
-            if e.get(end) and e[end] not in idset:
+            if isinstance(e.get(end), (list, dict)):
+                _wrong_shape(issues, f"an edge's {end} is a list or an object")
+            elif e.get(end) and e[end] not in idset:
                 issues.append(f"edge {e.get('id', '?')} references missing node id {e[end]!r}")
     for n in nodes:
         if n.get("type") == "file" and n.get("file"):
-            if not os.path.exists(os.path.join(root, n["file"].replace("/", os.sep))):
+            if not isinstance(n["file"], str):
+                _wrong_shape(issues, "a file node's 'file' is not text")
+            elif not os.path.exists(os.path.join(root, n["file"].replace("/", os.sep))):
                 advisory.append(f"file node {n.get('id', '?')} points at a missing note: {n['file']}")
     advisory.append("a canvas holds no facts - anything stated only here needs a note")
+
+
+def _stand_down(message):
+    """A check that could not run: the error stream (debug logging only) and
+    systemMessage, which the user sees. Exit 0."""
+    sys.stderr.write(message + "\n")
+    print(json.dumps({"systemMessage": message}))
+    return 0
+
+
+def _not_checked(what):
+    return ("obsidian-vault vault_guard.py: the guard did not complete the check"
+            f"{what} - NOT checked against the vault contract.")
 
 
 def main():
@@ -233,10 +272,9 @@ def main():
     try:
         raw = sys.stdin.buffer.read()
     except Exception as e:
-        sys.stderr.write(
+        return _stand_down(
             "obsidian-vault vault_guard.py: NOT checked: could not read the "
-            f"hook payload from stdin ({type(e).__name__}: {e})\n")
-        return 0
+            f"hook payload from stdin ({type(e).__name__}: {e})")
 
     # Explicit UTF-8, not `json.load(sys.stdin)`. `sys.stdin` decodes with
     # whatever the process's locale says - PYTHONUTF8=1 (set by the wrappers
@@ -290,10 +328,9 @@ def main():
         # subsequent turn on a payload the guard cannot even read would not
         # tell the agent what to fix; a loud stand-down does what every
         # other "cannot verify" case in this plugin already does.
-        sys.stderr.write(
+        return _stand_down(
             "obsidian-vault vault_guard.py: NOT checked: hook payload did "
-            f"not parse as JSON ({type(e).__name__}: {e})\n")
-        return 0
+            f"not parse as JSON ({type(e).__name__}: {e})")
 
     vault = obsidian_common.resolve_vault_path()
     if not vault:
@@ -312,7 +349,7 @@ def main():
         return 0
 
     added = written_text(payload)
-    blocking, notes = [], []
+    blocking, notes, unchecked = [], [], []
 
     for path in edited_paths(payload):
         if not in_vault(path, vault) or not os.path.isfile(path):
@@ -320,43 +357,55 @@ def main():
         ext = os.path.splitext(path)[1].lower()
         if ext not in (".md", ".canvas", ".base"):
             continue
+        rel = os.path.relpath(path, vault).replace("\\", "/")
+        issues, advisory = [], []
+        # Contained per file: one crash must not lose what the other files of
+        # the same edit were found to violate.
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
-        except Exception:
-            continue
+            if ascii_only:
+                check_ascii(path, added if added is not None else text, issues)
+            if ext == ".md" and require_fm:
+                check_note(path, text, issues, advisory, six_keys, type_keys, vault,
+                           notes_glob,
+                           fm_optional=(os.path.basename(path).lower()
+                                        in FRONTMATTER_EXEMPT_NAMES))
+            elif ext == ".canvas" and check_canvas_shape:
+                check_canvas(path, text, issues, advisory, vault)
+        except Exception:  # one file  pylint: disable=broad-exception-caught
+            traceback.print_exc()
+            unchecked.append(rel)
 
-        issues, advisory = [], []
-        if ascii_only:
-            check_ascii(path, added if added is not None else text, issues)
-        if ext == ".md" and require_fm:
-            check_note(path, text, issues, advisory, six_keys, type_keys, vault,
-                       notes_glob,
-                       fm_optional=(os.path.basename(path).lower()
-                                    in FRONTMATTER_EXEMPT_NAMES))
-        elif ext == ".canvas" and check_canvas_shape:
-            check_canvas(path, text, issues, advisory, vault)
-
-        rel = os.path.relpath(path, vault).replace("\\", "/")
         if issues:
             blocking.append("%s\n%s" % (rel, "\n".join("- " + i for i in issues)))
         if advisory:
             notes.append("%s\n%s" % (rel, "\n".join("- " + a for a in advisory)))
+
+    warning = _not_checked(" on " + ", ".join(unchecked)) if unchecked else ""
 
     if blocking:
         msg = ("Obsidian vault contract violations - fix these before moving on:\n\n"
                + "\n\n".join(blocking))
         if notes:
             msg += "\n\nAlso worth fixing while you are in these files:\n\n" + "\n\n".join(notes)
+        if warning:
+            msg += "\n\n" + warning  # exit 2: stdout JSON is ignored
         sys.stderr.write(msg + "\n")
         return 2
 
+    out = {}
+    if warning:
+        sys.stderr.write(warning + "\n")
+        out["systemMessage"] = warning
     if notes:
-        print(json.dumps({"hookSpecificOutput": {
+        out["hookSpecificOutput"] = {
             "hookEventName": "PostToolUse",
             "additionalContext": "Obsidian vault - not blocking, but worth fixing:\n\n"
                                  + "\n\n".join(notes),
-        }}))
+        }
+    if out:
+        print(json.dumps(out))
     return 0
 
 
@@ -382,10 +431,10 @@ def run():
         status = main()
     except Exception:  # pylint: disable=broad-exception-caught
         traceback.print_exc()
-        sys.stderr.write(
-            "obsidian-vault vault_guard.py: the guard did not complete the check - "
-            "this write was NOT checked against the vault contract (standing "
-            "down, exit 0).\n")
+        try:
+            _stand_down(_not_checked("") + " Standing down, exit 0.")
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass  # a stream that cannot be written must not become a crash
         status = 0  # stand down
     return status
 

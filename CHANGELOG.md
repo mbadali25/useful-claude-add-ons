@@ -50,6 +50,7 @@ read entries under any `## [` heading.
 - crew 2.0.247: re-bump only - 2.0.248 adds the README trim, the regenerated crew rules and the line count (CLDDEV-338)
 - crew 2.0.246: re-bump only - 2.0.247 adds the fix to the no-map answer of `--as-wrapper` (CLDDEV-338)
 - crew 2.0.245: re-bump only - 2.0.246 adds the re-measured Markdown line count (CLDDEV-338)
+- obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
 - install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
 - CI (no version): pull requests and pushes to main now run a small test set (`.github/workflows/pr-tests.yml`: Linux on Python 3.12, and the guard-hook and Python tests on Windows). The full set runs nightly and by manual dispatch, until the move to Python and Rust is done.
 - install-prerequisites.sh and .ps1 (no version): where the package manager cannot provide Rust, rustup's own installer is downloaded, checked against a pinned version and sha256, and run. A rustup in `~/.cargo/bin` is now found when an older Rust is on PATH. On macOS, the `cc` placeholder no longer counts as a linker (CLDDEV-336).
@@ -91,6 +92,14 @@ read entries under any `## [` heading.
 ### Changed - obsidian-vault 0.5.17: its probe test no longer reads a crew file (CLDDEV-338)
 
 - The check that crew's `crew-hook.ps1` probe holds no `%` moved to crew's `test_ps1_python_probe.py`.
+
+### Fixed - obsidian-vault 0.5.18: the hooks read UTF-8 and report what they could not check (CLDDEV-360)
+
+- **Summary.** The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
+- **Behaviour change.** A `.canvas` holding valid JSON of the wrong shape (a list at the top level, nodes that are not objects, an id that is a list) was silently left unchecked. It is now a violation, so an edit to it blocks.
+- A check that could not run is reported in `systemMessage` as well as on the error stream, and a crash on one file no longer loses the violations found in other files of the same edit.
+- Session capture and bridge status read their input as UTF-8. On Windows a user folder such as `José` was written to the queue garbled.
+- Bridge status given input that is not an object still reports the vaults. A shared module or vault lookup that fails ends in exit 0 and a message.
 
 ### `crew 2.0.245`: tests for the Python gate before the PowerShell one is removed (CLDDEV-334)
 
