@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.227**: Crew needs Python, and lets you install it. crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
+- **crew 2.0.230**: Crew needs Python, and lets you install it. crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 - **crew 2.0.212**: The CI receipt check is ready for the rule matcher's own file. Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

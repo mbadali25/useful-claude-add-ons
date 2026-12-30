@@ -71,7 +71,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.225: re-bump only - 2.0.227 adds a size limit to the install check (CLDDEV-338)
 
-### `crew 2.0.227`: crew needs Python, and lets you install it (CLDDEV-338)
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.230 (CLDDEV-338)
+
+### `crew 2.0.230`: crew needs Python, and lets you install it (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 - **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is
