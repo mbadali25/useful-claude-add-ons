@@ -73,7 +73,9 @@ read entries under any `## [` heading.
 
 - crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.230 (CLDDEV-338)
 
-### `crew 2.0.230`: crew needs Python, and lets you install it (CLDDEV-338)
+- crew 2.0.230: re-bump only - main was merged after this number was set, so this ships as 2.0.236 (CLDDEV-338)
+
+### `crew 2.0.236`: crew needs Python, and lets you install it (CLDDEV-338)
 
 - **Summary.** crew needs Python 3.8 or later. When none works, crew now tells you and Claude the command that installs it, and lets that command run.
 - **Behaviour change.** With no Python that works, the hook launchers let through a Bash or PowerShell call whose whole command is
@@ -85,6 +87,23 @@ read entries under any `## [` heading.
 - No config key.
 
 - crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+- crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
+
+### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
+
+- **Summary.** The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
+- `git show origin/$b:plugin/crew/...` may also stand beside `cat`, `tr`, plain `sed -n`, `sort` and `uniq`, and an exported `gh auth token`.
+- A commit or pull request message given as a quoted here-document at the end of a command is read as text.
+- Everything else is judged as before. The limits are in the crew README and the troubleshooting guide.
+- crew 2.0.216: re-bump only - 2.0.221 carries the review fix (CLDDEV-402)
+- crew 2.0.221: re-bump only - main was merged after this number was set, so this ships as 2.0.233 (CLDDEV-402)
+
+### Fixed - crew 2.0.229: crew's shell suites no longer fail at random on a line they found
+
+- **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- `run-tests.sh` and `setup-walkthrough.sh` set `pipefail` and checked output with `echo "$OUT" | grep -q`. grep leaves
+  at the first match, so `echo` could die of SIGPIPE and turn a match into a failure (seen on main 78772fb45). They now
+  use a here-string, and `test_tmp_hygiene.py` holds both suites to it (CLDDEV-289).
 
 ### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
 
