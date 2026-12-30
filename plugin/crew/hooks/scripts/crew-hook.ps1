@@ -385,20 +385,52 @@ function Test-RestrictedWrite([byte[]]$Bytes) {
   return ($crewRestrictedRoles -contains $role)
 }
 
+# The commands crew-hook.sh lets through when crew cannot run a Python (crew_py_install_listed), compared
+# whole and by ordinal: -eq and -ceq ignore some invisible characters.
+$crewPyInstall = @('winget install -e --id Python.Python.3.13', 'brew install python3',
+  'sudo apt-get install -y python3', 'apt-get install -y python3',
+  'sudo dnf install -y python3', 'dnf install -y python3')
+$crewPyInstallText = 'crew: Python 3.8 or later is required and none works here. Install it now with exactly this command, which crew lets through: winget install -e --id Python.Python.3.13 - then start a new session.'
+
+function Test-CrewPythonInstall([byte[]]$Bytes) {
+  # first, as in crew-hook.sh, so the answer takes the same time for a payload of any length
+  if ($Bytes.Length -gt 16384) { return $false }
+  try {
+    $text = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($Bytes)
+    # each key once and none written with an escape, so the parse below cannot hide a second one
+    if ($text -match '"[^"\\]*\\[^"]*"\s*:') { return $false }
+    foreach ($key in @('"tool_input"', '"tool_name"', '"command"')) {
+      if ([regex]::Matches($text, $key, 'IgnoreCase').Count -ne 1) { return $false }
+    }
+    $obj = $text | ConvertFrom-Json -ErrorAction Stop
+    if ([Array]::IndexOf([string[]]@('Bash', 'PowerShell'), $obj.tool_name) -lt 0) { return $false }
+    $command = $obj.tool_input.command
+    return ($command -is [string] -and [Array]::IndexOf([string[]]$crewPyInstall, $command) -ge 0)
+  } catch {
+    return $false
+  }
+}
+
 $py = Resolve-CrewPython
 if (-not $py) {
+  if ($HookEvent -eq 'PreToolUse' -and (Test-CrewPythonInstall $stdinBytes)) { exit 0 }
   $crewWhy = if ($script:CrewPythonOutcome -eq 'timed-out') { 'the python probe timed out, so python could not be found' } else { 'no usable python was found' }
   if ($crewBlocking -and (Test-CrewArmed)) {
     [Console]::Error.WriteLine("crew-hook: $crewWhy and crew governs this repo; failing closed. Install python 3.8 or later.")
+    [Console]::Error.WriteLine($crewPyInstallText)
     Write-CrewPythonTrail
     exit 2
   }
   if ($HookEvent -eq 'PreToolUse' -and (Test-RestrictedWrite $stdinBytes)) {
     [Console]::Error.WriteLine("crew-hook: $crewWhy; a write by a restricted or unreadable role is refused without python (role-write-guard's fallback).")
+    [Console]::Error.WriteLine($crewPyInstallText)
     Write-CrewPythonTrail
     exit 2
   }
   [Console]::Error.WriteLine("crew-hook: $crewWhy; no hook ran.")
+  if ($HookEvent -eq 'SessionStart') {
+    [Console]::Out.WriteLine('{"systemMessage": "' + $crewPyInstallText + '", "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "' + $crewPyInstallText + '"}}')
+  }
   Write-CrewPythonTrail
   exit 0
 }

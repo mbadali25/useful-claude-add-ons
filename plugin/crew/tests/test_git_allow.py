@@ -812,6 +812,9 @@ def run_gate(flavour, root, home, command):
     env["CLAUDE_PROJECT_DIR"] = str(root)
     if flavour == "sh":
         argv = [_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()]
+    elif flavour == "powershell":
+        env["OS"] = "Windows_NT"
+        argv = crew_fixtures.python_gate_argv(_SCRIPTS)
     else:
         env["OS"] = "Windows_NT"
         argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File",
@@ -825,13 +828,16 @@ FLAVOURS = [
     pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
     pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7"),
                                pytest.mark.slow]),
+    pytest.param("powershell", marks=pytest.mark.slow),
 ]
 _HEREDOC = {"sh": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'",
             "ps1": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'"}
+_HEREDOC["powershell"] = _HEREDOC["ps1"]
 # Round 6: the heredoc / here-string spellings are no longer read, so they stay gated.
 _HEREDOC_BODY = {
     "sh": "git commit --allow-empty -F - <<'EOF'\nnotes: run deploy-prod after cd x\nEOF\n",
     "ps1": "git commit --allow-empty -m @'\nnotes: run deploy-prod after cd x\n'@"}
+_HEREDOC_BODY["powershell"] = _HEREDOC_BODY["ps1"]
 
 
 @pytest.mark.parametrize("flavour", FLAVOURS)

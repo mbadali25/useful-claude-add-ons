@@ -633,6 +633,9 @@ def _gate(flavour, root, command):
         if _BASH is None:
             pytest.skip("no MSYS/POSIX bash - the .sh flavour was NOT run")
         argv, tool, extra = [_BASH, _GATE_SH], "Bash", {}
+    elif flavour == "powershell":
+        argv = crew_fixtures.python_gate_argv(_HOOKS)
+        tool, extra = "PowerShell", {"OS": "Windows_NT"}
     else:
         if _PWSH is None:
             pytest.skip("pwsh not installed - the .ps1 flavour was NOT run")
@@ -658,7 +661,9 @@ def _by_flavour(labels, smoke):
     return [pytest.param(label, flavour, id=f"{label}-{flavour}",
                          marks=() if flavour == "sh" or label == smoke
                          else crew_fixtures.SLOW)
-            for label in labels for flavour in ("sh", "ps1")]
+            for label in labels for flavour in ("sh", "ps1", "powershell")
+            # Some labels have no Python-route successor: see CLDDEV-334.
+            if flavour != "powershell" or _ONE_GATE_REFUSES.get(label) != "ps1"]
 
 
 @pytest.mark.parametrize("label, flavour", _by_flavour(
@@ -674,7 +679,9 @@ def test_check_agrees_with_the_real_gate(tmp_path, label, flavour):
         if decided == "refused":
             command = "gh workflow run deploy.yml --ref main -f target=prod"
             real = _gate(flavour, root, command)
-            if _ONE_GATE_REFUSES.get(label, flavour) == flavour:
+            # The Python route parses the map with the .sh gate's parser.
+            reading = "sh" if flavour == "powershell" else flavour
+            if _ONE_GATE_REFUSES.get(label, reading) == reading:
                 assert real == "map", f"{label}/{env!r}: {flavour} did not refuse"
             else:
                 # The laxer gate reads the map; check took the stricter one.
@@ -729,7 +736,7 @@ _TABLE = list(gate_tests._AGREEMENT) + _EXTRA  # pylint: disable=protected-acces
     pytest.param(i, flavour, id=f"map{i}-{flavour}",
                  marks=() if flavour == "sh" or i == len(gate_tests._AGREEMENT)  # pylint: disable=protected-access
                  else crew_fixtures.SLOW)
-    for i in range(len(_TABLE)) for flavour in ("sh", "ps1")])
+    for i in range(len(_TABLE)) for flavour in ("sh", "ps1", "powershell")])
 def test_simulate_gate_agrees_with_the_real_gate(tmp_path, index, flavour):
     deploys, commands = _TABLE[index]
     repo = gate_tests.Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
@@ -1881,3 +1888,21 @@ def test_record_an_unreadable_promotions_file_is_could_not_tell(tmp_path, monkey
     assert lines[-1] == "result=could-not-tell reason=promotions-unreadable"
     assert (root / ".work" / "PROMOTIONS.md").is_dir()
     assert sorted(p.name for p in (root / ".work").iterdir()) == ["PROMOTIONS.md"]
+
+
+@pytest.mark.parametrize("index", [
+    pytest.param(i, id=f"either{i}", marks=() if i == 6 else crew_fixtures.SLOW)
+    for i in range(6, len(_EITHER))])
+def test_simulate_gate_refuses_when_sh_or_the_python_route_refuses(tmp_path, index):
+    """The successor of the case above, with the Python route for the .ps1.
+
+    either0 to either5 have no successor here: see CLDDEV-334."""
+    deploys, commands = _EITHER[index]
+    repo = gate_tests.Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
+                           {n: gate_tests._cfg(d) for n, d in deploys.items()})  # pylint: disable=protected-access
+    text = (repo.root / ".crew" / "verify.json").read_text(encoding="utf-8")
+    names = list(json.loads(text)["environments"])
+    for command in commands:
+        sh, python = _gate("sh", repo.root, command), _gate("powershell", repo.root, command)
+        assert crew_ghdeploy.simulate_gate(text, command) == _union(sh, python, names), (
+            f"either{index}, {command!r}: sh {sh!r}, python route {python!r}")

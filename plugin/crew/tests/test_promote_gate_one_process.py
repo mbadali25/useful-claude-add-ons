@@ -598,6 +598,22 @@ def test_a_dispatch_reader_that_raises_blocks(tmp_path, monkeypatch, capsys):
     assert "_promote_dispatch.py failed" in capsys.readouterr().err
 
 
+def test_the_python_route_dispatch_reader_that_raises_blocks(tmp_path, monkeypatch, capsys):
+    """The same rule for a PowerShell command, which PowerShellGate reads itself."""
+    _repo(tmp_path, monkeypatch, _DISPATCH_MAP)
+    import _promote_dispatch  # pylint: disable=import-outside-toplevel
+
+    def boom(*_args):
+        raise RuntimeError("reader broke")
+    monkeypatch.setattr(_promote_dispatch, "decide", boom)
+    gate = _promote_gate.PowerShellGate()
+    gate.cmd = "gh workflow run deploy.yml -f environment=prod"
+    with pytest.raises(_promote_gate.Stop) as stop:
+        gate.add_dispatched([])
+    assert stop.value.code == 2
+    assert "_promote_dispatch.py failed" in capsys.readouterr().err
+
+
 @needs_bash
 @pytest.mark.parametrize("helper", ["_promote_dispatch.py", "_promote_tree.py", "_promote_github.py"])
 def test_a_helper_that_ends_the_interpreter_is_never_an_allow(tmp_path, helper):
