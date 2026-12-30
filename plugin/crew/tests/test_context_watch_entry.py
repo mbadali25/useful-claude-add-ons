@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
@@ -154,7 +155,90 @@ def test_the_real_sender_logs_the_same_refusal_on_both_routes(tmp_path):
     assert ".autoclear.log" in seen[1][3], seen[1]
 
 
-@pytest.mark.parametrize("raw", [b"", b"not json", b"{}", b'{"cwd": "/no/such/dir/anywhere"}'])
+def _inheriting_lane(tmp_path):
+    """A linked worktree with no config of its own, and a reading over the threshold."""
+    main = pathlib.Path(init_repo(tmp_path / ODD))
+    (main / ".crew").mkdir()
+    (main / ".crew" / "config.json").write_text('{"context": {"warnAt": 0.8}}', encoding="utf-8")
+    lane = tmp_path / "lane"
+    subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", str(lane)], check=True, capture_output=True)
+    (lane / ".crew").mkdir(exist_ok=True)
+    record = {"type": "assistant", "message": {"model": "claude-opus-4", "usage": {
+        "input_tokens": 190_000, "cache_read_input_tokens": 0}}}
+    (tmp_path / "trans cript's.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+    return lane
+
+
+def _without_tools(tmp_path, root):
+    """An environment whose PATH holds neither git nor cygpath."""
+    (tmp_path / "empty").mkdir()
+    env = _env(tmp_path, root)
+    env = {key: value for key, value in env.items() if key.upper() != "PATH"}
+    env["PATH"] = str(tmp_path / "empty")
+    return env
+
+
+def _git_bash_spelling(path):
+    drive, rest = os.path.splitdrive(str(path))
+    return f"/{drive[0].lower()}{rest}".replace("\\", "/") if drive else f"/c/no/such{path}"
+
+
+def _left_to_the_wrapper(done, root):
+    assert done.returncode not in (0, 2) and (done.stdout, done.stderr) == (b"", b""), done
+    assert not (root / ".crew" / MARKER).exists()
+
+
+def test_an_inherited_config_is_read_and_blocks(tmp_path):
+    lane = _inheriting_lane(tmp_path)
+
+    done = _entry(tmp_path, lane, _scripts(tmp_path), _payload(lane))
+
+    assert done.returncode == 2, done
+
+
+def test_no_git_on_path_is_left_to_the_wrapper(tmp_path):
+    lane = _inheriting_lane(tmp_path)
+
+    done = _entry(tmp_path, lane, _scripts(tmp_path), _payload(lane), _without_tools(tmp_path, lane))
+
+    _left_to_the_wrapper(done, lane)
+
+
+def test_a_config_that_git_cannot_place_is_left_to_the_wrapper(tmp_path):
+    lane = _inheriting_lane(tmp_path)
+    (lane / ".git").unlink()  # git hides it, and Windows will not open a hidden file for writing
+    (lane / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+
+    done = _entry(tmp_path, lane, _scripts(tmp_path), _payload(lane))
+
+    _left_to_the_wrapper(done, lane)
+
+
+def test_a_git_bash_cwd_with_no_cygpath_is_left_to_the_wrapper(tmp_path):
+    root = _repo(tmp_path)
+    raw = _payload(root, cwd=_git_bash_spelling(root))
+
+    done = _entry(tmp_path, root, _scripts(tmp_path), raw, _without_tools(tmp_path, root))
+
+    if sys.platform == "win32":
+        _left_to_the_wrapper(done, root)
+    else:
+        assert done.returncode not in (0, 2), done
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="on POSIX a leading slash is an ordinary path")
+def test_a_git_bash_transcript_with_no_cygpath_is_left_to_the_wrapper(tmp_path):
+    root = _repo(tmp_path)
+    raw = _payload(root, transcript_path=_git_bash_spelling(root.parent / "trans cript's.jsonl"))
+    env = _without_tools(tmp_path, root)
+    env["PATH"] = os.path.dirname(shutil.which("git"))  # git alone
+
+    done = _entry(tmp_path, root, _scripts(tmp_path), raw, env)
+
+    _left_to_the_wrapper(done, root)
+
+
+@pytest.mark.parametrize("raw", [b"", b"not json", b"{}"])
 def test_a_payload_that_leads_nowhere_allows_and_writes_nothing(raw, tmp_path):
     root = _repo(tmp_path)
     env = _env(tmp_path, root)
@@ -170,7 +254,9 @@ def test_a_directory_without_crew_is_left_alone(tmp_path):
     root = tmp_path / ODD
     root.mkdir()
 
-    done = _entry(tmp_path, root, _scripts(tmp_path), json.dumps({"cwd": str(root)}).encode("utf-8"))
+    raw = json.dumps({"cwd": str(root)}, ensure_ascii=False).encode("utf-8")
+
+    done = _entry(tmp_path, root, _scripts(tmp_path), raw)
 
     assert (done.returncode, done.stdout, done.stderr, os.listdir(root)) == (0, b"", b"", [])
 

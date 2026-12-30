@@ -377,12 +377,20 @@ def entry():
         target = matched("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or "."
         os.chdir(crew_handoff_read._native(target))  # pylint: disable=protected-access
     except (OSError, ValueError, subprocess.SubprocessError):
-        return ALLOW
+        return 1  # the wrapper's shell may be able to open it
     if not os.path.isdir(".crew"):
         return ALLOW
+    # The wrapper's shell has tools this PATH may lack: what cannot be told here is not an allow.
+    if crew_common.resolve_tool("git") is None:
+        return 1
     config, source = "", ""
     if not active:
+        transcript = (read_payload(raw) or ("",))[0]
+        if os.name == "nt" and transcript.startswith("/") and crew_common.resolve_tool("cygpath") is None:
+            return 1
         crew_dir, source, _ = crew_common.repo_config_dir(".")
+        if source == crew_common.SOURCE_UNKNOWN:
+            return 1
         config = os.path.join(crew_dir, "config.json")
         if not os.path.isfile(config):
             return ALLOW
