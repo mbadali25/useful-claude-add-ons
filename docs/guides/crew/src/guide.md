@@ -51,6 +51,14 @@ first line says which one ran. A Kimi `security` review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.
 
+A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+`security`, the first line also names the model that was requested; if Kimi
+errors, or its log shows another model or none, Claude does the review instead.
+The log records the request only, so a substitution on Moonshot's side cannot be
+detected. A Kimi `security` pin with no model
+runs `k3.1-pro`; set `model` to choose another, such as the cheaper
+`k3.2-flash`: `/crew:model dev.roles.security '{"provider": "kimi"}'`.
+
 The session you type into does the implementing. Nothing else is dispatched to
 write. Stack knowledge (Python, Bash, PowerShell, Terraform and others) loads
 on demand as `stack-*` skills. There is no PM agent, and nothing grows or
@@ -120,7 +128,7 @@ and PM journal to the 1.0 layout and writes `.crew/crew.json` as a record of the
 per repository: `--preview` first, then `--apply`, which takes a backup that `--rollback` restores.
 `.crew/config.json` stays, and every gate, guard and `/crew:config` keeps reading it; the context hook, resume and the diagram commands read `.crew/crew.json` first when it exists, so after a migrate a `memory`, `context` or `docs` setting is changed in both files. Every historical metric it cannot recover is written
 `UNKNOWN`, never `0`. A config older than 0.20 (no `schema`, or 1-6) is
-upgraded by `/crew:migrate` itself in the same run; `/crew:upgrade` was removed.
+upgraded by `/crew:migrate` itself in the same run.
 
 On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set. Cleanup also skips a file whose formatting would change outside the fix, and a machine file with a pending confirmation. Manual `crew_config_doctor.py --apply` remains available and may require confirming the switch again.
 

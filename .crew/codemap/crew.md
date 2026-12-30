@@ -243,6 +243,7 @@ fast path also treats exit 49 (the Store `python3` stub) as an interpreter failu
 platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and now runs only for Codex's `commandWindows`. On Windows
 `crew_hook.dispatch` runs `DIRECT`'s Python files without their `.sh` wrappers (`crew_hook.py`, `DIRECT`, `direct_plan`; the
 wrapper is the fallback for any exit it would not pass through) and resolves Git Bash lazily; `CREW_HOOK_DIRECT=0` turns it off.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`, only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
 DERIVED (crew 1.3.99, `crew_hook.py`: `DIRECT["completion-audit.sh"]`, `_audit_marker`, `_audit_marker_clear`, `direct_plan`): the Stop
 row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher keeps the wrapper's blocked-once marker itself (the
 `crew-completion-audit.<session>-<cksum>` file, a Python POSIX cksum), skips python on a `stop_hook_active` continuation and clears the
@@ -322,7 +323,7 @@ verify-gate) that is only wasted latency and both flavours still run — a
 claim would let whichever flavour lost its python decide alone, which is
 worse than the duplicate cost. For a hook that only **emits** (a chat ping,
 a handoff skeleton), it is a visible duplicate, so `crew_notify.py` (`_claim`) and
-`handoff-write.sh` (confirmed by `grep -rl event_claim`) take a claim before
+`crew_handoff_write.py` (`claim`, CLDDEV-335; confirmed by `grep -rl event_claim`) take a claim before
 emitting: one atomic `O_CREAT|O_EXCL` file per generation
 (`plugin/crew/hooks/scripts/event_claim.py:29-38`), so both flavours racing
 for the same event have exactly one winner.
@@ -355,13 +356,13 @@ harness-only follow-ups (`review_*.py`, `verify-gate.*` and `completion_audit.py
 rounds reason fires only through autopilot.
 
 **Context-watch's forced-continuation marker is now session-scoped, not
-repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68-69` defines
-`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and
-`SENT_MARKER=".crew/.autoclear-sent-${SESSION_KEY}"` — both keyed on
-`SESSION_KEY`, so two concurrent sessions on the same repo no longer share
+repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68` defines
+`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:253-254` the
+`marker` and `sent` names — all keyed on
+the session key, so two concurrent sessions on the same repo no longer share
 one marker (a correction to the previous anchor's description, which had a
 single per-repository marker). `stop_hook_active`
-(`plugin/crew/hooks/scripts/context-watch.sh:53`) is still checked first,
+(`plugin/crew/hooks/scripts/context-watch.sh:54`) is still checked first,
 and the fail-closed-once branch that asks Claude for a precautionary
 handoff and `exit 2`s still exists in the file at this anchor (confirmed
 present; the exact line range was **not re-verified word-for-word against
@@ -847,8 +848,8 @@ accepted keys listed in the backup manifest). `--global` (`main` `:1316`, `_main
 `build_global_plan` `:791`) applies the same two rewrites to the machine file
 (`global_config_path` `:786`): backed up under `backups/` beside it (`GLOBAL_BACKUP_DIR` `:204`),
 replaced atomically, and `rollback(root, backup, scope="global")` (`:1177`) restores it
-byte-identically. `crew_migrate.py` is 1381 lines at bdde58724 (1329 before); `/crew:upgrade` is no longer a separate command
-(its code, `crew_upgrade.py`, lives under `plugin/crew/skills/crew-graph/scripts/` and
+byte-identically. `crew_migrate.py` is 1381 lines at bdde58724 (1329 before); the config upgrade has no command of its own
+(`crew_upgrade.py` lives under `plugin/crew/skills/crew-graph/scripts/` and
 `crew_config.py` imports it at `:102`).
 
 ## Auto-clear
@@ -939,12 +940,13 @@ citations taken with `grep -n` there.
   binding or the sender's claim; `plugin/crew/hooks/scripts/auto-clear.sh:260` also prints it as a
   `systemMessage` (the `auto-clear.ps1` flavour that read `wrapUp` natively was deleted in L-0867).
 - DERIVED: context-watch sends `wrapup_message` (`crew_autocycle.py:510`) instead of the one
-  stock warning when armed (`plugin/crew/hooks/scripts/context-watch.sh:552-555`; the `autoWrapUp` switch
-  is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the shell has a single text left; the
+  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:318-321`; the `autoWrapUp` switch
+  is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the watcher has a single text left; the
   `context-watch.ps1` flavour was deleted in L-0867), and in the marker branch escalates a failed
-  check once through `.crew/.wrapup-escalated-<key>` (`context-watch.sh:70`, check at `:523-524`);
+  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:255`, check at `:302-305`);
   the CLI verbs are `_wrapup_cli` (`crew_autocycle.py:1339`).
-  SessionStart removes the claim (`plugin/crew/hooks/scripts/handoff-read.sh:20`; `handoff-read.ps1` deleted in L-0867).
+  SessionStart removes the claim (`plugin/crew/hooks/scripts/crew_handoff_read.py:103` `reset`, and the same reset at
+  `plugin/crew/hooks/scripts/handoff-read.sh:24` when no python runs, CLDDEV-335).
 - DERIVED: `/crew:handoff --wrap-up` (`plugin/crew/commands/handoff.md:39`) is the one wrap-up
   procedure; `/crew:autopilot`'s context-watch step names it (`plugin/crew/commands/autopilot.md:106`).
 - JUDGEMENT: the only enforcement is the clear. Crew checks the commit and the handoff's fields,
@@ -972,13 +974,14 @@ hook. `crew_context.py`'s SessionStart branch calls it through
 staleness VERDICT on rather than whether the archive move succeeded, and a
 rule that raises as stale; `resume_line` (`:800`) renders the one injected
 line. Nothing starts on its own - the command is named, never sent as
-`initialUserMessage`. On `PreCompact` both `handoff-write` flavours call its
-`precompact` CLI (since L-0867 only `handoff-write.sh` remains; `handoff-write.ps1` was deleted) (`write_precompact_record`,
-`plugin/crew/hooks/scripts/crew_resume.py:655`); `decide` trusts a `manual`
+`initialUserMessage`. On `PreCompact` `crew_handoff_write.py` (`record`, CLDDEV-335) calls
+`write_precompact_record` directly; with no python the shell route writes no record (`write_precompact_record`,
+`plugin/crew/hooks/scripts/crew_resume.py:676`); `decide` trusts a `manual`
 record for 600 s and never one it could not have replaced
 (`_compact_was_manual`, `:742`). A record a later PreCompact could neither remove nor empty
 is MARKED, not predicted: `precompact-<key>.stuck` (`stuck_path` `:651`, `_mark_stuck` `:659`;
-the shell hook writes the same marker, `plugin/crew/hooks/scripts/handoff-write.sh:64-65`), and a compact is not manual while that
+`crew_handoff_write.drop_previous_record` and the shell route write the same marker,
+`plugin/crew/hooks/scripts/handoff-write.sh:49-50`), and a compact is not manual while that
 marker exists or cannot be stat'ed; `crew_context.prune_precompact` ages it out with the records.
 
 A handoff resumes only in the session that wrote it (T-0042). On an armed machine every
@@ -2100,11 +2103,11 @@ was discarded before the next call regardless.
   exception.** Grepping every `.sh` under `plugin/crew/hooks/scripts/` for
   `crew_py_strict` (excluding its own definition in `_common.sh`, and counting only call sites
   that run it, `$(crew_py_strict)`) finds it in **11** scripts (12 at bdde58724; `notify.sh` left with CLDDEV-335): `handoff-write.sh` (as
-  `CLAIM_PY`), `context-watch.sh`, `approval-hook.sh`, `crew-context.sh`, `cloud-guard.sh`, `env-guard.sh`,
+  `HANDOFF_PY`), `context-watch.sh`, `approval-hook.sh`, `crew-context.sh`, `cloud-guard.sh`, `env-guard.sh`,
   `platform-sync.sh`, `scope-guard.sh`, `auto-clear.sh`, `verify-gate.sh`
   (two call sites, `PY` at `:1322` and `SHIM_PY` at `:2262`), and
   `completion-audit.sh:71`; `role-write-guard.sh` keeps its own private copy. **Three scripts still call plain
-  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:14` and `handoff-write.sh:103` (`handoff-read.sh` calls neither now), plus
+  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:14` and `handoff-read.sh:8` (`handoff-write.sh:11` falls back to it after the strict one), plus
   four more plain call sites *within* `verify-gate.sh` itself
   (`PRICE_PY` at `:37`, `REPORT_PY` at `:793`, `FP_PY` at `:919`,
   `SCOPE_PY` at `:1260`) that degrade to a no-op or a narrower error rather
@@ -3083,30 +3086,36 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose in this section is as of the commit it names, not re-read at `bdde58724`; only its `name` plus line citations were re-resolved by symbol against the `bdde58724` tree, and a line cited with no name beside it was not.
 
 - **DERIVED** at `f23170fe9`, re-derived after review rounds 1, 2 and 3: `plugin/crew/hooks/scripts/crew_kimi_agent.py`
-  runs one crew role on the Kimi Code CLI. `route` (`:214`) refuses an unreadable config layer
-  (`_config_problem`, `:194`, which `lstat`s first so an unsearchable parent is not "absent") or a provider problem (`crew_config.provider_problems`) with exit 2, then
+  runs one crew role on the Kimi Code CLI. `route` (`:219`) refuses an unreadable config layer
+  (`_config_problem`, `:199`, which `lstat`s first so an unsearchable parent is not "absent") or a provider problem (`crew_config.provider_problems`) with exit 2, then
   resolves `dev.roles.<role>` (`qa.roles.review` for `reviewer`) through `crew_state.resolve_role` without
   authors; anything but `kimi` is `not-routed` before any author check. For the reviewing roles
-  (`REVIEWING`, `:106`) an `author_families` source of `unknown` is `author-unknown`; otherwise the author set
-  is `--authors` (normalised by `crew_state.family`; anything outside `KNOWN_FAMILIES`, `:80`, is exit 2) united with
+  (`REVIEWING`, `:111`) an `author_families` source of `unknown` is `author-unknown`; otherwise the author set
+  is `--authors` (normalised by `crew_state.family`; anything outside `KNOWN_FAMILIES`, `:85`, is exit 2) united with
   `crew_state.author_families`, and an empty set is `author-unknown`. `--diff-base` appends
-  `review_patch.compute`'s bundle (`diff_bundle`, `:175`, the base held to a strict ref charset first). `run` fingerprints the tree
+  `review_patch.compute`'s bundle (`diff_bundle`, `:180`, the base held to a strict ref charset first). `run` fingerprints the tree
   (`review_run.tree_fingerprint`; a failure here is `KIMI TREE UNKNOWN`, exit 8), probes (`kimi_probe.probe`
   with `review_run._probe_runner`), fingerprints again, launches with `kimi_probe.read_only_flags` carrying
-  the role's `ROLE_TOOLS` (`:91`, never Bash), stops survivors and, on every exit after the probe (a failed probe included), waits `SETTLE_S` and fingerprints again (`_settled_problem`, `:253`)
-  and judges with `review_run.reviewer_changes` (`_tree_problem`, `:269`). A scratch or agent-file write
+  the role's `ROLE_TOOLS` (`:96`, never Bash), stops survivors and, on every exit after the probe (a failed probe included), waits `SETTLE_S` and fingerprints again (`_settled_problem`, `:258`)
+  and judges with `review_run.reviewer_changes` (`_tree_problem`, `:274`). A scratch or agent-file write
   that fails, or a scratch directory that cannot be removed, is `KIMI UNAVAILABLE: failed`. Exit 0 `KIMI OK`, 3 `KIMI UNAVAILABLE: <state>`, 8 `KIMI CHANGED
-  THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:116`). The Kimi
-  prompt is the agent file's text after `MARKER` (`:84`, `role_instructions`, `:135`) plus the task, capped
-  at `TASK_CAP` (`:69`); stdin is read to `STDIN_LIMIT` bytes.
+  THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:121`). The Kimi
+  prompt is the agent file's text after `MARKER` (`:89`, `role_instructions`, `:140`) plus the task, capped
+  at `TASK_CAP` (`:74`); stdin is read to `STDIN_LIMIT` bytes.
+- **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
+  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py:73`); `explorer` and `researcher`
+  with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
+  (`plugin/crew/hooks/scripts/kimi_probe.py:742`) must find the asked-for alias and model in the run's session
+  log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client
+  requested, not what the server used, so a server-side substitution cannot be detected.
 - **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:218`) takes
   `tools`, `disallowed`, `name`, `filename`, `description` and `body`; its defaults are the review
   round's file byte for byte, the `tools:` line kept literal for `sabotage_kimi.py`'s anchor.
   `read_only_flags` (`:254`) passes them through.
-- **DERIVED**: `crew_state.REVIEWING_DEV_ROLES` (`plugin/crew/hooks/scripts/crew_state.py:1080`) is
+- **DERIVED**: `crew_state.REVIEWING_DEV_ROLES` (`plugin/crew/hooks/scripts/crew_state.py:1183`) is
   `("security",)`; `resolve_role` applies its family guard to every `qa` role and to those `dev`
   roles (`:1653`, the guard's `if` line kept literal for `sabotage.py`'s anchor). `DEV_ROLE_KINDS`
-  (`:1197`) lists `explorer` and `researcher`, and
+  (`:1182`) lists `explorer` and `researcher`, and
   `crew_config.model_report` passes the author families to the reviewing `dev` rows.
 - **DERIVED**: `plugin/crew/agents/explorer.md`, `researcher.md` and `security.md` open with the
   dispatch section and carry the marker once; `explorer` and `researcher` hold `Bash` for it.
@@ -5920,7 +5929,7 @@ to that branch's content commits. This section does not move the file's `anchor:
 - **DERIVED.** Each `.sh` hook calls `crew_repo_config_dir .` after its `cd` and reads
   `$CREW_CFG_DIR/config.json`: `plugin/crew/hooks/scripts/notify.sh`,
   `plugin/crew/hooks/scripts/handoff-read.sh`, `plugin/crew/hooks/scripts/handoff-write.sh`,
-  `plugin/crew/hooks/scripts/context-watch.sh:180` (after the `.crew/` directory gate, which
+  `plugin/crew/hooks/scripts/context-watch.sh:200` (after the `.crew/` directory gate, which
   stays). Python is handed the path as an argument; context-watch's no-python awk pass reads the
   same file.
 - **DERIVED.** The `.ps1` copies of `Get-CrewRepoConfigDir` in `notify.ps1`, `handoff-read.ps1`,
@@ -5931,13 +5940,13 @@ to that branch's content commits. This section does not move the file's `anchor:
   does (T-0051), and its dedupe state is written to `<git-common-dir>/crew/notify`, shared by every
   worktree, not kept in the lane.
 - **DERIVED.** handoff-write keeps the literal own-or-unknown gate in its non-`main` branch
-  (`plugin/crew/hooks/scripts/handoff-write.sh:20-24`): there the resolved directory is the own
+  (`plugin/crew/hooks/scripts/handoff-write.sh:28-32`, and `crew_handoff_write.config_file`): there the resolved directory is the own
   `.crew/`, and `plugin/crew/tests/sabotage_resume.py` (a harness path) anchors on that text.
   The `.ps1` flavour's Int64/BigInteger `keepTranscripts` handling went with `handoff-write.ps1`
   (L-0867); at bdde58724 `handoff-write.sh` no longer reads a `keepTranscripts` config value at all (the key is one of the
   L-0725 dropped keys, `crew_dropped.py:55`, its constant `crew_state.CONTEXT_KEEP_TRANSCRIPTS`).
 - **DERIVED.** context-watch's messages name the file in force: `CFG_SHOWN`
-  (`plugin/crew/hooks/scripts/context-watch.sh:182`) is `.crew/config.json` for an own file and
+  (`plugin/crew/hooks/scripts/context-watch.sh:202`) is `.crew/config.json` for an own file and
   the main checkout's full path when inherited (the `$cfgShown` in `context-watch.ps1` was deleted
   in L-0867).
 - **DERIVED.** `test_no_session_hook_names_the_own_config_path`
@@ -5945,8 +5954,8 @@ to that branch's content commits. This section does not move the file's `anchor:
   session-hook scripts naming `.crew/config.json` or `.crew/crew.json` beyond `OWN_PATH_ALLOWED` (`:732`).
 - **DERIVED, re-read at bdde58724: the review-round-1 text this bullet carried is superseded.** The handoff path is no
   longer configurable: `crew_handoff_path` and the inherited-absolute-or-`..` handling are gone from `_common.sh`, and
-  the hooks use the fixed `.work/HANDOFF.md` (`crew_state.CONTEXT_HANDOFF_PATH`; `plugin/crew/hooks/scripts/context-watch.sh:263-264`
-  `HANDOFF_NOTE`, `plugin/crew/hooks/scripts/handoff-write.sh:94` `HANDOFF`). The `.ps1` `Get-CrewHandoffPath` copies went
+  the hooks use the fixed `.work/HANDOFF.md` (`crew_state.CONTEXT_HANDOFF_PATH`; `plugin/crew/hooks/scripts/context-watch.sh:284`
+  `HANDOFF_NOTE`, `plugin/crew/hooks/scripts/handoff-write.sh:66` and `crew_handoff_write.py:32` `HANDOFF`). The `.ps1` `Get-CrewHandoffPath` copies went
   with their files in L-0867. Held by `plugin/crew/tests/test_worktree_config_shell.py:687`
   (`test_handoff_path_is_constant`) and `:703` (`test_context_watch_names_the_fixed_handoff_path`).
 - **JUDGEMENT.** Still own-file only: the harness readers `verify-gate.*`, `scope-guard.*`,
@@ -6015,7 +6024,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   dispatch through `EXTRA_ACTIONS` in `plugin/crew/hooks/scripts/crew_autopilot.py`.
   `crew_autopilot_backlog.goal_run` marks `running`/`stopped`/`done` itself (`_marked`).
 - DERIVED. The PreCompact skeleton asks it and takes only an exact goal line:
-  `plugin/crew/hooks/scripts/handoff-write.sh:110-113` (the `handoff-write.ps1` flavour was deleted in L-0867).
+  `plugin/crew/hooks/scripts/crew_handoff_write.py:162` (`goal_line`, CLDDEV-335; the shell route adds no goal line).
 - JUDGEMENT. The function lives outside `crew_autopilot.py` (the spec names it
   `crew_autopilot.handoff_resume`) because that module sits at pylint's 3400-line limit.
 

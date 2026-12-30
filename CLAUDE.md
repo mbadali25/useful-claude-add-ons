@@ -44,7 +44,7 @@ CI also fails a stale built guide's HTML or configuration reference (`build.py -
 
 **Every version a branch sets gets a CHANGELOG.md line.** Owner rule, 2026-11-09. A plugin or skill
 `version` bump, a re-bump after main moved included, needs a `###` entry naming `<name> <version>`, or
-under `## [Unreleased]` before its first `###`: `- <name> <version>: re-bump only - <why>`. Entries stay
+anywhere under `## [Unreleased]`: `- <name> <version>: re-bump only - <why>`. Entries stay
 under `[Unreleased]`; none is moved into a dated heading. `scripts/check-changelog.py` (CI, gate-runner)
 checks only versions the branch newly sets, so history is never backfilled. It does not check that the
 entry is true, or that the version was bumped at all (`check-marketplace.py` owns that).
@@ -199,7 +199,7 @@ Measured on the Ubuntu 26.04 host, 2026-10-12 - what each rule needs is in `.cre
 - **PowerShell**: the `powershell` snap works on 26.04 as root. A bare `pwsh` that aborts at startup
   with `FileLoadException: The given assembly name was invalid` is a corrupt
   `~/.cache/powershell/StartupProfileData-NonInteractive`, not a broken install: delete that file,
-  do not reinstall. `scripts/pwsh-isolated.sh` gives each run a private cache, so the repo's gates
+  do not reinstall. `scripts/pwsh_isolated.py` gives each run a private cache, so the repo's gates
   stay green while it is corrupt and only a bare `pwsh` (a hook, a shell) shows it. The snap cannot
   start as `nobody`, so the one `plugin-evals-runner` case that drops privileges stays NOT RUN.
 

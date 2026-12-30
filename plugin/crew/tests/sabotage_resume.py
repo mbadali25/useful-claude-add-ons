@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 import sabotage_bound
+import sabotage_ported
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(CREW, "hooks", "scripts")
@@ -89,11 +90,9 @@ RESUME_MUTATIONS = (
      '                                                            "initialUserMessage": text,\n'
      '                                                            "additionalContext": text}}) + "\\n")\n',
      _H + "test_never_emits_initial_user_message"),
-    ("handoff-write.sh stops writing the PreCompact record", WRITE_SH,
-     '  printf \'%s\' "$INPUT" | "$CLAIM_PY" "$(dirname "${BASH_SOURCE[0]}")/crew_resume.py" '
-     "precompact --root . >/dev/null 2>&1\n",
-     "  :\n",
-     _H + "test_precompact_manual_compact_may_run"),
+    # The record write and the crew.json-only gate move to python with the
+    # handoff-write port (CLDDEV-335); sabotage_ported picks by its presence.
+    *sabotage_ported.WRITE_RECORD.entries(),
     # --- review round 1 ----------------------------------------------------
     # BLOCK: the reviewer's own mutation. An extra line on every UNARMED
     # /clear must fail the whole-output comparison with base 768a747a.
@@ -176,10 +175,7 @@ RESUME_MUTATIONS = (
      "        prune_claims(root)\n        prune_precompact(root)\n",
      "        prune_claims(root)\n",
      _H + "test_session_start_prunes_precompact_records_older_than_a_day"),
-    ("handoff-write.sh exits in a crew.json-only repo again", WRITE_SH,
-     "[ -f .crew/config.json ] || [ -f .crew/crew.json ] || exit 0\n",
-     "[ -f .crew/config.json ] || exit 0\n",
-     _H + "test_a_crew_json_only_repo_still_records_a_manual_compact[sh]"),
+    *sabotage_ported.WRITE_GATE.entries(),
     ("the CLI decide skips the staleness rule", RESUME,
      "                         stale=_is_stale(root, cfg, rel, text))\n",
      "                         stale=False)\n",

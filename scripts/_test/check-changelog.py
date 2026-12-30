@@ -240,10 +240,32 @@ def cases(module):
     def _(tmp):
         bump(tmp, "1.3.1", log(ledger="- crew 1.3.1: re-bump only\n"))
 
-    @case("FAIL a re-bump line below an entry heading is not in the block", 1, "crew 1.3.1")
+    rebump = "- crew 1.3.1: re-bump only - 1.3.2 carries the change\n"
+
+    # CLDDEV-399: git merges another lane's entry above a lane's re-number line.
+    @case("PASS a re-bump line a merge left under a later entry in Unreleased", 0)
     def _(tmp):
-        bump(tmp, "1.3.1", log().replace(
-            OLD, OLD + "\n- crew 1.3.1: re-bump only - buried in an old entry\n"))
+        bump(tmp, "1.3.1", log(entries="### Fixed - other 1.0.0: x\n\n- s\n\n" + rebump + "\n"))
+
+    @case("PASS a re-bump line at the very end of Unreleased", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log() + "\n" + rebump)
+
+    @case("FAIL a re-bump line below an entry in a released section", 1, "crew 1.3.1")
+    def _(tmp):
+        bump(tmp, "1.3.1", log() + "\n## [1.0.0]\n\n### Fixed - other 0.9.0: x\n\n" + rebump)
+
+    @case("PASS a re-bump line in the top block of a released section", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log() + "\n## [1.0.0]\n\n" + rebump)
+
+    @case("FAIL a re-bump line outside any release section", 1, "crew 1.3.1")
+    def _(tmp):
+        bump(tmp, "1.3.1", log() + "\n## Notes\n\n" + rebump)
+
+    @case("FAIL a fenced re-bump line under an entry in Unreleased", 1, "crew 1.3.1")
+    def _(tmp):
+        bump(tmp, "1.3.1", log() + "\n```\n" + rebump + "```\n")
 
     @case("FAIL a mention in a bullet is not an entry", 1, "crew 1.3.1")
     def _(tmp):

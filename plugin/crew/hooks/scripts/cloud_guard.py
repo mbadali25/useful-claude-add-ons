@@ -129,6 +129,7 @@ import os
 import re
 import stat
 import sys
+import threading
 import time
 
 import crew_arith
@@ -139,10 +140,14 @@ import crew_preprod
 import crew_psreread
 import crew_selflimit
 import crew_state
+from crew_awk import LATE as _AWK_LATE, MAX_SPELLED as _AWK_SPELLED, awk_executes, awk_late, may_run as awk_may_run
 from crew_guards import _head_name as _guards_head_name
+from crew_guards import _glob_names
+from crew_guards import _AWK_NAMES_RE
 from crew_guards import InterpreterReason, command_trigger, first_non_literal, \
     ps_trigger, tf_skip_options as _tf_skip_options, WRAPPER_TABLES, option_words, \
     wrapper_rest, tg_other_op, ps_head_slot, tg_exec_rest, sed_executes
+from crew_lookup_feed import fed_lookup
 from crew_dispatch import DEPLOY_RULE, ENV_NONPROD, ENV_PROD, ENV_UNKNOWN, ENV_UNLISTED, dispatch_answer, \
     dispatch_gate, dispatch_text, fed_dispatch, judge_dispatch
 
@@ -1458,15 +1463,20 @@ def _unwrap(words, env, fed=None, ctx=None):
     """
     words = list(words)
     while words:
-        match = _ASSIGN_RE.match(words[0])
-        if match and len(words) > 1:
-            env[match.group(1)] = match.group(2)
-            words = words[1:]
+        # A run of assignments and reserved words is cut off in one step: one copy each took time in the
+        # square of the line (CLDDEV-398).
+        lead, size = 0, len(words)
+        while lead < size:
+            match = _ASSIGN_RE.match(words[lead])
+            if match and lead + 1 < size:
+                env[match.group(1)] = match.group(2)
+            elif words[lead] not in _BASH_RESERVED:
+                break
+            lead += 1
+        if lead:
+            words = words[lead:]
             continue
         head = _head_name(words[0])
-        if words[0] in _BASH_RESERVED:
-            words = words[1:]
-            continue
         if head == "env":
             opts, rest = _getopt(words[1:], _ENV_SHORT, _ENV_LONG,
                                  stop=("S", "split-string"))
@@ -1488,11 +1498,14 @@ def _unwrap(words, env, fed=None, ctx=None):
             if rest and rest[0] == "-":
                 _clear_env(env)
                 rest = rest[1:]
-            while rest and _ASSIGN_RE.match(rest[0]):
-                match = _ASSIGN_RE.match(rest[0])
+            lead = 0
+            while lead < len(rest):
+                match = _ASSIGN_RE.match(rest[lead])
+                if not match:
+                    break
                 env[match.group(1)] = match.group(2)
-                rest = rest[1:]
-            words = rest
+                lead += 1
+            words = rest[lead:]
             continue
         if head == "sudo":
             opts, rest = _getopt(words[1:], _SUDO_SHORT, _SUDO_LONG)
@@ -2390,17 +2403,21 @@ _FIND_RUNS = frozenset(("-exec", "-execdir", "-ok", "-okdir"))
 # than the line. Past a cap the line is refused; the rest of it is still judged.
 _SED_CHARS = 200_000
 _SED_COMMAND_CHARS = 16_384
-_SED_LEFT = {"chars": _SED_CHARS, "commands": _SED_COMMAND_CHARS}
+# Reading and judging what awk runs also has this long on one line, well under
+# the hook's 30 seconds; past it the line is refused.
+_AWK_SECONDS = 8.0
+_SED_LEFT = {"chars": _SED_CHARS, "commands": _SED_COMMAND_CHARS, "spelled": _AWK_SPELLED,
+             "seconds": _AWK_SECONDS, "deadline": None}
 
 
-def _find_seds(args):
-    """The words of each sed that `find`'s arguments start with `-exec` and the
+def _find_seds(args, is_tool=_SEDS.__contains__):
+    """The words of each sed (or other `is_tool` program) that `find`'s arguments start with `-exec` and the
     like, up to `;`, `+` or the next one; one pass over `args`."""
     found, words = [], None
     index, size = 0, len(args)
     while index < size:
         word = args[index]
-        if word in _FIND_RUNS and index + 1 < size and _head_name(args[index + 1]) in _SEDS:
+        if word in _FIND_RUNS and index + 1 < size and is_tool(_head_name(args[index + 1])):
             words = []
             found.append(words)
             index += 2
@@ -2413,8 +2430,8 @@ def _find_seds(args):
     return found
 
 
-def _sed_too_long(text):
-    return Finding(UNREADABLE_RULE, text, "sed is handed more text than crew reads on one line",
+def _sed_too_long(text, tool="sed"):
+    return Finding(UNREADABLE_RULE, text, f"{tool} is handed more text than crew reads on one line",
                    None, True, None)
 
 
@@ -2426,11 +2443,39 @@ def _sed_findings(args, text, env, depth, ctx, seq):
     if _SED_LEFT["chars"] < 0:
         return [_sed_too_long(text)]
     commands, opaque = sed_executes(args)
+    return _told_to_run("sed", commands, opaque, text, env, depth, ctx, seq)
+
+
+def _awk_findings(args, stdin, text, env, depth, ctx, seq):
+    """`_sed_findings` for what awk is told to run (`crew_awk`); its words
+    count against the same caps."""
+    if not awk_may_run(args):
+        return []
+    _SED_LEFT["chars"] -= sum(len(word) + 1 for word in args) + len(stdin or "")
+    if _SED_LEFT["chars"] < 0:  # the cap the two share
+        return [_sed_too_long(text, "awk")]
+    # An awk that awk starts keeps the outer one's deadline, so nesting adds no time.
+    outer = _SED_LEFT["deadline"]
+    deadline = _SED_LEFT["deadline"] = outer or time.monotonic() + _SED_LEFT["seconds"]
+    try:
+        commands, opaque = awk_executes(args, stdin, _SED_LEFT)
+        return _told_to_run("awk", commands, opaque, text, env, depth, ctx, seq, deadline)
+    finally:
+        _SED_LEFT["deadline"] = outer
+        if outer is None:
+            _SED_LEFT["seconds"] = max(0.0, deadline - time.monotonic())
+
+
+def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq, deadline=None):
     out = []
     for command in commands:
+        if deadline is not None and awk_late(deadline):
+            out.append(Finding(UNREADABLE_RULE, text, f"{tool} runs text crew cannot read: {_AWK_LATE}",
+                               None, True, None))
+            break
         _SED_LEFT["commands"] -= len(command) + 1
         if _SED_LEFT["commands"] < 0:
-            out.append(_sed_too_long(text))
+            out.append(_sed_too_long(text, tool))
             break
         # `scan` runs the literal gate only at the top, so it is asked here.
         gated = _literal_gate("bash", command)
@@ -2438,8 +2483,295 @@ def _sed_findings(args, text, env, depth, ctx, seq):
             out.append(gated)
         out.extend(scan("bash", command, env, depth + 1, ctx, seq))
     if opaque is not None:
-        out.append(Finding(UNREADABLE_RULE, text, f"sed runs text crew cannot read: {opaque}",
+        out.append(Finding(UNREADABLE_RULE, text, f"{tool} runs text crew cannot read: {opaque}",
                            None, True, None))
+    return out
+
+
+def _find_args(head, args):
+    """What `find` (`gfind`, `busybox find`) was given, or None for another program."""
+    if head == "busybox" and args:
+        head, args = _head_name(args[0]), args[1:]
+    return args if head in ("find", "gfind") else None
+
+
+def _find_commands(args):
+    """`(moves, words)` for each command `find` is told to run: the words after
+    `-exec` and the like, up to `;`, a `+` that follows `{}`, or the next one.
+    `moves` is True when it runs in the found file's folder. One pass."""
+    words, moves = None, False
+    for word in args:
+        if word in _FIND_RUNS:
+            if words:
+                yield moves, words
+            words, moves = [], word.endswith("dir")
+        elif words is not None:
+            if word == ";" or (word == "+" and words and words[-1] == "{}"):
+                if words:
+                    yield moves, words
+                words = None
+            else:
+                words.append(word)
+    if words:
+        yield moves, words
+
+
+# The options `az` takes between any two words of a command; the valued ones take the next word.
+_AZ_SWITCHES = ("--debug", "--verbose", "--only-show-errors")
+_AZ_VALUED = ("--output", "--query", "--subscription")
+
+
+def _abbreviates(word, options):
+    return len(word) > 3 and any(option.startswith(word) for option in options)
+
+
+def _operation_words(cloud, args):
+    """The words of `aws` or `az` that name the operation, in one pass: each CLI's options that may stand
+    among them are stepped over, abbreviated ones too. `az`'s end at the first option of the command's own."""
+    valued = _AWS_VALUE_OPTS | {"--cli-error-format"} if cloud == "aws" else _AZ_VALUED
+    words, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif not arg.startswith("-"):
+            words.append(arg)
+            if cloud == "aws" and len(words) == 2:
+                break
+        elif arg == "-o" and cloud == "az" or _abbreviates(arg, valued):
+            skip = True
+        elif cloud == "az" and not (_abbreviates(arg, _AZ_SWITCHES) or arg.startswith("-o")
+                                    or "=" in arg and _abbreviates(arg.partition("=")[0], _AZ_VALUED)):
+            break
+    return words
+
+
+# What `{}` is called in PowerShell text, where braces are a script block and would be read away.
+_FOUND = "crew-found-file"
+
+
+def _filled_by_find(finding, argv, taken=None):
+    """`finding`, made destructive when its `aws` or `az` operation is written as `{}`, which `find` and `fd`
+    fill with a file name. `argv` is what they run; a command read out of its script text has its own words.
+    `taken` (`_found_names`): which of that script's variables a found file reaches."""
+    if finding.cloud not in ("aws", "az") or finding.destructive:
+        return finding
+    words = argv if finding.text == " ".join(argv) else finding.text.split()
+    if not any("{}" in word or _FOUND in word or taken is not None and _reads_found(word, finding.text, taken)
+               for word in _operation_words(finding.cloud, words[1:])):
+        return finding
+    text = finding.text.replace(_FOUND, "{}")
+    return finding._replace(rule="cloudDestructive", destructive=True,
+                            what=f"{text} (run on found files, one of which fills in the operation, "
+                                 "so it is not known)")
+
+
+# A variable a script reads (`$1`, `${OP:-`, `$@`), and what gives one a value.
+_REF_RE = re.compile(r"\$\{?[#!]?([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])")
+_SH_ASSIGN_RE = re.compile(r"""(?<![\w$-])([A-Za-z_]\w*)\+?=((?:\$\((?:[^()]|\([^()]*\))*\)"""
+                           r"""|"(?:[^"\\]|\\.)*"|'[^']*'|`[^`]*`|[^\s;&|()"'`$]|\$(?!\())*)""")
+_SH_FOR_RE = re.compile(r"\bfor\s+([A-Za-z_]\w*)(?:\s+in\b([^;\n]*))?")
+_SH_READ_RE = re.compile(r"\b(?:read|mapfile|readarray|getopts)\b([^;\n|&<]*)")
+_SH_RENUMBERS_RE = re.compile(r"(?<![\w-])(?:shift|set)(?![\w-])")
+_PS_ASSIGN_RE = re.compile(r"\$([A-Za-z_]\w*)\s*\+?=([^;\n]*)")
+_PS_FOR_RE = re.compile(r"\bforeach\s*\(\s*\$(\w+)\s+in\b([^)\n]*)", re.IGNORECASE)
+
+
+def _found_names(argv):
+    """For `argv`, a shell or PowerShell running script text that a found file reaches: a test of whether a
+    variable's name may hold one. None for anything else."""
+    head, args = _head_name(argv[0]), argv[1:]
+    if head == "busybox" and args:
+        head, args = _head_name(args[0]), args[1:]
+    if head in _SHELLS:
+        has_c, positional = _shell_args(args)
+        if not has_c or not positional:
+            return None
+        script, words = positional[0], positional[1:]
+    elif head in _PWSH:
+        script, words = " ".join(args), args
+    else:
+        return None
+    first = next((i for i, word in enumerate(words) if "{}" in word or _FOUND in word), None)
+    if first is None and "{}" not in script and _FOUND not in script:
+        return None
+    pwsh = head in _PWSH
+    names, renumbered = set(), False
+    if pwsh:
+        names = {"args", "_", "psitem", "input"}
+    elif first is not None:
+        renumbered = bool(_SH_RENUMBERS_RE.search(script))
+        if first or len(words) > 1:  # `$0` alone is not among "$@"
+            names = {"@", "*"}
+
+    def taken(name):
+        if name.isdigit():
+            return renumbered or first is not None and (len(name) > 6 or int(name) >= first)
+        return (name.lower() if pwsh else name) in names
+
+    def reaches(value):
+        return "{}" in value or _FOUND in value or any(taken(ref) for ref in _REF_RE.findall(value))
+
+    given = [] if pwsh else [(m.start(), m.group(1).split(), True) for m in _SH_READ_RE.finditer(script)]
+    for found in (_PS_FOR_RE if pwsh else _SH_FOR_RE).finditer(script):
+        listed = found.group(2)
+        given.append((found.start(), [found.group(1)], "@" in names if listed is None else listed))
+    given += [(m.start(), [m.group(1)], m.group(2))
+              for m in (_PS_ASSIGN_RE if pwsh else _SH_ASSIGN_RE).finditer(script)]
+    for _at, targets, value in sorted(given, key=lambda item: item[0]):  # in the order they are written
+        if value is True or value and reaches(value):
+            names.update(target.lower() if pwsh else target for target in targets)
+    return taken
+
+
+def _reads_found(word, text, taken):
+    """Does `word` of the command `text` read a variable a found file reaches? A substitution the lexer split
+    over several words is read from where it opens."""
+    opens = "$(" if "$(" in word else "`" if "`" in word else None
+    probe = text[max(text.find(opens), 0):] if opens else word
+    return any(taken(name) for name in _REF_RE.findall(probe))
+
+
+_FD_HEADS = frozenset(("fd", "fdfind"))
+# `fd`'s one-letter options that take a value: the rest of the cluster is that value, `-tx` included.
+_FD_VALUED = frozenset("CcdEejoSt")
+_FD_PLACEHOLDERS_RE = re.compile(r"\{(?:/|//|\.|/\.)\}")
+
+
+# `az` verbs: a file name appended after one of these cannot become the operation.
+_AZ_VERBS = frozenset(("list", "show", "build", "validate", "lint", "decompile", "what-if", "upload"))
+
+
+def _az_verb_given(words):
+    """Does `words` run `az` with its verb already written?"""
+    at = next((i for i, word in enumerate(words) if _head_name(word) == "az"), None)
+    return at is not None and any(word in _AZ_VERBS for word in _operation_words("az", words[at + 1:]))
+
+
+def _fd_commands(args):
+    """`(False, words)` for each command `fd` is told to run: the words after `-x`, `-X` and the long
+    forms, up to `;`. Its placeholders are written `{}`, and where it has none `fd` appends the file. One pass."""
+    found, words = [], None
+    for word in args:
+        if words is not None:
+            if word == ";":
+                words = None
+            else:
+                words.append(word)
+            continue
+        if word == "--":
+            break
+        attached = None
+        if word in ("--exec", "--exec-batch"):
+            attached = ""
+        elif word.startswith(("--exec=", "--exec-batch=")):
+            attached = word.partition("=")[2]
+        elif word.startswith("-") and not word.startswith("--"):
+            for pos in range(1, len(word)):
+                if word[pos] in "xX":
+                    attached = word[pos + 1:]
+                    attached = attached[1:] if attached.startswith("=") else attached
+                    break
+                if word[pos] in _FD_VALUED:
+                    break
+        if attached is not None:
+            words = [attached] if attached else []
+            found.append(words)
+    for words in found:
+        if not words:
+            continue
+        words = [_FD_PLACEHOLDERS_RE.sub("{}", word) for word in words]
+        if not any("{}" in word for word in words) and words[-1] not in ("list", "show") \
+                and not _az_verb_given(words):
+            words.append("{}")
+        yield False, words
+
+
+# The programs the guard judges by name, for a `find` or `fd` that runs what it found as the program.
+_JUDGED_NAMES = tuple(sorted(SQL_CLIENTS | _TF_HEADS | {"aws", "az", "git", "gh", "ssh", "scp", "sftp", "plink"}))
+_NAME_TESTS = frozenset(("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"))
+
+
+def _found_programs(head, args):
+    """`{name: literal}` for the judged programs the files `find` or `fd` look for may be: a name test or a
+    start point of `find`, a plain word of `fd`. `literal` is False when only a glob matched the name."""
+    if head in _FD_HEADS:
+        patterns = [arg.strip("^$") for arg in args if not arg.startswith("-")]
+    else:
+        start = next((i for i, arg in enumerate(args) if arg.startswith(("-", "(", "!"))), len(args))
+        patterns = args[:start] + [args[i + 1] for i in range(len(args) - 1) if args[i] in _NAME_TESTS]
+    found = {}
+    for pattern in set(patterns):
+        base = pattern.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if not any(char.isalnum() for char in base):
+            continue
+        literal = not any(char in base for char in "*?[")
+        for name in _JUDGED_NAMES:
+            if literal and _head_name(base) == name or not literal and _glob_names(name, base):
+                found[name] = found.get(name, False) or literal
+    return found
+
+
+def _stdin_reader(argv):
+    """A name for the kind of shell or SQL client that would read the line's stdin, or None for any other
+    program. One reading of a kind judges the text for every other of that kind."""
+    head, args = _head_name(argv[0]), argv[1:]
+    if head == "busybox" and args:
+        head, args = _head_name(args[0]), args[1:]
+    if head in _SHELLS:
+        has_c, positional = _shell_args(args)
+        return None if has_c or positional else "shell"
+    if head in _PWSH:
+        return "pwsh" if _pwsh_payload(args) in (None, "-") else None
+    return head if head in SQL_CLIENTS else None
+
+
+def _find_findings(head, args, stdin, env, shell, depth, ctx, seq):
+    """What `find` or `fd` (`head`) is told to run, each command judged as one typed on the line.
+    `sed` and `awk` that `find` names outright are `_find_seds`' to read."""
+    out, seen, read = [], set(), set()
+    fd = head in _FD_HEADS
+    if fd:  # `fd -x fd -x ...` is one command inside another, which only this bounds
+        if depth >= MAX_DEPTH:
+            return [Finding(UNREADABLE_RULE, "fd", f"fd runs fd more than {MAX_DEPTH} deep, so the innermost "
+                                                   "command was never read", None, True, None)]
+        depth += 1
+    programs = None
+    for moves, words in (_fd_commands if fd else _find_commands)(args):
+        _tick()
+        name = _head_name(words[0])
+        key = (moves, *words)
+        if key in seen or not fd and (name in _SEDS or _AWK_NAMES_RE.match(name)):
+            continue
+        seen.add(key)
+        local_env, fed = dict(env), []
+        argv = _unwrap(words, local_env, fed, ctx)
+        if not argv:
+            continue
+        # Each shell reads the script on stdin, since its environment may differ; `scan`'s read budget bounds
+        # that. SQL reads the same in every client, and is not under the budget, so one client reads it.
+        kind = _stdin_reader(argv)
+        once = kind if kind in SQL_CLIENTS else None
+        if _head_name(argv[0]) in _PWSH:
+            argv = [word.replace("{}", _FOUND) for word in argv]
+        ran = [(argv, True)]
+        if argv[0] == "{}":  # the found file is the program
+            programs = _found_programs(head, args) if programs is None else programs
+            ran += [([program, *argv[1:]], literal) for program, literal in sorted(programs.items())]
+        found = []
+        for one, keep in ran:
+            judged = _classify(one, None if fed or once in read else stdin, local_env, shell, depth, ctx, seq,
+                               fed[-1] if fed else False)
+            found += [f for f in judged if keep or f.destructive]
+        if once and not fed:
+            read.add(once)
+        extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed else None
+        if extra is not None and not any(f.destructive for f in found):
+            found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
+        taken = _found_names(argv)
+        found = [_filled_by_find(f, argv, taken) for f in found]
+        if found and moves:
+            _moved(ctx)
+        out.extend(found)
     return out
 
 
@@ -2468,14 +2800,22 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     sed_args = args[1:] if head == "busybox" and args and _head_name(args[0]) in _SEDS else args
     if head in _SEDS or sed_args is not args:
         return _sed_findings(sed_args, text, env, depth, ctx, seq)
+    awk_args = args[1:] if head == "busybox" and args and _AWK_NAMES_RE.match(_head_name(args[0])) else args
+    if _AWK_NAMES_RE.match(head) or awk_args is not args:
+        return _awk_findings(awk_args, stdin, text, env, depth, ctx, seq)
     if head == "find":
         unread = False
-        for words in _find_seds(args):
-            for found in _sed_findings(words, text, env, depth, ctx, seq):
-                # One refusal says it for the whole `find`.
-                if found.rule != UNREADABLE_RULE or not unread:
-                    out.append(found)
-                unread = unread or found.rule == UNREADABLE_RULE
+        ran = [_sed_findings(words, text, env, depth, ctx, seq) for words in _find_seds(args)]
+        ran += [_awk_findings(words, None, text, env, depth, ctx, seq)
+                for words in _find_seds(args, _AWK_NAMES_RE.match)]
+        for found in (one for each in ran for one in each):
+            # One refusal says it for the whole `find`.
+            if found.rule != UNREADABLE_RULE or not unread:
+                out.append(found)
+            unread = unread or found.rule == UNREADABLE_RULE
+    find_args = args if head in _FD_HEADS else _find_args(head, args)
+    if find_args is not None:  # CLDDEV-396
+        out.extend(_find_findings(head, find_args, stdin, env, shell, depth, ctx, seq))
     if head in _SHELLS:
         # `-c`, and every cluster carrying it: `bash -lc`, `sh -ec`. With no
         # `-c` at all, a heredoc or pipe on stdin is the script.
@@ -3264,9 +3604,11 @@ def _literal_gate(shell, text):
         found = ps_trigger(_ps_normalise(text)[0], GATE_HELPERS)
     else:
         found = command_trigger(text, GATE_HELPERS)
-    if found is None:
-        return None
-    named, unseen = found
+    return None if found is None else _gate_finding(shell, text, *found)
+
+
+def _gate_finding(shell, text, named, unseen):
+    """The could-not-tell finding for what a gate reading found, or None."""
     word = None if isinstance(unseen, InterpreterReason) else first_non_literal(text, shell)
     if word is not None:
         shown = word if len(word) <= 40 else word[:37] + "..."
@@ -3394,7 +3736,8 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     unsure = []
     if depth == 0:
         _READING["left"] = READ_FACTOR * len(text) + READ_FLOOR
-        _SED_LEFT["chars"], _SED_LEFT["commands"] = _SED_CHARS, _SED_COMMAND_CHARS
+        _SED_LEFT.update(chars=_SED_CHARS, commands=_SED_COMMAND_CHARS, spelled=_AWK_SPELLED,
+                         seconds=_AWK_SECONDS, deadline=None)
     try:
         cmds, subs = _split(shell, text, depth, unsure)
     except _TooMuchToRead:
@@ -3492,6 +3835,11 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # identity row it replaces would only say the same thing twice.
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
         findings.extend(found)
+    if depth == 0 and shell == "bash" and gated is None:
+        # CLDDEV-395. Last, so what the lexer found is already in hand.
+        named = fed_lookup(text)
+        if named is not None:
+            findings.append(_gate_finding(shell, text, named, "a shell reads the path it looked up"))
     if depth == 0:  # the dispatch grammar, on the raw line (T-0009)
         _READING["left"] = float("inf")
         cnt = dispatch_gate(whole, shell, (ctx or {}).get("dispatch") or {},
@@ -3884,6 +4232,20 @@ def _log(root, row):
         pass
 
 
+# The most of one command `guard.log` repeats over that command's rows, in characters (CLDDEV-396: a line
+# of many commands has as many rows, and each held the whole line).
+LOG_COMMAND_CHARS = 1_000_000
+
+
+def _log_rows(root, now, rows, command):
+    """One row per finding. The first always holds the command; later ones while the budget lasts."""
+    left = LOG_COMMAND_CHARS
+    for number, (rule, policy, decision, target) in enumerate(rows):
+        left -= len(command)
+        shown = command if not number or left >= 0 else "(command in this call's first row)"
+        _log(root, (now, rule, policy, decision, target, shown))
+
+
 def _emit(decision, reason, message=""):
     """ONE JSON object on stdout, or nothing. `allow` and None both print no
     decision; `message` is a `systemMessage` the user sees, which carries no
@@ -4002,6 +4364,47 @@ def stands_down(tool_name, environ=None):
     return False
 
 
+# CLDDEV-398: judging has a deadline of its own, at which the command is refused with the guard's own
+# decision: inside the self-limit, the dispatcher's row timeout and the 30 s PreToolUse limit. It is a
+# thread timer, which runs between Python steps, so what reads command text must stay linear.
+DEADLINE_MARGIN_S, DEADLINE_FLOOR_S = 1.5, 0.5
+_CLOCK = {"started": None}  # set when run as a script: an in-process caller gets no exit timer
+_SAYING = threading.Lock()  # one decision is printed, by whoever takes this first
+
+
+def _seconds_left(started, now, epoch, environ):
+    """Seconds until the deadline: the self-limit less a margin from `started`, and no later than a second
+    before `CREW_GUARD_END` (ms since the epoch), when the dispatcher kills this child."""
+    left = crew_selflimit.limit_seconds(SELF_LIMIT_S, environ) - DEADLINE_MARGIN_S - (now - started)
+    try:
+        left = min(left, float(environ.get("CREW_GUARD_END")) / 1000.0 - epoch - 1.0)
+    except (TypeError, ValueError):
+        pass
+    return max(left, DEADLINE_FLOOR_S)
+
+
+def _refuse_late(root, mode):
+    if not _SAYING.acquire(blocking=False):  # pylint: disable=consider-using-with
+        return
+    try:
+        _log(root, (str(int(time.time())), UNREADABLE_RULE, mode, "deny", "deadline", "-"))
+        _emit("deny", "crew cloud guard: judging this command did not finish in time; refusing rather than "
+                      "letting it through unjudged. Split it into shorter commands.")
+        sys.stdout.flush()
+    finally:
+        os._exit(0)  # pylint: disable=protected-access
+
+
+def _arm_deadline(root, mode):
+    if _CLOCK["started"] is None:
+        return None
+    left = _seconds_left(_CLOCK["started"], time.monotonic(), time.time(), os.environ)
+    timer = threading.Timer(left, _refuse_late, (root, mode))
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 def main():
     data, command, problem = _read_input()
     if data is None:
@@ -4032,20 +4435,24 @@ def main():
         _emit("deny", f"crew cloud guard: {problem}; refusing rather than "
                       "letting a command through unjudged.")
         return 0
+    timer = _arm_deadline(root, mode)
     try:
         result = evaluate(root, data["tool_name"], command, data, mode)
     except Exception as exc:  # pylint: disable=broad-except
         # The guard IS on and could not finish. Refuse: a check that could not
         # run is not a check that passed.
+        _SAYING.acquire()  # pylint: disable=consider-using-with
         _log(root, (str(int(time.time())), "cloudGuard", mode, "deny",
                     f"internal-error:{type(exc).__name__}", command))
         _emit("deny", f"crew cloud guard: internal error "
                       f"({type(exc).__name__}) while judging this command; "
                       "refusing rather than letting it through unjudged.")
         return 0
+    _SAYING.acquire()  # pylint: disable=consider-using-with
+    if timer is not None:
+        timer.cancel()
     now = str(int(time.time()))
-    for rule, policy, decision, target in result["rows"]:
-        _log(root, (now, rule, policy, decision, target, command))
+    _log_rows(root, now, result["rows"], command)
     for line in result["audit"]:
         sys.stderr.write(f"{line}\n")  # beside the on-screen note and the guard.log row
     reason = result["reason"]
@@ -4060,4 +4467,5 @@ def main():
 if __name__ == "__main__":
     # only as a script: an in-process caller (a test) must not get an exit timer
     crew_selflimit.arm(SELF_LIMIT_S, "cloud_guard")
+    _CLOCK["started"] = time.monotonic()
     sys.exit(main())

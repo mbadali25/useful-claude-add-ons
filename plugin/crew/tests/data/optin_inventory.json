@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4598,
+  "mutations_total": 4647,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1013,7 +1013,6 @@
    "plugin/crew/hooks/scripts/cloud_guard.py",
    "plugin/crew/hooks/scripts/completion-audit.sh",
    "plugin/crew/hooks/scripts/completion_audit.py",
-   "plugin/crew/hooks/scripts/context-watch.sh",
    "plugin/crew/hooks/scripts/crew-hook.ps1",
    "plugin/crew/hooks/scripts/crew-hook.sh",
    "plugin/crew/hooks/scripts/crew_autoclear_setup.py",
@@ -1037,6 +1036,7 @@
    "plugin/crew/hooks/scripts/crew_config_menu.py",
    "plugin/crew/hooks/scripts/crew_confirm_config.py",
    "plugin/crew/hooks/scripts/crew_context.py",
+   "plugin/crew/hooks/scripts/crew_context_watch.py",
    "plugin/crew/hooks/scripts/crew_contract.py",
    "plugin/crew/hooks/scripts/crew_coord.py",
    "plugin/crew/hooks/scripts/crew_dispatch.py",
@@ -1047,6 +1047,8 @@
    "plugin/crew/hooks/scripts/crew_goal_state.py",
    "plugin/crew/hooks/scripts/crew_graph_ignore.py",
    "plugin/crew/hooks/scripts/crew_guards.py",
+   "plugin/crew/hooks/scripts/crew_handoff_read.py",
+   "plugin/crew/hooks/scripts/crew_handoff_write.py",
    "plugin/crew/hooks/scripts/crew_hook.py",
    "plugin/crew/hooks/scripts/crew_humanonly.py",
    "plugin/crew/hooks/scripts/crew_instructions.py",
@@ -1094,6 +1096,7 @@
    "plugin/crew/hooks/scripts/scope_built.py",
    "plugin/crew/hooks/scripts/scope_data.py",
    "plugin/crew/hooks/scripts/scope_fold.py",
+   "plugin/crew/hooks/scripts/scope_folder.py",
    "plugin/crew/hooks/scripts/scope_guard.py",
    "plugin/crew/hooks/scripts/scope_moves.py",
    "plugin/crew/hooks/scripts/scope_report.py",

@@ -251,7 +251,7 @@ drops that key and says so.
 ## Refreshing an existing codemap
 
 `/crew:onboard --refresh` is the one caller that folds graph facts into
-`.crew/codemap/*.md` (`/crew:upgrade` was removed in T-0038). Read
+`.crew/codemap/*.md` (the config upgrade has no command of its own). Read
 `reconcile.md` before running it — it's the one place the KEEP/DERIVE split,
 the conflict rule, and the anchor rule are defined.
 

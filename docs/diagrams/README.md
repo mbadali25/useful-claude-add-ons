@@ -1047,7 +1047,7 @@ flowchart TB
 
 ## Process crew kimi agent
 
-L-0777: how a crew explorer, researcher or security dispatch runs on Kimi K3 read-only, and the three outcomes the dispatcher agent acts on (relay, fall back to Claude, stop).
+L-0777: how a crew explorer, researcher or security dispatch runs on Kimi Code read-only (the pinned model; with none, security requests k3.1-pro and the others use the CLI's default), and the three outcomes the dispatcher agent acts on (relay, fall back to Claude, stop).
 
 ```mermaid
 flowchart LR
@@ -1067,20 +1067,23 @@ flowchart LR
     PROBE -->|ok| LAUNCH
     LAUNCH --> FP
     FP -->|timed out, failed,<br/>no final message| UNAV
-    FP -->|clean| OK
+    FP -->|clean| MODEL{"<b>security only</b><br/>session log shows the<br/>requested model?"}
+    MODEL -->|yes, or another role| OK
+    MODEL -->|model-unconfirmed| UNAV
     FP -->|changed or unreadable| TREE
     PROBE -->|probe wrote| TREE
 ```
 
 | Box | Details |
 |---|---|
-| `ROUTE` | crew_kimi_agent.route() plugin/crew/hooks/scripts/crew_kimi_agent.py:214 resolves the role through crew_state.resolve_role; security is in REVIEWING_DEV_ROLES (crew_state.py:1198), so a pin in the author's family is barred and an empty author set is author-unknown, never no conflict |
-| `FP` | review_run.tree_fingerprint before the probe, after it and, after a SETTLE_S wait (_settled_problem :253), after the run or a failed probe (crew_kimi_agent.py:304-362); a change is exit 8, a tree that cannot be read after the run is exit 8 (KIMI TREE UNKNOWN) |
-| `LAUNCH` | kimi -p with a per-role agent file (ROLE_TOOLS :91, Write/Edit/Bash disallowed), an empty skills dir, kimi_env(), stdin closed, its own process group, the timeout (DEFAULT_TIMEOUT :68) |
+| `ROUTE` | crew_kimi_agent.route() plugin/crew/hooks/scripts/crew_kimi_agent.py:219 resolves the role through crew_state.resolve_role; security is in REVIEWING_DEV_ROLES (crew_state.py:1183), so a pin in the author's family is barred and an empty author set is author-unknown, never no conflict |
+| `FP` | review_run.tree_fingerprint before the probe, after it and, after a SETTLE_S wait (_settled_problem :258), after the run or a failed probe (crew_kimi_agent.py:309-374); a change is exit 8, a tree that cannot be read after the run is exit 8 (KIMI TREE UNKNOWN) |
+| `LAUNCH` | kimi -p with a per-role agent file (ROLE_TOOLS :96, Write/Edit/Bash disallowed), an empty skills dir, kimi_env(), stdin closed, its own process group, the timeout (DEFAULT_TIMEOUT :70) |
+| `MODEL` | security only (crew_kimi_agent.py:387-393): kimi_probe.requested_model reads the run's session log, which records the model the client requested, not what the server used, so a server-side substitution cannot be detected |
 
 - **Source:** `process-crew-kimi-agent.mmd`
 - **Drawn from:** `plugin/crew/hooks/scripts/crew_kimi_agent.py`, `plugin/crew/agents/explorer.md`, `plugin/crew/hooks/scripts/crew_state.py`
-- **Readability:** PASS: 8 nodes, no crossings, nothing drawn through a node
+- **Readability:** PASS: 9 nodes, no crossings, nothing drawn through a node
 
 ## Process crew lifecycle approve
 

@@ -15,6 +15,7 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
   directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
   `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
+  A line that a merge leaves below a later `###` in `## [Unreleased]` still counts.
 
 A version a branch set and then replaced still gets its line, because merge commits carry it into
 main's history. Only versions a branch newly sets are checked, so older history is not backfilled
@@ -45,9 +46,130 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.129: re-bump only - an earlier number on this branch, replaced by 2.0.132 after main was merged in.
-- crew 2.0.123: re-bump only - an earlier number on the CLDDEV-385 branch, replaced by 2.0.128
+- crew 2.0.129: re-bump only - an earlier number on this branch, replaced by 2.0.177.
+- crew 2.0.132: re-bump only - an earlier number on this branch, replaced by 2.0.177.
 
+### Fixed - crew 2.0.177: three false trust refusals in the scope guard
+
+- **Summary.** The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
+- A PowerShell property such as `$_.Properties[0].Value` passes in a command made only of listed readers, and the single-quoted text after `--query` passes for `aws` or a variable set once to it.
+- The groups of a `find` without `-exec` or `-ok` are not the root folder, when none of its other words has still to be worked out by the shell.
+- Unchanged: text that mentions a copy and holds a lone `/`, such as a here-document of prose, is still refused. Write such a file with the Write or Edit tool. A copy into a folder taken from `GetFolderPath` is refused as before; name it with `$HOME`.
+
+- crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
+- crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
+- crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
+- crew 2.0.162: re-bump only - main took 2.0.163 and open PR #1077 holds 2.0.164, so this ships as 2.0.165 (CLDDEV-396)
+- crew 2.0.156: re-bump only - main took 2.0.158, so CLDDEV-396 and CLDDEV-398 ship as 2.0.170
+- crew 2.0.161: re-bump only - open PR #1077 holds 2.0.161, so this ships as 2.0.162
+- crew 2.0.160: re-bump only - 2.0.161 follows the merge of main at 2.0.159 (CLDDEV-396)
+- crew 2.0.164: re-bump only - 2.0.166 follows main at 2.0.163 (CLDDEV-335)
+- crew 2.0.161: re-bump only - 2.0.166 carries the same change (CLDDEV-335)
+- crew 2.0.160: re-bump only - 2.0.163 follows open PRs #1077 and #1075 (CLDDEV-397)
+- crew 2.0.159: re-bump only - main took 2.0.159, so this change ships as 2.0.163 (CLDDEV-397)
+- crew 2.0.150: re-bump only - 2.0.159 follows main at 2.0.158 (CLDDEV-335)
+- crew 2.0.149: re-bump only - 2.0.150 carries the review fixes (CLDDEV-335)
+- crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
+- crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
+- crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+- crew 2.0.171: re-bump only - main took 2.0.172, so this ships as 2.0.173 (CLDDEV-397)
+- crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
+- crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
+- crew 2.0.173: re-bump only - main took 2.0.174, so this ships as 2.0.175 (CLDDEV-397)
+
+### crew 2.0.175: the scope guard reads more of a PowerShell line that assigns a value (CLDDEV-397)
+
+- The check on the folders that hold the verify gate's trust files now reads the command an assignment takes its value from, a variable written with a type, and a path added together from strings. This only adds refusals.
+
+### `crew 2.0.174`: sabotage checks ready for the auto-clear port (CLDDEV-335)
+
+- **Summary.** Test tables are prepared for moving auto-clear to Python; crew behaves as before.
+- The six sabotage mutations that match `auto-clear.sh`'s lines move into `tests/sabotage_ported.py`: unchanged while
+  `crew_auto_clear.py` does not exist, aimed at that module once it does.
+
+
+### `crew 2.0.172`: the context watcher runs in Python (CLDDEV-335)
+
+- **Summary.** The check that asks for a handoff near the context limit now does its work in Python and behaves as before.
+- `context-watch.sh` stays the hook entry and keeps the route for a host with no python; the transcript reading, the
+  wrap-up marker, the warning and the hand-over to auto-clear are `crew_context_watch.py`.
+- A forced continuation still asks auto-clear when python cannot run the module.
+- auto-clear is started with its paths and the session id in the environment: Git Bash re-parses the arguments native
+  python hands it, so a repo or plugin path with an apostrophe or braces would never have reached it.
+- A padded `"enabled": "false "` still turns the watcher off, as before.
+- A known difference from the shell: when `.crew/.autoclear.log` cannot be written, bash's own line naming that failure
+  is no longer printed above the hook's message.
+
+### crew 2.0.170: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
+
+- **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
+- A command after `fd -x`, `-X`, `--exec` or `--exec-batch` is judged as one typed on its own.
+- An `aws` or `az` operation is refused when written in a `sh -c` or `bash -c` script as `"$1"` or `"$@"` where that receives the found file, or as `"$op"` after `op=$1`, `for op in "$@"` or `while read op; do ...; done < "$1"`.
+- A found file run as the program is judged under each judged program's name that the search's name test matches.
+- Each shell behind `find` that reads a piped script is judged with its own environment.
+- A long run of `!`, shell keywords or assignments in front of a command is read in linear time.
+- A long run of `[` in a command or a `find -name` test is read in linear time.
+- A thread timer refuses, with the guard's own decision, a command still being judged 11.5 s after the guard started. It acts between Python steps.
+
+### Changed - crew 2.0.166: the sabotage tables are ready for the context watcher port (CLDDEV-335)
+
+- **Summary.** Tests only; nothing crew does on your machine changes.
+- The eight sabotage mutations aimed at `context-watch.sh` and at its handover to `auto-clear.sh` now come from `tests/sabotage_ported.py`, which aims them at `crew_context_watch.py` once that module exists. Until then they are the same mutations as before.
+
+### crew 2.0.163: the scope guard looks after the folders that hold the trust files (CLDDEV-397)
+
+- A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell. It is judged from the command's text. This only adds refusals.
+
+### Changed - crew 2.0.159: the handoff hooks do their work in Python (CLDDEV-335)
+
+- **Summary.** The session-start marker reset and the pre-compact handoff now run as Python, with the shell route kept for a machine that cannot run Python.
+- `handoff-read.sh` and `handoff-write.sh` stay the hook entries and run `crew_handoff_read.py` / `crew_handoff_write.py`. The files written, the empty output and the exit code are the same as before.
+- The shell route covers a host where no Python can run the module, or a module that fails before its record step. It writes no PreCompact record and takes no claim.
+- crew 2.0.157: re-bump only - 2.0.158 bounds the reading of long words for the same change (CLDDEV-397)
+- crew 2.0.156: re-bump only - 2.0.157 follows the merge of main at 2.0.154 (CLDDEV-397)
+- crew 2.0.155: re-bump only - 2.0.157 makes the first check cheaper for the same change (CLDDEV-397)
+- crew 2.0.153: re-bump only - 2.0.157 carries the review fixes to the same change (CLDDEV-397)
+- crew 2.0.152: re-bump only - 2.0.153 carries the sabotage cases for the same change (CLDDEV-397)
+- crew 2.0.150: re-bump only - follows open PR #1074, so CLDDEV-396 ships as 2.0.154
+- crew 2.0.146: re-bump only - main took 2.0.147, so CLDDEV-370 ships as 2.0.148
+- crew 2.0.145: re-bump only - 2.0.146 follows the merge of main at 2.0.144 (CLDDEV-370)
+- crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
+- crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
+
+### crew 2.0.158: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
+
+- **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
+
+### crew 2.0.154: the cloud guard judges what `find` runs (CLDDEV-396)
+
+- A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own.
+- An `aws` or `az` operation written as `{}` is refused.
+- `guard.log` no longer repeats a very long command in every row.
+
+### crew 2.0.148: searching for the verify trust settings is not changing them (CLDDEV-370)
+
+- **Summary.** The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.
+- An option is read only where it stands bare, and a PowerShell word only when it is bare or in one pair of quotes. Anything the guard does not understand in full is judged as before.
+
+
+
+- crew 2.0.145: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.146 after review fixes
+- crew 2.0.146: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.147 after review fixes
+- crew 2.0.139: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.140 after merging main
+- crew 2.0.140: re-bump only - 2.0.143 after merging main; 2.0.141 and 2.0.142 are claimed by other branches (CLDDEV-393)
+- crew 2.0.138: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.139 after review fixes
+- crew 2.0.135: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.138 after review fixes
+- crew 2.0.134: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.135 after review fixes
+- crew 2.0.122: re-bump only - 2.0.123 follows the standards export fix; PR #1057 takes 2.0.122 (CLDDEV-394)
+- crew 2.0.123: re-bump only - 2.0.129 follows open PRs #1057 and #1060 claiming 2.0.128 (CLDDEV-394)
+- crew 2.0.129: re-bump only - 2.0.131 follows PR #1057 moving to 2.0.130 (CLDDEV-394)
+- crew 2.0.131: re-bump only - 2.0.133 follows merging main after #1057; PR #1063 takes 2.0.132 (CLDDEV-394)
+
+- crew 2.0.128: re-bump only - CLDDEV-385 took this number on main, so CLDDEV-392 ships as 2.0.130
+- crew 2.0.127: re-bump only - 2.0.130 corrects the remaining descriptions of the Kimi agents and models
+- crew 2.0.126: re-bump only - 2.0.127 shortens commands/model.md under its size allowance
+- crew 2.0.122: re-bump only - 2.0.126 follows review wording fixes on CLDDEV-392, above the other open pull requests
+- crew 2.0.123: re-bump only - an earlier number on the CLDDEV-385 branch, replaced by 2.0.128
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
 - crew 2.0.114: re-bump only - 2.0.115 follows CI fixes (module line limit, generated rules file, Windows FIFO states)
 - crew 2.0.115: re-bump only - 2.0.116 follows review fixes
@@ -346,13 +468,69 @@ read entries under any `## [` heading.
 - localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
+- crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
+- crew 2.0.137: re-bump only - 2.0.138 after merging main (#1066) into the branch (CLDDEV-335)
+- crew 2.0.142: re-bump only - 2.0.144 after merging main (#1065 set 2.0.143) (CLDDEV-335)
 
-### Fixed - crew 2.0.132: three false trust refusals in the scope guard
+### Fixed - crew 2.0.147: one more cloud guard reading (CLDDEV-395)
 
-- **Summary.** The scope guard no longer refuses event-log property reads, AWS CLI queries and grouped `find` searches as changes to the verify trust.
-- A PowerShell property such as `$_.Properties[0].Value` passes in a command made only of listed readers, and the single-quoted text after `--query` passes for `aws` or a variable set once to it.
-- The groups of a `find` without `-exec` or `-ok` are not the root folder.
-- Unchanged: text that mentions a copy and holds a lone `/`, such as a here-document of prose, is still refused. Write such a file with the Write or Edit tool. A copy into a folder taken from `GetFolderPath` is refused as before; name it with `$HOME`.
+- **Summary.** The cloud guard now refuses a few more command lines it could not tell about. A line it refused before is still refused.
+
+### Changed - crew 2.0.144: the handoff sabotage mutations can follow the Python port (CLDDEV-335)
+
+- **Summary.** Tests only: nothing crew does at run time changes; this prepares the move of the two handoff hooks to Python.
+- Three mutations that anchor on lines of `handoff-read.sh` and `handoff-write.sh` now come from
+  `tests/sabotage_ported.py`. While `crew_handoff_read.py` and `crew_handoff_write.py` do not exist, each is the
+  same mutation as before. Once a module exists, the mutations aim at it and at the no-python shell route, chosen by
+  the module's presence alone, so a missing anchor fails instead of falling back to the shell line.
+- The other two handoff-write mutations are unchanged; they cover lines the port's no-python route has to keep.
+
+### Changed - crew 2.0.143: the cloud guard judges what `awk` is told to run (CLDDEV-393)
+
+- **Summary.** A command an `awk` program hands to the shell is now judged by the cloud guard like one typed directly.
+- An `awk` command made while the program runs, or a program that cannot be read and may start a command, is refused.
+- Also newly refused: a line that hands `awk` more than crew reads, or than it reads in the time it allows. Field printing, sums, filters and
+  programs read from a file are judged as before.
+
+### Changed - crew 2.0.138 - the notify and platform skill text names the direct route (CLDDEV-335)
+
+- **Summary.** The notification and platform setup skills now say how Windows starts these two hooks.
+
+### Changed - crew 2.0.136 - the Notification hook and platform sync start Python directly on Windows (CLDDEV-335)
+
+- **Summary.** On Windows a crew notification starts one Git Bash fewer: the launcher `bash crew-hook.sh Notification` still runs, the second one for the `notify.sh` wrapper is gone.
+- The hook dispatcher runs `crew_notify.py` and `crew_platform.py` itself; `CREW_HOOK_DIRECT=0` takes the old `.sh` route, and Linux and macOS are unchanged.
+- Neither is run a second time once its Python has started, so one notification is still sent once (CLDDEV-335).
+
+### Changed - the cloud environment setup script is Python (CLDDEV-361, second of two)
+
+- **Summary.** The cloud environment setup script's logic is Python; the environment setting that runs
+  it does not change.
+- `scripts/cloud_env_setup.py` holds the steps, order, messages, version pins, download bounds and exit
+  statuses of `scripts/cloud-env-setup.sh`, which now only execs it. It needs `python3` in the image
+  before it starts. A new suite, `scripts/_test/cloud-env-setup.py`, drives it with fake commands and
+  installs nothing. No plugin or skill version changes.
+- `scripts/check-powershell.ps1` stays in PowerShell: it reads the PowerShell syntax tree and calls
+  `Get-Command`, which Python cannot do.
+
+### Changed - the pwsh private-cache launcher is Python (CLDDEV-361, first of two)
+
+- `scripts/pwsh-isolated.sh` is replaced by `scripts/pwsh_isolated.py`, with the same arguments, exit
+  statuses, `TOOL MISSING` / `TOOL BROKEN` lines and private `XDG_CACHE_HOME`. The verify map,
+  `_verify/smoke.sh`, `_verify/run-all.sh` and the gate runner call it with Python; no shim is kept.
+- On Windows, Git Bash `timeout` gives a Windows process no signal to handle, so a small watcher ends
+  pwsh and removes the directory. No plugin or skill version changes.
+
+### crew 2.0.133 - `/crew:upgrade` removed (CLDDEV-394)
+
+- The deprecated `/crew:upgrade` command file is deleted; it had been a removal stub. `/crew:migrate`
+  upgrades a pre-0.20 `.crew/config.json` in the same run. crew now ships 39 commands.
+
+### Changed - crew 2.0.130: the Kimi security review checks which model was requested (CLDDEV-392)
+
+- A `dev.roles.security` pin to Kimi with no model now runs `k3.1-pro`. Kimi stays opt-in, a set model still wins, and other roles are unchanged.
+- The security run reads the requested model from the Kimi session log and prints it. A missing log, or a wrong or missing requested model, is `KIMI UNAVAILABLE: model-unconfirmed`, and the Claude security reviewer runs instead. The log records what the client requested, not what the server used, so a server-side substitution cannot be detected.
+- The docs now say that a Kimi run sends the diff to Moonshot.
 
 ### Changed - crew 2.0.128: the cloud guard judges what `sed` is told to run (CLDDEV-385)
 

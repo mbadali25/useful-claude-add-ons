@@ -299,6 +299,7 @@ TABLE = (
     _py_suite("bootstrap-port", "scripts/_test/bootstrap-port.py", timeout=900),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
     _bash_suite("pwsh-isolated", "scripts/_test/pwsh-isolated.sh", "marketplace.yml"),
+    _py_suite("cloud-env-setup", "scripts/_test/cloud-env-setup.py"),
     _bash_suite("ps-install-keys", "scripts/_test/ps-install-keys.sh", "marketplace.yml"),
     _bash_suite("uv-install", "scripts/_test/uv-install.sh", "marketplace.yml"),
     _bash_suite("smoke", "_verify/smoke.sh", "marketplace.yml"),
@@ -310,8 +311,8 @@ TABLE = (
     # No `pwsh` need: the launcher resolves $PWSH, pwsh, pwsh.exe and the Windows
     # install paths itself, and exits 77 (SKIP) when none runs.
     Step("check-powershell", "cheap",
-         ("bash", "scripts/pwsh-isolated.sh", "-NoProfile", "-File", "scripts/check-powershell.ps1"),
-         needs=("bash",), ci=(("marketplace.yml", "./scripts/check-powershell.ps1"),)),
+         (PY, "scripts/pwsh_isolated.py", "-NoProfile", "-File", "scripts/check-powershell.ps1"),
+         ci=(("marketplace.yml", "./scripts/check-powershell.ps1"),)),
     Step("check-instructions", "cheap", (PY, "scripts/check_instructions.py"),
          ci=(("instruction-budgets.yml", "python3 scripts/check_instructions.py"),
              ("instruction-budgets.yml", 'python3 scripts/check_instructions.py --base "$BASE"'))),

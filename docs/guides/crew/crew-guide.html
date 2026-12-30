@@ -148,6 +148,13 @@ answers read-only, and the agent falls back to Claude when Kimi cannot run. Its
 first line says which one ran. A Kimi <code>security</code> review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.</p>
+<p>A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+<code>security</code>, the first line also names the model that was requested; if Kimi
+errors, or its log shows another model or none, Claude does the review instead.
+The log records the request only, so a substitution on Moonshot's side cannot be
+detected. A Kimi <code>security</code> pin with no model
+runs <code>k3.1-pro</code>; set <code>model</code> to choose another, such as the cheaper
+<code>k3.2-flash</code>: <code>/crew:model dev.roles.security '{"provider": "kimi"}'</code>.</p>
 <p>The session you type into does the implementing. Nothing else is dispatched to
 write. Stack knowledge (Python, Bash, PowerShell, Terraform and others) loads
 on demand as <code>stack-*</code> skills. There is no PM agent, and nothing grows or
@@ -202,7 +209,7 @@ and PM journal to the 1.0 layout and writes <code>.crew/crew.json</code> as a re
 per repository: <code>--preview</code> first, then <code>--apply</code>, which takes a backup that <code>--rollback</code> restores.
 <code>.crew/config.json</code> stays, and every gate, guard and <code>/crew:config</code> keeps reading it; the context hook, resume and the diagram commands read <code>.crew/crew.json</code> first when it exists, so after a migrate a <code>memory</code>, <code>context</code> or <code>docs</code> setting is changed in both files. Every historical metric it cannot recover is written
 <code>UNKNOWN</code>, never <code>0</code>. A config older than 0.20 (no <code>schema</code>, or 1-6) is
-upgraded by <code>/crew:migrate</code> itself in the same run; <code>/crew:upgrade</code> was removed.</p>
+upgraded by <code>/crew:migrate</code> itself in the same run.</p>
 <p>On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while <code>guards.git.allow</code> is set. Cleanup also skips a file whose formatting would change outside the fix, and a machine file with a pending confirmation. Manual <code>crew_config_doctor.py --apply</code> remains available and may require confirming the switch again.</p>
 <p>Deeper: <a href="quickstart.md">Quickstart</a>.</p>
 <h2 id="the-lifecycle">The Lifecycle</h2>

@@ -148,6 +148,18 @@ LEFT = ["pwsh -c '(cp -r ./Users \\)'", 'pwsh -c "(cp -r ./Users \\)"', 'echo "$
         "find() { cp -r \"$@\"; }; find a \\( b", "find . \\( -name a \\); cp -r x \\( y"]
 
 
+# A `find` whose words the shell still has to work out may run something: its groups are left, so the verdict stands.
+UNFIXED = [head + "find . " + word + " cp -r ./Users {} + -o \\( -name b \\)" for head, word in (
+    ("x=-exec; ", "$x"), ("x=-exec; ", "\"$x\""), ("", "-e'x'ec"), ("", "-ex\"\"ec"), ("", "-e{x,}ec"),
+    ("", "-e?ec"), ("", "\"$@\""))]
+
+
+@pytest.mark.parametrize("command", UNFIXED)
+def test_a_find_with_a_word_to_work_out_is_blocked(command):
+    assert scope_data.without_find_groups(command) == command
+    assert refusal("Bash", command) is not None
+
+
 @pytest.mark.parametrize("command", LEFT)
 def test_a_group_that_may_be_other_text_is_left(command):
     assert scope_data.without_find_groups(command) == command

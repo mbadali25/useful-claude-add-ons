@@ -354,7 +354,7 @@ when the repo file carried one.
 This is the only key in the file handled outside the merge.
 
 A repo config with no `schema`, or one below `SCHEMA_CURRENT` (1-7), is brought forward by
-`/crew:migrate`'s upgrade stage (`crew_upgrade.upgrade_config`, the code `/crew:upgrade` ran
+`/crew:migrate`'s upgrade stage (`crew_upgrade.upgrade_config`, which crew_migrate imports
 before T-0038 removed it). It rewrites `.crew/config.json` in place, in the same apply that
 writes `.crew/crew.json`: the original is copied into the backup first and `--rollback` restores
 it byte-identical. A block the upgrade cannot migrate is a conflict, and nothing is written. A
@@ -508,8 +508,12 @@ ships pinned, so every agent stays on Claude until you write one
 `explorer` and `researcher` joined `crew_state.DEV_ROLE_KINDS` so `/crew:model`
 lists them. `security` is in `crew_state.REVIEWING_DEV_ROLES`: unlike every
 other `dev` role it is judged against the author families, so a pin in the
-family that wrote the change is BARRED, as a `qa` pin is. See the crew README,
-"Agents on Kimi".
+family that wrote the change is BARRED, as a `qa` pin is. A Kimi `security`
+pin with no model (none on the pin or in `dev.kimi.model`) requests `k3.1-pro`;
+`explorer` and `researcher` keep the CLI's default. A `security` run whose
+session log shows another requested model, or none, is `model-unconfirmed` and
+Claude reviews; the server's own substitution cannot be detected. See the crew
+README, "Agents on Kimi".
 
 ### `qa.fallback` / `dev.fallback` run on their own family's provider (L-0712)
 

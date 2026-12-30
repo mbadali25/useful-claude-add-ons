@@ -61,6 +61,8 @@ _RELATIVE_RETURN = (
     '                "name it by its absolute path so the guard can read it, or run it from a terminal")')
 
 _REC = "tests/test_verify_trust_record.py::"
+_REACH_ = "tests/test_scope_guard_trust_reach.py::"
+_REFUSED_ = _REACH_ + "test_a_change_through_awk_or_find_is_refused"
 
 TRUST_MUTATIONS = (
     # ---- the approval record, report only (CLDDEV-390)
@@ -1677,8 +1679,8 @@ TRUST_MUTATIONS = (
      "_permitted(_GH_OPTIONS, args[2:])", "_literal_words(args[2:])",
      _DATA_ + "test_write_beside_a_search_blocked[gh-browser]"),
     ("scope guard: a pipeline with one reader only reads (CLDDEV-253)", DATA,
-     "        if all(_stage_reads(stage, _CONFIG_READERS) for stage in pipeline):\n",
-     "        if any(_stage_reads(stage, _CONFIG_READERS) for stage in pipeline):\n",
+     "        if all(listed(s.words) or _config_reads(s.words, listed) for s in pipeline):\n",
+     "        if any(listed(s.words) or _config_reads(s.words, listed) for s in pipeline):\n",
      _DATA_ + "test_write_beside_a_search_blocked[tee]"),
     ("scope guard: a redirected reader only reads (CLDDEV-253)", DATA,
      r"(?:&|[12])?>>?[ \t]*/dev/null)", r"(?:&|[12])?>>?[ \t]*[\w./]+)",
@@ -3382,4 +3384,36 @@ TRUST_MUTATIONS = (
     ("scope guard: any command's `\\(` is a group of `find`", DATA,
      'elif hit["unsure"] or hit["group"] and not head:', 'elif hit["unsure"]:',
      _PLAIN_ + "test_a_group_that_may_be_other_text_is_left"),
+    ("scope guard: a `find` action still to be worked out is no action", DATA,
+     'hit["loose"] or hit["quoted"] and not', 'hit["quoted"] and not',
+     _PLAIN_ + "test_a_find_with_a_word_to_work_out_is_blocked"),
+    ('scope guard: what awk and find do is not read (CLDDEV-397)', MOVED,
+     '    reason = reason or reach_refusal(data, first, guard)\n',
+     '',
+     _REFUSED_),
+    ('scope guard: awk in place writes nothing (CLDDEV-397)', MOVED,
+     '        if files:\n            shown.append(',
+     '        if False:\n            shown.append(',
+     _REFUSED_ + "[gawk-inplace-Bash]"),
+    ('scope guard: what awk hands a shell is dropped (CLDDEV-397)', MOVED,
+     '    return [*shown, *(one for one in commands',
+     '    return [*shown, *(one for one in []',
+     _REFUSED_ + "[awk-system-split-Bash]"),
+    ('scope guard: an awk command crew cannot read passes (CLDDEV-397)', MOVED,
+     '    if opaque and named:\n',
+     '    if False:\n',
+     _REFUSED_ + "[awk-unread-Bash]"),
+    ('scope guard: find -delete removes nothing (CLDDEV-397)', MOVED,
+     '        if value == "-delete":\n',
+     '        if value == "":\n',
+     _REFUSED_ + "[find-named-elsewhere-Bash]"),
+    ('scope guard: a find filter never narrows (CLDDEV-397)', MOVED,
+     '        if not any(fnmatch.fnmatchcase(',
+     '        if False and not any(fnmatch.fnmatchcase(',
+     _REACH_ + "test_ordinary_awk_and_find_are_allowed[find-logs-Bash]"),
+    ('scope guard: a long option word is read with a backtracking pattern (CLDDEV-397)', MOVED,
+     'any(_recursive_flag(word) for',
+     'any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for',
+     _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
 )
+TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS

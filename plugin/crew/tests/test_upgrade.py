@@ -176,7 +176,7 @@ def test_an_empty_derived_list_does_not_create_an_empty_heading():
 
 
 def test_conflict_strings_are_ascii():
-    # /crew:upgrade reports these, and a cp437 console cannot encode an em-dash.
+    # The config upgrade reports these, and a cp437 console cannot encode an em-dash.
     note = "# a\n\n## Entry points\n- `src/auth.py:10` - router\n"
     out = graph_reconcile.reconcile(
         note, {"Entry points": ["- `src/cron.py:1` - cron"]}
@@ -240,7 +240,7 @@ def test_upgrade_config_does_not_clobber_an_existing_pm_block():
 def test_a_wrong_typed_nested_block_is_kept_and_reported_not_destroyed():
     """The nested shape case none of the other guards reach.
 
-    /crew:upgrade runs against a real repository and run() writes the config
+    The config upgrade runs against a real repository and run() writes the config
     before reconciling the codemap, so a crash here is a migration that dies
     partway, not merely a silent session. It must not crash -- and, since
     0.16.0, it must not quietly swallow the value either.
@@ -372,7 +372,7 @@ def test_already_current_still_reports_the_two_diagnostics(tmp_path):
     assert out["status"] == "already current"
     assert out["report"].startswith("NO MACHINE-GLOBAL CONFIG")
     assert "pm.authority" in out["report"]
-    assert "may be pinned by an earlier /crew:upgrade" in out["report"]
+    assert "may be pinned by an earlier config upgrade" in out["report"]
     assert cfg_path.read_bytes() == before_bytes
     assert cfg_path.stat().st_mtime_ns == before_mtime
     assert not (root / ".crew" / "config.json.v1.bak").exists()
@@ -720,7 +720,7 @@ def test_the_migration_preserves_every_v2_provider_value():
 
 
 def test_the_migration_never_writes_a_role_pin_nobody_chose():
-    """`/crew:init` and `/crew:upgrade` OFFER the recommended table. Shipping
+    """`/crew:init` and the config upgrade OFFER the recommended table. Shipping
     it as a migration would route developer work to codex the moment a repo
     upgraded, with no opt-in left to give.
 
@@ -898,7 +898,7 @@ def test_pinned_at_default_is_named_not_removed():
     assert "pm.authority" in notes["pinnedAtDefault"]
     said = "\n".join(crew_upgrade._config_lines(notes))
     assert "pm.authority" in said
-    assert "may be pinned by an earlier /crew:upgrade" in said
+    assert "may be pinned by an earlier config upgrade" in said
 
 
 def test_pinned_at_default_says_nothing_for_a_value_the_repo_chose():
@@ -913,7 +913,7 @@ def test_pinned_at_default_says_nothing_for_a_value_the_repo_chose():
 def test_the_report_leads_with_no_machine_global_config(monkeypatch, tmp_path):
     """When `~/.claude/crew/config.json` is absent, the upgrade report's
     FIRST line says so and names the effective `pm.authority` and its layer
-    -- not a bullet buried in `/crew:upgrade` step 4b's separate
+    -- not a bullet buried in the old upgrade command's separate
     `--check-global` output."""
     missing = tmp_path / "nope" / "global.json"
     monkeypatch.setattr(crew_state, "GLOBAL_CONFIG_PATH", str(missing))
@@ -1049,8 +1049,8 @@ def test_global_whole_blocks_mirror_stays_in_parity_with_crew_config():
 
 def test_upgrade_report_documents_the_current_migration():
     """`skills/crew-setup/upgrade-report.md` says what each schema hop does --
-    it took over `commands/upgrade.md` section 5 when T-0038 folded
-    `/crew:upgrade` into `/crew:migrate`. Carried from test_pm_brief.py's
+    T-0038 moved those notes there when it folded
+    the upgrade command into `/crew:migrate`. Carried from test_pm_brief.py's
     agreement test when crew 1.0 deleted the brief that named the hop: a
     SCHEMA_CURRENT bump that forgets its entry still has to fail somewhere."""
     current = crew_state.SCHEMA_CURRENT
@@ -1219,11 +1219,11 @@ def test_upgrade_report_write_is_atomic(tmp_path, monkeypatch):
 
 
 def test_unmigrated_report_points_at_migrate():
-    """T-0038: `/crew:upgrade` is a removal stub, so the report must not send
+    """The upgrade command is gone, so the report must not send
     the user back to it."""
     said = "\n".join(crew_upgrade._config_lines(  # pylint: disable=protected-access
         crew_upgrade.upgrade_config({"qa": "oops"})[1]))
-    assert ("/crew:migrate" in said, "run `/crew:upgrade` again" in said) == (True, False)
+    assert ("/crew:migrate" in said, "/crew:upgrade" in said) == (True, False)
 
 
 @pytest.mark.parametrize("block", [

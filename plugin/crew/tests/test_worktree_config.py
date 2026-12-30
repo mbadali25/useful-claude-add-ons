@@ -606,6 +606,12 @@ ALLOWED = {
     # record_config_error for the could-not-tell message; never opened. The read
     # itself goes through crew_common.repo_config_file.
     "crew_state.py": (1, "record_config_error label naming the repo layer, never opened"),
+    # CLDDEV-335: SessionStart's per-session markers under this checkout's own
+    # `.crew/`, never the config and never the main checkout's.
+    "crew_handoff_read.py": (3, "the per-session markers, not the config"),
+    # CLDDEV-335: config_file() asks the resolver first; for own or unknown it
+    # keeps handoff-write.sh's literal gate on ./.crew, the same directory.
+    "crew_handoff_write.py": (2, "the gate on this checkout's own two files, after the resolver"),
 }
 
 

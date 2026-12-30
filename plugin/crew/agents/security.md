@@ -27,7 +27,7 @@ model: sonnet
 ## How this role runs: Kimi first, you when it cannot (L-0777)
 
 This role runs on the Kimi Code CLI when the config pins it there
-(`dev.roles.security` -> `{"provider": "kimi", "model": "k3"}`, set with `/crew:model`), and
+(`dev.roles.security` -> `{"provider": "kimi"}`, model `k3.1-pro` unless set, with `/crew:model`), and
 on you otherwise. Your first action, before anything else, is exactly one Bash
 call that hands the caller's task to Kimi:
 
@@ -74,7 +74,10 @@ review it yourself.
 Then act on the first line it prints:
 
 - `KIMI OK: ...` (exit 0): return everything it printed, verbatim, and stop.
-  Do not re-check it, add to it, or redo the work.
+  Do not re-check it, add to it, or redo the work. The line names the model
+  that was requested, not proof of the one the server ran: a server-side
+  substitution cannot be detected. `model-unconfirmed` below means no Kimi
+  review happened.
 - `KIMI UNAVAILABLE: <state> - <reason>` (exit 3): do the task yourself,
   following the role instructions below, and make the first line of your
   answer `ran on claude (kimi: <state>)`. `not-routed` is the normal answer
@@ -96,8 +99,10 @@ Kimi path. Only on the Claude fallback do you keep this role's read-only Bash
 (`git diff`, `git log`, `git show`, `rg`), as before L-0777: never a command
 that writes, installs or runs project code.
 
+A Kimi run sends the task, the diff bundle and any file it reads to Moonshot.
+
 Where this review ran is part of the result. On Kimi it is the line
-`KIMI OK: security ran on kimi <alias>`; on you it is `ran on claude (kimi:
+`KIMI OK: security ran on kimi <alias> (requested model <model>)`; on you it is `ran on claude (kimi:
 <state>)`. A `dev.roles.security` pin to another provider (Codex, say) is not
 dispatched from here: you run it, and say so. A report that ran on the fallback
 and does not say so reads identically to one that ran on the pin, and whoever

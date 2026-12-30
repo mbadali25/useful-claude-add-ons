@@ -39,12 +39,11 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 import sabotage_bound
+import sabotage_ported
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 WATCH_SH = os.path.join(SCRIPTS, "context-watch.sh")
-CLEAR_SH = os.path.join(SCRIPTS, "auto-clear.sh")
-READ_SH = os.path.join(SCRIPTS, "handoff-read.sh")
 CYCLE = os.path.join(SCRIPTS, "crew_autocycle.py")
 CONTEXT = os.path.join(SCRIPTS, "crew_context.py")
 _T = "tests/test_auto_cycle.py::"
@@ -52,36 +51,16 @@ _OFF = "  # pylint: disable=using-constant-test\n"
 
 AUTOCYCLE_MUTATIONS = (
     # --- session-keyed markers ---------------------------------------------
-    ("two bash sessions share one wrap-up marker again", WATCH_SH,
-     "  MARKER=\".crew/.handoff-requested-${SESSION_KEY}\"\n",
-     "  MARKER=\".crew/.handoff-requested\"\n",
-     _T + "test_two_sessions_in_one_repo_each_get_their_own_wrap_up[sh]"),
-    ("the bash session key drifts from python's", WATCH_SH,
-     "  local key=\"${1//[^A-Za-z0-9_-]/_}\"\n",
-     "  local key=\"${1//[^A-Za-z0-9_]/_}\"\n",
-     _T + "test_the_session_key_is_the_same_in_every_flavour[sh]"),
-    ("one bash SessionStart re-arms every session", READ_SH,
-     "rm -f \".crew/.handoff-requested-${KEY}\" \".crew/.autoclear-sent-${KEY}\"\n",
-     "rm -f .crew/.handoff-requested-* .crew/.autoclear-sent-*\n",
-     _T + "test_one_sessions_start_does_not_rearm_another[sh]"),
+    *sabotage_ported.WATCH_MARKER.entries(),
+    *sabotage_ported.WATCH_KEY.entries(),
+    # handoff-read's reset, shell today and python once ported (CLDDEV-335).
+    *sabotage_ported.READ_RESET.entries(),
     # --- once per crossing, stop_hook_active ---------------------------------
-    ("bash re-arms without the reading ever dropping", WATCH_SH,
-     "  if [ \"${OVER:-0}\" -eq 0 ] && [ \"$SOURCE\" = \"exact\" ]; then\n",
-     "  if [ \"$SOURCE\" = \"exact\" ]; then\n",
-     _T + "test_wrap_up_blocks_once_per_crossing[sh]"),
-    ("bash skips auto-clear on the continuation turn again", WATCH_SH,
-     "if [ \"$STOP_ACTIVE\" = 1 ]; then\n  if [ -f \"$MARKER\" ]; then\n",
-     "if [ \"$STOP_ACTIVE\" = 1 ]; then\n  if false; then\n",
-     _T + "test_the_forced_continuation_hands_over_to_auto_clear[sh]"),
+    *sabotage_ported.WATCH_REARM.entries(),
+    *sabotage_ported.WATCH_CONTINUATION.entries(),
     # --- trustworthy readings ------------------------------------------------
-    ("bash trusts an estimate", WATCH_SH,
-     "trusted = 1 if why == \"measured\" else 0\n",
-     "trusted = 1\n",
-     _T + "test_the_marker_records_whether_the_reading_can_be_trusted[estimated-estimated-from-transcript-size-sh]"),
-    ("bash trusts a reading from before a compaction", WATCH_SH,
-     "elif boundary_at > last_at:\n",
-     "elif False:" + _OFF,
-     _T + "test_the_marker_records_whether_the_reading_can_be_trusted[stale-stale-reading-before-compaction-sh]"),
+    *sabotage_ported.WATCH_ESTIMATE.entries(),
+    *sabotage_ported.WATCH_COMPACTION.entries(),
     ("auto-clear.sh clears on an untrusted reading", CYCLE,
      "    if marker.get(\"trusted\") is not True:\n",
      "    if False:" + _OFF,
@@ -175,11 +154,7 @@ AUTOCYCLE_MUTATIONS = (
     # DECISION reversed the gate from the file back to the directory (crew
     # 1.0 F4); these two mutations reintroduce the file check this reversal
     # removed.
-    ("auto-clear.sh's .crew/ directory gate reverts to the old config.json check", CLEAR_SH,
-     "[ -d .crew ] || exit 0\nLOG=\".crew/.autoclear.log\"\n",
-     "[ -f .crew/config.json ] || exit 0\nLOG=\".crew/.autoclear.log\"\n",
-     "tests/test_auto_clear.py::"
-     "test_a_crew_directory_with_no_config_json_arms_and_reaches_the_session_check_sh"),
+    *sabotage_ported.CLEAR_GATE.entries(),
     # --- `.crew/` created as a side effect of note()/Write-CrewAutoClearNote,
     # WITH the directory gate itself also gone: the never-create rule (state
     # (1) of the same matrix -- no `.crew/` at all) exists because the gate
@@ -189,22 +164,7 @@ AUTOCYCLE_MUTATIONS = (
     # moment ANY refusal past that point tried to log (here, "no session
     # id"). Mkdir alone, with the gate left standing, is unreachable dead code
     # and would make this mutation vacuous -- the gate is what has to go too.
-    ("auto-clear.sh's directory gate is gone and note() creates .crew/ again", CLEAR_SH,
-     "[ -d .crew ] || exit 0\n"
-     "LOG=\".crew/.autoclear.log\"\n"
-     "\n"
-     "note() {  # one line to the log and to stderr; the log is the one anybody reads\n"
-     "  # `.crew/` is guaranteed to exist by the gate above, which runs before this\n"
-     "  # function is ever called -- no mkdir needed, and none may run here: a\n"
-     "  # repo with no `.crew/` must never get one created as a side effect.\n"
-     "  printf",
-     "LOG=\".crew/.autoclear.log\"\n"
-     "\n"
-     "note() {  # one line to the log and to stderr; the log is the one anybody reads\n"
-     "  mkdir -p .crew 2>/dev/null\n"
-     "  printf",
-     "tests/test_auto_clear.py::"
-     "test_no_crew_directory_at_all_stays_silent_and_creates_nothing_sh"),
+    *sabotage_ported.CLEAR_NEVER_CREATE.entries(),
     # --- resume --------------------------------------------------------------
     ("the resume cuts the next action off a long handoff", CONTEXT,
      "                lead = f\"Next action: {action}\\n\" if action else \"\"\n",
@@ -231,38 +191,18 @@ AUTOCYCLE_MUTATIONS = (
     # 2f7f71f7, item 3): `notify` types nothing, so `delaySeconds` buys it no
     # wait, and echoing the configured number (or a hardcoded 0) reads as a
     # real delay it never takes. ---
-    ("auto-clear.sh's notify dry-run echoes the configured delay again", CLEAR_SH,
-     '  [ "$RESOLVED" = "notify" ] && DELAY_LINE="delay: n/a (notify sends no keystroke)"\n',
-     "",
-     _T + "test_notify_dry_run_never_reports_a_delay_number[sh]"),
+    *sabotage_ported.CLEAR_NOTIFY_DELAY.entries(),
     # --- item 1 (crew-1.0-wd-sendkeys): the keystroke sender's own delay
     # argument, not merely the dry-run plan's print statement, must be the
     # configured value ---
-    ("auto-clear.sh's detached sender hardcodes its own sleep again", CLEAR_SH,
-     'echo "sleep $DELAY"\n',
-     'echo "sleep 3"\n',
-     "tests/test_auto_cycle.py::"
-     "test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[9]"),
+    *sabotage_ported.CLEAR_SENDER_SLEEP.entries(),
     # --- item 3 (crew-1.0-wd-sendkeys): notify's empty target line reappears
-    ("auto-clear.sh prints an empty target line for notify again", CLEAR_SH,
-     '  if [ -n "$LABEL" ]; then\n'
-     "    printf 'autoclear: would send\\n  method: %s\\n  target: %s\\n  command: %s\\n  %s\\n' \\\n"
-     '      "$RESOLVED" "$LABEL" "$COMMAND" "$DELAY_LINE"\n'
-     "  else\n"
-     "    printf 'autoclear: would send\\n  method: %s\\n  command: %s\\n  %s\\n' \\\n"
-     '      "$RESOLVED" "$COMMAND" "$DELAY_LINE"\n'
-     "  fi\n",
-     "  printf 'autoclear: would send\\n  method: %s\\n  target: %s\\n  command: %s\\n  %s\\n' \\\n"
-     '    "$RESOLVED" "$LABEL" "$COMMAND" "$DELAY_LINE"\n',
-     "tests/test_auto_cycle.py::test_notifys_dry_run_plan_has_no_target_line[sh]"),
+    *sabotage_ported.CLEAR_TARGET_LINE.entries(),
     # --- fd 3 leaking into the detached tmux/xdotool sender (Codex FIX, item
     # 4): held context-watch.sh's own stdout pipe open for the whole
     # `sleep $DELAY`, which is what let a slow /clear hit the hook's 20s
     # timeout even though context-watch.sh itself had long since exited. ---
-    ("auto-clear.sh's detached sender inherits fd 3 again", CLEAR_SH,
-     'setsid bash "$send_script" 3>&- >/dev/null 2>&1 &',
-     'setsid bash "$send_script" >/dev/null 2>&1 &',
-     _T + "test_context_watch_stdout_reaches_eof_promptly_even_with_a_long_delay"),
+    *sabotage_ported.SENDER_STDOUT.entries(),
     # --- Item 2 (crew-1.0-wd-sendkeys): the Windows Terminal tab check must
     # never send on an unknown tab state ---------------------------------
     # `find`/`replace` are anchored on the PARENT's copy of the function
@@ -290,27 +230,7 @@ AUTOCYCLE_MUTATIONS = (
     # that goes RED for it.
     # --- Item 1 (crew-1.0-wd-sendkeys): the value handed to the detached
     # sendkeys child must be the CONFIGURED delay, not a hard-coded 3 ------
-    ("context-watch.sh swallows auto-clear's stdout when mktemp fails again", WATCH_SH,
-     "  exec 3>&1\n"
-     "  err=$(bash \"$(dirname \"${BASH_SOURCE[0]}\")/auto-clear.sh\" --root \"$PWD\" "
-     "--session \"$SESSION_ID\" 2>&1 1>&3)\n"
-     "  rc=$?\n"
-     "  exec 3>&-\n",
-     "  out_file=$(mktemp 2>/dev/null) || out_file=\"\"\n"
-     "  if [ -n \"$out_file\" ]; then\n"
-     "    err=$(bash \"$(dirname \"${BASH_SOURCE[0]}\")/auto-clear.sh\" --root \"$PWD\" --session \"$SESSION_ID\" \\\n"
-     "          2>&1 1>\"$out_file\")\n"
-     "    rc=$?\n"
-     "    out=$(cat \"$out_file\" 2>/dev/null)\n"
-     "    rm -f \"$out_file\"\n"
-     "    [ -n \"$out\" ] && printf '%s\\n' \"$out\"\n"
-     "  else\n"
-     "    err=$(bash \"$(dirname \"${BASH_SOURCE[0]}\")/auto-clear.sh\" --root \"$PWD\" "
-     "--session \"$SESSION_ID\" 2>&1 1>/dev/null)\n"
-     "    rc=$?\n"
-     "  fi\n",
-     "tests/test_auto_clear_review_fixes.py::"
-     "test_context_watch_forwards_the_notify_json_even_when_mktemp_fails"),
+    *sabotage_ported.WATCH_NOTIFY.entries(),
     ("log_autoclear's write is strict again (a lone surrogate raises)", CYCLE,
      '        with open(os.path.join(root, ".crew", ".autoclear.log"), "a",\n'
      '                  encoding="utf-8", errors="backslashreplace") as handle:\n'

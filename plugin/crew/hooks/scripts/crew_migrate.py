@@ -29,7 +29,7 @@ bytes are still the ones apply wrote.
 
 One exception, and only for a config below the current schema (no `schema` key,
 or an integer 1-7): `.crew/config.json` is brought to the current schema by
-`crew_upgrade.upgrade_config` -- the code `/crew:upgrade` ran -- and rewritten
+`crew_upgrade.upgrade_config` -- and rewritten
 in place in the same apply, before crew.json is built from it. Its original is
 copied into the backup first, the manifest records it as `existed` with its
 `originalSha256`, and both the in-process undo and `--rollback` write those

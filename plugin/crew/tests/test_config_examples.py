@@ -1120,7 +1120,7 @@ def test_s12_unknown_command(keys, help_flags):
     assert any("/crew:nonesuch" in p for p in _guide(keys, help_flags, text="Run `/crew:nonesuch`."))
 
 
-@pytest.mark.parametrize("cmd", ["upgrade", "ticket", "work"])
+@pytest.mark.parametrize("cmd", ["ticket", "work"])
 def test_s12b_removed_command(keys, help_flags, cmd):
     """A removed command leaves a stub file, so it exists and does nothing."""
     assert os.path.isfile(os.path.join(COMMANDS, cmd + ".md"))

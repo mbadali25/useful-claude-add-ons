@@ -129,7 +129,7 @@ or behaves like an older release.</p>
 <p>Every hook crew runs, and the config key that turns its behaviour up or down. <code>plugin/crew/hooks/hooks.json</code>
 registers one bash launcher per event (<code>crew-hook.sh</code>; <code>crew-hook.ps1</code> is only Codex's <code>commandWindows</code>);
 the launcher starts one dispatcher, <code>crew_hook.py &lt;Event&gt;</code>, which runs that event's scripts below at once and
-combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, and the <code>Stop</code> completion audit's too (set <code>CREW_HOOK_DIRECT=0</code> to go back to their <code>.sh</code> wrappers), so no event fires twice. A completion audit whose project directory is unknown (<code>CLAUDE_PROJECT_DIR</code> unset) or whose <code>TMPDIR</code> is set to something that is not a directory runs its wrapper from the start; so does one with <code>TMPDIR</code> unset (the ordinary case under Git Bash) when the launcher's <code>CREW_HOOK_POSIX_TMP</code> is missing or was not rewritten to a Windows directory (<code>MSYS_NO_PATHCONV=1</code> or <code>MSYS2_ENV_CONV_EXCL</code> in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is <code>UNKNOWN (guard timeout)</code>, a block in an armed repo, never a pass. When the
+combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the <code>Stop</code> completion audit's, the notification hook's and platform sync's too (set <code>CREW_HOOK_DIRECT=0</code> to go back to their <code>.sh</code> wrappers), so no event fires twice. A completion audit whose project directory is unknown (<code>CLAUDE_PROJECT_DIR</code> unset) or whose <code>TMPDIR</code> is set to something that is not a directory runs its wrapper from the start; so does one with <code>TMPDIR</code> unset (the ordinary case under Git Bash) when the launcher's <code>CREW_HOOK_POSIX_TMP</code> is missing or was not rewritten to a Windows directory (<code>MSYS_NO_PATHCONV=1</code> or <code>MSYS2_ENV_CONV_EXCL</code> in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is <code>UNKNOWN (guard timeout)</code>, a block in an armed repo, never a pass. When the
 launcher or dispatcher itself fails in a repo crew governs, <code>PreToolUse</code>, <code>UserPromptSubmit</code> and <code>Stop</code> refuse
 with <code>crew-hook: ... failing closed (armed repo)</code> and the cause, rather than let the call through unjudged. One exception, on <code>UserPromptSubmit</code> only: when the prompt is wholly one harness <code>&lt;task-notification&gt;</code> and the failing guard is <code>approval-hook</code> (the only guard on that event), a fault (a timeout, the wrapper itself dying or exiting with no decision, or the dispatcher raising) lets the notification through with a note on stderr instead of replacing it with the hook error. A crash of <code>approval_hook.py</code> is a decision (exit 2), not a fault, and still blocks. A guard's decision (exit 2), any other event, any other guard row and any prompt that is not exactly one notification still fail closed, and the bare word <code>approve</code> now starts the approval hook only at the start of the prompt, so a notification that says "approved" never waits for Python. Only the four stateless PreToolUse judges (<code>role-write-guard</code>, <code>cloud-guard</code>, <code>env-guard</code>, <code>scope-guard</code>) are run
 once more after a timeout, and only when the dispatch deadline leaves room for a second timeout's cleanup; at the
@@ -834,14 +834,25 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
   <code>cmp</code> and <code>diff</code> with their common read-only options may be given it, alone or piped to <code>head</code>. A redirect to a
-  file, another option or another program on the line is judged as before, and so is PowerShell.
+  file, another option or another program on the line is judged as before.
   <code>jq</code> reads it too, with <code>-r</code>, <code>-c</code>, <code>-e</code>, <code>-S</code>, <code>-M</code>, <code>-j</code>, <code>-a</code> or their long names, one filter and at most one
   file. A filter that names <code>import</code>, <code>include</code> or <code>modulemeta</code> is judged as before, and so is a <code>$</code> or a
   backtick in any word (inside single quotes too) or an unquoted wildcard or brace.
+  A search that names the setting may also use <code>awk</code> with a single-quoted program that writes and runs nothing
+  (no <code>&gt;</code>, <code>|</code>, <code>system</code>, <code>getline</code> or <code>@</code>; a <code>|</code> inside a <code>/.../</code> at the start of the program or after its
+  first <code>~</code> is fine) and no option but <code>-F</code> and <code>-v</code> with a plain value, <code>sed</code> that prints or substitutes to
+  output, <code>sort</code>, <code>tr</code>, <code>nl</code>, <code>column</code>, <code>find</code> without actions that write or run, <code>xargs</code> in front of <code>grep</code>,
+  <code>ls</code>, <code>wc</code>, <code>cat</code>, <code>head</code> or <code>tail</code>, <code>true</code>, <code>LC_ALL=</code> or <code>timeout</code> in front of a reader, and comment lines.
+  A quoted word that starts with <code>-</code> is an option all the same. In PowerShell the reading cmdlets
+  (<code>Select-String</code>, <code>Get-Content</code>, <code>Get-ChildItem</code>, <code>Select-Object</code> and the like), <code>git</code> readers and <code>rg</code> are
+  allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no <code>$</code>,
+  parenthesis, brace, redirect, backtick or carriage return. So a Windows line ending is refused: join the
+  commands with <code>;</code>. A <code>for</code> loop over a wildcard is still judged as before: give the wildcard to <code>grep</code> itself.
   The same message appears for text that only mentions a copy: a word such as <code>copy</code>, <code>move</code>, <code>install</code> or
   <code>CI</code>, and later a <code>/</code> standing alone (<code>M / H</code>, <code>split("/", x)</code>), read like a copy to the root of the drive.
   The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The <code>\(</code> of a <code>find</code> without <code>-exec</code> or <code>-ok</code> is not such a <code>/</code>.
+  script file by its path. The <code>\(</code> of a <code>find</code> without <code>-exec</code> or <code>-ok</code> is not such a <code>/</code>,
+  unless a word of that <code>find</code> is still to be worked out (<code>$x</code>, a brace, an unquoted wildcard).
   A copy into a folder taken from <code>[Environment]::GetFolderPath(...)</code> is refused too, because the guard does not
   know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.</li>
 <li>“A wildcard script path is given a variable” means a word with <code>*</code>, <code>?</code> or <code>[</code> that may name a Python script
@@ -1360,6 +1371,14 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   script. A script built from variables that does not read as <code>sed</code> can be refused when the same
   command names a tool or operation the guard judges: write the numbers in. A line that hands <code>sed</code>
   more text than crew reads, usually a long value repeated in a script, is refused.</p>
+</li>
+<li>
+<p><strong>An <code>awk</code> line is refused as text crew cannot read (crew 2.0.143).</strong> The guard judges a command
+  an <code>awk</code> program passes to <code>system</code> or to a pipe. It refuses one whose command is made while <code>awk</code>
+  runs (<code>system($0)</code>), a shell that is handed text to run, a program that loads code or calls a
+  function by a name made while it runs, and a program it cannot split that may start a command.
+  Run the command directly, or write the program name into the <code>awk</code> program. A line that hands <code>awk</code>
+  more than crew reads, or than it reads in the time it allows, is refused.</p>
 </li>
 <li>
 <p><strong>Some help and dry-run forms are allowed, and some are still classified as destructive.</strong>
@@ -2037,11 +2056,11 @@ runs but the visual rule never passes.</p>
   rewrites a POSIX-looking script argument (<code>/tmp/...</code>, <code>/d/...</code>) into a Windows path when it starts a
   native <code>python.exe</code>, but only while <code>MSYS_NO_PATHCONV</code> is unset. Set, even to an empty string by a
   shell profile, a CI runner or a parent process, the argument reaches Python as written and Windows
-  resolves it against the current drive. Since L-0868 every <code>.sh</code> hook except the review-harness ones (and that one record)
+  resolves it against the current drive. Since L-0868 every <code>.sh</code> hook except the review-harness ones
   passes its script path and its path arguments (<code>--root</code> and config data paths) through <code>crew_native_path</code>
   (<code>cygpath -m</code>, which needs no argument conversion), so the variable no longer matters for them.
   The harness hooks (<code>verify-gate.sh</code>, <code>approval-hook.sh</code>, <code>scope-guard.sh</code>, <code>completion-audit.sh</code>,
-  <code>crew-hook.sh</code>) the PreCompact <code>crew_resume.py</code> record in <code>handoff-write.sh</code> still depend on
+  <code>crew-hook.sh</code>) still depend on
   conversion until a follow-up lands: if one fails this way, unset <code>MSYS_NO_PATHCONV</code> for the session (<code>env -u
   MSYS_NO_PATHCONV claude</code>).</li>
 <li><strong>Both flavours are always registered.</strong> <code>hooks.json</code> pairs every bash command with a <code>shell:

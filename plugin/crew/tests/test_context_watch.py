@@ -1,8 +1,8 @@
 """Tests for the context-watch Stop hook: threshold detection, the
 wrap-up instruction, and the three loop-safety layers.
 
-context-watch has no Python module -- it is a Stop hook shipped as a bash
-script invoked as a subprocess by Claude Code. These tests run it the same
+context-watch is a Stop hook shipped as a bash script that hands its work to
+crew_context_watch.py (CLDDEV-335). These tests run it the same
 way Claude Code does: JSON on stdin, exit code and stderr as the contract.
 """
 import json

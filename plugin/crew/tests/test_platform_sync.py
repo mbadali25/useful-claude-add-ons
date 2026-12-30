@@ -471,7 +471,7 @@ def test_heal_config_recreates_an_empty_object(tmp_path):
     config, so an empty object reads as "not a crew repo" -- every hook
     stands down, the PM brief and pulse skip, and nothing ever says why. The
     second face is worse: `schema` is read as SCHEMA_CURRENT when the config
-    is falsy, so `/crew:upgrade` reports "already current" forever and the
+    is falsy, so the config upgrade reports "already current" forever and the
     repo can never migrate out of it.
 
     An empty object carries no hand-edits, which is the entire reason the

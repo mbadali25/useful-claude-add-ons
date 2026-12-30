@@ -63,7 +63,7 @@ or behaves like an older release.
 Every hook crew runs, and the config key that turns its behaviour up or down. `plugin/crew/hooks/hooks.json`
 registers one bash launcher per event (`crew-hook.sh`; `crew-hook.ps1` is only Codex's `commandWindows`);
 the launcher starts one dispatcher, `crew_hook.py <Event>`, which runs that event's scripts below at once and
-combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, and the `Stop` completion audit's too (set `CREW_HOOK_DIRECT=0` to go back to their `.sh` wrappers), so no event fires twice. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory runs its wrapper from the start; so does one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
+combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the `Stop` completion audit's, the notification hook's and platform sync's too (set `CREW_HOOK_DIRECT=0` to go back to their `.sh` wrappers), so no event fires twice. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory runs its wrapper from the start; so does one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
 launcher or dispatcher itself fails in a repo crew governs, `PreToolUse`, `UserPromptSubmit` and `Stop` refuse
 with `crew-hook: ... failing closed (armed repo)` and the cause, rather than let the call through unjudged. One exception, on `UserPromptSubmit` only: when the prompt is wholly one harness `<task-notification>` and the failing guard is `approval-hook` (the only guard on that event), a fault (a timeout, the wrapper itself dying or exiting with no decision, or the dispatcher raising) lets the notification through with a note on stderr instead of replacing it with the hook error. A crash of `approval_hook.py` is a decision (exit 2), not a fault, and still blocks. A guard's decision (exit 2), any other event, any other guard row and any prompt that is not exactly one notification still fail closed, and the bare word `approve` now starts the approval hook only at the start of the prompt, so a notification that says "approved" never waits for Python. Only the four stateless PreToolUse judges (`role-write-guard`, `cloud-guard`, `env-guard`, `scope-guard`) are run
 once more after a timeout, and only when the dispatch deadline leaves room for a second timeout's cleanup; at the
@@ -651,14 +651,25 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand. In Bash, reading the file is not a change to it: `sha256sum`,
   `cmp` and `diff` with their common read-only options may be given it, alone or piped to `head`. A redirect to a
-  file, another option or another program on the line is judged as before, and so is PowerShell.
+  file, another option or another program on the line is judged as before.
   `jq` reads it too, with `-r`, `-c`, `-e`, `-S`, `-M`, `-j`, `-a` or their long names, one filter and at most one
   file. A filter that names `import`, `include` or `modulemeta` is judged as before, and so is a `$` or a
   backtick in any word (inside single quotes too) or an unquoted wildcard or brace.
+  A search that names the setting may also use `awk` with a single-quoted program that writes and runs nothing
+  (no `>`, `|`, `system`, `getline` or `@`; a `|` inside a `/.../` at the start of the program or after its
+  first `~` is fine) and no option but `-F` and `-v` with a plain value, `sed` that prints or substitutes to
+  output, `sort`, `tr`, `nl`, `column`, `find` without actions that write or run, `xargs` in front of `grep`,
+  `ls`, `wc`, `cat`, `head` or `tail`, `true`, `LC_ALL=` or `timeout` in front of a reader, and comment lines.
+  A quoted word that starts with `-` is an option all the same. In PowerShell the reading cmdlets
+  (`Select-String`, `Get-Content`, `Get-ChildItem`, `Select-Object` and the like), `git` readers and `rg` are
+  allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no `$`,
+  parenthesis, brace, redirect, backtick or carriage return. So a Windows line ending is refused: join the
+  commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
   The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
   `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
   The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The `\(` of a `find` without `-exec` or `-ok` is not such a `/`.
+  script file by its path. The `\(` of a `find` without `-exec` or `-ok` is not such a `/`,
+  unless a word of that `find` is still to be worked out (`$x`, a brace, an unquoted wildcard).
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
 - “A wildcard script path is given a variable” means a word with `*`, `?` or `[` that may name a Python script
@@ -1157,6 +1168,13 @@ it *would* refuse before enforcing with `"block"`.
   script. A script built from variables that does not read as `sed` can be refused when the same
   command names a tool or operation the guard judges: write the numbers in. A line that hands `sed`
   more text than crew reads, usually a long value repeated in a script, is refused.
+
+- **An `awk` line is refused as text crew cannot read (crew 2.0.143).** The guard judges a command
+  an `awk` program passes to `system` or to a pipe. It refuses one whose command is made while `awk`
+  runs (`system($0)`), a shell that is handed text to run, a program that loads code or calls a
+  function by a name made while it runs, and a program it cannot split that may start a command.
+  Run the command directly, or write the program name into the `awk` program. A line that hands `awk`
+  more than crew reads, or than it reads in the time it allows, is refused.
 
 - **Some help and dry-run forms are allowed, and some are still classified as destructive.**
   Allowed:
@@ -1741,11 +1759,11 @@ runs but the visual rule never passes.
   rewrites a POSIX-looking script argument (`/tmp/...`, `/d/...`) into a Windows path when it starts a
   native `python.exe`, but only while `MSYS_NO_PATHCONV` is unset. Set, even to an empty string by a
   shell profile, a CI runner or a parent process, the argument reaches Python as written and Windows
-  resolves it against the current drive. Since L-0868 every `.sh` hook except the review-harness ones (and that one record)
+  resolves it against the current drive. Since L-0868 every `.sh` hook except the review-harness ones
   passes its script path and its path arguments (`--root` and config data paths) through `crew_native_path`
   (`cygpath -m`, which needs no argument conversion), so the variable no longer matters for them.
   The harness hooks (`verify-gate.sh`, `approval-hook.sh`, `scope-guard.sh`, `completion-audit.sh`,
-  `crew-hook.sh`) the PreCompact `crew_resume.py` record in `handoff-write.sh` still depend on
+  `crew-hook.sh`) still depend on
   conversion until a follow-up lands: if one fails this way, unset `MSYS_NO_PATHCONV` for the session (`env -u
   MSYS_NO_PATHCONV claude`).
 - **Both flavours are always registered.** `hooks.json` pairs every bash command with a `shell:

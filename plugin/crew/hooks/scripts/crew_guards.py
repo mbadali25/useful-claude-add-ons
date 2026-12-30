@@ -1461,6 +1461,40 @@ def _brace_expand(word):
     return out
 
 
+def _outside_classes(stem):
+    """`stem` less its `*`, `?` and each `[...]` class (a `[` with no `]` stays), in one pass."""
+    kept, at = [], 0
+    while at < len(stem):
+        char = stem[at]
+        if char == "[":
+            close = stem.find("]", at + 1)
+            if close < 0:  # nor has any later `[`
+                kept.append(stem[at:].replace("*", "").replace("?", ""))
+                break
+            at = close + 1
+            continue
+        if char not in "*?":
+            kept.append(char)
+        at += 1
+    return "".join(kept)
+
+
+def _glob_names(name, pattern):
+    """Does the wildcard `pattern` match `name`, a program name (it holds no `[`)? `fnmatch` reads a `[`
+    that opens no class as itself, so such a pattern matches no name; it is answered here, because
+    `fnmatch` searches to the end of the pattern from every such `[`."""
+    at = pattern.find("[")
+    while at >= 0:
+        start = at + 1
+        start += pattern[start:start + 1] == "!"
+        start += pattern[start:start + 1] == "]"
+        close = pattern.find("]", start)
+        if close < 0:
+            return False
+        at = pattern.find("[", close + 1)
+    return fnmatch.fnmatchcase(name, pattern)
+
+
 def _names_tool(word):
     """True when `word` could be terraform/terragrunt/tofu: its last path
     part, lowered. A wildcard counts when it could match and keeps three
@@ -1472,9 +1506,8 @@ def _names_tool(word):
     # or `*.exe` could match `terraform.ps1`, but so could every script on
     # the disk (SRL-2308).
     stem = re.sub(r"\.(?:exe|cmd|bat|ps1)$", "", base)
-    letters = re.sub(r"\[[^\]]*\]|[*?]", "", stem)
-    return sum(c.isalnum() for c in letters) >= 3 and any(
-        fnmatch.fnmatchcase(name, base) for name in _TF_NAMES)
+    return sum(c.isalnum() for c in _outside_classes(stem)) >= 3 and any(
+        _glob_names(name, base) for name in _TF_NAMES)
 
 
 def _name_candidates(text, shell):
@@ -1587,13 +1620,16 @@ def _dangling_backslash(raw):
     return (len(raw) - len(raw.rstrip("\\"))) % 2 == 1
 
 
-def _continuation_in_fd_prefix(text, pos, word):
+def _continuation_in_fd_prefix(text, pos, parts):
     """Raise `_Unsure` for a backslash-newline at `pos` that bash would join
     into a redirection's fd prefix: the word read so far looks like a
     descriptor and a `<` or `>` follows the continuation (`2\\<NL>>&1` is
     `2>&1`, but the raw text before the `>` is a newline, so `_fd_prefix`
-    would read `2` as an argument; PR #769 review round 6)."""
-    if word and _FD_WORD_RE.match(word) and text[pos + 2:pos + 3] in ("<", ">"):
+    would read `2` as an argument; PR #769 review round 6). `parts` is that
+    word's pieces, joined only when a `<` or `>` follows: joining them at
+    every continuation took time square in the word's length (CLDDEV-395)."""
+    if parts and text[pos + 2:pos + 3] in ("<", ">") \
+            and _FD_WORD_RE.match("".join(parts)):
         raise _Unsure("a line continuation inside a redirection's fd prefix")
 
 
@@ -1663,7 +1699,7 @@ class _GateReader:
         while self.pos < len(self.text):
             char = self.text[self.pos]
             if self._peek(2) == "\\\n":
-                _continuation_in_fd_prefix(self.text, self.pos, "".join(word))
+                _continuation_in_fd_prefix(self.text, self.pos, word)
                 self.pos += 2
             elif char in " \t":
                 end_word()
@@ -2075,7 +2111,7 @@ class _CommandSplitter:
         while self.pos < len(text):
             char = text[self.pos]
             if text.startswith("\\\n", self.pos):
-                _continuation_in_fd_prefix(text, self.pos, "".join(word))
+                _continuation_in_fd_prefix(text, self.pos, word)
                 self.pos += 2
             elif char == "\\":
                 word.append(text[self.pos:self.pos + 2])
@@ -3625,14 +3661,16 @@ def _lookup_only(words, top):
     that names terraform nowhere and holds no `$`, backquote or process
     substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
     what it found), with every NAME a literal."""
-    while words and words[0] in _LOOKUP_LEADS:
-        words = words[1:]
-    if words[:1] != ["command"]:
+    # Counted, then cut once: a copy for each word took time in the square of the line (CLDDEV-398).
+    lead = 0
+    while lead < len(words) and words[lead] in _LOOKUP_LEADS:
+        lead += 1
+    if words[lead:lead + 1] != ["command"]:
         return False
-    rest = words[1:]
-    asked = False
-    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
-        asked, rest = True, rest[1:]
+    first = end = lead + 1
+    while end < len(words) and _LOOKUP_OPTS_RE.match(words[end]):
+        end += 1
+    asked, rest = end > first, words[end:]
     return (asked and bool(rest)
             and all(_LOOKUP_NAME_RE.match(w) for w in rest)
             and not any(mark in top for mark in ("$", "`", "<(", ">("))
