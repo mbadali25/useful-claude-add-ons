@@ -53,7 +53,10 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
-### `crew 2.0.220`: auto-resume starts its sender without a shell (CLDDEV-335)
+- crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
+- crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
+
+### `crew 2.0.238`: auto-resume starts its sender without a shell (CLDDEV-335)
 
 - **Summary.** On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
 - `crew_context.py` runs `crew_auto_clear.py` directly instead of `bash auto-clear.sh --resume`. On Windows the hook
@@ -63,6 +66,31 @@ read entries under any `## [` heading.
   runs them. No hook table change.
 - crew 2.0.201: re-bump only - 2.0.218 follows the merge of main at 2.0.193 (CLDDEV-335)
 - crew 2.0.218: re-bump only - 2.0.220 follows a test's line reference to `crew_shell.py` (CLDDEV-335)
+- crew 2.0.220: re-bump only - 2.0.238 follows the merge of main at 2.0.233 (CLDDEV-335)
+
+### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
+
+- **Summary.** The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
+- `git show origin/$b:plugin/crew/...` may also stand beside `cat`, `tr`, plain `sed -n`, `sort` and `uniq`, and an exported `gh auth token`.
+- A commit or pull request message given as a quoted here-document at the end of a command is read as text.
+- Everything else is judged as before. The limits are in the crew README and the troubleshooting guide.
+- crew 2.0.216: re-bump only - 2.0.221 carries the review fix (CLDDEV-402)
+- crew 2.0.221: re-bump only - main was merged after this number was set, so this ships as 2.0.233 (CLDDEV-402)
+
+### Fixed - crew 2.0.229: crew's shell suites no longer fail at random on a line they found
+
+- **Summary.** Nothing changes in a session; crew's own shell test suites stop failing now and then on output that was correct.
+- `run-tests.sh` and `setup-walkthrough.sh` set `pipefail` and checked output with `echo "$OUT" | grep -q`. grep leaves
+  at the first match, so `echo` could die of SIGPIPE and turn a match into a failure (seen on main 78772fb45). They now
+  use a here-string, and `test_tmp_hygiene.py` holds both suites to it (CLDDEV-289).
+
+### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
+
+- **Summary.** Nothing changes yet; the CI receipt check will also cover the verify gate's rule matcher once that moves to its own file.
+- `ci_receipt.py` names `verify_match.py` as a gate file that may be absent. While it is absent the gate digest is the same
+  as before. Once present its content is in the digest, and a branch that adds, edits or removes it cannot use its own receipt.
+- `scripts/_test/gate-runner.py` reads the matcher from whichever of `verify-gate.sh` and `verify_match.py` defines it, and
+  fails when none or more than one does. A change to either file now selects that suite.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 

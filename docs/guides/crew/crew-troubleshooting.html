@@ -975,10 +975,22 @@ Write tool instead.</p>
 <code>git fetch origin</code>. Variables must have a one-letter name and be set in the same command to a plain word.
 An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
 command is judged as before: run the <code>git</code> part alone.</p>
-<p>One form is also fine beside <code>python</code>, <code>ls</code>, any <code>git</code> or <code>gh</code> command and <code>while read b</code>:
+<p>One form is also fine beside <code>python</code>, <code>ls</code>, <code>cat</code>, <code>tr</code>, any <code>git</code> or <code>gh</code> command and <code>while read b</code>, beside
+<code>sed -n</code> with one single-quoted script that prints or substitutes, beside <code>sort</code> and <code>uniq</code> that only read a pipe,
+and beside <code>export GH_TOKEN="$(gh auth token)"</code>:
 <code>git show "origin/$b:plugin/crew/file"</code>, with <code>origin/</code> written out and the operand in double quotes. The
 quotes may go only when one <code>for b in ...</code> alone sets <code>b</code>. The same limits on variables and text apply, and
 the command may not mention <code>.claude</code>, contain a <code>!</code> or change <code>PATH</code>. Otherwise run the loop as its own command.</p>
+<p>A commit or pull request message may be a here-document, and its text is then not judged:</p>
+<pre><code class="language-bash">git add a.py &amp;&amp; git commit -m &quot;$(cat &lt;&lt;'EOF'
+Copy the file, then read / write it.
+EOF
+)&quot;
+</code></pre>
+<p>It must be the last word of the command, though <code>2&gt;&amp;1</code> may follow. Put the delimiter in single quotes and
+capitals, and keep that word out of the text. A parenthesis in the text must close on its own line, with no quote
+or apostrophe inside. Everything before the message must be plain, as for a quoted message. <code>gh</code> may have
+<code>GH_TOKEN="$(gh auth token)"</code> in front. Otherwise use <code>git commit -F FILE</code> or <code>gh pr create --body-file FILE</code>.</p>
 <p>A Python program typed into the command, beside a copy word such as <code>cp</code> or <code>install</code>, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.</p>
 <p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>. A branch such as

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.220**: Auto-resume starts its sender without a shell. On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
-- **crew 2.0.193**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
+- **crew 2.0.238**: Auto-resume starts its sender without a shell. On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
+- **crew 2.0.233**: Two more false trust refusals in the scope guard. The scope guard no longer refuses some loops that read plugin versions with `git show`, or some commit and pull request messages, as changes to the verify trust.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

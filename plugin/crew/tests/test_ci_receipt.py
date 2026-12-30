@@ -6,6 +6,7 @@ unreadable -- is refused. "Could not tell" (UNKNOWN) is its own state.
 fake `fetch` (API path -> bytes) so nothing here touches the network; the CLI
 cases put a fake `gh` first on PATH for the same reason.
 """
+import hashlib
 import io
 import json
 import os
@@ -579,6 +580,110 @@ def test_check_failed_gate_source_probes_are_unknown(tmp_path, monkeypatch):
     state, reason, _ = _check(root, api={})
     assert state == cr.UNKNOWN
     assert "crew-source-only" not in reason
+
+
+# --- CLDDEV-337: a gate file that may be absent (the matcher's own module) --------------
+
+_MATCHER = "plugin/crew/hooks/scripts/verify_match.py"
+
+
+def _commit_matcher(root, text, main_too=False):
+    """Write (or, with None, delete) the matcher module and commit it; `main_too`
+    makes that commit origin/main, so it is not this branch's change."""
+    target = root / _MATCHER
+    if text is None:
+        git(root, "rm", "-q", _MATCHER)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        git(root, "add", "-A")
+    git(root, "commit", "-qm", "the matcher module")
+    if main_too:
+        git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+def test_the_digest_without_the_matcher_module_is_the_one_from_before_it_was_named(tmp_path):
+    root = _repo(tmp_path)
+    digest = hashlib.sha256(b"crew-ci-gate-impl-v1")
+    for path in (".github/workflows/verify-gate.yml",
+                 *(f"plugin/crew/hooks/scripts/{name}" for name in (
+                     "ci_receipt.py", "review_gate.py", "verify-gate.sh", "_common.sh",
+                     "verify_record.py", "verify_fingerprint.py"))):
+        blob = git(root, "rev-parse", f"HEAD:{path}")
+        digest.update(b"\0" + path.encode() + b"\0" + blob.encode())
+
+    assert cr.gate_impl(str(root)) == digest.hexdigest()
+
+
+def test_the_digest_moves_when_the_matcher_module_appears_changes_and_goes(tmp_path):
+    root = _repo(tmp_path)
+    absent = cr.gate_impl(str(root))
+    _commit_matcher(root, "one\n")
+    added = cr.gate_impl(str(root))
+    _commit_matcher(root, "two\n")
+    edited = cr.gate_impl(str(root))
+    _commit_matcher(root, None)
+
+    assert None not in (absent, added, edited)
+    assert len({absent, added, edited}) == 3
+    assert cr.gate_impl(str(root)) == absent
+
+
+@pytest.mark.parametrize("before, after", [(None, "new\n"), ("old\n", "new\n"), ("old\n", None)],
+                         ids=["added", "edited", "removed"])
+def test_check_refuses_a_branch_that_adds_edits_or_removes_the_matcher_module(
+        tmp_path, before, after):
+    root = _repo(tmp_path)
+    if before is not None:
+        _commit_matcher(root, before, main_too=True)
+        assert _check(root)[0] == cr.VERIFIED
+    _commit_matcher(root, after)
+
+    state, reason, _ = _check(root)
+
+    assert state == cr.UNVERIFIED
+    assert "receipt producer" in reason and _MATCHER in reason
+
+
+def test_check_refuses_a_receipt_from_another_matcher_module(tmp_path):
+    root = _repo(tmp_path)
+    before = cr.gate_impl(str(root))
+    _commit_matcher(root, "landed on main\n", main_too=True)
+
+    state, reason, _ = _check(root, _api(root, receipt=_receipt(root, gate_impl=before)))
+
+    assert state == cr.UNVERIFIED
+    assert "gate_impl" in reason
+
+
+def test_check_in_a_consumer_repo_with_only_the_matcher_module_is_still_a_consumer(tmp_path):
+    root = _repo(tmp_path)
+    git(root, "rm", "-q", *cr.GATE_IMPL)
+    _commit_matcher(root, "a copy\n", main_too=True)
+
+    state, reason, _ = _check(root)
+
+    assert state == cr.UNVERIFIED
+    assert "crew-source-only" in reason
+
+
+@pytest.mark.parametrize("probe", ["ls-tree", "rev-parse"])
+def test_check_could_not_tell_when_the_matcher_module_cannot_be_read(tmp_path, monkeypatch, probe):
+    root = _repo(tmp_path)
+    _commit_matcher(root, "landed on main\n", main_too=True)
+    api = _api(root)
+    real = cr._git
+
+    def blind(where, *args):
+        if args[0] == probe and args[-1].endswith(_MATCHER):
+            raise cr.Unreadable("fake: git cannot read the matcher module")
+        return real(where, *args)
+
+    monkeypatch.setattr(cr, "_git", blind)
+    state, reason, _ = _check(root, api)
+
+    assert state == cr.UNKNOWN
+    assert "matcher module" in reason
 
 
 def test_check_without_origin_main_could_not_tell(tmp_path):
