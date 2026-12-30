@@ -104,8 +104,8 @@ AGENTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "agents")
 
 # What each role may use on Kimi. Never Bash: no Kimi flag makes a shell
-# read-only, and a plugin agent cannot hook-narrow one. Never Grep, Glob or
-# FetchURL: Kimi Code's rules cannot hold them to the copy (CLDDEV-403).
+# read-only, and a plugin agent cannot hook-narrow one. No Grep, Glob or
+# FetchURL either (CLDDEV-403).
 ROLE_TOOLS = {
     "explorer": ("Read",),
     "researcher": ("Read", "WebSearch"),
@@ -201,8 +201,7 @@ def diff_bundle(root, base):
 
 
 def _bundle(root, base):
-    """(text, paths): `paths` is every path the change touches, both sides of
-    a rename. The text is the change against `base` as `/crew:review` bundles it -- committed,
+    """(text, manifest): `manifest` is `review_patch.compute`'s. The text is the change against `base` as `/crew:review` bundles it -- committed,
     staged, unstaged and untracked (`review_patch.compute`, which writes
     nothing) -- as text for the task. Raises ValueError on a base that is not
     a plain ref, or a bundle that cannot be built."""
@@ -215,12 +214,9 @@ def _bundle(root, base):
     except (RuntimeError, OSError) as exc:
         raise ValueError(f"--diff-base {base}: the bundle could not be built: {exc}") from exc
     text = patch.decode("utf-8", errors="backslashreplace")
-    paths = [entry[key] for entry in manifest["entries"] for key in ("path", "old_path")
-             if entry.get(key)]
-    paths += manifest["included_excluded"]
     return (f"\n\n## The change under review\n\nThe review bundle against `{base}`: committed, "
             "staged, unstaged and untracked changes, as /crew:review builds it.\n\n"
-            f"```diff\n{text}\n```\n"), paths
+            f"```diff\n{text}\n```\n"), manifest
 
 
 def _config_problem(root):
@@ -345,10 +341,10 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return EXIT_USAGE
     if problem:
         return unavailable(*problem)
-    touched = []
+    change = None
     if getattr(args, "diff_base", None):
         try:
-            text, touched = _bundle(root, args.diff_base)
+            text, change = _bundle(root, args.diff_base)
             task = task + text
         except ValueError as exc:
             _say(f"crew-kimi-agent: {exc}")
@@ -357,7 +353,12 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return unavailable("too-large", f"the task is {len(task)} characters, over the "
                                         f"{TASK_CAP} cap")
     prompt = build_prompt(args.role, instructions, task)
-    why = kimi_box.withheld(prompt, touched)
+    try:
+        why = kimi_box.withheld(prompt, kimi_box.change_paths(change) if change else ())
+        if change and not why:
+            why = kimi_box.change_withheld(root, change)
+    except kimi_box.Refused as exc:
+        why = str(exc)
     if why:
         return unavailable("withheld", why)
 
@@ -426,19 +427,20 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     if tree:
         _say(tree[0])
         return tree[1]
+    kept = f"; {left}" if left else ""
     if refused:
-        return unavailable("failed", refused)
+        return unavailable("failed", refused + kept)
     if survivor_unknown:
         _say(f"KIMI TREE UNKNOWN: {survivor_unknown}")
         return EXIT_TREE
     if timed_out:
-        return unavailable("timed-out", f"no answer within {args.timeout}s")
+        return unavailable("timed-out", f"no answer within {args.timeout}s{kept}")
     message, error = kimi_probe.final_message(stdout)
     if code != 0 or error or not (message or "").strip():
         detail = error or (stderr or "").strip()[:200] or "no final message"
-        return unavailable("failed", f"exit {code}: {detail}")
+        return unavailable("failed", f"exit {code}: {detail}{kept}")
     if escaped:
-        return unavailable("escaped", escaped)
+        return unavailable("escaped", escaped + kept)
     if left:
         return unavailable("failed", left)
     requested = ""

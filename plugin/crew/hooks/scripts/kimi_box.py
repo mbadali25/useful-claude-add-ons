@@ -11,10 +11,16 @@ temporary directory this module fills:
 
 WHAT IS COPIED. Every file git tracks plus every untracked file it does not
 ignore, working-tree content. LEFT OUT, and named in `files.txt` by path and
-reason only: a name on `DENIED_NAMES`, a link or anything that is not a regular
-file inside the repository, a file `secret_rule` matches, a binary file, and
-the project files Kimi Code loads by itself (`kimi_probe.KIMI_PROJECT_FILES`),
-because this workspace is trusted so that crew's own rules load.
+reason only: a name `denied_name` matches, a path the repository's own
+`.claude/secrets-denylist` or `Read(...)` deny rules cover, a link or anything
+that is not a regular file under its own full name inside the repository, a file
+`secret_rule` matches, a binary file, and the project files Kimi Code loads by
+itself (`kimi_probe.KIMI_PROJECT_FILES`), because this workspace is trusted so
+that crew's own rules load.
+
+A CHANGE sent as a diff is held to the same tests, on the whole of each file it
+touches, before and after (`change_withheld`): a hunk alone does not show what
+kind of file it came from.
 
 WHAT HOLDS KIMI TO THE BOX. The role's allowlist has no search and no shell
 (`crew_kimi_agent.ROLE_TOOLS`), and `local.toml` denies `Read` outside the box.
@@ -38,11 +44,13 @@ import stat
 import subprocess
 import sys
 
+import crew_graph_ignore
 import crew_never
 import crew_reference
 import env_guard
 import kimi_probe
 import review_checks
+import review_patch
 
 # (version, sys.platform) pairs on which the run's rules were seen to load
 # before the first tool call and to hold. Add one only after that check, on made-up
@@ -74,18 +82,37 @@ DENIED_NAMES = (
     "*.tfvars", "*.tfvars.json", "*.tfstate", "*.tfstate.*",
     ".npmrc", ".pypirc", ".netrc", "_netrc", ".git-credentials", ".pgpass", ".htpasswd",
     ".aws", ".ssh", ".gnupg", ".azure", ".kube", "kubeconfig*", ".docker/config.json",
-    "appsettings*.json", "web.config",
-    "*secret*.json", "*secret*.yml", "*secret*.yaml", "*secret*.toml", "*secret*.ini",
+    "appsettings*.json", "local.settings.json", "web.config", "connectionstrings.config",
+    "wp-config.php", "*.publishsettings", "*.ovpn", "*.p8", "*.pk8", "*.pkcs12", "*.gpg",
+    ".secret", ".secrets", "secret", "secrets", "*.secret", "*.secrets",
+    "passwd", "password", "passwords", ".htpasswd*", "pgpass.conf", ".my.cnf", ".mylogin.cnf",
+    ".vault_pass*", ".vault-pass*", "vault_pass*", "vault-pass*", ".vault-token", ".vault_token",
+    "vault.yml", "vault.yaml", ".token", "*.token", "token.json", "tokens.json", "auth.json",
+    ".dockercfg", ".terraformrc", "terraform.rc", ".boto", ".s3cfg", ".config/gcloud",
+    "*credentials*.json", "service-account*.json", "service_account*.json",
+    *("*secret*." + suffix for suffix in (
+        "json", "yml", "yaml", "toml", "ini", "txt", "cfg", "conf", "properties", "xml", "csv")),
+    "*password*.txt", "*password*.csv",
 )
 # As above, but a file with a source or document suffix is code about
 # credentials, not a store of them; its content is still scanned.
-DENIED_WORDS = ("credentials*", "secrets.*")
+_ENV_WORDS = ("env.*", "*.env.*")
+DENIED_WORDS = ("credentials*", "secret.*", "secrets.*", "password.*", "passwords.*",
+                *_ENV_WORDS)
 SOURCE_SUFFIXES = (
     ".py", ".pyi", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs", ".java", ".kt",
     ".cs", ".rb", ".php", ".c", ".h", ".cc", ".cpp", ".hpp", ".swift", ".scala", ".sh", ".ps1",
     ".sql", ".tf", ".md", ".rst", ".html", ".css",
 )
 TEMPLATES = (".env.example", ".env.sample", ".env.template")
+# What an editor or a hand-made backup adds to a name, taken off before the
+# name is compared (the name as it stands is compared too).
+_BACKUP = re.compile(
+    r"(?:~\d+~|~|[._-](?:bak|backup|old|orig|save|saved|copy|tmp|temp|new|rej|sw[nopx])"
+    r"(?:[._-]?\d+)*|\.\d+)$")
+# A Windows short name stands for another file, whose own name is not known here.
+_SHORT_NAME = re.compile(r"[^.]{1,7}~\d{1,6}(?:\.[^.]{0,3})?")
+SHORT_NAME = "a short file name"
 
 # Tools a role is refused by rule as well as by its allowlist.
 RULED_OUT = ("Bash", "Write", "Edit", "Grep", "Glob", "FetchURL", "ReadMediaFile", "Agent",
@@ -110,10 +137,26 @@ def _segments(rel):
     return [part.casefold().rstrip(". ") or part for part in rel.split("/") if part]
 
 
+def _without_backup(part):
+    """`part` as it was before an editor or a backup renamed it."""
+    bare = part.strip("#")
+    while True:
+        less = _BACKUP.sub("", bare)
+        if less in ("", bare):
+            return bare or part
+        bare = less
+
+
 def denied_name(rel):
-    """The `DENIED_NAMES` or `DENIED_WORDS` pattern the `/`-separated path
-    `rel` matches, or None."""
+    """The pattern the `/`-separated path `rel` matches, as it is or without a
+    backup suffix, or None. `SHORT_NAME` when a part is a Windows short name."""
     parts = _segments(rel)
+    if any(_SHORT_NAME.fullmatch(part) for part in parts):
+        return SHORT_NAME
+    return _denied(parts) or _denied([_without_backup(part) for part in parts])
+
+
+def _denied(parts):
     if not parts:
         return None
     template = parts[-1].endswith(TEMPLATES)
@@ -126,7 +169,8 @@ def denied_name(rel):
                 return pattern
     for pattern in DENIED_WORDS:
         for at, part in enumerate(parts):
-            if at == len(parts) - 1 and part.endswith(SOURCE_SUFFIXES):
+            if at == len(parts) - 1 and (part.endswith(SOURCE_SUFFIXES)
+                                         or template and pattern in _ENV_WORDS):
                 continue
             if fnmatch.fnmatchcase(part, pattern):
                 return pattern
@@ -147,13 +191,35 @@ def secret_values(env=None):
 
 def _quick(pattern):
     """`pattern` without a leading optional run of name characters. Whether it
-    matches somewhere is the same question, asked many times faster."""
+    matches somewhere is the same question, asked many times faster. The
+    patterns were written for one line at a time, so `$` is each line's end."""
     lead, text = r"(?i)[\w.-]*(?:", pattern.pattern
-    return re.compile("(?i)(?:" + text[len(lead):]) if text.startswith(lead) else pattern
+    if text.startswith(lead):
+        text = "(?i)(?:" + text[len(lead):]
+    return re.compile(text, re.MULTILINE)
 
 
-_RULES = tuple((name, _quick(pattern)) for name, pattern in
-               (*crew_reference.SECRET_PATTERNS, ("bearer-token", crew_never.BEARER_RE)))
+# Shapes a settings file uses that the shared patterns, written for documents,
+# let through. The first two are lines of their own, so prose and calls pass.
+_LINE = r"(?im)^[ \t+-]*(?:(?:export|set|env)[ \t]+)?[\"']?"
+_NOT_A_VALUE = (r"(?!(?:string|str|bool|boolean|true|false|null|nil|none|undefined|required"
+                r"|optional|yes|no|any|text|bytes|x+|\*+)[ \t]*(?:\r?$|#))")
+_SETTINGS = (
+    ("password-setting", re.compile(
+        _LINE + r"[\w.-]*(?:pass|passwd|password|passphrase|pwd)[\"']?[ \t]*[:=][ \t]*"
+        + _NOT_A_VALUE + r"[^\s\"'`$<{%(\[|>&,;#][^\s\"'`(){}\[\]<>,;]{2,}[ \t]*(?:#.*)?\r?$")),
+    ("secret-block", re.compile(
+        _LINE + r"[\w.-]*(?:pass|passwd|password|passphrase|pwd|secret|token|api[_-]?key)"
+        r"[\w.-]*[\"']?[ \t]*:[ \t]*[|>][-+\d]*[ \t]*\r?\n[ \t+-]+\S")),
+    ("connection-string", re.compile(
+        r"(?i)(?:;[ \t]*(?:pwd|password)[ \t]*=[ \t]*(?![$<{%*;\"'])[^\s;\"']{3,}"
+        r"|\b(?:pwd|password)[ \t]*=[ \t]*(?![$<{%*;\"'])[^\s;\"'(){}]{3,};[ \t]*[a-z][a-z ]*=)")),
+    ("account-key", re.compile(
+        r"(?i)\b(?:accountkey|sharedaccesskey|sharedaccesssignature)[ \t]*=[ \t]*"
+        r"[A-Za-z0-9+/=%&-]{8,}")),
+)
+_SHARED = (*crew_reference.SECRET_PATTERNS, ("bearer-token", crew_never.BEARER_RE))
+_RULES = tuple((name, _quick(pattern)) for name, pattern in _SHARED) + _SETTINGS
 
 
 def secret_rule(text, values):
@@ -173,11 +239,54 @@ def withheld(prompt, paths, values=None):
     """Why this prompt must not be sent, or None. `paths` are the files the
     change it carries touches."""
     for rel in paths:
-        pattern = denied_name(rel)
+        pattern = denied_name(rel) or _bad_path(rel)
         if pattern:
             return f"the change touches a file crew does not send ({pattern})"
     rule = secret_rule(prompt, secret_values() if values is None else values)
     return f"the text matches {rule}" if rule else None
+
+
+def change_paths(manifest):
+    """Every path a `review_patch.compute` manifest's bundle shows, both sides
+    of a rename."""
+    paths = [entry[key] for entry in manifest["entries"] for key in ("path", "old_path")
+             if entry.get(key)]
+    return list(dict.fromkeys(paths + manifest["included_excluded"]))
+
+
+def change_withheld(root, manifest, values=None):
+    """Why the change must not be sent, or None: a path the repository's own
+    rules deny, a file that is a link, or a file whose content, whole, before
+    or after, `secret_rule` matches. Raises Refused when that cannot be told."""
+    values = secret_values() if values is None else values
+    paths = change_paths(manifest)
+    try:
+        if _denylisted(root, paths):
+            return f"the change touches a file crew does not send ({OWN_RULES})"
+        for rel in paths:
+            path = os.path.join(os.path.realpath(root), *rel.split("/"))
+            if os.path.lexists(path) and _not_itself(path, os.lstat(path)):
+                return "the change touches a file crew does not send (a link)"
+        names = [entry[side + "_id"] for entry in manifest["entries"] if not entry["binary"]
+                 for side in ("old", "new")
+                 if entry[side + "_mode"] != review_patch.SUBMODULE_MODE
+                 and not review_patch.is_null_id(entry[side + "_id"])]
+        blobs = _blobs(root, names)
+        if None in blobs:
+            raise Refused("git no longer holds a file of the change")
+        for rel in manifest["included_excluded"]:
+            sides = [data for data in _blobs(root, [f"{manifest[at]}:{rel}" for at in
+                                                    ("base", "head")]) if data is not None]
+            if not sides:
+                raise Refused("git does not hold a file of the change")
+            blobs += sides
+    except (OSError, ValueError, KeyError) as exc:
+        raise Refused(f"the change could not be checked ({type(exc).__name__})") from exc
+    for data in blobs:
+        rule = secret_rule(data.decode("utf-8", errors="replace"), values)
+        if rule:
+            return f"a file the change touches matches {rule}"
+    return None
 
 
 # --- the version ----------------------------------------------------------------
@@ -200,24 +309,88 @@ def version_problem(exe, runner, directory):
 
 # --- the box --------------------------------------------------------------------
 
-def _listed(root):
-    """Every path git tracks or would let you add, `/`-separated, once each."""
+def _git_exe():
     git = review_checks.resolve_executable("git")
     if not git:
         raise Refused("git is not on PATH")
-    names = []
+    return git
+
+
+def _git(root, args, data=b""):
+    """`git <args>`'s stdout, `data` on its stdin; Refused on any failure."""
     env = dict(kimi_probe._git_env(), GIT_OPTIONAL_LOCKS="0")  # pylint: disable=protected-access
+    try:
+        done = subprocess.run([_git_exe(), "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
+                              input=data, capture_output=True, timeout=GIT_TIMEOUT, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Refused(f"git {args[0]} could not run ({type(exc).__name__})") from exc
+    if done.returncode != 0:
+        raise Refused(f"git {args[0]} exited {done.returncode}")
+    return done.stdout
+
+
+def _listed(root):
+    """Every path git tracks or would let you add, `/`-separated, once each."""
+    names = []
     for extra in ((), ("--others", "--exclude-standard")):
-        try:
-            done = subprocess.run([git, "-c", "core.fsmonitor=false", "ls-files", "-z", *extra],
-                                  cwd=root, env=env, stdin=subprocess.DEVNULL,
-                                  capture_output=True, timeout=GIT_TIMEOUT, check=False)
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise Refused(f"git ls-files could not run ({type(exc).__name__})") from exc
-        if done.returncode != 0:
-            raise Refused(f"git ls-files exited {done.returncode}")
-        names += [os.fsdecode(raw) for raw in done.stdout.split(b"\0") if raw]
+        names += [os.fsdecode(raw) for raw in
+                  _git(root, ["ls-files", "-z", *extra]).split(b"\0") if raw]
     return list(dict.fromkeys(names))
+
+
+def _blobs(root, names):
+    """The bytes git holds for each object name, None for one it does not hold."""
+    if not names:
+        return []
+    ask = "".join(name + "\n" for name in names).encode("utf-8")
+    size = sum(int(line.rsplit(b" ", 1)[1]) for line in
+               _git(root, ["cat-file", "--batch-check"], ask).splitlines()
+               if not line.endswith(b" missing"))
+    if size > MAX_BYTES:
+        raise Refused(f"the change's files are over the {MAX_BYTES} byte cap")
+    out, at, found = _git(root, ["cat-file", "--batch"], ask), 0, []
+    for _name in names:
+        end = out.index(b"\n", at)
+        head, at = out[at:end], end + 1
+        if head.endswith(b" missing"):
+            found.append(None)
+            continue
+        _id, kind, length = head.rsplit(b" ", 2)
+        if kind != b"blob":
+            raise Refused("the change names something that is not a file")
+        found.append(out[at:at + int(length)])
+        at += int(length) + 1
+    return found
+
+
+OWN_RULES = "this repository's own deny rules"
+_CANARY = "zz-crew-kimi-box-canary"
+
+
+def _denylisted(root, paths):
+    """The `paths` that `.claude/secrets-denylist` or a `Read(...)` deny rule in
+    the repository's Claude settings covers (`crew_graph_ignore.denylist`).
+    Raises Refused when that cannot be told. Each group is asked with one more
+    pattern and path that must match, so an answer from somewhere else is seen."""
+    top = os.fsdecode(_git(root, ["rev-parse", "--show-toplevel"])).strip("\r\n")
+    if not _same(os.path.realpath(top), os.path.realpath(root)):
+        raise Refused("the directory is not the top of its repository")
+    groups, _sources, _skipped, unknown = crew_graph_ignore.denylist(root)
+    if unknown:
+        raise Refused(f"the repository's own deny rules could not be read: {unknown}")
+    denied = set()
+    for group in groups[1:]:  # the first is the built-in list; DENIED_NAMES covers it
+        if not group:
+            continue
+        try:
+            hits = crew_graph_ignore._ignored(  # pylint: disable=protected-access
+                [*paths, _CANARY], [*group, "/" + _CANARY], _git_exe(), fold_case=True)
+        except crew_graph_ignore._Unknown as exc:  # pylint: disable=protected-access
+            raise Refused(f"the repository's own deny rules could not be applied: {exc}") from exc
+        if _CANARY not in hits:
+            raise Refused("the repository's own deny rules could not be applied")
+        denied |= hits
+    return denied
 
 
 def _bad_path(rel):
@@ -238,24 +411,27 @@ def _same(one, other):
     return os.path.normcase(os.path.normpath(one)) == os.path.normcase(os.path.normpath(other))
 
 
+def _not_itself(path, info):
+    """True when `path` (under a resolved root; `info` its lstat) is, or is
+    reached through, another name for a file kept elsewhere: a link of any kind
+    or a short name."""
+    return bool(stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & _REPARSE
+                or stat.S_ISREG(info.st_mode) and info.st_nlink > 1
+                or not _same(os.path.realpath(path), path))
+
+
 class _Copy:
     """One pass over the repository's files into `<box>/tree`."""
 
-    def __init__(self, root, tree):
+    def __init__(self, root, tree, denied=()):
         self.root = os.path.realpath(root)
         self.tree = tree
         self.values = secret_values()
-        self.parents = {}
+        self.denied = denied
         self.room = MAX_BYTES
         self.copied = []
         self.left_out = []
-
-    def _inside(self, folder):
-        """True when the directory `folder` is itself, not a way out of the tree."""
-        if folder not in self.parents:
-            path = os.path.join(self.root, *folder.split("/")) if folder else self.root
-            self.parents[folder] = _same(os.path.realpath(path), path)
-        return self.parents[folder]
 
     def _read(self, path):
         """(bytes, None) or (None, why it is left out)."""
@@ -286,14 +462,16 @@ class _Copy:
         pattern = denied_name(rel)
         if pattern:
             return f"a name crew does not send ({pattern})"
+        if rel in self.denied:
+            return f"a name crew does not send ({OWN_RULES})"
         if _project_file(rel):
             return "a file Kimi Code would load by itself"
+        path = os.path.join(self.root, *rel.split("/"))
         try:
-            info = os.lstat(os.path.join(self.root, *rel.split("/")))
+            info = os.lstat(path)
         except (FileNotFoundError, NotADirectoryError):
             return ""
-        if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & _REPARSE
-                or not self._inside(rel.rpartition("/")[0])):
+        if _not_itself(path, info):
             return "a link"
         return None if stat.S_ISREG(info.st_mode) else "not a regular file"
 
@@ -360,10 +538,10 @@ def build(root, box, tools):
     try:
         for folder in (tree, scratch, os.path.join(tree, OWN)):
             os.mkdir(folder)
-        copy = _Copy(root, tree)
         names = _listed(root)
         if len(names) > MAX_FILES:
             raise Refused(f"the repository has {len(names)} files, over the {MAX_FILES} cap")
+        copy = _Copy(root, tree, _denylisted(root, names))
         for rel in names:
             copy.add(rel)
         listing = _listing(copy)

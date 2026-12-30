@@ -60,9 +60,10 @@ read entries under any `## [` heading.
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 - The copy holds tracked and unignored files as they are on disk. It leaves out credential files, text that looks like a secret, links, binary files and Kimi's own project files, and names them in a list (CLDDEV-403).
+- It also leaves out what the repository's `.claude/secrets-denylist` and its `Read(...)` deny rules cover. A diff is held to the same rules as the copy, on the whole of each file it touches.
 - Kimi roles read files only: `Grep`, `Glob` and the researcher's `FetchURL` are gone. Kimi gets a short list of environment variables, and so does the Kimi round of `/crew:review`.
 - New states, each answered by running on Claude: `withheld`, `unverified-version` and `escaped`. Only Kimi Code 2.11.1 on Windows is checked so far, so on Linux, macOS and other versions these roles run on Claude.
-- The Kimi round of `/crew:review` does not use the copy yet: leave `kimi` out of `qa.order` for now.
+- This covers the crew roles only. Leave `kimi` out of `qa.order` for now.
 
 ### `crew 2.0.212`: the CI receipt check is ready for the rule matcher's own file (CLDDEV-337)
 

@@ -23,6 +23,7 @@ MARK = "ZZMARKERZZ"
 # Assembled, so that no scanner reads this file as holding a key.
 KEY_TEXT = "-----BEGIN " + "RSA PRIVATE KEY-----\n" + MARK + "\n"
 READ = ("Read",)
+REAL_SECRET_VALUES = kimi_box.secret_values
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +85,8 @@ def test_the_copy_holds_the_working_tree_content(repo, box):
 
 @pytest.mark.parametrize("name", [
     ".env.example", "app/.env.sample", "src/secrets.py", "docs/credentials.md", "with space.txt",
-    "r\u00e9sum\u00e9.txt", "a[1].txt", "keyboard.py", "environment.ts"])
+    "r\u00e9sum\u00e9.txt", "a[1].txt", "keyboard.py", "environment.ts", "env.d.ts",
+    "tokens.css", "notes.txt.bak", "a~b.txt", "release-1.2"])
 def test_an_ordinary_file_is_copied(repo, box, name):
     _put(repo, name)
 
@@ -100,7 +102,12 @@ def test_an_ordinary_file_is_copied(repo, box, name):
     "secrets.yaml", "my-secret-values.json", "appsettings.Production.json", "Web.config",
     "a.pem", "a.key", "a.p12", "a.pfx", "a.jks", "a.keystore", "a.ppk", "a.kdbx",
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519.old", ".aws/config", ".ssh/known_hosts",
-    ".docker/config.json", "kubeconfig", "deep/.kube/config", ".ENV", "Infra/PROD.TFVARS"])
+    ".docker/config.json", "kubeconfig", "deep/.kube/config", ".ENV", "Infra/PROD.TFVARS",
+    ".env~", "env.local", "prod.env.bak", "prod.tfvars.bak", "prod.tfvars~", "prod.tfvars.bak.2",
+    ".prod.tfvars.swp", "#a.key#", "a.key.old~", ".npmrc.bak", "server.key.bak", ".secrets",
+    "secrets", "secrets/db.txt", "secret.txt", "passwords.txt", ".vault_pass", ".vault-token",
+    ".my.cnf", ".dockercfg", ".terraformrc", "terraform.rc", "local.settings.json", "token.json",
+    "SECRET~1.TXT", "PRODUC~1.TFV", "dir/AB12CD~1"])
 def test_a_denied_name_is_left_out_even_when_tracked(repo, box, name):
     _put(repo, name, MARK, track=True)
 
@@ -128,6 +135,82 @@ def test_secret_shaped_content_is_left_out_by_rule_name_only(repo, box):
 
     assert "notes.txt - content crew does not send (private-key)" in _listing(files)
     assert MARK.encode() not in b"".join(files.values())
+
+
+# Assembled, so that no scanner reads this file as holding a credential.
+_IS = "="
+
+
+@pytest.mark.parametrize("text", [
+    "DB_PASS" + _IS + "hunting", "export DB_PASSWORD" + _IS + "correcthorse",
+    "password" + ": correcthorse", "password" + ": correcthorse  # local",
+    "password" + ": |\n  correct horse", "Server=a;Uid=b;" + "Pwd" + _IS + "hunting;",
+    "x: Pwd" + _IS + "hunting;Server=a", "AccountName=a;AccountKey" + _IS + "abcdefghij",
+    "Authorization" + ": Basic YTpi\nnext line\n"])
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_a_credential_in_a_settings_file_is_left_out(repo, box, text, end):
+    body = ("first line\n" + text + "\nlast line\n").replace("\n", end)
+    (repo / "notes.txt").write_bytes(body.encode("utf-8"))
+
+    assert "notes.txt - content crew does not send" in _listing(_build(repo, box))
+
+
+@pytest.mark.parametrize("text", [
+    "password: string", "password: str = None", "password = get_password()", "password=$DB_PASS",
+    "The password: see the vault for it.", "password:", "DB_PASS=<yours>", "password: null",
+    "pwd=$(pwd); cd /"])
+def test_a_placeholder_is_not_a_credential(text):
+    assert kimi_box.secret_rule(f"first line\n{text}\nlast line\n", ()) is None
+
+
+def test_the_secret_named_variables_are_the_callers_own():
+    given = {"X_TOKEN": MARK, "SHORT_TOKEN": "abc", "PATH": "a-long-enough-value"}
+
+    assert REAL_SECRET_VALUES(given) == (("X_TOKEN", MARK),)
+
+
+def test_the_real_variables_are_read_when_none_are_given(repo, box, monkeypatch):
+    monkeypatch.setattr(kimi_box, "secret_values", REAL_SECRET_VALUES)
+    monkeypatch.setattr(os, "environ", {**os.environ, "ZZ_TEST_TOKEN": MARK})
+    _put(repo, "notes.txt", f"it is {MARK}\n")
+
+    assert "notes.txt - content crew does not send (env:ZZ_TEST_TOKEN)" in _listing(
+        _build(repo, box))
+
+
+# --- the repository's own deny rules --------------------------------------------
+
+def test_the_repositorys_own_deny_rules_are_kept(repo, box):
+    _put(repo, ".claude/secrets-denylist", "config/\n")
+    _put(repo, ".claude/settings.json", json.dumps(
+        {"permissions": {"deny": ["Read(./private/**)", "Bash(rm *)"]}}))
+    for name in ("config/a.txt", "deep/private/b.txt", "CONFIG2/c.txt"):
+        _put(repo, name, MARK if "2" not in name else "plain\n", track=True)
+
+    files = _build(repo, box)
+
+    assert MARK.encode() not in b"".join(files.values())
+    assert "CONFIG2/c.txt" in files
+    for name in ("config/a.txt", "deep/private/b.txt"):
+        assert f"{name} - a name crew does not send ({kimi_box.OWN_RULES})" in _listing(files)
+
+
+def test_deny_rules_that_cannot_be_read_or_applied_are_refused(repo, box, tmp_path, monkeypatch):
+    settings = _put(repo, ".claude/settings.json", "{not json")
+    assert "could not be read" in _refused(repo, box)
+
+    settings.unlink()
+    _put(repo, ".claude/secrets-denylist", "config/\n")
+    monkeypatch.setattr(kimi_box.crew_graph_ignore, "_ignored", lambda *_a, **_k: set())
+    other = tmp_path / "box2"
+    other.mkdir()
+    assert "could not be applied" in _refused(repo, os.path.realpath(other))
+
+
+def test_a_directory_below_the_top_is_refused(repo, box):
+    _put(repo, "sub/a.txt")
+
+    assert "not the top of its repository" in _refused(repo / "sub", box)
 
 
 def test_a_secret_named_variables_value_is_left_out(repo, box, monkeypatch):
@@ -197,6 +280,20 @@ def test_a_file_reached_through_a_linked_directory_is_left_out(repo, box, tmp_pa
 
     assert MARK.encode() not in b"".join(files.values())
     assert "d/f.txt - a link" in _listing(files)
+
+
+def test_a_hard_link_is_left_out(repo, box, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text(MARK, encoding="utf-8")
+    try:
+        os.link(outside, repo / "linked.txt")
+    except OSError:
+        pytest.skip("this volume has no hard links")
+
+    files = _build(repo, box)
+
+    assert MARK.encode() not in b"".join(files.values())
+    assert "linked.txt - a link" in _listing(files)
 
 
 def test_a_submodule_is_left_out(repo, box):
@@ -321,6 +418,94 @@ def test_withheld_names_the_rule_and_never_the_value():
         assert why and MARK not in why
 
 
+# --- the change -------------------------------------------------------------------
+
+def _change(repo, base="HEAD"):
+    manifest = cka.review_patch.compute(str(repo), base)[0]
+    return kimi_box.change_withheld(str(repo), manifest, ())
+
+
+def _commit(repo, message="more"):
+    git(repo, "add", "-A", "-f")
+    git(repo, "commit", "-q", "-m", message)
+
+
+LONG_KEY = KEY_TEXT + "".join(f"line {n}\n" for n in range(40))
+
+
+def test_an_ordinary_change_may_be_sent(repo):
+    _put(repo, "a.txt")
+    _commit(repo)
+    _put(repo, "a.txt", "changed\n")
+    _put(repo, "with space.txt")
+    (repo / "seed.txt").unlink()
+
+    assert _change(repo) is None
+    assert _change(repo, "HEAD~1") is None
+
+
+def test_a_change_is_judged_by_the_whole_file_not_the_hunk(repo):
+    _put(repo, "deploy.txt", LONG_KEY)
+    _commit(repo)
+    _put(repo, "deploy.txt", LONG_KEY.replace("line 20\n", "line twenty\n"))
+    patch = cka.diff_bundle(str(repo), "HEAD")
+
+    assert "line twenty" in patch and kimi_box.secret_rule(patch, ()) is None
+    assert "private-key" in _change(repo)
+
+
+def test_a_change_is_judged_by_the_file_as_it_was_too(repo):
+    _put(repo, "deploy.txt", LONG_KEY)
+    _commit(repo)
+    _put(repo, "deploy.txt", LONG_KEY.replace(KEY_TEXT, "").replace("line 20\n", ""))
+
+    assert "private-key" in _change(repo)
+
+
+def test_a_committed_ticket_file_in_the_bundle_is_judged_too(repo):
+    _put(repo, ".work/T-1.md", LONG_KEY)
+    _commit(repo)
+    _put(repo, ".work/T-1.md", LONG_KEY.replace("line 20\n", "line twenty\n"))
+    _commit(repo)
+    base = subprocess.run(["git", "rev-parse", "HEAD~1"], cwd=repo, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+    assert "line twenty" in cka.diff_bundle(str(repo), base)
+    assert "private-key" in _change(repo, base)
+
+
+def test_a_change_to_a_path_the_repository_denies_is_withheld(repo):
+    _put(repo, ".claude/secrets-denylist", "config/\n")
+    _put(repo, "config/a.txt")
+
+    assert kimi_box.OWN_RULES in _change(repo)
+
+
+def test_a_change_to_a_linked_file_is_withheld(repo, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("plain\n", encoding="utf-8")
+    try:
+        os.link(outside, repo / "linked.txt")
+    except OSError:
+        pytest.skip("this volume has no hard links")
+
+    assert "a link" in _change(repo)
+
+
+def test_a_change_git_cannot_show_is_refused(repo):
+    _put(repo, "a.txt")
+    manifest = cka.review_patch.compute(str(repo), "HEAD")[0]
+    manifest["entries"][0]["new_id"] = "1" * 40
+
+    with pytest.raises(kimi_box.Refused):
+        kimi_box.change_withheld(str(repo), manifest, ())
+
+
+@pytest.mark.parametrize("name", ["PRODUC~1.TFV", "a/../b", "prod.tfvars~"])
+def test_a_path_that_may_be_another_file_is_withheld(name):
+    assert kimi_box.withheld("x", [name], ())
+
+
 def _stream(*calls):
     return json.dumps({"role": "assistant", "content": None, "tool_calls": [
         {"function": {"name": n, "arguments": a}} for n, a in calls]}) + "\n"
@@ -424,6 +609,32 @@ def test_a_secret_in_the_task_or_the_diff_launches_nothing(repo, role):
     _put(repo, "prod.tfvars", "x = 1\n", track=True)
     code, out, call = role(name="security", diff_base="HEAD")
     assert (code, call) == (3, None) and "KIMI UNAVAILABLE: withheld" in out
+
+
+def test_a_change_that_is_withheld_or_cannot_be_told_launches_nothing(repo, role, monkeypatch):
+    _put(repo, "deploy.txt", LONG_KEY)
+    _commit(repo)
+    _put(repo, "deploy.txt", LONG_KEY.replace("line 20\n", "line twenty\n"))
+    code, out, call = role(name="security", diff_base="HEAD")
+    assert (code, call) == (3, None) and "KIMI UNAVAILABLE: withheld" in out
+
+    def fail(*_args):
+        raise kimi_box.Refused("cannot be told")
+    monkeypatch.setattr(kimi_box, "change_withheld", fail)
+    code, out, call = role(name="security", diff_base="HEAD")
+    assert (code, call) == (3, None) and "withheld - cannot be told" in out
+
+
+def test_a_copy_left_behind_is_named(role, monkeypatch):
+    real = cka._remove  # pylint: disable=protected-access
+    monkeypatch.setattr(cka, "_remove", lambda box: real(box) or "the copy is still there")
+    monkeypatch.setenv("FAKE_KIMI_CALLS", json.dumps([["Grep", {}]]))
+    code, out, _call = role()
+    assert code == 3 and "escaped" in out and "the copy is still there" in out
+
+    monkeypatch.setattr(kimi_box, "MAX_BYTES", 1)
+    code, out, _call = role()
+    assert code == 3 and "byte cap; the copy is still there" in out
 
 
 def test_an_unverified_version_launches_nothing(role, monkeypatch):
