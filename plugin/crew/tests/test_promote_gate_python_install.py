@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -120,6 +121,33 @@ def test_a_command_that_is_more_than_the_install_is_refused(name, tmp_path):
 def test_a_command_that_only_resembles_an_install_is_refused(command, tmp_path):
     code, err = _run(tmp_path, command, deploy=command)
 
+    assert code == 2 and REQUIRED in err, err
+
+
+def _long(command, before):
+    return json.dumps({"tool_name": "Bash", "tool_input": {"description": "install python3 " + "a" * before,
+                                                           "command": command}})
+
+
+def test_a_payload_over_the_limit_is_refused(tmp_path):
+    """A payload longer than any install call is not read as one, whatever it holds."""
+    code, err = _run(tmp_path, "", deploy=WINGET, payload=_long(WINGET, 16384))
+
+    assert code == 2 and REQUIRED in err, err
+
+
+def test_an_install_under_the_limit_is_let_through(tmp_path):
+    code, err = _run(tmp_path, "", deploy=WINGET, payload=_long(WINGET, 16000))
+
+    assert code == 0, err
+
+
+def test_a_deploy_in_a_long_payload_is_refused_well_inside_the_hook_timeout(tmp_path):
+    started = time.monotonic()
+
+    code, err = _run(tmp_path, "", payload=_long("deploy-prod", 1_000_000))
+
+    assert time.monotonic() - started < 15
     assert code == 2 and REQUIRED in err, err
 
 

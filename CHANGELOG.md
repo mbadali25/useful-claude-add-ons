@@ -67,11 +67,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.223: re-bump only - 2.0.226 adds test cases and the merge of main (CLDDEV-338)
 
-### `crew 2.0.226`: the promote gate lets you install Python (CLDDEV-338)
+- crew 2.0.226: re-bump only - 2.0.228 adds a size limit to the install check (CLDDEV-338)
+
+### `crew 2.0.228`: the promote gate lets you install Python (CLDDEV-338)
 
 - **Summary.** When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
 - **Behaviour change.** Only a Bash or PowerShell call whose whole command is one of the listed `winget`, `brew`, `apt-get` or `dnf`
   commands that install Python is let through, and only when no Python works. A longer or different command is refused as before.
+- A call whose hook payload is over 16 KB is not read as an install command, so the check takes the same time for a payload of any size.
 - No config key.
 
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard

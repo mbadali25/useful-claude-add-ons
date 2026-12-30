@@ -499,9 +499,11 @@ crew_py_install_text() {
 
 # Is the hook payload $1 a Bash or PowerShell call whose whole command is one of the listed ones? Read
 # without python, so strictly: each key once and unescaped, the value unescaped, the payload complete.
-# Anything else is not recognised, and is refused as it was.
+# Anything else is not recognised, and is refused as it was. The size comes first, so the answer takes the
+# same time for a payload of any length.
 crew_py_install_call() {
-  local _crew_pi_rest _crew_pi_key _crew_pi_val
+  local _crew_pi_key _crew_pi_val
+  [ "${#1}" -le 16384 ] || return 1
   case "$1" in *Python.Python.*|*"install -y python3"*|*"install python3"*) ;; *) return 1 ;; esac
   _crew_pi_val='\}[[:space:]]*$'
   [[ $1 =~ $_crew_pi_val ]] || return 1
@@ -509,12 +511,15 @@ crew_py_install_call() {
   _crew_pi_val='"[^"\]*\\[^"]*"[[:space:]]*:'
   [[ $1 =~ $_crew_pi_val ]] && return 1
   for _crew_pi_key in '"tool_input"' '"tool_name"' '"command"'; do
-    _crew_pi_rest=${1#*"$_crew_pi_key"}
-    [ "$_crew_pi_rest" != "$1" ] || return 1
-    case "$_crew_pi_rest" in *"$_crew_pi_key"*) return 1 ;; esac
+    # not ${1#*key}: its time grows with the square of the distance to the key
+    case "$1" in
+      *"$_crew_pi_key"*"$_crew_pi_key"*) return 1 ;;
+      *"$_crew_pi_key"*) ;;
+      *) return 1 ;;
+    esac
     [ "$_crew_pi_key" = '"tool_input"' ] && continue
-    _crew_pi_val='^[[:space:]]*:[[:space:]]*"([^"\]*)"[[:space:]]*[,}]'
-    [[ $_crew_pi_rest =~ $_crew_pi_val ]] || return 1
+    _crew_pi_val=$_crew_pi_key'[[:space:]]*:[[:space:]]*"([^"\]*)"[[:space:]]*[,}]'
+    [[ $1 =~ $_crew_pi_val ]] || return 1
     if [ "$_crew_pi_key" = '"tool_name"' ]; then
       case "${BASH_REMATCH[1]}" in Bash|PowerShell) ;; *) return 1 ;; esac
     else
