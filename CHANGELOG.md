@@ -53,6 +53,24 @@ read entries under any `## [` heading.
 - crew 2.0.180: re-bump only - an earlier number on this branch, set before main was merged; this ships as 2.0.192.
 - crew 2.0.192: re-bump only - main was merged after this number was set, so this ships as 2.0.193.
 
+- crew 2.0.194: re-bump only - 2.0.195 is this ticket's promote gate PR; 2.0.196 follows a lint fix (CLDDEV-338)
+
+- crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
+
+- crew 2.0.199: re-bump only - 2.0.201 carries the owner's narrower rule (CLDDEV-338)
+
+- crew 2.0.201: re-bump only - 2.0.203 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
+
+### `crew 2.0.203`: crew needs Python, and says so (CLDDEV-338)
+
+- **Summary.** crew needs Python 3.8 or later. With no Python installed, crew doesn't run, refuses nothing and tells you and Claude how to install it.
+- **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, the hook launchers start no hook
+  script and answer every event with a message, in any repo. The message gives the command for the system's package manager and
+  repeats at each session start until Python is installed.
+- Nothing is run to decide this: any other file named like a Python, on `PATH` or in a standard install directory, counts as
+  installed. An installed Python that doesn't work is judged as before, and launcher faults refuse as before, each `Stop` included.
+- No config key.
+
 ### Fixed - crew 2.0.193: three false trust refusals in the scope guard
 
 - **Summary.** The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
@@ -85,23 +103,6 @@ read entries under any `## [` heading.
 - crew 2.0.177: re-bump only - 2.0.178 carries the review fix (CLDDEV-335)
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
-- crew 2.0.194: re-bump only - 2.0.195 is this ticket's promote gate PR; 2.0.196 follows a lint fix (CLDDEV-338)
-
-- crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
-
-- crew 2.0.199: re-bump only - 2.0.201 carries the owner's narrower rule (CLDDEV-338)
-
-- crew 2.0.201: re-bump only - 2.0.203 carries the test fixes and the merge of main at 2.0.193 (CLDDEV-338)
-
-### `crew 2.0.203`: crew needs Python, and says so (CLDDEV-338)
-
-- **Summary.** crew needs Python 3.8 or later. With no Python installed, crew doesn't run, refuses nothing and tells you and Claude how to install it.
-- **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, the hook launchers start no hook
-  script and answer every event with a message, in any repo. The message gives the command for the system's package manager and
-  repeats at each session start until Python is installed.
-- Nothing is run to decide this: any other file named like a Python, on `PATH` or in a standard install directory, counts as
-  installed. An installed Python that doesn't work is judged as before, and launcher faults refuse as before, each `Stop` included.
-- No config key.
 
 ### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
 
