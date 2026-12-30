@@ -296,7 +296,7 @@ TABLE = (
     # CLDDEV-336: the real installers beside the Python selection; 250 s on Windows.
     _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=600),
     _py_suite("installer-state", "scripts/_test/installer-state.py"),
-    _py_suite("installer-python-isolated","scripts/_test/installer-python-isolated.py"),
+    _py_suite("installer-python-isolated", "scripts/_test/installer-python-isolated.py"),
     _py_suite("bootstrap-port", "scripts/_test/bootstrap-port.py", timeout=900),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
     _bash_suite("pwsh-isolated", "scripts/_test/pwsh-isolated.sh", "marketplace.yml"),
