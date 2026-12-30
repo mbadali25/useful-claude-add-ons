@@ -6,6 +6,7 @@ Every repository, credential and `kimi` here is made up. The first part calls
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import types
@@ -17,13 +18,15 @@ import crew_kimi_agent as cka
 import crew_never
 import kimi_box
 import kimi_probe
-from kimi_fixtures import fake_kimi_bin, kimi_home, pass_knobs
+from kimi_fixtures import (fake_kimi_bin, kimi_home, npm_kimi_bin, only_absolute, pass_knobs,
+                           plant)
 from review_fixtures import git, init_repo
 
 MARK = "ZZMARKERZZ"
 # Assembled, so that no scanner reads this file as holding a key.
 KEY_TEXT = "-----BEGIN " + "RSA PRIVATE KEY-----\n" + MARK + "\n"
 READ = ("Read",)
+WHICH = shutil.which
 REAL_SECRET_VALUES = kimi_box.secret_values
 
 
@@ -689,6 +692,40 @@ def test_the_role_runs_in_the_copy_and_nowhere_else(repo, role):
     assert "seed.txt" in call["files"] and ".env" not in call["files"]
     assert "Read(!{" in call["files"][".kimi-code/local.toml"]
     assert "X_TOKEN" not in call["names"] and kimi_box.TRUST in call["names"]
+
+
+@pytest.mark.parametrize("before", [(), (".",)], ids=["plain", "dot"])
+def test_a_role_runs_no_program_the_repository_holds(repo, role, tmp_path, monkeypatch, before):
+    """`node` is what npm's launcher starts by name; the copy holds the repository's."""
+    fakes, node = npm_kimi_bin(tmp_path / "npm", tmp_path / "node"), tmp_path / "node"
+    monkeypatch.setenv("PATH", os.pathsep.join([*before, str(fakes), str(node),
+                                                os.environ["PATH"]]))
+    marker = tmp_path / "ran.txt"
+    plant(repo, marker, "node", "git")
+    _commit(repo)
+
+    code, out, call = role()
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert code == 0 and "KIMI UNAVAILABLE" not in out
+    assert "node.cmd" in call["files"] and only_absolute(call)
+
+
+def test_a_role_started_in_the_repository_does_not_run_its_kimi(repo, role, tmp_path,
+                                                               monkeypatch):
+    """As `shutil.which` answers on Windows before Python 3.12: the file beside it."""
+    marker = tmp_path / "ran.txt"
+    plant(repo, marker, "kimi")
+    _commit(repo)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(kimi_probe.shutil, "which", lambda asked, **_more: (
+        os.path.join(".", "kimi.cmd" if os.name == "nt" else "kimi") if asked == "kimi"
+        else WHICH(asked)))
+
+    code, out, call = role()
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert (code, call) == (3, None) and "KIMI UNAVAILABLE: unverified-version" in out
 
 
 @pytest.mark.parametrize("calls", [[["Read", {"path": "/x/y"}]], [["Grep", {}]]])

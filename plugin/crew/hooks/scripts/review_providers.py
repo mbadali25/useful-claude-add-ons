@@ -33,13 +33,14 @@ returns or writes a same-family decision. `family` delegates to
 `review_run.family_guard`, and a same-family read still needs the operator's
 explicit `--same-family`.
 
-Imports `crew_state`, `kimi_probe`, `review_limit` and `review_verdict`
-only, never `review_run`: `review_run` reads this module.
+Imports `crew_state`, `kimi_box`, `kimi_probe`, `review_limit` and
+`review_verdict` only, never `review_run`: `review_run` reads this module.
 """
 import dataclasses
 import typing
 
 import crew_state
+import kimi_box
 import kimi_probe
 import review_limit
 import review_verdict
@@ -82,9 +83,19 @@ def _copilot_command(exe, root, prompt, model, effort, scratch=None):  # pylint:
             "--deny-tool", "shell", "-s"]
 
 
+# What a Kimi review round may use, as crew_kimi_agent.ROLE_TOOLS: no search and
+# no shell (CLDDEV-403).
+KIMI_TOOLS = ("Read",)
+_KIMI_BODY = ("You are a read-only code reviewer. Follow the user's message exactly; never "
+              "modify files. Your working directory is a copy of the repository: name every "
+              "file by its path relative to it. You have no search tool. "
+              f"`{kimi_box.LISTING}` lists the files here and the ones left out.")
+
+
 def _kimi_command(exe, root, prompt, model, effort, scratch=None):  # pylint: disable=unused-argument
     return [exe, "-p", prompt, "-m", model, "--output-format", "stream-json",
-            *kimi_probe.read_only_flags(scratch)]
+            *kimi_probe.read_only_flags(scratch, tools=KIMI_TOOLS, body=_KIMI_BODY),
+            "--add-dir", scratch]
 
 
 def _raw_final(stdout):

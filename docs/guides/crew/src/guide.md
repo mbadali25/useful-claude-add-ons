@@ -58,8 +58,9 @@ rules cover, and text that looks like a secret, and it has no search tool. That
 file filter is best effort, so do not count on it to catch everything. If
 the task or the diff holds something like that, nothing is sent and Claude does
 the work (`withheld`). Claude also does it on a Kimi Code version crew has not
-checked (`unverified-version`; 2.11.1 on Windows is the checked one). This
-covers the crew roles only; leave `kimi` out of `qa.order` for now. For
+checked (`unverified-version`; 2.11.1 on Windows is the checked one). A Kimi
+round of `/crew:review` works in the same kind of copy. When it cannot run, the
+next provider in `qa.order` reviews and no round is spent. For
 `security`, the first line also names the model that was requested; if Kimi
 errors, or its log shows another model or none, Claude does the review instead.
 The log records the request only, so a substitution on Moonshot's side cannot be
