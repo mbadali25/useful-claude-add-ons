@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.202**: The promote gate asks for Python when none is installed. With no Python installed, the promote gate now makes no check, lets the command run and asks you to install Python.
-- **obsidian-vault 0.5.16**: The vault guard handles its own failures in Python. The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
+- **crew 2.0.191**: The context watcher gets a Python entry. Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
