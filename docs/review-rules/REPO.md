@@ -1,4 +1,4 @@
-<!-- crew-standards-export digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=2.0.255 -->
+<!-- crew-standards-export digest=9443d914b2fcd292d3f3b38fd961642365b555e7a73b7260e13a6aa61bef6ef5 crew=2.0.256 -->
 # Review rules: set REPO
 
 Applies to: always (`**`).
@@ -55,7 +55,7 @@ every push to `main` run the full check. The stale-copy bug
 CLAUDE.md's first stop-and-ask names is closed at land, where the bump is made and the same check must
 exit 0. At implement, check only that plugin content changed, that the build branch declares main's
 version (no bump), and that the land-time bump is planned. At land: greater than `origin/main`'s version,
-declared by no open PR branch and no other worktree's `plugin.json`, the branch rebased on current main,
+declared by no open PR branch and no other worktree's `plugin.json`, current main merged in, never a rebase,
 CHANGELOG edits add sections and never rename a heading, `python3 scripts/check-marketplace.py` exits 0.
 
 **Self-check.**

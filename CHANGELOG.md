@@ -47,8 +47,10 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 2.0.254: re-bump only - 2.0.255 adds the merge of main (2.0.253).
-- crew 2.0.255: re-bump only - one test (`test_render_port.py`) passes its temp directory another way, so pylint is clean on Windows; nothing a user runs changes.
+- crew 2.0.255: re-bump only - 2.0.256 changes that test again, so the TMP pin check can read it.
+- crew 2.0.256: re-bump only - one test (`test_render_port.py`) passes its temp directory another way, so pylint is clean on Windows; nothing a user runs changes.
 - doc-builder 1.7.4: re-bump only - one lint comment in `build_report.py`, because `scripts/preflight.py` shares the name of the module it imports; nothing a user runs changes.
+- scripts/land-prep.py (no version): new. The lander runs it once on a reviewed branch: it merges main, sets the next version, writes the changelog line and regenerates, and stops on a real conflict. A dry run by default; it never pushes. REPO-03 now says main is merged in, never rebased onto.
 - obsidian-vault 0.5.19: re-bump only - main took 0.5.18 (CLDDEV-360), so the CLDDEV-338 probe-test move in the 0.5.17 entry ships as 0.5.19.
 - crew 2.0.248: re-bump only - 2.0.252 adds the merge of main and the Windows skip entry for the FIFO test (CLDDEV-338)
 - crew 2.0.247: re-bump only - 2.0.248 adds the README trim, the regenerated crew rules and the line count (CLDDEV-338)

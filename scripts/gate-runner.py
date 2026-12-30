@@ -291,6 +291,7 @@ TABLE = (
     # CLDDEV-166: local-only until marketplace.yml runs it (no ci= pin, so --check-ci
     # does not demand a workflow line; table steps CI does not run are allowed).
     Step("next-free-version-suite", "cheap", (PY, "scripts/_test/next-free-version.py")),
+    _py_suite("land-prep-suite", "scripts/_test/land-prep.py", timeout=600),
     Step("install-prerequisites-syntax", "cheap", ("bash", "-n", "scripts/install-prerequisites.sh"),
          needs=("bash",), ci=(("marketplace.yml", "bash -n scripts/install-prerequisites.sh"),)),
     _bash_suite("menu-groups", "scripts/_test/menu-groups.sh", "marketplace.yml",
