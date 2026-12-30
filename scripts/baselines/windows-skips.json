@@ -31,6 +31,7 @@
     "reason": "FIFOs are POSIX",
     "tests": [
      "plugin.crew.tests.test_kimi_probe::test_probe_a_fifo_swapped_in_after_the_check_does_not_block",
+     "plugin.crew.tests.test_promote_gate_as_wrapper::test_a_fifo_map_refuses_without_opening_it",
      "plugin.crew.tests.test_review_checks::test_a_fifo_is_could_not_check_and_never_blocks[manifest]",
      "plugin.crew.tests.test_review_checks::test_a_fifo_is_could_not_check_and_never_blocks[map]"
     ]

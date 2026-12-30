@@ -622,6 +622,31 @@ def run_gate(cmd, *, timeout=GATE_SUBPROCESS_TIMEOUT_S, input=None,  # pylint: d
     return result
 
 
+def run_guard(scripts, guard, route, *args, **kwargs):
+    """One guard, started either way (CLDDEV-338, for P4): `route` "wrapper" runs `<guard>.sh`, "module"
+    runs the python file that holds its decision, with the flags, arguments and environment the
+    dispatcher's own table gives a direct run. promote-gate's module needs `--as-wrapper` to answer for
+    its wrapper's shell checks too. `kwargs` are `run_gate`'s; output is captured as text by default."""
+    import crew_hook  # pylint: disable=import-outside-toplevel
+    scripts = pathlib.Path(scripts)
+    env = dict(kwargs.pop("env", None) or os.environ)
+    if route == "wrapper":
+        bash = resolve_bash()
+        if bash is None:
+            raise RuntimeError("no usable bash: the wrapper route cannot run here")
+        command = [bash, (scripts / f"{guard}.sh").as_posix(), *args]
+    elif route == "module":
+        spec = crew_hook.DIRECT[f"{guard}.sh"]
+        extra = ("--as-wrapper",) if guard == "promote-gate" else ()
+        command = [sys.executable, *spec.flags, str(scripts / spec.module), *spec.args, *extra, *args]
+        env.update(spec.env)
+    else:
+        raise ValueError(f"route is 'wrapper' or 'module', not {route!r}")
+    kwargs.setdefault("capture_output", True)
+    kwargs.setdefault("text", True)
+    return run_gate(command, env=env, **kwargs)
+
+
 @pytest.fixture(autouse=True)
 def gate_processes():
     """Hygiene, not a check: kills every tracked gate's whole process GROUP

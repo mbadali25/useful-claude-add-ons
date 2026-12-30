@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **obsidian-vault 0.5.18**: The hooks read UTF-8 and report what they could not check. The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
-- **crew 2.0.245**: Tests for the Python gate before the PowerShell one is removed. No behaviour change; new tests show the Python promote gate reads UTF-8 and non-ASCII paths on a Windows console.
+- **crew 2.0.252**: The promote gate can give its wrapper's answer in Python. Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
+- **obsidian-vault 0.5.17**: Its probe test no longer reads a crew file. The check that crew's `crew-hook.ps1` probe holds no `%` moved to crew's `test_ps1_python_probe.py`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
