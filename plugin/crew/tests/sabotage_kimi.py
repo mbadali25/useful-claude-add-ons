@@ -11,6 +11,8 @@ CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 PROBE = os.path.join(SCRIPTS, "kimi_probe.py")
 RUN = os.path.join(SCRIPTS, "review_run.py")
+KIMI = os.path.join(SCRIPTS, "review_kimi.py")
+PROVIDERS = os.path.join(SCRIPTS, "review_providers.py")
 STATE = os.path.join(SCRIPTS, "crew_state.py")
 CONFIG = os.path.join(SCRIPTS, "crew_config.py")
 REVIEW_MD = os.path.join(CREW, "commands", "review.md")
@@ -18,6 +20,7 @@ REVIEW_DOC = os.path.join(os.path.dirname(os.path.dirname(CREW)), "docs", "crew"
 VERIFY = os.path.join(os.path.dirname(os.path.dirname(CREW)), ".crew", "verify.json")
 _P = "tests/test_kimi_probe.py::"
 _R = "tests/test_review_run_kimi.py::"
+_B = "tests/test_review_run_kimi_box.py::"
 _D = "tests/test_kimi_docs.py::"
 _W = "tests/test_worktree_config.py::"
 _S = "tests/test_kimi_stream.py::"
@@ -402,9 +405,8 @@ KIMI_MUTATIONS = (
      _R + "test_run_kimi_a_process_left_running_cannot_write_after_the_check"),
     ("review_run: the probe runs without its own process group again",
      RUN,
-     "    probed = kimi_probe.probe(args.model or None, runner=functools.partial(\n"
-     "        _probe_runner, unstopped=unstopped))",
-     "    probed = kimi_probe.probe(args.model or None)",
+     "              else kimi_probe.probe(args.model or None, runner=runner))\n",
+     "              else kimi_probe.probe(args.model or None))\n",
      _R + "test_run_kimi_a_process_left_running_cannot_write_after_the_check"),
     ("review_run: a zombie reads as a live survivor",
      RUN,
@@ -891,4 +893,71 @@ KIMI_MUTATIONS = (
      '           if not k.upper().startswith("GIT_") and k.upper() != "LANGUAGE"}\n',
      "    env = dict(os.environ)\n",
      _P + "test_l0708_git_dir_in_the_environment_does_not_change_the_answer"),
+    # --- CLDDEV-403: the round works in kimi_box's copy, never in the repository --
+    ("kimi round: Kimi starts in the repository", RUN,
+     "        cmd, work, args.timeout, started=started,\n",
+     "        cmd, args.root, args.timeout, started=started,\n",
+     _B + "test_the_round_runs_in_the_copy_and_nowhere_else"),
+    ("kimi round: the workspace is not trusted, so the rules do not load", RUN,
+     '        env=dict(kimi_probe.kimi_env(), **{kimi_box.TRUST: "1"}))\n',
+     "        env=kimi_probe.kimi_env())\n",
+     _B + "test_the_round_runs_in_the_copy_and_nowhere_else"),
+    ("kimi round: Kimi gets a search tool back", PROVIDERS,
+     'KIMI_TOOLS = ("Read",)\n', 'KIMI_TOOLS = ("Read", "Grep")\n',
+     _B + "test_the_round_runs_in_the_copy_and_nowhere_else"),
+    ("kimi round: nothing is checked before the probe", RUN,
+     "            try:\n                _kimi_sent(args)\n",
+     "            try:\n                pass\n",
+     _B + "test_what_crew_does_not_send_stops_the_round_before_any_call"),
+    ("kimi round: what changed since the first check is sent unchecked", RUN,
+     "    sent = _kimi_sent(args)  # asked again: --scratch may have changed since\n",
+     "    sent = {n: _read(os.path.join(args.scratch, n), args.scratch).encode()\n"
+     '            for n in ("prompt.txt", "diff.txt", "manifest.json")}\n',
+     _B + "test_a_bundle_changed_after_the_probe_is_checked_again"),
+    ("kimi round: the prompt and the bundle are not scanned", KIMI,
+     "            if why:\n                raise kimi_box.Refused(why)\n",
+     "            if False:\n                raise kimi_box.Refused(why)\n",
+     _B + "test_what_crew_does_not_send_stops_the_round_before_any_call"),
+    ("kimi round: the change's whole files are not checked", KIMI,
+     "    if why:\n        raise kimi_box.Refused(why)\n    return found\n",
+     "    return found\n",
+     _B + "test_what_crew_does_not_send_stops_the_round_before_any_call"),
+    ("kimi round: a part that is not the manifest's is sent", KIMI,
+     "            if path in shas and hashlib.sha256(data).hexdigest() != shas[path]:\n",
+     "            if False:\n",
+     _B + "test_a_part_that_is_not_the_manifests_is_not_sent"),
+    ("kimi round: any Kimi Code version is used", RUN,
+     '"reason": why} if why\n',
+     '"reason": why} if False\n',
+     _B + "test_an_unverified_version_makes_no_call"),
+    ("kimi round: a refused copy still spends a round", RUN,
+     '            _err(f"review-run: kimi probe: no-copy - {exc}; nothing launched, no round spent\\n")\n'
+     "            return EXIT_USAGE\n",
+     '            _err(f"review-run: kimi probe: no-copy - {exc}; nothing launched, no round spent\\n")\n',
+     _B + "test_a_refused_copy_spends_no_round"),
+    ("kimi round: the audit's answer is ignored", RUN,
+     "    if escaped:\n        tree.append(", "    if False:\n        tree.append(",
+     _B + "test_an_answer_from_a_run_that_reached_out_is_not_used"),
+    ("kimi round: the answer of a run that reached out is kept", RUN,
+     '        tree.append(f"kimi: {kimi_probe.redact(escaped)}")\n        output = ""\n',
+     '        tree.append(f"kimi: {kimi_probe.redact(escaped)}")\n',
+     _B + "test_an_answer_from_a_run_that_reached_out_is_not_used"),
+    ("kimi round: a stream a timeout cut off reads as reaching out", RUN,
+     'stdout.rpartition("\\n")[0] if timed_out else stdout', "stdout",
+     _B + "test_a_timed_out_round_is_still_the_tools_failure"),
+    ("kimi round: the prompt still names the scratch directory", KIMI,
+     "        if name in listing:\n", "        if False:\n",
+     _B + "test_the_bundle_is_read_beside_the_copy"),
+    ("kimi round: the answer names the copy", RUN,
+     'review_kimi.moved(message_text or "", beside, args.scratch)', '(message_text or "")',
+     _B + "test_the_bundle_is_read_beside_the_copy"),
+    ("kimi round: a longer name is rewritten in part", KIMI,
+     ' + r"(?![\\w-]|\\.\\w)"', "",
+     _B + "test_a_moved_path_is_the_whole_name"),
+    ("kimi round: the copy is left behind", RUN,
+     "        if args.kimi_box:\n", "        if False:\n",
+     _B + "test_the_copy_is_removed_however_the_round_ends"),
+    ("kimi round: a copy that stays is not named", RUN,
+     "            if left:\n", "            if False:\n",
+     _B + "test_a_copy_that_cannot_be_removed_is_named"),
 )

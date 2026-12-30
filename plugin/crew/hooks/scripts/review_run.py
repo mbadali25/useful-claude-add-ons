@@ -17,7 +17,13 @@ events file is one row of `review_providers.REGISTRY` (R-10); `command_for`,
            they are empty.
   copilot  `copilot -p ... --deny-tool write --deny-tool shell -s`, stdin closed.
   kimi     `kimi -p ... -m <alias> --output-format stream-json --agent-file
-           <scratch>/kimi-reviewer.md --skills-dir <scratch>/kimi-no-skills`,
+           <io>/kimi-reviewer.md --skills-dir <io>/kimi-no-skills --add-dir
+           <io>`, run in the temporary copy `kimi_box` builds and never in
+           the repository (CLDDEV-403); <io> is a directory beside the copy
+           with the prompt and the bundle. What crew does not send, a Kimi
+           Code version it has not verified, or a copy it cannot make in
+           full exits 2 as a failed probe does. An answer from a run that
+           asked for anything outside the copy is not used: INCOMPLETE.
            stdin closed, env from `kimi_probe.kimi_env` (no infinite retry, no
            KIMI_MODEL_* overrides). `kimi_probe.probe` runs BEFORE the round
            is reserved: any state but `ok` exits 2, names the state, and
@@ -27,7 +33,7 @@ events file is one row of `review_providers.REGISTRY` (R-10); `command_for`,
            FORCES Kimi's permission mode to `auto` (2.1.1 refuses `-p` with
            --plan/--auto/--yolo), so no flag makes it read-only. Two controls
            stand in, for the probe call as for the review: the agent file
-           allows Read, Grep and Glob and disallows Write, Edit and Bash, and
+           allows reading (the review: Read alone) and disallows Write, Edit and Bash, and
            the working tree is fingerprinted BEFORE THE PROBE and after the
            review exits. A tree that cannot be fingerprinted before the probe
            exits 2 (`unknown`) with no probe request and no round spent. A
@@ -273,6 +279,7 @@ import os
 import random
 import re
 import shlex
+import shutil
 import signal
 import stat
 import subprocess
@@ -286,9 +293,11 @@ import crew_incident
 import crew_standards
 import crew_state
 import crew_train
+import kimi_box
 import kimi_probe
 import review_checks
 import review_gate
+import review_kimi
 import review_ledger
 import review_limit
 import review_metrics
@@ -1472,8 +1481,12 @@ def _probe_kimi(args, before):
     returned EXIT_USAGE, and /crew:review walked on to the next provider
     against a tree the probe had changed): a change is EXIT_PROBE_CHANGED."""
     unstopped = []
-    probed = kimi_probe.probe(args.model or None, runner=functools.partial(
-        _probe_runner, unstopped=unstopped))
+    runner = functools.partial(_probe_runner, unstopped=unstopped)
+    exe = shutil.which("kimi")  # the lookup `kimi_probe.probe` makes
+    why = exe and kimi_box.version_problem(os.path.abspath(exe), runner, tempfile.gettempdir())
+    # A version call that left a process running told nothing: `unknown`.
+    probed = ({"state": "unknown" if unstopped else "unverified-version", "reason": why} if why
+              else kimi_probe.probe(args.model or None, runner=runner))
     answer = f"kimi probe: {probed['state']} - {probed['reason']}"
     problems = []
     mid = tree_fingerprint(args.root, problems)
@@ -1508,14 +1521,36 @@ def _probe_kimi(args, before):
     return None
 
 
+def _kimi_sent(args):
+    """`review_kimi.sent` for this round's bundle; a manifest that cannot be read
+    is Refused too."""
+    manifest, problems = _finish_manifest(args)
+    if problems:
+        raise kimi_box.Refused(problems[0])
+    return review_kimi.sent(args.root, args.scratch, args.manifest, manifest)
+
+
+def _box_kimi(args):
+    """Build the copy the round works in (`args.kimi_box`); the argument for `-p`.
+    Raises kimi_box.Refused; `run` removes the copy either way."""
+    sent = _kimi_sent(args)  # asked again: --scratch may have changed since
+    try:
+        args.kimi_box = os.path.realpath(tempfile.mkdtemp(prefix="crew-kimi-review-"))
+        beside = review_kimi.build(args.root, args.kimi_box, sent, args.scratch, args.manifest)
+        return prompt_argument(os.path.join(beside, "prompt.txt"), args.kimi_exe)
+    except OSError as exc:
+        raise kimi_box.Refused(f"the copy could not be made ({type(exc).__name__})") from exc
+
+
 def _run_kimi(args, number, prompt, before):
-    """Launch the reserved Kimi round and finish it."""
+    """Launch the reserved Kimi round in its copy and finish it."""
     extra, tree = [], []
-    cmd = command_for("kimi", args.kimi_exe, args.root, prompt, args.launched_model, "",
-                      args.scratch)
+    work, beside = (os.path.join(args.kimi_box, name) for name in (kimi_box.TREE, kimi_box.IO))
+    cmd = command_for("kimi", args.kimi_exe, work, prompt, args.launched_model, "", beside)
     started = []
-    stdout, stderr, code, timed_out = launch(cmd, args.root, args.timeout,
-                                             env=kimi_probe.kimi_env(), started=started)
+    stdout, stderr, code, timed_out = launch(
+        cmd, work, args.timeout, started=started,
+        env=dict(kimi_probe.kimi_env(), **{kimi_box.TRUST: "1"}))
     # A timeout too (group review r3 of #540): `launch` may leave a descendant
     # running once its leader is gone, so survivors are stopped either way.
     killed, survivor_unknown = stop_survivors(started)
@@ -1537,7 +1572,14 @@ def _run_kimi(args, number, prompt, before):
                  f"hook logs: {_named(set_aside)}\n")
     _write_atomic(os.path.join(args.scratch, "kimi-events.jsonl"), stdout)
     message_text, error = kimi_probe.final_message(stdout)
-    output = message_text or ""
+    output = review_kimi.moved(review_kimi.moved(message_text or "", beside, args.scratch), work,
+                               args.root)
+    # A timeout cuts the stream off in mid-line; that line is no call.
+    escaped = kimi_box.audit(stdout.rpartition("\n")[0] if timed_out else stdout, work,
+                             args.kimi_box, review_providers.KIMI_TOOLS)
+    if escaped:
+        tree.append(f"kimi: {kimi_probe.redact(escaped)}")
+        output = ""
     if error and not timed_out:
         extra.append(f"kimi: {kimi_probe.redact(error)}")
     _write_atomic(os.path.join(args.scratch, "out.txt"), output)
@@ -1896,6 +1938,18 @@ def family_guard(args):
 
 
 def run(args):
+    """`_run`; the copy a Kimi round worked in is removed however that ended."""
+    args.kimi_box = None
+    try:
+        return _run(args)
+    finally:
+        if args.kimi_box:
+            left = review_kimi.remove(args.kimi_box)
+            if left:
+                _err(f"review-run: kimi: {left}\n")
+
+
+def _run(args):
     exe = prompt = before = None
     refusal, args.same_family_label = family_guard(args)
     if refusal:
@@ -1941,12 +1995,19 @@ def run(args):
                      f"{'; '.join(problems) or 'no reason given'}; nothing "
                      "launched, no round spent\n")
                 return EXIT_USAGE
+            try:
+                _kimi_sent(args)
+            except kimi_box.Refused as exc:
+                _err(f"review-run: kimi probe: withheld - {exc}; nothing launched, no round "
+                     "spent\n")
+                return EXIT_USAGE
             refusal = _probe_kimi(args, before)
             if refusal:
                 _err(f"review-run: {refusal[1]}; nothing launched, no round "
                      "spent\n")
                 return refusal[0]
-        prompt = prompt_argument(os.path.join(args.scratch, "prompt.txt"), exe)
+        else:
+            prompt = prompt_argument(os.path.join(args.scratch, "prompt.txt"), exe)
 
     short = preflight(args)
     if short is not None:
@@ -1980,6 +2041,12 @@ def run(args):
         _err(f"review-run: stale bundle: {stale}; run review_run.py --prepare again (without "
              "--scratch, so a fresh folder is claimed); nothing launched, no round spent\n")
         return EXIT_USAGE
+    if args.provider == "kimi":
+        try:
+            prompt = _box_kimi(args)
+        except kimi_box.Refused as exc:
+            _err(f"review-run: kimi probe: no-copy - {exc}; nothing launched, no round spent\n")
+            return EXIT_USAGE
     # The skip is carried into the locked read (L-0518 F2): a ledger that is
     # no longer spent there refuses rather than reserving an ungated round.
     # The freshness question is asked again under the ledger lock (Codex

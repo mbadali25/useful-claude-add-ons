@@ -76,6 +76,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.246: the Kimi review round runs in an isolated copy
+
+- **Summary.** A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
+- The copy, the read-only tool set and the version check are the ones crew 2.0.244 added (CLDDEV-403). The bundle is copied beside it, and findings still name paths in your repository.
+- Before anything is launched, `withheld`, `unverified-version` and `no-copy` send the review to the next provider with no round spent. A pinned `qa.provider: kimi` stops instead.
+- A run that asked for anything outside the copy is INCOMPLETE, and its answer is not used.
+- Only Kimi Code 2.11.1 on Windows is checked so far, so elsewhere the next provider reviews.
+- Tests: `test_review_run_kimi_box.py`. `sabotage.py` now runs the mutations in `kimi_box_mutations.py` too.
+
 ### Changed - crew 2.0.244: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
