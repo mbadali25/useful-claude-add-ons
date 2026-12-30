@@ -87,7 +87,7 @@ every push to `main` run the full check. The stale-copy bug
 CLAUDE.md's first stop-and-ask names is closed at land, where the bump is made and the same check must
 exit 0. At implement, check only that plugin content changed, that the build branch declares main's
 version (no bump), and that the land-time bump is planned. At land: greater than `origin/main`'s version,
-declared by no open PR branch and no other worktree's `plugin.json`, the branch rebased on current main,
+declared by no open PR branch and no other worktree's `plugin.json`, current main merged in, never a rebase,
 CHANGELOG edits add sections and never rename a heading, `python3 scripts/check-marketplace.py` exits 0.
 
 **Why.** `claude plugin update` compares declared versions, not contents (CLAUDE.md "Stop and ask").

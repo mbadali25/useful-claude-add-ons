@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- scripts/land-prep.py (no version): new. The lander runs it once on a reviewed branch: it merges main, sets the next version, writes the changelog line and regenerates, and stops on a real conflict. A dry run by default; it never pushes. REPO-03 now says main is merged in, never rebased onto.
 - obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
 - install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
 - CI (no version): pull requests and pushes to main now run a small test set (`.github/workflows/pr-tests.yml`: Linux on Python 3.12, and the guard-hook and Python tests on Windows). The full set runs nightly and by manual dispatch, until the move to Python and Rust is done.
