@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.246**: The Kimi review round runs in an isolated copy. A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
+- **crew 2.0.247**: The Kimi review round runs in an isolated copy. A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
 - **crew 2.0.244**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
