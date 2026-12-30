@@ -46,6 +46,7 @@ FLAVOURS = [
     pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None,
                                                   reason="no PowerShell 7 on this machine"),
                                pytest.mark.wallclock]),
+    "powershell",
 ]
 
 _ROLLBACK = {"rollback": "none", "rollbackReason": "fixture"}
@@ -117,6 +118,9 @@ def run_gate(flavour, repo, command, cwd, path=None):
         child["PATH"] = path
     if flavour == "sh":
         argv = [_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()]
+    elif flavour == "powershell":
+        child["OS"] = "Windows_NT"
+        argv = crew_fixtures.python_gate_argv(_SCRIPTS, path=path)
     else:
         child["OS"] = "Windows_NT"
         argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File",

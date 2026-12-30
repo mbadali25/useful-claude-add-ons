@@ -241,8 +241,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.193**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
-- **crew 2.0.191**: The context watcher gets a Python entry. Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.
+- **crew 2.0.241**: The promote gate lets you install Python. When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
+- **crew 2.0.240**: The promote gates refuse a deployment map that names one environment twice. The promote gates now refuse a deployment map with two environment names that Windows treats as the same name.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

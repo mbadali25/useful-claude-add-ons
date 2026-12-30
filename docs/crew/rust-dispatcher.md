@@ -22,6 +22,8 @@ reader reads on.
 - `.github/workflows/rust-hook.yml` builds, tests and compares on five targets on GitHub-hosted runners (Windows
   x64, Linux x64 and arm64 static, macOS x64 and arm64), builds twice, and reports size and SHA-256. The files are
   workflow artifacts kept seven days.
+- Windows and macOS builds may not be byte-identical between two builds. The report says whether they are; it does not
+  fail on it, because nothing is shipped and no check relies on a binary's hash (CLDDEV-404).
 
 ## Decided, not yet built
 

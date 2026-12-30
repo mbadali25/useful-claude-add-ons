@@ -2980,16 +2980,61 @@ def case_map_flags_are_refused_where_they_do_not_apply(tmp: str) -> None:
 
 # 12 ------------------------------------------------------------------------
 
+GATE_SCRIPTS = os.path.join(REPO, "plugin", "crew", "hooks", "scripts")
+# CLDDEV-337 moves the matcher out of verify-gate.sh into verify_match.py.
+MATCHER_FILES = ("verify-gate.sh", "verify_match.py")
+MATCHER_DEF = "def matches(path, pat):"
+
+
+def gate_matcher_source(scripts: str) -> str:
+    """The text of the gate's `matches`, from the one file that defines it. Two
+    copies could differ, and none means the case below checks nothing: both fail."""
+    found = []
+    for name in MATCHER_FILES:
+        path = os.path.join(scripts, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        found += [(name, text)] * text.splitlines().count(MATCHER_DEF)
+    assert len(found) == 1, (f"expected one `{MATCHER_DEF}` across {', '.join(MATCHER_FILES)}, "
+                             f"found {[name for name, _ in found]}")
+    text = found[0][1]
+    start = text.index(MATCHER_DEF)
+    return text[start:text.index("\ncmds, unmatched = [], []", start)]
+
+
+def case_gate_matcher_source_needs_exactly_one_definition(tmp: str) -> None:
+    body = f"{MATCHER_DEF}\n    return path == pat\n"
+    holds = f"import fnmatch\n{body}\ncmds, unmatched = [], []\n"
+    lacks = f"# {MATCHER_DEF} lives elsewhere\n"
+    layouts = {
+        "shell-only": ({"verify-gate.sh": holds}, True),
+        "module": ({"verify-gate.sh": lacks, "verify_match.py": holds}, True),
+        "module-without-it": ({"verify-gate.sh": holds, "verify_match.py": lacks}, True),
+        "both": ({"verify-gate.sh": holds, "verify_match.py": holds}, False),
+        "twice-in-one": ({"verify-gate.sh": holds + holds}, False),
+        "neither": ({"verify-gate.sh": lacks, "verify_match.py": lacks}, False),
+        "no-files": ({}, False),
+    }
+    for name, (files, ok) in layouts.items():
+        scripts = os.path.join(tmp, name)
+        os.makedirs(scripts)
+        for file, text in files.items():
+            write(os.path.join(scripts, file), text)
+        try:
+            got = gate_matcher_source(scripts)
+        except AssertionError as exc:
+            assert not ok and "expected one" in str(exc), (name, exc)
+        else:
+            assert ok and got == body, (name, got)
+
+
 def case_map_matcher_agrees_with_verify_gate(tmp: str) -> None:
     import fnmatch
     runner = load_runner()
-    with open(os.path.join(REPO, "plugin", "crew", "hooks", "scripts", "verify-gate.sh"),
-              encoding="utf-8") as fh:
-        text = fh.read()
-    start = text.index("def matches(path, pat):")
-    end = text.index("\ncmds, unmatched = [], []", start)
     ns = {"fnmatch": fnmatch}
-    exec(text[start:end], ns)  # pylint: disable=exec-used
+    exec(gate_matcher_source(GATE_SCRIPTS), ns)  # pylint: disable=exec-used
     original = ns["matches"]
     with open(os.path.join(REPO, ".crew", "verify.json"), encoding="utf-8") as fh:
         cfg = json.load(fh)
@@ -3227,6 +3272,7 @@ CASES = [
     case_map_output_is_one_line_on_pass_and_lines_on_fail,
     case_map_default_run_is_unchanged,
     case_map_flags_are_refused_where_they_do_not_apply,
+    case_gate_matcher_source_needs_exactly_one_definition,
     case_map_matcher_agrees_with_verify_gate,
     case_map_base_lists_new_untracked_files_one_by_one,
     case_map_commands_after_a_skip_still_run,

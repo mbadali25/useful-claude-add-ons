@@ -226,6 +226,9 @@ def _check_names(envs, where):
             shown = "".join("?" if unicodedata.category(c) == "Cc" else c for c in name)
             _refuse(f"{where} has the environment name `{shown}`, which is empty, holds a control "
                     "character or holds a comma - a name the gate cannot report or record.")
+    same = _promote_match.same_names(envs)
+    if same:
+        _refuse(f"{where} {same}.")
 
 
 def _committed_deploys(cfg):

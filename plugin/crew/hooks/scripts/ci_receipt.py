@@ -32,7 +32,7 @@ WHAT `check` ACCEPTS (local side). VERIFIED needs ALL of:
   * nothing material differs from HEAD locally -- the receipt covers the
     committed tree, not edits on top of it;
   * this branch did not itself change the gate implementation or the
-    receipt's producer (GATE_IMPL) against origin/main: a push runs the
+    receipt's producer (PRODUCER_PATHS) against origin/main: a push runs the
     workflow AT the pushed sha, so such a branch would vouch for itself;
   * the NEWEST run of verify-gate.yml for HEAD's sha in this repository,
     from a push or workflow_dispatch, completed with conclusion success --
@@ -106,7 +106,12 @@ _HOOKS = "plugin/crew/hooks/scripts/"
 GATE_IMPL = (WORKFLOW, _HOOKS + "ci_receipt.py", _HOOKS + "review_gate.py",
              _HOOKS + "verify-gate.sh", _HOOKS + "_common.sh", _HOOKS + "verify_record.py",
              _HOOKS + "verify_fingerprint.py")
-PRODUCER_PATHS = GATE_IMPL
+# Gate files that HEAD may lack (CLDDEV-337 moves the rule matcher out of
+# verify-gate.sh into this one). Present, its blob is in the digest; absent, the
+# digest is what it was before the file was named. Either way a branch that adds,
+# changes or removes it changed the producer.
+GATE_IMPL_OPTIONAL = (_HOOKS + "verify_match.py",)
+PRODUCER_PATHS = GATE_IMPL + GATE_IMPL_OPTIONAL
 EVENTS = ("push", "workflow_dispatch")
 BASE = "origin/main"
 
@@ -272,15 +277,22 @@ def _rc(value):
 
 
 def gate_impl(root):
-    """sha256 over the blob ids of GATE_IMPL at HEAD: which gate produced the
-    verdict. With `tree` and `verify_json` it is every input L-0512's tree
-    cache key needs; None when HEAD lacks one of the files."""
+    """sha256 over the blob ids of GATE_IMPL at HEAD, then of each
+    GATE_IMPL_OPTIONAL file HEAD holds: which gate produced the verdict. With
+    `tree` and `verify_json` it is every input L-0512's tree cache key needs;
+    None when HEAD lacks one of the GATE_IMPL files."""
     digest = hashlib.sha256(b"crew-ci-gate-impl-v1")
     for path in GATE_IMPL:
         if not _git_ok(root, "cat-file", "-e", f"HEAD:{path}"):
             return None
         blob_id = _git(root, "rev-parse", f"HEAD:{path}")
         digest.update(b"\0" + path.encode() + b"\0" + blob_id.encode())
+    for path in GATE_IMPL_OPTIONAL:
+        # ls-tree, not cat-file -e: absent is an empty listing and a failed read raises,
+        # so an unreadable file is never taken for one HEAD does not have.
+        if _git(root, "ls-tree", "--full-tree", "--name-only", "HEAD", "--", path):
+            blob_id = _git(root, "rev-parse", f"HEAD:{path}")
+            digest.update(b"\0" + path.encode() + b"\0" + blob_id.encode())
     return digest.hexdigest()
 
 
