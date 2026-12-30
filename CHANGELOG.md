@@ -75,6 +75,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.178: re-bump only - main took 2.0.178 (#1082), so this ships as 2.0.179 (CLDDEV-335)
 
+### `crew 2.0.191`: the context watcher gets a Python entry (CLDDEV-335)
+
+- **Summary.** Nothing changes in a session yet; the context watcher can now be started without a shell, ready for a later change to the hook table.
+- `crew_context_watch.py entry` does `context-watch.sh`'s own steps and hands over to `crew_auto_clear.py` directly, with
+  the same exit status, output and files. It exits neither 0 nor 2 when the script has to run instead (something it
+  cannot tell here, a malformed `context` value in an inherited config, or a module that did not run through).
+- `context-watch.sh` stays the registered hook, and keeps the route for a host with no python. No hook table change.
+- crew 2.0.190: re-bump only - 2.0.191 carries the review fixes (CLDDEV-335)
+
 ### `obsidian-vault 0.5.16`: the vault guard handles its own failures in Python (CLDDEV-360)
 
 - **Summary.** The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
