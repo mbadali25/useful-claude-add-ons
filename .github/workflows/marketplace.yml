@@ -212,6 +212,9 @@ jobs:
         run: python3 scripts/check-changelog.py
       - name: check-changelog suite
         run: python3 scripts/_test/check-changelog.py
+      # gh is replaced in-process: the suite makes no network call.
+      - name: ci-timings suite
+        run: python3 scripts/_test/ci-timings.py
       - name: Shell syntax
         run: bash -n scripts/install-prerequisites.sh
       # An own-line `# shellcheck` comment ShellCheck cannot parse is SC1073, and

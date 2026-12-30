@@ -82,6 +82,10 @@ Every script delegates to one Python module. Each hook is a bash wrapper, on eve
 (Git Bash on Windows): a `shell: "powershell"` registration exits 127 on a macOS or Linux machine
 without PowerShell (CLDDEV-172), so the `.ps1` twins were removed (CLDDEV-192).
 
+The wrapper still finds the interpreter. `vault_guard.py` itself stands down
+loudly (exit 0) when a check crashes and writes its messages as UTF-8, so a
+launcher other than `vault-guard.sh` gets the same behaviour (CLDDEV-360).
+
 **On Windows the hooks need Git Bash.** Without it Claude Code runs the
 command in PowerShell instead (inferred from the Claude Code docs, not tested).
 
