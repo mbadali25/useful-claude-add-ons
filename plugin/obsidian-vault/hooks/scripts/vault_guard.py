@@ -29,10 +29,10 @@ import json
 import os
 import re
 import sys
+import traceback
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
 
 # CLAUDE.md itself must show the real characters, so it is exempt by design
 # whenever asciiOnly is on.
@@ -227,6 +227,9 @@ def check_canvas(path, text, issues, advisory, root):
 
 
 def main():
+    # Imported here, not at the top, so `run()` contains a failing import too.
+    import obsidian_common  # pylint: disable=import-outside-toplevel
+
     try:
         raw = sys.stdin.buffer.read()
     except Exception as e:
@@ -357,5 +360,35 @@ def main():
     return 0
 
 
+def _utf8_output():
+    """What the wrapper's PYTHONUTF8=1 does for output, for a launcher that
+    does not set it. An explicit PYTHONIOENCODING still wins, as it does there."""
+    if os.environ.get("PYTHONIOENCODING") and not sys.flags.ignore_environment:
+        return
+    for stream, errors in ((sys.stdout, "strict"), (sys.stderr, "backslashreplace")):
+        try:
+            stream.reconfigure(encoding="utf-8", errors=errors)
+        except (AttributeError, ValueError):
+            pass
+
+
+def run():
+    """The entry point. Exits 0 or 2 and nothing else by its own doing: a check
+    that crashes stands down loudly, the policy vault-guard.sh applies to any
+    other status (and still does, for an interpreter that dies or never starts).
+    PostToolUse treats every status but 2 as non-blocking."""
+    try:
+        _utf8_output()
+        status = main()
+    except Exception:  # pylint: disable=broad-exception-caught
+        traceback.print_exc()
+        sys.stderr.write(
+            "obsidian-vault vault_guard.py: the guard did not complete the check - "
+            "this write was NOT checked against the vault contract (standing "
+            "down, exit 0).\n")
+        status = 0  # stand down
+    return status
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

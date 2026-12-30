@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.187**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
-- **crew 2.0.186**: The handoff hooks run without their Git Bash wrappers on Windows. On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
+- **crew 2.0.192**: Three false trust refusals in the scope guard. The scope guard no longer refuses some ordinary event-log, AWS CLI and `find` commands as changes to the verify trust.
+- **obsidian-vault 0.5.16**: The vault guard handles its own failures in Python. The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

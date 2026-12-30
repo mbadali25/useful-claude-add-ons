@@ -515,6 +515,8 @@ sh_suite() {
 sh_suite "vault-guard.sh: stubs, absence, launch failure" test_vault_guard_sh.sh
 sh_suite "bridge-status.sh + vault-capture.sh: stubs, absence, must-run" \
   test_bridge_capture_sh.sh
+py_suite "vault_guard.py as its own entry point: blocks, allows, stands down" \
+  test_vault_guard_entry.py
 py_suite "all three probes: proof of Python 3.8+, bounded, process tree killed" \
   test_python_probe_proof.py
 py_suite "all three probes: nothing imported from the session's directory" \
