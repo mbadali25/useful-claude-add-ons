@@ -24,7 +24,42 @@ _PS = "tests/test_promote_gate_powershell_parity.py::test_the_python_gate_decide
 _NAMES = "tests/test_promote_gate_match.py::test_names_equal_under_windows_case_refuse_the_{}"
 _CORPUS = _P + "test_the_corpus_decides_as_the_old_gate_did[{}]"
 
+_AW = "tests/test_promote_gate_as_wrapper.py::test_"
+
 PROMOTE_GATE_MUTATIONS = (
+    # --- --as-wrapper, each a refusal turned into an allow (CLDDEV-338) -------
+    ("--as-wrapper allows a map that is no file and no directory", GATE,
+     '            "the map file.")\n        return 2\n',
+     '            "the map file.")\n        return 0\n',
+     _AW + "a_map_that_is_no_file_and_no_directory_refuses"),
+    ("--as-wrapper reads a deleted, committed map as no map", GATE,
+     '        if not head:\n            return 0\n        dirty',
+     '        if True:\n            return 0\n        dirty',
+     _AW + "a_map_deleted_but_committed_still_gates"),
+    ("--as-wrapper reads a checkout git cannot read as no map", GATE,
+     "    if code == 1 or not in_checkout():\n",
+     "    if True:\n",
+     _AW + "git_that_cannot_answer_in_a_checkout_refuses"),
+    ("--as-wrapper allows what the shell's framing refused", GATE,
+     'Its reason is above.")\n    return 2\n\n\ndef wrapper_checks',
+     'Its reason is above.")\n    return 0\n\n\ndef wrapper_checks',
+     _AW + "every_status_is_answered_as_the_wrapper_answers_it"),
+    ("--as-wrapper allows a gate that crashed", GATE,
+     "        status = 1\n    return wrapper_answer(status)\n",
+     "        status = 0\n    return wrapper_answer(status)\n",
+     _AW + "a_gate_that_crashes_refuses"),
+    ("--as-wrapper never enters the project folder", GATE,
+     "        os.chdir(wanted)\n    except (OSError, ValueError):\n",
+     "        pass\n    except (OSError, ValueError):\n",
+     _AW + "the_project_folder_is_entered_from_another_cwd"),
+    ("--as-wrapper reads an unenterable Windows POSIX path as not there", GATE,
+     '        if WINDOWS and wanted.startswith("/"):\n',
+     '        if False:\n',
+     _AW + "an_msys_path_python_cannot_enter_refuses"),
+    ("--as-wrapper reads past the payload's first NUL", GATE,
+     'payload.split("\\0", 1)[0] + "\\n"',
+     'payload + "\\n"',
+     _AW + "the_payload_ends_at_the_first_nul_as_the_wrapper_reads_it"),
     # --- the deadline -----------------------------------------------------
     ("_promote_gate.py lets a configured deadline outlive the hook", GATE,
      "    return min(float(configured), ceiling)\n",

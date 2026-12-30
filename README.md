@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.244**: Kimi roles run in an isolated copy. crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
-- **crew 2.0.243**: Auto-resume starts its sender without a shell. On Windows, auto-resume after `/clear` or `/compact` no longer depends on which `bash` is on the PATH.
+- **crew 2.0.245**: The promote gate can give its wrapper's answer in Python. Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
+- **obsidian-vault 0.5.17**: Its probe test no longer reads a crew file. The check that crew's `crew-hook.ps1` probe holds no `%` moved to crew's `test_ps1_python_probe.py`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

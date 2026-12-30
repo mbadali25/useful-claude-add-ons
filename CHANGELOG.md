@@ -76,6 +76,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.245: the promote gate can give its wrapper's answer in Python (CLDDEV-338)
+
+- **Summary.** Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
+- `_promote_gate.py --as-wrapper` answers for a Bash call what `promote-gate.sh` answers: an unusable project folder, a map that is a link, a directory or a special file, and a map deleted but committed. It is stricter for a checkout git cannot read, a PowerShell call with a map, and a Windows POSIX path python cannot enter. Nothing calls it yet.
+- Tests: `crew_fixtures.run_guard` starts a guard through its wrapper or its module.
+
+### Changed - obsidian-vault 0.5.17: its probe test no longer reads a crew file (CLDDEV-338)
+
+- The check that crew's `crew-hook.ps1` probe holds no `%` moved to crew's `test_ps1_python_probe.py`.
+
 ### Changed - crew 2.0.244: Kimi roles run in an isolated copy
 
 - **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.

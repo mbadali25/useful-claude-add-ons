@@ -3,6 +3,17 @@
 
     python3 _promote_gate.py [--language bash|powershell] < <hook payload>
                                                    (cwd: the project dir)
+    python3 _promote_gate.py --as-wrapper < <hook payload>
+                                                   (cwd: any)
+
+--as-wrapper (CLDDEV-338) is promote-gate.sh's whole answer for a Bash call, its
+shell checks included: it enters CLAUDE_PROJECT_DIR (else `.`), and a folder it
+cannot enter is exit 0; a map that is not a regular file or a directory is
+refused; no map in the checkout and none at HEAD is exit 0; a map deleted but
+committed is judged and reported dirty; and every status below is answered with
+0 or 2 and the wrapper's lines. It is stricter in three places: a repository git
+cannot read, a PowerShell call with a map, and on Windows a POSIX path python
+cannot enter are refused. Nothing calls it yet.
 
 THE LANGUAGE is how the command is read, stated by the caller and never guessed
 from the payload or the OS; `bash` when it is not given, and a value that is
@@ -1235,12 +1246,132 @@ def committed_as_is(blob):
     return blob in (blob_id(data), blob_id(data.replace(b"\r\n", b"\n")))
 
 
+# --------------------------------------------------------------------------
+# --as-wrapper (CLDDEV-338): what promote-gate.sh answers in shell
+
+WRAPPER_FLAG = "--as-wrapper"
+WRAPPER_GIT_SECONDS = 5
+WINDOWS = os.name == "nt"   # a name, so the Windows refusal is tested everywhere
+
+
+def enter_project():
+    """The wrapper's `cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0`: False where it
+    exits 0. On Windows the wrapper's bash also takes `/c/...` and its own mount
+    paths: the drive form is translated, and another POSIX path python cannot
+    enter is refused, never read as a folder that is not there."""
+    wanted = os.environ.get("CLAUDE_PROJECT_DIR") or "."
+    if WINDOWS:
+        wanted = re.sub(r"^/([A-Za-z])(?:/|$)", r"\1:/", wanted)
+    try:
+        os.chdir(wanted)
+    except (OSError, ValueError):
+        if WINDOWS and wanted.startswith("/"):
+            say(f"PROMOTION BLOCKED: crew cannot enter the project folder {wanted}, so it cannot read "
+                "the deployment map. This is not a pass.")
+            raise Stop(2) from None
+        return False
+    return True
+
+
+def in_checkout():
+    """Is there a `.git` here or above (or a GIT_DIR named)?"""
+    if os.environ.get("GIT_DIR"):
+        return True
+    here = os.getcwd()
+    while not os.path.lexists(os.path.join(here, ".git")):
+        parent = os.path.dirname(here)
+        if parent == here:
+            return False
+        here = parent
+    return True
+
+
+def committed_map():
+    """The blob HEAD holds for the map, or "" for none. git saying "no such
+    object" is none, and so is any failure where there is no checkout at all; a
+    checkout git cannot read is refused."""
+    code, blob = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP], timeout=WRAPPER_GIT_SECONDS)
+    if code == 0 and blob:
+        return blob
+    if code == 1 or not in_checkout():
+        return ""
+    say(f"PROMOTION BLOCKED: there is no .crew/verify.json here and git could not tell whether one is "
+        f"committed (git rev-parse exit {code}), so crew cannot tell whether this command deploys. "
+        "This is not a pass.")
+    raise Stop(2)
+
+
+def wrapper_answer(status):
+    """promote-gate.sh's reading of the gate's own status: 0 or 2, with its lines."""
+    if status in (0, 2):
+        return status
+    if ENV_BASE < status < VERDICT_BASE:
+        say(f"PROMOTION BLOCKED: .crew/verify.json could not be read as a deployment map (exit "
+            f"{status - ENV_BASE}).")
+        say("  The reason is printed above this line, on stderr, by the check itself")
+        say("  - or, if nothing is there, the check crashed and the traceback is.")
+        say("  This is NOT a pass. Crew cannot tell whether this command deploys,")
+        say("  so it cannot tell whether a pre-deploy gate applies to it. Fix the")
+        say("  JSON, or delete .crew/verify.json if this repo should not be gated.")
+    elif VERDICT_BASE < status < VERDICT_BASE + 10:
+        say("    This is not a pass. Something in .crew/verify.json or a rollback")
+        say("    runbook could not be read - a malformed 'last verified' date does")
+        say("    exactly this. Fix the input and re-run; the traceback is above.")
+    else:
+        say(f"PROMOTION BLOCKED: the promote gate (_promote_gate.py) failed to run (exit {status}), so "
+            "crew cannot tell whether this command deploys. This is not a pass. Its reason is above.")
+    return 2
+
+
+def wrapper_checks(raw):
+    """The status for one Bash payload: the wrapper's checks, then the gate."""
+    if not enter_project():
+        return 0
+    if os.path.exists(MAP) and not os.path.isfile(MAP) and not os.path.isdir(MAP):
+        say("PROMOTION BLOCKED: .crew/verify.json is not a regular file (a FIFO, socket or device), so "
+            "crew cannot read the deployment map without hanging. This is not a pass. Replace it with "
+            "the map file.")
+        return 2
+    head = dirty = ""
+    if not os.path.exists(MAP):
+        head = committed_map()
+        if not head:
+            return 0
+        dirty = "deleted, and committed at HEAD"
+    try:
+        doc = json.loads(raw)
+    except (ValueError, RecursionError):
+        doc = {}
+    if payload_field(doc, "tool_name") == "PowerShell":
+        say("PROMOTION BLOCKED: _promote_gate.py --as-wrapper reads a Bash command only, and this is a "
+            "PowerShell call. This is not a pass.")
+        return 2
+    os.environ["CREW_HEAD_MAP"] = head
+    os.environ["CREW_MAP_DIRTY"] = dirty
+    return Gate().run(raw)
+
+
+def wrapper_entry(payload):
+    """--as-wrapper's exit code for `payload`: 0 or 2. The wrapper reads up to
+    the first NUL (`read -d ''`) and ends it with a newline."""
+    try:
+        status = wrapper_checks(payload.split("\0", 1)[0] + "\n")
+    except Stop as stop:
+        status = stop.code
+    except (Exception, SystemExit):  # pylint: disable=broad-except
+        traceback.print_exc()
+        status = 1
+    return wrapper_answer(status)
+
+
 def main(argv=()):
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
         except (AttributeError, ValueError):
             pass
+    if list(argv) == [WRAPPER_FLAG]:
+        return wrapper_entry(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     language = language_of(list(argv))
     if language is None:
         say("PROMOTION BLOCKED: _promote_gate.py was not told a command language it knows (--language "
