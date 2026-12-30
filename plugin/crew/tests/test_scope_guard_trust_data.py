@@ -1075,6 +1075,86 @@ def test_git_show_operands_are_read_in_bounded_time(unit):
     assert units < 10, units
 
 
+# CLDDEV-402: the same operand beside a few more programs that only read, and beside a token that is exported.
+GIVE_TOKEN = 'export GH_TOKEN="$(gh auth token --user me)"'
+BESIDE = f"; {CHECKS}; for b in x; do {SHOWN}; done"  # bound here: `SHOWN` is another command further down
+
+
+@pytest.mark.parametrize("command", [
+    # From commands the guard refused on 2026-12-28 to 2026-12-30, with their paths and lists shortened.
+    pytest.param(f"cd /g/wt/a && {GIVE_TOKEN}; for b in $(gh pr list --state open --limit 60 --json headRefName -q "
+                 f"'.[].headRefName'); do echo \"$b $(git show origin/$b:{PLUGIN_JSON} | grep '\"version\"')\"; done; "
+                 "grep -n -c '2.0.71' plugin/PLUGINS.md CHANGELOG.md", id="exported-token"),
+    pytest.param("cd /g/wt/a && export PYTHONDONTWRITEBYTECODE=1 && python w.py . >/dev/null && "
+                 f"{GIVE_TOKEN}; gh pr list | while read n b; do echo \"$n $(git show \"origin/$b:{PLUGIN_JSON}\" | "
+                 "grep '\"version\"')\"; done; wc -l a.py; python -m pylint --version | head -1", id="two-exports"),
+    pytest.param("cd /c/r; cat .work/owner.txt 2>&1 | head -3; git fetch -q origin; for r in $(gh pr list --json "
+                 f"headRefName --jq '.[].headRefName'); do echo \"$r $(git show origin/$r:{PLUGIN_JSON} | "
+                 "grep '\"version\"')\"; done", id="cat"),
+    pytest.param("cd /g/wt/a && sed -n '/\"crew-resume\"/,+14p;' .crew/verify.json; sed -n 210,230p a.md | "
+                 f"cut -c1-9; {LOOP}", id="sed-prints-lines"),
+    pytest.param("git worktree add -q /g/wt/y fix/a && sed -n '/CLDDEV-370/,/^def without_reads/p' a.py; "
+                 f"{LOOP}", id="sed-prints-between-patterns"),
+    pytest.param("cd /g/wt/a && git merge-base a b; for b in $(gh pr list --json headRefName --jq "
+                 f"'.[].headRefName' | tr -d '\\r'); do echo \"$b $(git show origin/$b:{PLUGIN_JSON} 2>/dev/null | "
+                 "grep '\"version\"')\"; done", id="tr"),
+    pytest.param(f"{CHECKS}; for b in fix/a fix/b; do git show origin/$b:{PLUGIN_JSON} | grep version; done | sort -u | "
+                 "uniq -c", id="sort-and-uniq"),
+])
+def test_a_git_show_operand_beside_more_readers_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("beside", [
+    # Each stands next to an allowed form above.
+    pytest.param("export GH_TOKEN=x", id="export-another-value"),
+    pytest.param('export GH_TOKEN="$(cat t)"', id="export-another-substitution"),
+    pytest.param(f'{GIVE_TOKEN}; export GH_TOKEN="$(cat t)"', id="export-a-second-value"),
+    pytest.param("export PYTHONSTARTUP=w.py", id="export-another-name"),
+    pytest.param(f"{GIVE_TOKEN} PAGER=w", id="export-a-second-name"),
+    pytest.param("export -f git", id="export-a-function"),
+    pytest.param("export b=x", id="export-the-variable"),
+    pytest.param("cat a > w", id="cat-to-a-file"),
+    pytest.param("cat a | tee w", id="tee"),
+    pytest.param("sed -i 1d a", id="sed-in-place"),
+    pytest.param("sed -n -i 1p a", id="sed-prints-in-place"),
+    pytest.param("sed -n 1p a -i", id="sed-option-after"),
+    pytest.param("sed -n '1w out' a", id="sed-writes"),
+    pytest.param("sed -n '1e w' a", id="sed-runs"),
+    pytest.param("sed -n 's/a/b/w out' a", id="sed-substitutes-to-a-file"),
+    pytest.param("sed -n 's/a/w/e' a", id="sed-substitutes-and-runs"),
+    pytest.param("sed -n '1p;1w out' a", id="sed-second-command"),
+    pytest.param("sed -n '1p\n1w out' a", id="sed-second-line"),
+    pytest.param("sed -n -f s a", id="sed-script-file"),
+    pytest.param('sed -n "/x\\/,/w out/p" a', id="sed-script-in-double-quotes"),
+    pytest.param("echo sed -n '1p' ; sed -n \"/x\\/,/w out/p\" a", id="sed-second-script-in-double-quotes"),
+    pytest.param("sed -n '/x\\/,/w out/p' a", id="sed-script-with-a-backslash"),
+    pytest.param('for o in x; do sed -n "/$o/p" a; done', id="sed-variable-in-the-script"),
+    pytest.param("sed -n '1p'\"w\" a", id="sed-script-in-two-parts"),
+    pytest.param("for o in x; do sed -n 1p $o; done", id="sed-variable"),
+    pytest.param("sort -o w a", id="sort-to-a-file"),
+    pytest.param("sort --compress-program=w a", id="sort-runs"),
+    pytest.param("sort a", id="sort-operand"),
+    pytest.param("uniq a w", id="uniq-to-a-file"),
+])
+def test_a_git_show_operand_beside_what_may_write_blocked(beside):
+    assert refusal("cat a" + BESIDE) is None  # so what refuses the next one is what stands beside the operand
+    assert refusal(beside + BESIDE) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"{GIVE_TOKEN}; {LOOP}; echo x > {CFG}", id="write-after-a-token"),
+    pytest.param(f"cat a; sed -n 1p b; {LOOP}; cp a $D/crew/$F", id="copy-after-readers"),
+    pytest.param(f"{GIVE_TOKEN}; C=crew; {LOOP}; echo x > {ROOT}/$C/{NAME}", id="built-path-after-a-token"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN} 2>&1 | tr a b; done", id="message-to-tr"),
+    pytest.param(f"gh pr list | while read n b; do git show origin/$b:{CJ}; done; cat a; {CHECKS}",
+                 id="unquoted-operand-that-read-sets"),
+    pytest.param(f"for b in x; do cat {SHOWN}; done; {CHECKS}", id="operand-given-to-cat"),
+])
+def test_a_config_write_beside_more_readers_blocked(command):
+    assert refusal(command) == AUTO
+
+
 # CLDDEV-288, third slice: a folder such as `/ci-speed-1` is not the copy command `ci`, and a command made
 # only of readers hands a wildcard to no script.
 CI = "/g/wt/ci-speed-1"
