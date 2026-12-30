@@ -387,7 +387,7 @@ def test_the_sh_launcher_hands_the_dispatcher_its_own_slash_tmp():
 
 
 STAND_IN = """\
-import json, os, subprocess, sys
+import json, os, subprocess
 handed = os.environ.get("CREW_HOOK_POSIX_TMP")
 with open(os.environ["STAND_IN_PAYLOAD"], "rb") as handle:
     payload = handle.read()
@@ -401,7 +401,6 @@ if handed and os.path.isdir(handed):
 with open(os.environ["STAND_IN_SEEN"], "w", encoding="utf-8") as handle:
     json.dump({"tmp": handed, "tmpdir": os.environ.get("TMPDIR"), "wrapper_exit": done.returncode,
                "wrapper_stderr": done.stderr.decode("utf-8", "replace")[-400:], "names": names}, handle)
-sys.exit(60)  # the launcher's proof that its dispatcher ran and allowed
 """
 
 

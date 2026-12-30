@@ -13,9 +13,9 @@ The recorded argv of every child is also held against `crew_hook.select`, the
 pure selector the dispatcher uses (the A5 `select` check), and the Codex-shaped
 payloads are replayed with `--harness codex`.
 
-Without a working python the launcher runs no script (CLDDEV-338): every payload recorded
-under a PATH with no python in it is replayed there, the ones a guard used to refuse
-included, and each is allowed with the message that Python is required.
+Without python the POSIX launcher runs the scripts itself; its recorded
+no-python outcomes (a restricted role blocked, an unrestricted one allowed,
+a guard armed or not) are replayed under a PATH with no python in it.
 
 Windows: golden stdout carries Linux paths and platform fields, so there the
 comparison is exit code, block/allow and permissionDecision (`assert_same` with
@@ -94,17 +94,24 @@ def test_launcher_matches_the_golden_result(key, flavour, tmp_path):
     h.assert_same(h.expected(record), got, root, home, strict=not h.WINDOWS)
 
 
-@pytest.mark.skipif(h.BASH is None, reason="no bash - crew-hook.sh was NOT run")
+@h.needs_bash
+@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
 @pytest.mark.parametrize("key", NO_PYTHON_KEYS, ids=h.golden_ids)
-def test_launcher_without_python_allows_every_recorded_case_and_asks_for_python(key, tmp_path):
+def test_launcher_without_python_matches_the_recorded_no_python_outcome(key, tmp_path):
     record = rgh.load_golden()[key]
     root, home = rgh.build_repo(str(tmp_path), record["armed"], record.get("dirty") or None)
-    path = h.path_without_python(tmp_path)
+    path = rgh.no_python_path(str(tmp_path))
 
     got = h.run_launcher("sh", record["event"], h.payload_bytes(record, root), root, home,
                          harness=record["harness"], path=path)
 
-    h.assert_python_asked_for(record["event"], got)
+    want = h.expected_no_python(record)
+    code, out, err = got
+    assert code == want["exit"], err
+    assert rgh.normalise(out, root, home) == want["stdout"]
+    if code == 2:
+        for line in want["stderr"].splitlines():
+            assert line.strip() in rgh.normalise(err, root, home)
 
 
 def test_the_golden_matrix_has_a_must_block_and_a_must_allow_per_guard():

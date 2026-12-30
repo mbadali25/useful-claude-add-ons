@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.199**: Crew needs Python, and says so. crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
-- **crew 2.0.186**: The handoff hooks run without their Git Bash wrappers on Windows. On Windows a session start and a compaction now run the handoff Python directly, and behave as before.
+- **crew 2.0.201**: Crew needs Python, and says so. crew needs Python 3.8 or later. With no Python installed, crew doesn't run, refuses nothing and tells you and Claude how to install it.
+- **obsidian-vault 0.5.16**: The vault guard handles its own failures in Python. The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

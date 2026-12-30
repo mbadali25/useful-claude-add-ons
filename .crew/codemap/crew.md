@@ -263,11 +263,8 @@ up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it th
 it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
 outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
 (the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
-Tests: `test_crew_hook_direct.py`. With no working python neither launcher runs a script or refuses (CLDDEV-338): `crew-hook.sh` (`_python_required`)
-and `crew-hook.ps1` exit 0 with a `systemMessage`, plus `additionalContext` on SessionStart, UserPromptSubmit and
-SubagentStart, that Python is required and how to install it. `crew-hook.sh` sets `CREW_HOOK_PROOF=1` and believes
-only `crew_hook.py`'s exit 60 (allow) and 62 (block) (`entry`); 120 and signals fail closed; a python check that
-takes 3 s or more is "could not tell" and fails closed. Tests:
+Tests: `test_crew_hook_direct.py`. With no Python installed, or only the Windows Store placeholder (`crew_py_absent`; `Test-CrewPythonAbsent` in `crew-hook.ps1`), neither launcher runs a script or refuses: exit 0 with a `systemMessage`, plus `additionalContext` on SessionStart, UserPromptSubmit and SubagentStart, that asks for Python (CLDDEV-338). With one installed that is not usable `crew-hook.sh` runs the event's `.sh` scripts directly from a static
+list and `crew-hook.ps1` fails an armed repo closed on the three blocking events. Tests:
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
 `test_crew_hook_windows.py`, `test_hooks_json_shape.py`, recorded goldens in
 `plugin/crew/tests/golden_hooks/` (`record_golden_hooks.py`), harness `crew_hook_harness.py`, and
@@ -280,8 +277,7 @@ The pre-1.0 shape (5 events, 20 entries) and the crew 1.0 shape (34 entries acro
 superseded by the above; the per-script hooks themselves (`crew-context`, `approval-hook`,
 `scope-guard` and the rest) are unchanged in that diff, each still registered through `TABLE`.
 
-**Role-write-guard fails closed without python, when started directly** (through the launcher it does not run
-without python, CLDDEV-338).
+**Role-write-guard fails closed without python.**
 `plugin/crew/hooks/scripts/role-write-guard.sh:380-386` resolves its own
 private python (`_resolve_role_write_python`, `:43-` — hand-copied from
 `_common.sh`'s `crew_py_strict`, not shared, "because it is the one hook

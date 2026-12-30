@@ -33,7 +33,6 @@ and `_spoofed_version` -- none of their tests assert that a candidate is
 *found*, only that resolution ends in `""`, which an unrecognised `.cmd`
 body still reaches, just by a different (fail-closed) path.
 """
-import ctypes
 import json
 import os
 import pathlib
@@ -46,7 +45,6 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
-import crew_hook_harness
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "hooks" / "scripts"
 PWSH = crew_fixtures.resolve_pwsh()
@@ -399,9 +397,12 @@ def test_a_proven_python_37_is_rejected_by_both_flavours(tmp_path):
 
 
 def _stop_hook(tmp_path, armed):
-    """crew-hook.ps1 on a Stop with no usable python: (exit, stdout, stderr).
-    Armed means `.crew/` exists; unarmed is a bare directory with no `.crew`,
-    no `.git` and a HOME that holds no `.claude/crew/config.json`."""
+    """crew-hook.ps1 on a Stop with no usable python. Its documented
+    behaviour: fail CLOSED (exit 2, "no usable python") in an armed repo and
+    let the Stop through in one that is not. Armed means `.crew/` exists;
+    unarmed is a bare directory with no `.crew`, no `.git` and a HOME that
+    holds no `.claude/crew/config.json`. (completion-audit.ps1 keyed this on
+    scope.mode instead; it was deleted in L-0869.)"""
     root = tmp_path / "repo"
     root.mkdir(parents=True)
     if armed:
@@ -418,14 +419,21 @@ def _stop_hook(tmp_path, armed):
     done = subprocess.run([PWSH, "-NoProfile", "-File", str(SCRIPTS / "crew-hook.ps1"), "Stop"],
                           input=payload, cwd=str(root), env=env, capture_output=True,
                           text=True, check=False, timeout=60)
-    return done.returncode, done.stdout, done.stderr
+    return done.returncode, done.stderr
 
 
 @needs_pwsh
-@pytest.mark.parametrize("armed", [True, False], ids=["armed", "unarmed"])
-def test_no_python_lets_the_stop_through_and_asks_for_python(tmp_path, armed):
-    """Owner decision 2026-12-29 (CLDDEV-338): armed or not, crew does not run and says why."""
-    crew_hook_harness.assert_python_asked_for("Stop", _stop_hook(tmp_path, armed=armed))
+def test_no_python_fails_the_hook_closed_when_the_repo_is_armed(tmp_path):
+    code, err = _stop_hook(tmp_path, armed=True)
+
+    assert (code, "crew-hook: no usable python was found and crew governs this repo" in err) == (2, True)
+
+
+@needs_pwsh
+def test_no_python_lets_the_stop_through_when_the_repo_is_not_armed(tmp_path):
+    code, err = _stop_hook(tmp_path, armed=False)
+
+    assert (code, "crew-hook: no usable python was found; no hook ran." in err) == (0, True)
 
 
 # --- L-0690: a timed-out probe says so, and a failed probe shows its trail -----
@@ -483,80 +491,6 @@ def test_a_timed_out_probe_says_so_and_never_no_python(tmp_path):
     assert len(skipped) <= (1 if os.name == "nt" else 0), here
 
 
-# --- CLDDEV-338: a working python is never taken for a missing one -------------------
-
-_ARMED = {"scope": {"mode": "block"}}
-
-
-def _write_call(tmp_path, path_entries):
-    """One guarded call through the ps1 launcher in an armed repo."""
-    payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Write",
-                          "session_id": "s-1", "cwd": str(tmp_path / "repo"),
-                          "tool_input": {"file_path": str(tmp_path / "repo" / "x.py"), "content": "x"}})
-    return _hook_run(tmp_path, "crew-hook", path_entries, payload, _ARMED, ("PreToolUse",))
-
-
-@needs_pwsh
-def test_a_python_that_prints_a_last_line_of_its_own_still_judges(tmp_path, monkeypatch):
-    """The first probe reads the last line printed; the exit status decides before python is called missing."""
-    chatty = tmp_path / "chatty"
-    _stub(chatty, "python3", f'"{REAL}" "$@"\nstatus=$?\necho bye\nexit $status',
-          win_body=f'"{REAL}" %*\nset status=%errorlevel%\necho bye\nexit /b %status%')
-
-    trace = tmp_path / "trace.crew-trace"
-    monkeypatch.setenv("CREW_HOOK_TRACE_FILE", str(trace))
-
-    _, err = _write_call(tmp_path, [chatty, _tools(tmp_path)])
-
-    assert "could not tell" not in err, err
-    assert "scope" in trace.read_text(encoding="utf-8"), "the dispatcher never ran the guards"
-
-
-@needs_pwsh
-def test_a_python_that_cannot_be_started_is_a_fault_in_the_ps1_launcher_too(tmp_path):
-    busy = tmp_path / "busy"
-    _stub(busy, "python3", "exit 126", win_body="exit /b 126")
-
-    code, err = _write_call(tmp_path, [busy, _tools(tmp_path)])
-
-    assert code == 2 and "could not tell whether python works" in err, err
-
-
-@needs_pwsh
-@pytest.mark.skipif(os.name != "nt", reason="an exclusive open is a Windows lock")
-@pytest.mark.parametrize("launcher", ["ps1", "sh"])
-def test_a_locked_python_exe_is_a_fault_and_not_a_missing_python(launcher, tmp_path):
-    locked = tmp_path / "locked"
-    locked.mkdir()
-    shutil.copyfile(REAL, locked / "python3.exe")
-    root = tmp_path / "repo"
-    (root / ".crew").mkdir(parents=True)
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateFileW.restype = ctypes.c_void_p
-    handle = kernel.CreateFileW(str(locked / "python3.exe"), 0x80000000, 0, None, 3, 0, None)
-    assert handle != ctypes.c_void_p(-1).value, ctypes.get_last_error()
-    try:
-        payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
-        got = crew_hook_harness.run_launcher(
-            launcher, "PreToolUse", payload.encode(), str(root), str(tmp_path / "home"),
-            path=os.pathsep.join([str(locked), crew_hook_harness.path_without_python(tmp_path)]))
-    finally:
-        kernel.CloseHandle(ctypes.c_void_p(handle))
-
-    assert got[0] == 2 and "could not tell whether python works" in got[2], got
-
-
-@needs_pwsh
-def test_a_probe_fault_on_a_stop_that_is_a_continuation_does_not_refuse_again(tmp_path):
-    hang = tmp_path / "hang"
-    _hung(hang)
-    payload = json.dumps({"hook_event_name": "Stop", "stop_hook_active": True, "session_id": "s-1"})
-
-    code, err = _hook_run(tmp_path, "crew-hook", [hang, _tools(tmp_path)], payload, _ARMED, ("Stop",))
-
-    assert code == 0 and "the python probe timed out" in err and "already a continuation" in err, err
-
-
 @needs_pwsh
 @pytest.mark.wallclock
 def test_a_spent_budget_is_timed_out_and_names_the_untried_candidate(tmp_path):
@@ -579,17 +513,25 @@ def test_a_refused_candidate_is_still_no_usable_python(tmp_path):
 
     code, err = _stop(tmp_path, [apps, _tools(tmp_path)], {"scope": {"mode": "block"}})
 
-    assert code == 0, err
+    assert code == 2, err
+    assert ("crew-hook: no usable python was found and crew governs this repo; failing "
+            "closed. Install python 3.8 or later.") in err.splitlines()
     assert "rejected" in _trail(err)[0]
     assert "timed out" not in err
 
 
 @needs_pwsh
-def test_no_python_on_path_is_not_found(tmp_path):
+def test_no_python_on_path_is_not_found(tmp_path, monkeypatch):
+    # installed, but not on PATH (CLDDEV-338): ~/.local/bin is one of the places the launcher looks in
+    place = tmp_path / "home" / ".local" / "bin"
+    place.mkdir(parents=True)
+    (place / "python3.exe").write_bytes(b"")
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     code, err = _stop(tmp_path, [_tools(tmp_path)], {"scope": {"mode": "block"}})
 
-    assert code == 0, err
-    assert "not-found" in _trail(err)[0]
+    assert code == 2, err
+    assert ("crew-hook: no usable python was found and crew governs this repo; failing "
+            "closed. Install python 3.8 or later.") in err.splitlines()
     assert len(_trail(err)) == 1, _trail(err)
     assert "not-found" in _trail(err)[0]
 
@@ -633,9 +575,8 @@ def test_an_armed_repo_blocks_and_an_unarmed_one_allows_on_a_timeout(tmp_path):
     assert armed[0] == 2, armed[1]
     assert "the python probe timed out" in armed[1]
     assert unarmed.returncode == 0, unarmed.stderr
-    assert ("crew-hook: the python probe timed out, so python could not be found; the repo is not armed, or this "
-            "event cannot block, so nothing is blocked.") in unarmed.stderr.splitlines()
-    assert "Python 3.8 or later is required" not in unarmed.stdout + armed[1]
+    assert ("crew-hook: the python probe timed out, so python could not be found; no hook ran."
+            in unarmed.stderr.splitlines())
 
 
 @needs_pwsh

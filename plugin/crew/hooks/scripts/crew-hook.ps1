@@ -13,10 +13,14 @@
 # probe, the stdin read, the dispatcher and the cleanup: the registration
 # timeout in hooks.json minus 5 s.
 #
-# Python is required (CLDDEV-338, owner decision 2026-12-29): with no working one crew does not run. This
-# launcher then runs no hook, refuses nothing, and says that Python is required with the command that
-# installs it. A probe that ran out of time, or a python that could not be started, is "could not tell",
-# which stays a fault (Exit-Fault).
+# Python is required (CLDDEV-338, owner decision 2026-12-30): with none installed at all, or only the
+# Windows Store placeholder (Test-CrewPythonAbsent), this launcher runs no hook, refuses nothing and says
+# how to install Python.
+#
+# Python installed but not usable: an armed repo gets exit 2 on those three events, naming python
+# (B10); an unarmed one exit 0, except a PreToolUse write by a restricted (or
+# unreadable) role, which is role-write-guard.ps1's config-independent fallback,
+# kept.
 # The empty catch blocks are deliberate: a failed cleanup of a probe or a child
 # must not replace the decision being reported, and Resolve-CrewPython's own are
 # the shared copy the tests hold byte-identical.
@@ -340,16 +344,8 @@ function Test-CrewArmed {
   }
 }
 
-$stdinBytes = [byte[]]@()
-
 function Exit-Fault([string]$Message) {
   if ($crewBlocking -and (Test-CrewArmed)) {
-    # A Stop that is already a continuation is never refused again, or a fault that stays would loop.
-    if ($HookEvent -eq 'Stop' -and
-        [System.Text.Encoding]::UTF8.GetString($stdinBytes) -match '"stop_hook_active"\s*:\s*true') {
-      [Console]::Error.WriteLine("crew-hook: $Message; this Stop is already a continuation, so nothing is blocked.")
-      exit 0
-    }
     [Console]::Error.WriteLine("crew-hook: $Message; failing closed (armed repo).")
     exit 2
   }
@@ -367,87 +363,106 @@ if (-not $readTask.Wait((Get-RemainingMs))) {
 }
 $stdinBytes = $memStream.ToArray()
 
-# Resolve-CrewPython judges a candidate by the line it prints. Before python is called missing, every
-# candidate is asked again and judged by its exit status alone (71 yes, 72 an older python). One that ran
-# out of time, died by a signal or could not be started (a locked file) is "could not tell".
-$script:CrewPythonUnknown = $false
-function Find-CrewPythonByExit {
-  $clock = [System.Diagnostics.Stopwatch]::StartNew()
-  $real = if (Test-Path variable:IsWindows) { $IsWindows } else { $true }
-  $code = '-c "import sys; sys.exit(71 if sys.version_info >= (3, 8) else 72)"'
-  foreach ($flag in @('-I ', '')) {
-    foreach ($name in @('python3', 'python', 'py')) {
-      foreach ($cmd in @(Get-Command $name -All -CommandType Application -ErrorAction SilentlyContinue)) {
-        if (-not $cmd.Source) { continue }
-        $ext = [System.IO.Path]::GetExtension($cmd.Source)
-        if ($real -and @('.exe', '.com', '.cmd', '.bat') -notcontains $ext) { continue }
-        $wait = [Math]::Min([Math]::Min(4000, 8000 - [int]$clock.Elapsed.TotalMilliseconds), (Get-RemainingMs))
-        if ($wait -le 0) { $script:CrewPythonUnknown = $true; return $null }
-        $status = -1
-        try {
-          $psi = New-Object System.Diagnostics.ProcessStartInfo
-          $psi.FileName = $cmd.Source
-          $psi.Arguments = $flag + $code
-          if ($ext -match '^\.(cmd|bat)$') {
-            $psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
-            $psi.Arguments = '/d /c ""' + $cmd.Source + '" ' + $flag + $code + '"'
-          }
-          $psi.UseShellExecute = $false
-          $psi.RedirectStandardInput = $true
-          $psi.RedirectStandardOutput = $true
-          $psi.RedirectStandardError = $true
-          $psi.CreateNoWindow = $true
-          $proc = [System.Diagnostics.Process]::Start($psi)
-          $proc.StandardInput.Close()
-          $null = $proc.StandardOutput.ReadToEndAsync()
-          $null = $proc.StandardError.ReadToEndAsync()
-          if ($proc.WaitForExit($wait)) {
-            $status = $proc.ExitCode
-          } else {
-            try { $proc.Kill($true) } catch {
-              try { & taskkill.exe /T /F /PID $proc.Id 2>&1 | Out-Null } catch { }
-              try { $proc.Kill() } catch { }
-            }
-          }
-        } catch {
-          # no such file (a script whose interpreter is gone) and "not a program" are answers; a refused or
-          # locked file is not
-          $why = $_.Exception.GetBaseException()
-          if ($why -is [System.ComponentModel.Win32Exception] -and @(2, 3, 193, 216) -contains $why.NativeErrorCode) {
-            $status = 1
-          }
-        }
-        if ($status -eq 71) { return $cmd.Source }
-        # 9009 is the Windows Store stub; 126 and 128 up are a shell's "could not start it" and a signal
-        if ($status -lt 0 -or $status -eq 126 -or ($status -ge 128 -and $status -le 255)) {
-          $script:CrewPythonUnknown = $true
+# role-write-guard.ps1's no-python contract, kept: only a restricted role, or a
+# role that cannot be read, is refused. The list is asserted equal to
+# role-write-guard's by the tests.
+$crewRestrictedRoles = @('explorer', 'researcher', 'reviewer', 'security', 'pm')
+$crewWriteTools = @('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+
+function Test-RestrictedWrite([byte[]]$Bytes) {
+  try {
+    $text = [System.Text.Encoding]::UTF8.GetString($Bytes).TrimStart([char]0xFEFF)
+    $obj = $text | ConvertFrom-Json -ErrorAction Stop
+  } catch {
+    return $true
+  }
+  if ($obj -isnot [System.Management.Automation.PSCustomObject]) { return $true }
+  $hasTool = Get-Member -InputObject $obj -Name 'tool_name' -MemberType NoteProperty -ErrorAction SilentlyContinue
+  if (-not $hasTool -or $obj.tool_name -isnot [string]) { return $false }
+  if ($crewWriteTools -notcontains $obj.tool_name) { return $false }
+  $hasRole = Get-Member -InputObject $obj -Name 'agent_type' -MemberType NoteProperty -ErrorAction SilentlyContinue
+  if (-not $hasRole) { return $false }
+  if ($obj.agent_type -isnot [string]) { return $true }
+  $role = $obj.agent_type.Trim().ToLowerInvariant()
+  if ($role.StartsWith('crew:')) { $role = $role.Substring(5).Trim() }
+  if (-not $role) { return $false }
+  return ($crewRestrictedRoles -contains $role)
+}
+
+# Is Python not installed at all? True only when neither PATH nor a standard install directory holds a
+# file named like one, or all it finds is the Windows Store placeholder, told by where its link points.
+# Nothing is run: a python that fails, is old, locked, slow, wrapped or has lost its interpreter IS
+# installed, and is judged as before. Anything that cannot be read counts as installed too.
+function Get-CrewPythonPlace {
+  $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
+  "$userHome/.local/bin", "$userHome/*conda3", "$userHome/.pyenv/pyenv-win/shims", "$userHome/scoop/shims"
+  if ($env:SystemRoot) { $env:SystemRoot }
+  if ($env:SystemDrive) { "$env:SystemDrive/Python*", "$env:SystemDrive/ProgramData/*conda3" }
+  if ($env:ProgramFiles) { "$env:ProgramFiles/Python*", "${env:ProgramFiles} (x86)/Python*" }
+  if ($env:LOCALAPPDATA) {
+    "$env:LOCALAPPDATA/Programs/Python/*", "$env:LOCALAPPDATA/Python/*", "$env:LOCALAPPDATA/Microsoft/WindowsApps"
+  }
+}
+
+function Test-CrewStorePlaceholder([string]$Path) {
+  if ($Path -notmatch '[\\/]WindowsApps[\\/]') { return $false }
+  $target = [string](Get-Item -LiteralPath $Path -Force -ErrorAction Stop).Target
+  if (-not $target -and $env:SystemRoot) {
+    # neither PowerShell reads an app alias's target; fsutil prints its UTF-16 bytes, sixteen to a line
+    $bytes = foreach ($line in @(& (Join-Path $env:SystemRoot 'System32\fsutil.exe') reparsepoint query $Path)) {
+      if ($line -match '^[0-9a-fA-F]{4}:\s+((?:[0-9a-fA-F]{2}\s+){1,16})') {
+        -split $Matches[1] | ForEach-Object { [Convert]::ToByte($_, 16) }
+      }
+    }
+    if ($bytes) { $target = [System.Text.Encoding]::Unicode.GetString([byte[]]$bytes) }
+  }
+  return $target -match '[\\/]AppInstallerPythonRedirector\.exe'
+}
+
+function Test-CrewPythonAbsent {
+  try {
+    $places = @(Get-CrewPythonPlace) + @(([string]$env:PATH).Split([System.IO.Path]::PathSeparator) | Where-Object { $_ } |
+        ForEach-Object { [System.Management.Automation.WildcardPattern]::Escape($_.Trim('"')) })
+    foreach ($place in $places) {
+      foreach ($dir in @(Get-Item -Path $place -Force -ErrorAction SilentlyContinue)) {
+        if (-not $dir.PSIsContainer) { continue }
+        foreach ($file in @(Get-ChildItem -LiteralPath $dir.FullName -Filter 'py*' -Force -ErrorAction Stop)) {
+          if ($file.PSIsContainer -or $file.Name -notmatch '^(py|python|python[23].*)(\.(exe|com|cmd|bat))?$') { continue }
+          if (-not (Test-CrewStorePlaceholder $file.FullName)) { return $false }
         }
       }
     }
+    return $true
+  } catch {
+    return $false
   }
-  return $null
 }
 
 $py = Resolve-CrewPython
-if (-not $py) {
-  if ($script:CrewPythonOutcome -eq 'timed-out') {
-    Write-CrewPythonTrail
-    Exit-Fault 'the python probe timed out, so python could not be found'
-  }
-  $py = Find-CrewPythonByExit
-}
-if (-not $py) {
-  Write-CrewPythonTrail
-  if ($script:CrewPythonUnknown) {
-    Exit-Fault 'could not tell whether python works (its check ran out of time, or it could not be started)'
-  }
-  $crewText = 'crew: Python 3.8 or later is required and no working one was found, so crew is not running and checked nothing. Install it now with: winget install -e --id Python.Python.3.13 - then start a new session. This repeats until Python works.'
+if (-not $py -and (Test-CrewPythonAbsent)) {
+  $crewText = 'crew: Python 3.8 or later is required and none is installed, so crew is not running and checked nothing. Install it now with: winget install -e --id Python.Python.3.13 - then start a new session. This repeats until Python is installed.'
   # systemMessage is shown to the user on every event; additionalContext reaches Claude on these three
   $crewAnswer = [ordered]@{ systemMessage = $crewText }
   if (@('SessionStart', 'UserPromptSubmit', 'SubagentStart') -contains $HookEvent) {
     $crewAnswer['hookSpecificOutput'] = [ordered]@{ hookEventName = $HookEvent; additionalContext = $crewText }
   }
   [Console]::Out.WriteLine(($crewAnswer | ConvertTo-Json -Compress))
+  exit 0
+}
+if (-not $py) {
+  $crewWhy = if ($script:CrewPythonOutcome -eq 'timed-out') { 'the python probe timed out, so python could not be found' } else { 'no usable python was found' }
+  if ($crewBlocking -and (Test-CrewArmed)) {
+    [Console]::Error.WriteLine("crew-hook: $crewWhy and crew governs this repo; failing closed. Install python 3.8 or later.")
+    Write-CrewPythonTrail
+    exit 2
+  }
+  if ($HookEvent -eq 'PreToolUse' -and (Test-RestrictedWrite $stdinBytes)) {
+    [Console]::Error.WriteLine("crew-hook: $crewWhy; a write by a restricted or unreadable role is refused without python (role-write-guard's fallback).")
+    Write-CrewPythonTrail
+    exit 2
+  }
+  [Console]::Error.WriteLine("crew-hook: $crewWhy; no hook ran.")
+  Write-CrewPythonTrail
   exit 0
 }
 

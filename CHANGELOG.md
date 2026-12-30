@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
 - crew 2.0.167: re-bump only - main took 2.0.170 and open PR #1080 holds 2.0.169, so this ships as 2.0.171 (CLDDEV-397)
 - crew 2.0.165: re-bump only - 2.0.167 carries the review fixes (CLDDEV-397)
 - crew 2.0.165: re-bump only - main took 2.0.166 and open PRs hold 2.0.167 and 2.0.169, so this ships as 2.0.170 (CLDDEV-396)
@@ -78,19 +79,24 @@ read entries under any `## [` heading.
 
 - crew 2.0.196: re-bump only - 2.0.199 carries the review fixes (CLDDEV-338)
 
-### `crew 2.0.199`: crew needs Python, and says so (CLDDEV-338)
+- crew 2.0.199: re-bump only - 2.0.201 carries the owner's narrower rule (CLDDEV-338)
 
-- **Summary.** crew needs Python 3.8 or later. Without a working Python, crew doesn't run, refuses nothing and tells you and Claude how to install it.
-- **Behaviour change.** With no working Python, the hook launchers start no hook script and answer every event with a message, in
-  any repo. The message gives the command for the system's package manager and repeats at each session start until Python works.
-- A `python3` that is not Python, such as the Microsoft Store stub, counts as missing. A working Python further along `PATH` is used.
-- A dispatcher that starts and then fails, and a Python check that runs out of time, still refuse in a repo crew governs. With a
-  working Python the guards decide as before.
+### `crew 2.0.201`: crew needs Python, and says so (CLDDEV-338)
+
+- **Summary.** crew needs Python 3.8 or later. With no Python installed, crew doesn't run, refuses nothing and tells you and Claude how to install it.
+- **Behaviour change.** With no Python installed at all, or only the Windows Store placeholder, the hook launchers start no hook
+  script and answer every event with a message, in any repo. The message gives the command for the system's package manager and
+  repeats at each session start until Python is installed.
+- Nothing is run to decide this: any other file named like a Python, on `PATH` or in a standard install directory, counts as
+  installed. An installed Python that doesn't work is judged as before, and launcher faults refuse as before, each `Stop` included.
 - No config key.
-- A Python that runs is used wherever it is installed and whatever it prints as it starts. One that could not be started, such as a
-  locked file, is reported as "could not tell", which still refuses in a repo crew governs.
-- A refusal stands when a `python3` wrapper drops the launcher's variable, and a payload another program has already read is a fault.
-- A `Stop` that is already a continuation is not refused again for a launcher fault.
+
+### `obsidian-vault 0.5.16`: the vault guard handles its own failures in Python (CLDDEV-360)
+
+- **Summary.** The vault guard behaves as before; its Python part no longer relies on the shell script to report a check that crashed.
+- `vault_guard.py` stands down loudly with exit 0 when a check crashes or its helper module cannot import, and writes its messages as UTF-8 without `PYTHONUTF8`.
+- `vault-guard.sh` is unchanged and still finds the interpreter.
+- obsidian-vault 0.5.15: re-bump only - a test change followed it, so this ships as 0.5.16 (CLDDEV-360)
 
 ### `crew 2.0.186`: the handoff hooks run without their Git Bash wrappers on Windows (CLDDEV-335)
 

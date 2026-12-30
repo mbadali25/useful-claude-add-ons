@@ -130,7 +130,9 @@ is NOT covered: deploy the reviewed head, or review the merged tree.
 
 The review search is bounded: one 16s deadline for the whole gate, under the
 20s hook timeout, after which it is killed and the deploy blocks as
-could-not-tell. Without python the gate no longer stands down: with `jq` it
+could-not-tell. With no Python installed at all, or only the Windows Store
+placeholder, crew does not run and asks for Python (CLDDEV-338). With one
+installed that cannot be found or run, the gate does not stand down: with `jq` it
 blocks any command that and a string in the map contain one another, and
 without `jq` it blocks every command while a map exists.
 
@@ -234,7 +236,7 @@ open incident turns each block into a skip row. A `requires` environment is judg
 whose `shaInput` is set, both flavours also require that input once, as the
 full lowercase HEAD of the judged tree (L-0648). The PowerShell tool is read the
 same way (L-0664), python found by the shared `Resolve-CrewPython` probe; with
-no python, a command naming `gh` with `workflow` or `dispatches` blocks when a
+a Python that cannot be used, a command naming `gh` with `workflow` or `dispatches` blocks when a
 declared deploy names them too. Not seen: `curl`, a script file, `gh run
 rerun`, a `gh alias` set by an earlier command, and symbolic refs (`--ref
 <branch>`, `inputs[ref]=<branch>`), as T-0505 decided; a literal sha anywhere

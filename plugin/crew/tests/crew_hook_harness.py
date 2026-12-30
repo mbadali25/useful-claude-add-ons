@@ -19,7 +19,7 @@ import crew_fixtures
 import record_golden_hooks as rgh
 
 SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
-SH = os.path.join(SCRIPTS, "crew-hook.sh").replace("\\", "/")
+SH = os.path.join(SCRIPTS, "crew-hook.sh")
 PS1 = os.path.join(SCRIPTS, "crew-hook.ps1")
 BASH = crew_fixtures.resolve_bash()
 PWSH = crew_fixtures.resolve_pwsh()
@@ -119,31 +119,14 @@ def expected(record):
     }
 
 
-PYTHON_REQUIRED = "crew: Python 3.8 or later is required and no working one was found"
-CONTEXT_EVENTS = ("SessionStart", "UserPromptSubmit", "SubagentStart")
-BLOCK_WORDS = ("decision", "permissionDecision", "continue", "stopReason", "reason")
-
-
-def assert_python_asked_for(event, got):
-    """CLDDEV-338: with no working python the launcher allows, runs nothing and asks for Python, on every event."""
-    code, out, err = got
-    assert code == 0, (code, err)
-    answer = json.loads(out)
-    assert set(answer) == {"systemMessage"} | ({"hookSpecificOutput"} if event in CONTEXT_EVENTS else set())
-    text = answer["systemMessage"]
-    assert text.startswith(PYTHON_REQUIRED) and "Install it now with" in text, text
-    if event in CONTEXT_EVENTS:
-        assert answer["hookSpecificOutput"] == {"hookEventName": event, "additionalContext": text}
-    assert not [word for word in BLOCK_WORDS if f'"{word}"' in out], out
-    assert "failing closed" not in err, err
-
-
-def path_without_python(tmp_path):
-    """A PATH with the tools and no python, on every OS. Git for Windows keeps python out of its own directories."""
-    if not WINDOWS:
-        return rgh.no_python_path(str(tmp_path))
-    bin_dir = os.path.dirname(BASH)
-    return os.pathsep.join([bin_dir, os.path.join(os.path.dirname(bin_dir), "usr", "bin")])
+def expected_no_python(record):
+    """Without python the launcher concatenates stdout and ORs exit 2."""
+    rows = record["rows"]
+    blockers = [row for row in rows if row["exit"] == 2]
+    if blockers:
+        return {"exit": 2, "stdout": "", "stderr": "".join(row["stderr"] for row in blockers)}
+    return {"exit": 0, "stdout": "".join(row["stdout"] for row in rows),
+            "stderr": "".join(row["stderr"] for row in rows)}
 
 
 def assert_same(want, got, root, home, strict=True):

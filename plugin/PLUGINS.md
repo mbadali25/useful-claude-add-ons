@@ -107,7 +107,7 @@ measured.
 |---|---|
 | **Source** | [`crew/`](crew) |
 | **Operating mode** | `/crew:init` offers to save `guided` when the machine has no `mode`. Only the machine owner may opt in to `directive`. The setting has no effect on decisions yet. |
-| **Version** | 2.0.199<!-- claim: plugin-version:crew --> |
+| **Version** | 2.0.201<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |
 | **Registers** | 4 agents plus the `session-relay` transport agent, 39 commands, 33 skills<!-- claim: plugin-skills:crew -->, 8 hook entries<!-- claim: plugin-hooks:crew --> (a bash launcher per event, running 14 scripts) across 8 events, and the `wave` workflow (`/crew:wave`, in `workflows/`) |
@@ -158,7 +158,7 @@ Committed suites, all sabotage-tested: `hooks/scripts/_test/run-tests.sh` (the g
 
 **Windows shell route (T-0040).** On native Windows, crew's long-running jobs (per-step tests and verify-map checks in `/crew:implement`, graphify builds) run through `crew_shell.py run`, which picks the shell from `shellRoute.mode` (`auto`, `wsl`, `powershell`, `gitbash`) and prints one `crew-shell:` line naming the route and why. `auto` uses WSL2 when it is usable and either the repo lives inside WSL or a measurement showed WSL faster; otherwise plain argv runs directly and bash syntax in Git Bash, never pwsh. `wsl` refuses with exit 3 rather than fall back, and a bash string never goes to pwsh. `/crew:status` gains a Windows-only `shell` line. No hook changed, and nothing changes on Linux, macOS or inside WSL.
 
-**Python 3.8 or later is required.** The launcher tries `python3`, then `python`, then `py`, and believes one only after it has run. With no working Python, crew does not run: no hook script starts, nothing is refused, and every event answers with a message, to you and to Claude, that Python is required, with the command to install it (`winget`, `apt-get`, `dnf` or `brew`). The message repeats at each session start until Python works. A Python check that runs out of time is not a missing Python: crew could not tell, and a repo crew governs still refuses.
+**Python 3.8 or later is required.** Every hook script resolves `python3`, then `python`, then `py`. With no Python installed at all, or only the Windows Store placeholder, crew does not run: no hook script starts, nothing is refused, and every event answers with a message, to you and to Claude, that Python is required, with the command to install it (`winget`, `apt-get`, `dnf` or `brew`). The message repeats at each session start until Python is installed. An installed Python that does not work (broken, too old, locked, slow) is not a missing one: in a repo crew governs it refuses.
 
 **Auto wrap-up** (always on) changes what happens around the handoff, not whether it happens:
 - Auto wrap-up changes what `context-watch` tells the session to do at `warnAt` — reach a stopping point and write the handoff, instead of just asking for one. **The `/clear` itself stays manual regardless of this setting, because no hook can trigger one** — a hook runs as a child process and cannot reset its parent's conversation. Without stating that plainly, the feature reads as broken (why doesn't it actually clear?) rather than as what it is: bounded by a real constraint.
@@ -761,7 +761,7 @@ Nothing keeps running afterwards — there were no hooks. Ollama, the models it 
 | | |
 |---|---|
 | **Source** | [`obsidian-vault/`](obsidian-vault) |
-| **Version** | 0.5.14<!-- claim: plugin-version:obsidian-vault --> |
+| **Version** | 0.5.16<!-- claim: plugin-version:obsidian-vault --> |
 | **Install** | `claude plugin install obsidian-vault@useful-claude-add-ons` |
 | **Registers** | 2 agents, 11 commands, 3 skills, 4 hook entries (3 `.sh` scripts) across 4 events |
 | **Upstream guide** | [`obsidian-vault/README.md`](obsidian-vault/README.md) |
