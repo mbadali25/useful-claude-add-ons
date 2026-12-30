@@ -11,6 +11,7 @@ afterwards -- not "no file matching a pattern", which a renamed leak passes.
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -196,3 +197,46 @@ def test_run_tests_sh_leaves_tmpdir_empty(tmp_path):
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     assert ", 0 failed" in done.stdout
     assert not os.listdir(str(t)), sorted(os.listdir(str(t)))
+
+
+def _suite_lines(name):
+    with open(os.path.join(HOOKS, "_test", name), encoding="utf-8", errors="replace") as handle:
+        return handle.read().splitlines()
+
+
+@pytest.mark.skipif(BASH is None, reason="needs a real bash")
+def test_run_tests_sh_resolve_tools_checks_match_however_much_output_follows(tmp_path):
+    """A matching line passes its check even when a lot of output comes after it.
+
+    run-tests.sh sets `pipefail`. With `echo "$OUT" | grep -q`, grep leaves at the
+    first match, echo dies of SIGPIPE while it still has lines to write, and the
+    pipeline answers 141 although the line was there: main 78772fb45 went red with
+    the wanted `sqlcmd` line printed in its own failure text. Output larger than a
+    pipe buffer makes that certain instead of a rare race."""
+    checks = [line for line in _suite_lines("run-tests.sh")
+              if "grep -q" in line and 'fail "resolve-tools: ' in line]
+    assert len(checks) == 3, checks
+    script = tmp_path / "checks.sh"
+    script.write_text("\n".join(
+        ["set -uo pipefail", "PASS=0; FAIL=0",
+         "pass() { PASS=$((PASS+1)); }", "fail() { FAIL=$((FAIL+1)); }",
+         "OUT=$(printf 'terraform  x\\nruff  x\\nsqlcmd  x\\n'; "
+         "for ((i = 0; i < 20000; i++)); do echo 'a line after the match'; done)",
+         *checks, 'echo "$PASS passed, $FAIL failed"', ""]), encoding="utf-8", newline="\n")
+
+    done = subprocess.run([BASH, str(script)], capture_output=True, text=True, timeout=120,
+                          check=False, stdin=subprocess.DEVNULL)
+
+    assert done.stdout.strip() == "3 passed, 0 failed", done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("name", ["run-tests.sh", "setup-walkthrough.sh"])
+def test_shell_suites_never_pipe_a_variable_into_grep_q(name):
+    """Both suites set `pipefail`, so that shape fails at random (see above).
+    Use `grep -q PATTERN <<<"$VAR"`."""
+    lines = _suite_lines(name)
+    assert "set -uo pipefail" in lines
+
+    piped = [line for line in lines if re.search(r"\b(echo|printf)\b[^|]*\|\s*grep\s+-\w*q", line)]
+
+    assert not piped, piped
