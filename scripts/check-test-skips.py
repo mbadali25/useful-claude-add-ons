@@ -21,7 +21,9 @@ an unreadable baseline is a failure. It does not check that every shard is there
 check-windows-shards.py does. Both layouts of a set are read, `crew-windows-<set>/`
 and `crew-windows-<set>-<k>/`.
 
-`record` rewrites that list and `scripts/baselines/tests.json`: for each platform
+`record` rewrites that list, `scripts/baselines/linux-skips.json` (the same for the Linux
+`combined` set; no CI job checks it, scripts/preflight.py reads it) and
+`scripts/baselines/tests.json`: for each platform
 and set, how many tests there are, how they ended and how long they took, per file,
 with a digest of the test names. Record from a green run of main only.
 
@@ -41,6 +43,7 @@ import xml.etree.ElementTree as ET
 
 BASELINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "baselines")
 SKIPS = os.path.join(BASELINES, "windows-skips.json")
+LINUX_SKIPS = os.path.join(BASELINES, "linux-skips.json")
 TESTS = os.path.join(BASELINES, "tests.json")
 WINDOWS_SETS = ("default", "slow", "wallclock")
 _DIR_RE = re.compile(r"^crew-(windows|linux-\d+\.\d+)-([a-z]+)(?:-(\d+))?$")
@@ -70,9 +73,26 @@ def outcome(case) -> tuple:
     return kind, skipped.get("message") or ""
 
 
+def read_junit(path: str) -> dict:
+    """{test: (outcome, reason, seconds, file)} of one JUnit file. A test is
+    `classname::name`, as JUnit names it."""
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        raise Unreadable(f"{path}: cannot read: {exc}") from exc
+    tests = {}
+    for case in root.iter("testcase"):
+        classname = case.get("classname", "")
+        test = f"{classname}::{case.get('name', '')}"
+        if test in tests:
+            raise Unreadable(f"{path}: {test} is recorded twice")
+        tests[test] = (*outcome(case), float(case.get("time") or 0), classname)
+    return tests
+
+
 def read_sets(artifacts: str) -> dict:
     """{(platform, set): {test: (outcome, reason, seconds, file)}} for every
-    crew artifact directory. A test is `classname::name`, as JUnit names it."""
+    crew artifact directory."""
     if not os.path.isdir(artifacts):
         raise Unreadable(f"no artifact directory {artifacts}")
     found = {}
@@ -81,17 +101,11 @@ def read_sets(artifacts: str) -> dict:
         if not match:
             continue
         path = os.path.join(artifacts, name, "junit.xml")
-        try:
-            root = ET.parse(path).getroot()
-        except (OSError, ET.ParseError) as exc:
-            raise Unreadable(f"{path}: cannot read: {exc}") from exc
         tests = found.setdefault(match.group(1, 2), {})
-        for case in root.iter("testcase"):
-            classname = case.get("classname", "")
-            test = f"{classname}::{case.get('name', '')}"
+        for test, result in read_junit(path).items():
             if test in tests:
                 raise Unreadable(f"{path}: {test} is recorded twice in the {match.group(2)} set")
-            tests[test] = (*outcome(case), float(case.get("time") or 0), classname)
+            tests[test] = result
     return found
 
 
@@ -100,13 +114,13 @@ def not_run(tests: dict) -> dict:
             if kind in ("skipped", "xfailed")}
 
 
-def read_baseline(path: str) -> dict:
+def read_baseline(path: str, sets: tuple = WINDOWS_SETS) -> dict:
     """{set: set of tests that did not run}."""
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         listed = {}
-        for name in WINDOWS_SETS:
+        for name in sets:
             names = [test for group in data["sets"][name] for test in group["tests"]]
             if not all(isinstance(test, str) for test in names):
                 raise TypeError(f"{name}: a test name is not a string")
@@ -172,6 +186,15 @@ def grouped_skips(tests: dict) -> list:
     return [{"reason": reason, "tests": sorted(names)} for reason, names in sorted(groups.items())]
 
 
+def linux_skips(sets: dict) -> list:
+    """The Linux combined set's skips, on any Python version."""
+    merged = {}
+    for (platform, name), tests in sorted(sets.items()):
+        if platform.startswith("linux-") and name == "combined":
+            merged.update({test: tests[test] for test in not_run(tests)})
+    return grouped_skips(merged)
+
+
 def totals(tests: dict) -> dict:
     kinds = collections.Counter(kind for kind, *_ in tests.values())
     return {"tests": len(tests), **{kind: kinds[kind] for kind in sorted(kinds)},
@@ -200,6 +223,12 @@ def dump(path: str, data: dict, compact: bool = False) -> None:
         fh.write(text + "\n")
 
 
+def record_linux(sets: dict, source: dict, folder: str) -> None:
+    dump(os.path.join(folder, os.path.basename(LINUX_SKIPS)), {
+        "_about": "Tests of the combined run that do not run on Linux in CI. Read by scripts/preflight.py.",
+        "recorded_from": source, "sets": {"combined": linux_skips(sets)}})
+
+
 def record(artifacts: str, run: str, sha: str, folder: str) -> int:
     sets = read_sets(artifacts)
     missing = [name for name in WINDOWS_SETS if not sets.get(("windows", name))]
@@ -212,6 +241,8 @@ def record(artifacts: str, run: str, sha: str, folder: str) -> int:
         "_about": "Tests that do not run on Windows. Checked by scripts/check-test-skips.py.",
         "recorded_from": source,
         "sets": {name: grouped_skips(sets["windows", name]) for name in WINDOWS_SETS}})
+    if any(platform.startswith("linux-") and name == "combined" for platform, name in sets):
+        record_linux(sets, source, folder)
     dump(os.path.join(folder, os.path.basename(TESTS)), {
         "_about": "What each crew test job ran, how it ended and how long it took. A record to "
                   "compare with, not a gate. Written by scripts/check-test-skips.py record.",

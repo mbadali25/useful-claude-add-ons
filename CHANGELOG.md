@@ -46,9 +46,14 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
 - crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
 - crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
 - crew 2.0.256: re-bump only - 2.0.257 keeps the crew-providers skill within its line limit and an existing mutation row working (CLDDEV-403)
+- crew 2.0.254: re-bump only - 2.0.255 adds the merge of main (2.0.253).
+- crew 2.0.255: re-bump only - 2.0.256 changes that test again, so the TMP pin check can read it.
+- crew 2.0.256: re-bump only - one test (`test_render_port.py`) passes its temp directory another way, so pylint is clean on Windows; nothing a user runs changes.
+- doc-builder 1.7.4: re-bump only - one lint comment in `build_report.py`, because `scripts/preflight.py` shares the name of the module it imports; nothing a user runs changes.
 - scripts/land-prep.py (no version): new. The lander runs it once on a reviewed branch: it merges main, sets the next version, writes the changelog line and regenerates, and stops on a real conflict. A dry run by default; it never pushes. REPO-03 now says main is merged in, never rebased onto.
 - obsidian-vault 0.5.19: re-bump only - main took 0.5.18 (CLDDEV-360), so the CLDDEV-338 probe-test move in the 0.5.17 entry ships as 0.5.19.
 - crew 2.0.248: re-bump only - 2.0.252 adds the merge of main and the Windows skip entry for the FIFO test (CLDDEV-338)
@@ -57,6 +62,7 @@ read entries under any `## [` heading.
 - crew 2.0.245: re-bump only - 2.0.246 adds the re-measured Markdown line count (CLDDEV-338)
 - obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
 - install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
+- scripts/preflight.py (no version): new command to run before a push. It runs the quick CI checks and the tests named after the changed files (`--full`: every related test) on the branch merged with origin/main, on Windows and, through WSL, on Linux. Anything that could not run is reported as NOT RUN, never as a pass; a skipped test counts as run only when `scripts/baselines/windows-skips.json` or the new `linux-skips.json` lists it.
 - CI (no version): pull requests and pushes to main now run a small test set (`.github/workflows/pr-tests.yml`: Linux on Python 3.12, and the guard-hook and Python tests on Windows). The full set runs nightly and by manual dispatch, until the move to Python and Rust is done.
 - install-prerequisites.sh and .ps1 (no version): where the package manager cannot provide Rust, rustup's own installer is downloaded, checked against a pinned version and sha256, and run. A rustup in `~/.cargo/bin` is now found when an older Rust is on PATH. On macOS, the `cc` placeholder no longer counts as a linker (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).

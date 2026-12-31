@@ -76,7 +76,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="crew-skips-") as folder:
         tmp = Path(folder)
         green = artifacts(tmp / "green", {"a": None, "known": ("skip", "posix")})
-        junit(green / "crew-linux-3.12-combined-1", {"a": None, "known": None})
+        junit(green / "crew-linux-3.12-combined-1", {"a": None, "known": None, "nt": ("skip", "Windows only")})
+        junit(green / "crew-linux-3.13-combined-1", {"a": ("skip", "3.13"), "known": None})
         code, out = run("record", "--artifacts", green, "--run", "1", "--sha", "abc", "--folder", tmp / "base")
         baseline = tmp / "base/windows-skips.json"
         record = json.loads((tmp / "base/tests.json").read_text(encoding="utf-8"))
@@ -85,6 +86,10 @@ def main():
         case("record holds counts, outcomes and durations per platform",
              (windows["tests"], windows["passed"], windows["skipped"], windows["seconds"]) == (3, 2, 1, 1.5)
              and windows["files"]["pkg.test_a"]["tests"] == 3 and "linux-3.12 combined" in record["sets"], windows)
+
+        linux = skips.read_baseline(tmp / "base/linux-skips.json", ("combined",))
+        case("record lists the Linux skips of every Python version",
+             linux == {"combined": {"pkg.test_a::nt", "pkg.test_a::a"}}, linux)
 
         def check(label, want, art, *needles, base=baseline):
             code, out = run("check", "--artifacts", art, "--baseline", base)
@@ -143,6 +148,8 @@ def main():
 
     shipped = skips.read_baseline(skips.SKIPS)
     case("the shipped baseline is readable and covers every set", all(shipped[n] for n in skips.WINDOWS_SETS))
+    case("the shipped Linux baseline is readable and not empty",
+         bool(skips.read_baseline(skips.LINUX_SKIPS, ("combined",))["combined"]))
     failed = RESULTS.count(False)
     print(f"\n{len(RESULTS) - failed} passed, {failed} failed")
     return 1 if failed else 0

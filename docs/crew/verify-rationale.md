@@ -26,7 +26,7 @@ CLDDEV-134. `scripts/_test/measure-crew-hooks.py` drives `scripts/measure-crew-h
 
 ## check-test-skips
 
-CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/check-windows-shards.py counts it as run, and a test that stopped running on Windows left the required check green. That script now also calls scripts/check-test-skips.py, which fails on a Windows test that is skipped or xfailed and not listed in scripts/baselines/windows-skips.json. The list is what was skipped on main at 3184b1ae3 (run 51893983155): 1089 default, 134 slow and 36 wallclock tests. A skip that is right is added to the list in the same PR, where a reviewer sees it. scripts/baselines/tests.json, from the same run, records counts, outcomes and durations per file for Linux and Windows; nothing checks against it.
+CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/check-windows-shards.py counts it as run, and a test that stopped running on Windows left the required check green. That script now also calls scripts/check-test-skips.py, which fails on a Windows test that is skipped or xfailed and not listed in scripts/baselines/windows-skips.json. The list is what was skipped on main at 3184b1ae3 (run 51893983155): 1089 default, 134 slow and 36 wallclock tests. A skip that is right is added to the list in the same PR, where a reviewer sees it. scripts/baselines/tests.json, from the same run, records counts, outcomes and durations per file for Linux and Windows; nothing checks against it. scripts/baselines/linux-skips.json lists the 497 tests of the Linux combined run that main at 121456b78 (run 52815929101) skipped, the same on Python 3.11 to 3.13. No CI job checks it; scripts/preflight.py reads it.
 
 ## installer-lsp-web
 
@@ -215,6 +215,10 @@ L-0904 (2026-10-24): priced 83s from 'seconds' 15. win-repo-2 measured 83s on Wi
 ## changelog-per-version
 
 Owner request 2026-11-09: no version may be silently absent from CHANGELOG.md. The rule runs the checker's suite only (must-pass and must-fail cases in throwaway git repos, plus two mutation runs, an accept-everything checker and one that ignores intermediate versions, that must each turn at least one case red); it never runs check-changelog.py on this checkout, which needs origin/main and belongs to CI and gate-runner. The checker also rejects the branch's own entry below an older entry for the same plugin because the README's "What's new" reads the changelog in file order, as the squash of PR #860 showed. Since CLDDEV-161 it also rejects a malformed `changelog.d/` fragment and one left behind for a plugin whose version the branch set; the suite's mutations cover both. Timed 2026-11-09 on Windows (one run, branch docs/changelog-per-version): 74s, rounded to 80, so a cold Windows checkout defers it to CI. Re-priced to 200 for CLDDEV-161: the PR #911 reviewer measured 195s on Windows. An earlier 140 was a scaled estimate, not a timing: 80 times the ratio of 253s to 144s, this suite against the version before it on one loaded Windows host. reach: local - every case is a throwaway git repo under a temp directory; no network.
+
+## preflight
+
+`scripts/preflight.py` runs the quick CI checks and the tests a change can break on HEAD merged with origin/main, before a push. The rule runs its suite only, never the tool on this checkout. Every case is a throwaway repository with stub checks beside the real gate-runner.py, ci-select.py and check-test-skips.py, which is why those three are in its paths. WSL is never started. Its table runs every way a step can end through the real gate-runner.py. Timed 2026-12-30 on Windows: 224s and 231s, 354s on a loaded machine; 55s on Linux. reach: local - the only fetch is from a repository in the temp directory.
 
 ## powershell-lint
 
