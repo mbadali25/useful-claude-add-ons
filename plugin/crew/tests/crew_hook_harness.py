@@ -6,7 +6,9 @@ Everything runs under pytest's tmp_path with a temporary HOME; nothing here
 touches the real config or the real checkout. The PowerShell launcher runs
 under pwsh with `OS=Windows_NT` on a POSIX host so its flavour guard proceeds
 (the dispatcher itself still picks POSIX rows there); on Windows that variable
-is already set and the `.sh` launcher is not run at all.
+is already set. `crew-hook.sh` is what is registered on Windows too: it runs there in
+test_crew_hook_no_python.py, test_crew_hook_python_install.py, test_crew_hook_direct.py and the
+no-python half of test_crew_hook_parity.py. The suites that pick a flavour below take only ps1 there.
 """
 import json
 import os
@@ -30,8 +32,6 @@ needs_pwsh = pytest.mark.skipif(PWSH is None, reason="pwsh not installed - crew-
 # The launcher for this OS: sh on POSIX, ps1 on Windows. ps1 on POSIX is the
 # fake-OS model and runs as a slow case.
 FLAVOURS = ("sh",) if not WINDOWS else ("ps1",)
-# On Windows the .sh launcher exits 0 by design (the PowerShell launcher is the single path), so a
-# fault case is only meaningful there for ps1.
 POSIX_FLAVOURS = (("sh", pytest.param("ps1", marks=crew_fixtures.SLOW)) if not WINDOWS
                   else (pytest.param("ps1", marks=crew_fixtures.SLOW),))
 
@@ -117,16 +117,6 @@ def expected(record):
         "pieces": pieces,
         "mixed": len(live) > 1 and any(_json(row["stdout"]) is not None for row in live),
     }
-
-
-def expected_no_python(record):
-    """Without python the launcher concatenates stdout and ORs exit 2."""
-    rows = record["rows"]
-    blockers = [row for row in rows if row["exit"] == 2]
-    if blockers:
-        return {"exit": 2, "stdout": "", "stderr": "".join(row["stderr"] for row in blockers)}
-    return {"exit": 0, "stdout": "".join(row["stdout"] for row in rows),
-            "stderr": "".join(row["stderr"] for row in rows)}
 
 
 def assert_same(want, got, root, home, strict=True):

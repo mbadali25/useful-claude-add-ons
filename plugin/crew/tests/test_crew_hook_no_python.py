@@ -98,13 +98,17 @@ _case("A5-nul", "PreToolUse", LS + "\0", "own", 2, 2)
 _case("A5-tool-twice", "PreToolUse", '{"tool_name": "Read", ' + LS[1:], "own", 2, 2)
 _case("A5-tool-escaped", "PreToolUse", LS.replace("tool_name", "tool\\u005fname"), "own", 2, 2)
 _case("A5-no-tool", "PreToolUse", "{}", "own", 2, 2)
-_case("A6-over-the-limit", "PreToolUse", BIG, "own", 2, 2)
-_case("A6-never-closes", "PreToolUse", LS[:20], "own", 2, 2, open=True)
+_case("A6-over-the-limit", "PreToolUse", BIG, "own", 2, 2, says="larger than")
+LATE = "stdin did not close before the deadline"
+_case("A6-never-closes", "PreToolUse", LS[:20], "own", 2, 2, open=True, says=LATE)
 _case("A6a", "PreToolUse", INSTALL, "own", 2, 0, "no-tmp", kind=SILENT)
 _case("A6b", "PreToolUse", LS, "own", 2, 2, "no-tmp")
 for _tools in ("no-head", "no-grep", "no-tr", "no-git", "hang-git", "hang-grep"):
     _case(f"A6c-{_tools}", "PreToolUse", INSTALL, "own", 2 if _tools == "no-head" else 0, 0, _tools, kind=SILENT)
     _case(f"A6d-{_tools}", "PreToolUse", LS, "own", 2, 2, _tools)
+# the search for a python took all the time there was
+_case("A10-no-time-install", "PreToolUse", INSTALL, "own", 2, 0, kind=SILENT, seconds=-1)
+_case("A10-no-time", "PreToolUse", LS, "own", 2, 2, seconds=-1)
 _case("A7-other-field", "PreToolUse", _pre("Bash", command="ls", description=WINGET), "own", 2, 2)
 _case("A7-other-tool", "PreToolUse", _pre("Write", command=WINGET), "own", 2, 2)
 _case("A7-over-the-limit", "PreToolUse", _pre("Bash", command=WINGET, x="b" * 16384), "own", 2, 2)
@@ -128,6 +132,7 @@ for _name, _call in (("bash", LS), ("powershell", PS)):
 if not h.WINDOWS and shutil.which("jq"):
     _case("U6", "PreToolUse", LS, "committed", 0, 2, "jq")
     _case("U7", "PreToolUse", _pre("Bash", command="deploy-prod"), "committed", 2, 2, "jq")
+_case("U23-no-time", "PreToolUse", LS, "none", 0, 0, seconds=-1)
 _case("U10-write", "PreToolUse", _write(), "none", 0, 0)
 _case("U10-edit", "PreToolUse", _write(tool="Edit"), "none", 0, 0)
 _case("U10-empty", "PreToolUse", _write(""), "none", 0, 0)
@@ -169,9 +174,10 @@ _case("U22-empty", "PreToolUse", "", "none", 0, 2)
 _case("U22-cut-off", "PreToolUse", _write()[:-1], "none", 0, 2)
 _case("U22-nul", "PreToolUse", _write() + "\0", "none", 0, 2)
 _case("U22-nul-late", "PreToolUse", _write(content="a" * 40000)[:-1] + "\0}", "none", 0, 2)
-_case("U23-over-the-limit", "PreToolUse", BIG, "none", 0, 2)
-_case("U23-never-closes", "PreToolUse", LS[:20], "none", 0, 2, open=True)
-_case("U23-never-closes-long", "PreToolUse", _write(content="a" * 40000)[:-1], "none", 0, 2, open=True)
+_case("U23-over-the-limit", "PreToolUse", BIG, "none", 0, 2, says="larger than")
+_case("U23-never-closes", "PreToolUse", LS[:20], "none", 0, 2, open=True, says=LATE)
+_case("U23-never-closes-long", "PreToolUse", _write(content="a" * 40000)[:-1], "none", 0, 2, open=True,
+      says=LATE)
 _case("U23a", "PreToolUse", INSTALL, "none", 0, 0, "no-tmp", kind=SILENT)
 _case("U23b-bash", "PreToolUse", LS, "none", 0, 2, "no-tmp")
 _case("U23b-write", "PreToolUse", _write(), "none", 0, 2, "no-tmp")
@@ -265,6 +271,7 @@ _case("E-exits-0", "PreToolUse", LS, "own", 0, 0, "exits-0", kind=SILENT)
 # Every row whose refusal goes, and why. Nothing else may.
 LOOSER = {
     "A6a": "the install command passes with no temporary folder", "A6c-no-head": "and with no `head`",
+    "A10-no-time-install": "and when the search for a python used the whole deadline",
     "S2a-blanks": "a continuing Stop is one however it is spaced", "S2a-line-break": "the same",
     **{f"E-{name}": "a python3 that runs nothing decides nothing" for name in (
         "session-start-2", "prompt-40k-2", "Stop-2-none", "UserPromptSubmit-2-none", "Stop-continuing-2-none",
@@ -437,7 +444,7 @@ class World:
         never_closes = case.opts.get("open", False)
         return launch(case.event, case.data, cwd, env, self.path(case.tools), tmpdir, scripts=scripts,
                       codex=case.opts.get("codex", False), never_closes=never_closes,
-                      seconds=4 if never_closes else DEADLINE.get(case.tools))
+                      seconds=4 if never_closes else case.opts.get("seconds", DEADLINE.get(case.tools)))
 
 
 @pytest.fixture(scope="module", name="world")
@@ -459,7 +466,9 @@ def test_the_launcher_gives_the_tables_answer(case, world):
     assert out == ""
     if case.kind == SILENT:
         assert err == ""
-    elif case.kind != "as-it-was":
+    elif case.kind == "as-it-was":
+        assert REQUIRED not in err
+    else:
         assert REQUIRED in err and case.opts.get("says", "") in err, err
 
 
@@ -503,8 +512,8 @@ ROW_CALLS = {"PreToolUse": [LS, PS, _write(), _write(tool="Edit"), _write(tool="
 
 
 @pytest.mark.parametrize("event", crew_hook.EVENTS)
-def test_no_wrapper_is_started_and_every_blocking_row_is_refused(event, world, marked):
-    """Every guard row of the table is answered for: an armed repo is refused each call that would reach it."""
+def test_every_guard_event_in_the_table_is_refused_without_python(event, world, marked):
+    """An armed repo is refused each call a guard row would see, and no wrapper is started for any event."""
     scripts, marks = marked
     cwd, env = world.repo("own")
     calls = ROW_CALLS.get(event, ["{}"])
@@ -566,6 +575,7 @@ def test_a_config_source_the_wrappers_could_not_tell_is_armed(state, world, tmp_
     cwd, env = build("linked", str(tmp_path / "w"))
     path = world.path("no-git" if state == "gitfile-no-git" else "plain")
     if state == "gitfile-broken":
+        os.remove(os.path.join(cwd, ".git"))  # hidden on Windows, so it cannot be opened for writing
         _put(cwd, ".git", "gitdir: /nowhere\n")
     elif state == "gitfile-unowned":
         env = dict(env, GIT_TEST_ASSUME_DIFFERENT_OWNER="1")
@@ -620,6 +630,8 @@ def test_a_compaction_removes_the_record_that_could_start_a_resume(name, repo, w
 
     assert (code, out) == (0, ""), err
     assert {each for each in ("s-1", "s-2") if not _manual(cwd, each)} == gone
+    # removed, not only marked: a mark is for a record that could not be removed
+    assert {each for each in ("s-1", "s-2") if not os.path.exists(crew_resume.precompact_path(cwd, each))} == gone
     assert not os.path.exists(os.path.join(cwd, ".work"))
 
 

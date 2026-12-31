@@ -14,9 +14,9 @@ pure selector the dispatcher uses (the A5 `select` check), and the Codex-shaped
 payloads are replayed with `--harness codex`. The command Codex runs on Windows is held to
 crew-hook.ps1, which it replaced (CLDDEV-338 P7), on every Codex event and both PostToolUse matchers.
 
-Without python the POSIX launcher runs the scripts itself; its recorded
-no-python outcomes (a restricted role blocked, an unrestricted one allowed,
-a guard armed or not) are replayed under a PATH with no python in it.
+Without python the launcher answers by itself (CLDDEV-338 P2). What the scripts did then is recorded
+too, and is replayed under a PATH with no python in it: the launcher may be stricter in the cases
+STRICTER_WITHOUT_PYTHON names, and never looser.
 
 Windows: golden stdout carries Linux paths and platform fields, so there the
 comparison is exit code, block/allow and permissionDecision (`assert_same` with
@@ -37,6 +37,7 @@ import crew_hook
 import crew_hook_harness as h
 import crew_instructions
 import record_golden_hooks as rgh
+import test_crew_hook_no_python as no_python
 
 PYTHON_KEYS = h.golden_keys(False)
 NO_PYTHON_KEYS = h.golden_keys(True)
@@ -99,29 +100,30 @@ def test_launcher_matches_the_golden_result(key, flavour, tmp_path):
     h.assert_same(h.expected(record), got, root, home, strict=not h.WINDOWS)
 
 
-@h.needs_bash
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
+# PreToolUse calls the scripts let through without python and the launcher refuses. A Read never reaches the hook
+# (hooks.json's matcher); a payload that cannot be read may be any call.
+STRICTER_WITHOUT_PYTHON = {"PreToolUse/read-no-match.armed", "PreToolUse/bash-cloud-blocked+malformed.unarmed",
+                           "PreToolUse/write-out-of-touch+malformed.unarmed"}
+
+
+@pytest.mark.skipif(h.BASH is None, reason="no bash - crew-hook.sh was NOT run")
 @pytest.mark.parametrize("key", NO_PYTHON_KEYS, ids=h.golden_ids)
 def test_launcher_without_python_matches_the_recorded_no_python_outcome(key, tmp_path):
     record = rgh.load_golden()[key]
     root, home = rgh.build_repo(str(tmp_path), record["armed"], record.get("dirty") or None)
-    path = rgh.no_python_path(str(tmp_path))
+    recorded = max(row["exit"] for row in record["rows"]) if record["rows"] else 0
 
-    got = h.run_launcher("sh", record["event"], h.payload_bytes(record, root), root, home,
-                         harness=record["harness"], path=path)
+    code, out, err, _ = no_python.launch(
+        record["event"], h.payload_bytes(record, root), root,
+        {"HOME": home, "USERPROFILE": home, "CLAUDE_PROJECT_DIR": root},
+        no_python.tools_path("plain", str(tmp_path / "tools")), str(tmp_path), codex=record["harness"] == "codex")
 
-    want = h.expected_no_python(record)
-    code, out, err = got
-    assert code == want["exit"], err
+    assert recorded in (0, 2)
+    assert code == (2 if h.golden_ids(key) in STRICTER_WITHOUT_PYTHON else recorded), err
     if record["event"] == "SessionStart":
-        # the launcher's own answer, where the recorded scripts have none (CLDDEV-338)
-        assert want["stdout"] == ""
         assert json.loads(out)["systemMessage"].startswith("crew: Python 3.8 or later is required")
     else:
-        assert rgh.normalise(out, root, home) == want["stdout"]
-    if code == 2:
-        for line in want["stderr"].splitlines():
-            assert line.strip() in rgh.normalise(err, root, home)
+        assert out == "" and "crew: Python 3.8 or later is required" in err
 
 
 def test_the_golden_matrix_has_a_must_block_and_a_must_allow_per_guard():
