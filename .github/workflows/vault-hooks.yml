@@ -1,0 +1,43 @@
+name: Vault hook launcher
+
+# CLDDEV-360. shell-suites.yml runs the vault plugin's suites on Linux. The launcher also has to work with
+# Git Bash on Windows and with macOS's bash 3.2, so its suite runs there too. Not a required check, so a path
+# filter is safe here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugin/obsidian-vault/hooks/**"
+      - ".github/workflows/vault-hooks.yml"
+  pull_request:
+    paths:
+      - "plugin/obsidian-vault/hooks/**"
+      - ".github/workflows/vault-hooks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Launcher suite
+        run: python plugin/obsidian-vault/hooks/scripts/_test/test_vault_hook_launcher.py

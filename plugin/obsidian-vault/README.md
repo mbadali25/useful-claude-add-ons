@@ -72,23 +72,38 @@ to be asked; hooks do not.
 
 ## Hooks - the part that runs without being asked
 
-| Script | Event | What it does |
+| Module | Event | What it does |
 |---|---|---|
-| `bridge-status.sh` | `SessionStart` | Probes **every** configured vault's Local REST API bridge and states plainly whether each `mcp__obsidian-<name>__*` will work this session. Both ports come from that vault's own `data.json` (`insecurePort` HTTP, `port` HTTPS), never derived from each other. It checks for a port collision across every vault **before** blaming any per-vault setting - `enableInsecureServer` is not the cause when the losing vault never started a server at all. Not-installed ("there is no bridge") and wrong-vault-answering (authenticates, serves someone else's files) are separate verdicts from down and rejected-key, each with its own fix. Never blocks. |
-| `vault-guard.sh` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII rule, and canvas well-formedness - **the frontmatter and ASCII rules are OFF by default; the canvas shape check is ON** (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing; valid JSON of the wrong shape, such as a list at the top level, is a violation too). `/obsidian-vault:init` turns one of the other two on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific fix on stderr. Does not apply to a non-default vault. Four basenames - `CLAUDE.md`, `README.md`, `AGENTS.md`, `GEMINI.md` - are excused from *having* frontmatter, and from nothing else: if one of them does carry frontmatter it is still held to the required keys, the title/filename match and the updated date. The ASCII rule still applies to three of the four, because `CLAUDE.md` is separately ASCII-exempt by an older decision. The canvas rule never enters into it: all four are `.md`, and the canvas checks run only on a `.canvas` file. |
-| `vault-capture.sh` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the primary (default) vault's `inbox/pending-reflect.<host>.md` - one queue file per host, so two machines never append to one synced file. The legacy `inbox/pending-reflect.md` is no longer written but is still read, for de-duplication and by the gardener, so an old backlog drains. A payload with no usable session id AND no transcript path (an unparseable hook payload) is refused rather than queued, with the reason on stderr; a payload with a transcript but no session id is still queued, deduped on a hash of trigger+transcript so it is queued once, not once per invocation. This is the only capture owner. Costs nothing, cannot break a session. |
+| `bridge_status.py` | `SessionStart` | Probes **every** configured vault's Local REST API bridge and states plainly whether each `mcp__obsidian-<name>__*` will work this session. Both ports come from that vault's own `data.json` (`insecurePort` HTTP, `port` HTTPS), never derived from each other. It checks for a port collision across every vault **before** blaming any per-vault setting - `enableInsecureServer` is not the cause when the losing vault never started a server at all. Not-installed ("there is no bridge") and wrong-vault-answering (authenticates, serves someone else's files) are separate verdicts from down and rejected-key, each with its own fix. Never blocks. |
+| `vault_guard.py` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII rule, and canvas well-formedness - **the frontmatter and ASCII rules are OFF by default; the canvas shape check is ON** (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing; valid JSON of the wrong shape, such as a list at the top level, is a violation too). `/obsidian-vault:init` turns one of the other two on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific fix on stderr. Does not apply to a non-default vault. Four basenames - `CLAUDE.md`, `README.md`, `AGENTS.md`, `GEMINI.md` - are excused from *having* frontmatter, and from nothing else: if one of them does carry frontmatter it is still held to the required keys, the title/filename match and the updated date. The ASCII rule still applies to three of the four, because `CLAUDE.md` is separately ASCII-exempt by an older decision. The canvas rule never enters into it: all four are `.md`, and the canvas checks run only on a `.canvas` file. |
+| `vault_capture.py` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the primary (default) vault's `inbox/pending-reflect.<host>.md` - one queue file per host, so two machines never append to one synced file. The legacy `inbox/pending-reflect.md` is no longer written but is still read, for de-duplication and by the gardener, so an old backlog drains. A payload with no usable session id AND no transcript path (an unparseable hook payload) is refused rather than queued, with the reason on stderr; a payload with a transcript but no session id is still queued, deduped on a hash of trigger+transcript so it is queued once, not once per invocation. This is the only capture owner. Costs nothing, cannot break a session. |
 
-Every script delegates to one Python module. Each hook is a bash wrapper, on every OS
-(Git Bash on Windows): a `shell: "powershell"` registration exits 127 on a macOS or Linux machine
-without PowerShell (CLDDEV-172), so the `.ps1` twins were removed (CLDDEV-192).
+All four events run one launcher, `hooks/scripts/vault-hook.sh <event>`, which finds a
+Python 3.8 or later and runs `hooks/scripts/vault_hook.py`; that file runs the module
+named above. The launcher is bash on every OS (Git Bash on Windows): a
+`shell: "powershell"` registration exits 127 on a macOS or Linux machine without
+PowerShell (CLDDEV-172, CLDDEV-192).
 
-The wrapper still finds the interpreter. `vault_guard.py` itself stands down
-loudly (exit 0) when a check crashes and writes its messages as UTF-8, so a
-launcher other than `vault-guard.sh` gets the same behaviour (CLDDEV-360).
-A check that could not run is also reported in `systemMessage`, which the user
-sees; one crashing file does not hide the violations found in the others.
-`bridge_status.py` and `vault_capture.py` read their input as UTF-8 and end in
-exit 0 with a message when the shared module or the vault lookup fails.
+**What the launcher promises (CLDDEV-360):**
+
+- Only the guard can block, and only for a violation it found. `vault_hook.py` answers
+  with exit codes of its own (90 finished, 91 violation). Any other status, a plain 0 or
+  2 included, means the hook did not finish: it is reported and never blocks.
+- For an edit, session end and compaction it starts the first `python3` on PATH directly.
+  If that does not finish within 4 seconds, it is ended with its child processes and every
+  `python3`, `python` and `py` on PATH is tested in turn. A session start always tests.
+- A stand-in that swallowed the hook's input leads to "NOT checked", never to a clean
+  result.
+- With no usable Python, the session start says so once in a message you can see. The
+  other hooks then do nothing, and say so on stderr only.
+- A guard check that could not run is reported in `systemMessage`, which the user sees;
+  one crashing file does not hide the violations found in the others. Session end and
+  compaction report on stderr.
+
+**Session end has little time.** Claude Code gives all `SessionEnd` hooks together 1.5
+seconds by default, whatever the timeout in `hooks.json`. On a slow machine that can cut
+the capture off; `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` raises it (Claude Code docs,
+not tested here).
 
 **On Windows the hooks need Git Bash.** Without it Claude Code runs the
 command in PowerShell instead (inferred from the Claude Code docs, not tested).
@@ -98,7 +113,7 @@ Vault resolution
 docstring: env var and Obsidian's own registry apply only to the default
 vault; a named non-default vault is only ever what config says it is.
 
-**`vault-guard` is the one hook that can block**, and it ships a committed,
+**The guard (`vault_guard.py`) is the one hook that can block**, and it ships a committed,
 sabotage-tested regression suite: `hooks/scripts/_test/run-tests.sh` (70
 assertions, must-block and must-allow, including a case proving the config
 toggles actually gate the checks, and three that hold the defaults above to a
