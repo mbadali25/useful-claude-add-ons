@@ -435,14 +435,16 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
+def run():
+    """The entry point: a failure is a message and exit 0, never a refused turn."""
     try:
-        sys.exit(main())
-    except Exception as e:
-        # This hook never blocks a session either way, but silently eating
-        # every exception here (as this used to) hid a real bug: a non-integer
-        # config port reaching the port arithmetic this file used to do raised
-        # TypeError and vanished without a trace. Say what broke, then still
-        # exit 0 - a broken bridge probe is not a reason to refuse the turn.
+        return main()
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        # Silently eating every exception here (as this used to) hid a real
+        # bug: a non-integer config port raised TypeError and vanished.
         print(f"obsidian-vault bridge-status.py: {type(e).__name__}: {e}", file=sys.stderr)
-        sys.exit(0)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

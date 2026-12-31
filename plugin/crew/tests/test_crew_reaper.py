@@ -368,6 +368,10 @@ def test_an_image_off_the_allow_list_is_never_a_candidate():
     assert crew_reaper.image_allowed(dict(me, name="python3"))
     assert crew_reaper.image_allowed(dict(me, name="python3.12"))
     assert crew_reaper.image_allowed(dict(me, name="weird", cmd="x /plugins/crew/hooks/scripts/cloud_guard.py"))
+    for script in ("vault-hook.sh", "vault_hook.py", "vault_guard.py"):
+        cmd = f"x /plugins/obsidian-vault/hooks/scripts/{script} post-tool-use"
+        assert crew_reaper.image_allowed(dict(me, name="weird", cmd=cmd)), script
+    assert not crew_reaper.image_allowed(dict(me, name="weird", cmd="x /srv/vault_hooks.py"))
 
 
 def test_a_hook_script_path_is_not_judged_by_its_directory_names():

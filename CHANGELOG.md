@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.264: re-bump only - main moved before this landed, so it ships as 2.0.262.
+- obsidian-vault 0.5.20: re-bump only - main moved before this landed, so it ships as 0.5.21.
 - crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
 - crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
 - crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
@@ -100,6 +102,27 @@ read entries under any `## [` heading.
 - `commandWindows` in `.codex/hooks.json` names the Python that generated the file. `crew_instructions.py codex --check` and `/crew:status` report a path that is no longer there; regenerate the file after a Python upgrade that moves it. The generator refuses the Windows Store placeholder.
 - Behaviour change: in a repo crew governs, a Codex prompt with no working Python used to be refused. It now goes on without crew's context, and Codex reports the hook as failed. No guard is lost: crew registers none for Codex.
 - A file written by an older crew keeps working and is reported as stale; `crew-hook.ps1` still ships for it.
+
+### Changed - crew 2.0.262 - batch: CLDDEV-360
+
+#### Changed - crew: the process reaper knows the vault hook launcher (CLDDEV-360)
+
+- **Summary.** An orphaned vault hook is still recognised as a hook process after the vault plugin renamed its scripts.
+
+### Fixed - obsidian-vault 0.5.21 - batch: CLDDEV-360
+
+#### Fixed - obsidian-vault: one launcher for the four vault hooks (CLDDEV-360)
+
+- **Summary.** A vault hook that could not run is now reported, and no longer refuses your edit or a compaction.
+- With `MSYS_NO_PATHCONV=1` set on Windows, every edit was reported as a violation and compaction was refused, because
+  Python's own exit code for "cannot open the file" was read as the guard's. The guard now answers with codes of its
+  own, and only a violation it found can block.
+- The hooks force-killed a running helper process on every call, which could end the hook itself on Windows. Nothing is
+  killed now unless it hangs.
+- With no Python 3.8 or later, the session start says so once, in a message you can see.
+- `vault-hook.sh` and `vault_hook.py` replace `vault-guard.sh`, `bridge-status.sh` and `vault-capture.sh`. A setting or
+  script of your own that names one of those three needs the new name.
+- The README says that Claude Code gives session-end hooks 1.5 seconds, and which variable raises it.
 
 ### Fixed - doc-builder 1.7.5: two tests that failed on a clean local run
 
