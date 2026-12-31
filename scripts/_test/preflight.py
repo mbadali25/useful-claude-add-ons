@@ -561,6 +561,184 @@ class NotRunTests(Case):
         self.assertEqual((leg["state"], leg["reason"]), ("NOT RUN", "no tests selected"), out)
 
 
+class OnMain(Case):
+    """CLDDEV-413: a failing test step is run on origin/main too. What that shows is a note beside the
+    failure: the step stays a FAIL and the exit code 1, whatever main does."""
+
+    TEST, SUITE = "plugin/crew/tests/test_new.py", "scripts/_test/new.py"
+
+    def broken(self, path: str, text: str) -> None:
+        """`path` fails on main; the branch changes the script it is named after."""
+        self.repo.advance_main(path, text)
+        write(self.repo.work, "plugin/crew/hooks/scripts/new.py" if path == self.TEST else "scripts/new.py", "")
+        write(self.repo.work, "detail.txt", "other")
+
+    def check(self, step: str = "suite-new") -> str:
+        """The note on a step, which must have failed the run."""
+        self.repo.commit("row")
+        code, out, result = self.run_it()
+        got = self.host(result)[step]
+        self.assertEqual((got["state"], result["overall"], code), ("FAIL", "FAIL", 1), out)
+        self.assertEqual(os.listdir(self.tmp), [])
+        self.assertIn(got.get("on_main", ""), out)
+        return got.get("on_main", "")
+
+    def test_a_test_that_fails_on_main_too_is_a_failure_with_a_note(self):
+        self.broken(self.TEST, "import os\n\n\ndef test_old():\n    assert 1 == 2\n\n\n"
+                               "def test_mine():\n    assert not os.path.exists('detail.txt')\n\n\n" + OK)
+        note = self.check("pytest-crew")
+        self.assertRegex(note, r"^main also fails here, 1 of 2: \S*test_new::test_old$")
+
+    def test_values_that_pytest_shortens_hide_no_failure(self):
+        """Both reports read alike: the difference is in the part that pytest leaves out."""
+        self.broken(self.TEST, "import os\n\n\ndef test_old():\n    seen = list(range(5000))\n"
+                               "    seen[2500] = os.path.exists('detail.txt')\n    assert not seen\n")
+        self.assertIn("main also fails here, 1 of 1", self.check("pytest-crew"))
+
+    def test_a_suite_that_fails_on_main_too_is_a_failure_with_a_note(self):
+        self.broken(self.SUITE, "print('  FAIL  a case')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n")
+        self.assertEqual(self.check(), "main also fails here (exit 1)")
+
+    def test_a_failure_that_main_does_not_have_gets_no_note(self):
+        self.broken(self.SUITE, "import os\nprint('1 cases')\nraise SystemExit(os.path.exists('detail.txt'))\n")
+        self.assertEqual(self.check(), "")
+
+    def test_a_check_is_not_run_on_main(self):
+        self.repo.advance_main("fail.txt", "check-changelog.py")
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.assertEqual(self.check("check-changelog"), "")
+
+    def test_no_way_of_printing_a_failure_hides_it(self):
+        ends = {"flat": "print('  FAIL  a')\nprint('got: 1')\nprint('1 passed, 1 failed')\n",
+                "late": "print('  FAIL  a')\nprint('1 passed, 1 failed')\nprint('ERROR: and this')\n",
+                "bare": "print('1 passed, 0 failed')\n"}
+        for name, text in ends.items():
+            write(self.repo.work, f"scripts/_test/{name}.py", text + "raise SystemExit(1)\n")
+        self.repo.commit("suites")
+        code, out, result = self.run_it()
+        self.assertEqual(({name: self.host(result)[f"suite-{name}"]["state"] for name in ends}, code),
+                         (dict.fromkeys(ends, "FAIL"), 1), out)
+
+    def test_a_comparison_that_cannot_be_made_changes_nothing(self):
+        step = {"name": "suite-new", "state": "FAIL", "reason": "exit 1", "ran": 1}
+        steps, table = [dict(step)], [{"name": "suite-new", "argv": ["{python}", self.SUITE]}]
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            preflight.compare_with_main({"source": self.tmp, "main": "0" * 40}, self.tmp, table, steps, self.tmp)
+        self.assertEqual(steps, [step])
+        self.assertIn("not run on origin/main", err.getvalue())
+
+    def test_main_is_run_in_a_checkout_of_its_own(self):
+        """Resetting the first checkout deleted a file through a link that a suite had left in it."""
+        outside = os.path.join(os.path.dirname(self.tmp), "outside")
+        write(outside, "mine.txt", "x")
+        write(self.repo.work, "data/mine.txt", "x")
+        self.broken(self.SUITE, "import os, shutil, subprocess\nshutil.rmtree('data', ignore_errors=True)\n"
+                                f"there = {outside!r}\n"
+                                "if os.name == 'nt':\n"
+                                "    subprocess.run(['cmd', '/c', 'mklink', '/J', 'data', there], check=True)\n"
+                                "else:\n    os.symlink(there, 'data')\n"
+                                "print('1 passed, 1 failed')\nraise SystemExit(1)\n")
+        self.assertEqual(self.check(), "main also fails here (exit 1)")
+        self.assertEqual(os.listdir(outside), ["mine.txt"])
+
+    def test_the_result_is_saved_before_main_is_run(self):
+        """A leg stopped while main's tests run still reports the failure it found."""
+        self.broken(self.TEST, "def test_old():\n    assert 1 == 2\n")
+        head = self.repo.commit("row")
+        git(self.repo.work, "fetch", "-q", "origin")
+        job = {"source": os.path.join(self.repo.work, ".git"), "head": head, "quick": False, "full": False,
+               "main": git(self.repo.work, "rev-parse", "origin/main"), "stage": "land"}
+        out = os.path.join(os.path.dirname(self.tmp), "leg")
+        with mock.patch.object(preflight, "compare_with_main", side_effect=SystemExit(1)), \
+                self.assertRaises(SystemExit):
+            preflight.run_leg(job, out)
+        with open(os.path.join(out, "leg.json"), encoding="utf-8") as fh:
+            leg = json.load(fh)
+        self.assertEqual((leg["state"], preflight.leg_state(leg["steps"])), ("FAIL", "FAIL"))
+
+
+class Timeouts(Case):
+    def test_a_suite_gets_four_times_its_measured_time_and_never_less_than_before(self):
+        suites = {"slow": 500, "quick": 5, "unmeasured": None}
+        rules = [{"paths": ["x"], "run": [f"python3 scripts/_test/{name}.py"],
+                  **({"seconds": seconds} if seconds else {})} for name, seconds in suites.items()]
+        write(self.repo.work, ".crew/verify.json", json.dumps({"rules": rules}))
+        chosen = {"crew": [], "dirs": [], "steps": [], "suites": [f"scripts/_test/{name}.py" for name in suites]}
+        job = {"quick": False, "full": False, "stage": "land"}
+        table = preflight.build_table(self.repo.work, chosen, job, self.tmp)
+        self.assertEqual({step["name"]: step["timeout"] for step in table},
+                         {"suite-slow": 2000, "suite-quick": 900, "suite-unmeasured": 900})
+
+
+class Scratch(Case):
+    """CLDDEV-413: checkouts were left behind by a killed run and by a process a timeout missed."""
+
+    LEAVES = ("import subprocess, sys\n"
+              "kid = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], creationflags=0x208,\n"
+              "                       stdin=-3, stdout=-3, stderr=-3)\n"
+              "print('kid', kid.pid)\nprint('1 passed, 0 failed', flush=True)\n")
+
+    def test_a_dead_runs_checkout_is_removed_and_a_live_ones_kept(self):
+        code = ("import importlib.util, os, sys, tempfile\n"
+                "spec = importlib.util.spec_from_file_location('preflight', sys.argv[1])\n"
+                "module = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n"
+                "tempfile.tempdir = sys.argv[2]\n"
+                "with module.throwaway() as folder:\n    os.mkdir(os.path.join(folder, 'repo'))\n    os._exit(0)\n")
+        subprocess.run([sys.executable, "-c", code, os.path.join(SCRIPTS, "preflight.py"), self.tmp], check=True)
+        dead, = os.listdir(self.tmp)
+        foreign = os.path.join(self.tmp, "preflight-other")
+        os.mkdir(foreign)  # no owner file: not known to be a run's
+        with preflight.throwaway() as live, contextlib.redirect_stdout(io.StringIO()) as out:
+            preflight.remove_abandoned()
+            self.assertTrue(os.path.isdir(live))
+            self.assertIn(dead, os.listdir(self.tmp), "too young to judge")
+            os.utime(os.path.join(self.tmp, dead, preflight.OWNER), (0, 0))
+            os.utime(os.path.join(live, preflight.OWNER), (0, 0))
+            preflight.remove_abandoned()
+            self.assertEqual(sorted(os.listdir(self.tmp)), sorted([os.path.basename(live), "preflight-other"]))
+            self.assertIn(dead, out.getvalue())
+
+    def link(self, target: str, path: str) -> None:
+        """A directory link: a junction on Windows, which needs no privilege and is no symlink to os.walk."""
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", path, target], check=True, capture_output=True)
+        else:
+            os.symlink(target, path)
+
+    def test_a_delete_never_leaves_its_directory(self):
+        outside = os.path.join(os.path.dirname(self.tmp), "outside")
+        write(outside, "sub/kept.txt", "x")
+        kept = os.path.join(outside, "sub", "kept.txt")
+        os.chmod(kept, 0o444)
+        self.addCleanup(os.chmod, kept, 0o644)
+        tree = os.path.join(self.tmp, "tree")
+        write(tree, "own/file.txt", "x")
+        os.chmod(os.path.join(tree, "own", "file.txt"), 0o444)
+        self.link(outside, os.path.join(tree, "own", "link"))
+        self.assertTrue(preflight.remove_tree(tree))
+        self.assertEqual(os.stat(kept).st_mode & 0o777, 0o444)
+
+    def test_an_entry_that_is_a_link_is_not_a_dead_run(self):
+        outside = os.path.join(os.path.dirname(self.tmp), "outside")
+        write(outside, preflight.OWNER, "")
+        write(outside, "kept.txt", "x")
+        os.utime(os.path.join(outside, preflight.OWNER), (0, 0))
+        path = os.path.join(self.tmp, "preflight-link")
+        self.link(outside, path)
+        with mock.patch.object(preflight, "remove_tree") as removed:
+            preflight.remove_abandoned()
+        removed.assert_not_called()
+        self.assertEqual(sorted(os.listdir(outside)), ["kept.txt", preflight.OWNER])
+
+    @unittest.skipUnless(os.name == "nt", "Windows: elsewhere gate-runner.py signals the process group")
+    def test_a_process_a_suite_leaves_behind_is_stopped(self):
+        write(self.repo.work, "scripts/_test/new.py", self.LEAVES)
+        self.repo.commit("leaves")
+        _, out, result = self.run_it()
+        self.assertEqual(self.host(result)["suite-new"]["state"], "PASS", out)
+        self.assertEqual(os.listdir(self.tmp), [], out)
+
+
 class Judge(unittest.TestCase):
     """The rules alone, over every combination of what a step can report."""
 
@@ -677,6 +855,42 @@ class RunnerStatus(unittest.TestCase):
 
 
 class LinuxLeg(unittest.TestCase):
+    def test_only_a_saved_failure_outlives_a_stopped_leg(self):
+        for state, sleep, want in (("FAIL", False, "FAIL"), ("FAIL", True, "FAIL"), ("PASS", False, "NOT RUN"),
+                                   ("PASS", True, "NOT RUN")):
+            with self.subTest(state=state, sleep=sleep), tempfile.TemporaryDirectory() as tmp:
+                saved = {"state": state, "reason": "", "tree": "t",
+                         "steps": [{"name": "s", "state": state, "reason": "", "seconds": 1, "ran": 1}]}
+                write(tmp, "leg.json", json.dumps(saved))
+                code = "import sys, time\ntime.sleep(60 * int(sys.argv[1]))\nsys.exit(124)"
+                leg = preflight.read_leg([sys.executable, "-c", code, str(int(sleep))], tmp, timeout=3)
+                self.assertEqual(leg["state"], want, leg)
+                self.assertTrue(leg["reason"])
+
+    def test_a_failure_recorded_before_the_stop_is_a_failure(self):
+        """gate-runner.py writes each step's result as it ends, long before the leg's own file."""
+        def row(name, state, reason=""):
+            return {"name": name, "state": state, "reason": reason, "seconds": 1, "argv": ["x"]}
+        bad, ok = row("suite-a", "FAIL", "exit 1"), row("suite-b", "PASS")
+        cases = (({"gate/status.json": {"steps": [ok, bad]}}, "FAIL"),
+                 ({"gate/status.json": {"steps": [ok]}, "gate/heavy-part.json": {"steps": {"suite-a": bad}}}, "FAIL"),
+                 ({"gate/status.json": {"steps": [bad]}, "leg.json": "{"}, "FAIL"),
+                 ({"gate/status.json": "{", "gate/heavy-part.json": {"steps": {"suite-a": bad}}}, "FAIL"),
+                 ({"gate/status.json": {"steps": [ok]}}, "NOT RUN"), ({"gate/status.json": [1]}, "NOT RUN"),
+                 ({"gate/status.json": {"steps": [row("pytest-crew", "FAIL", "exit 5"),
+                                                  row("collect-pytest-crew", "FAIL", "exit 2")]}}, "NOT RUN"),
+                 ({"main/gate/status.json": {"steps": [bad]}}, "NOT RUN"))
+        for files, want in cases:
+            for code in ("raise SystemExit(124)", "import time; time.sleep(60)"):
+                with self.subTest(files=files, code=code), tempfile.TemporaryDirectory() as tmp:
+                    for name, data in files.items():
+                        write(tmp, name, data if isinstance(data, str) else json.dumps(data))
+                    leg = preflight.read_leg([sys.executable, "-c", code], tmp, timeout=2)
+                    self.assertEqual((leg["state"], preflight.leg_state(leg["steps"])), (want, want), leg)
+                    self.assertEqual(preflight.verdict({"state": "PASS"}, {"linux": leg}, False)[1],
+                                     1 if want == "FAIL" else 3)
+                    self.assertTrue(leg["reason"])
+
     def test_wsl_that_dies_or_writes_nothing_is_not_run(self):
         """The second platform's exit code alone never makes it a pass."""
         with tempfile.TemporaryDirectory() as tmp:

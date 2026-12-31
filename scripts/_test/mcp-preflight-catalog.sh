@@ -256,6 +256,20 @@ stub() {
   chmod +x "$target"
 }
 
+# The PATH for a fixture's PowerShell. Windows cannot start a stub that has no file extension:
+# it opens an "Open with" dialog and the suite waits for good (CLDDEV-413). There the PATH is a
+# directory of .cmd files instead, one per stubbed tool named, each running that same stub.
+ps_path() {
+  # $1 fixture name, rest: the tools it stubs
+  local fx="$TMP/$1" t; shift
+  if ! command -v cygpath >/dev/null 2>&1; then printf '%s' "$fx/bin"; return; fi
+  mkdir -p "$fx/winbin"
+  for t in "$@"; do
+    printf '@"%s" "%s" %%*\r\n' "$(cygpath -w "$BASH_ABS")" "$(cygpath -w "$fx/bin/$t")" > "$fx/winbin/$t.cmd"
+  done
+  printf '%s' "$fx/winbin"
+}
+
 on_out() { grep -qF -e "$1" "$TMP/out" && echo yes || echo no; }
 on_err() { grep -qF -e "$1" "$TMP/err" && echo yes || echo no; }
 called() { grep -qF -e "$1" "$TMP/${FX}/calls" && echo yes || echo no; }
@@ -820,7 +834,7 @@ try { Add-McpServer -Name 'azure' -CommandArgs @('npx','-y','@azure/mcp@latest')
 "ERR=$err"
 TAIL
   } > "$TMP/$FX/harness.ps1"
-  ( env -u PSModulePath PATH="$TMP/$FX/bin" HOME="$TMP/$FX/home" \
+  ( env -u PSModulePath PATH="$(ps_path "$FX" claude)" HOME="$TMP/$FX/home" \
       "$PWSH" -NoProfile -NoLogo -File "$TMP/$FX/harness.ps1" ) >"$TMP/out" 2>"$TMP/err"
   check "it throws rather than registering"  no  "$(grep -q '^ERR=$' "$TMP/out" && echo yes || echo no)"
   check "the message names npx"              yes "$(on_out "'npx' is not on PATH")"
@@ -830,7 +844,7 @@ TAIL
 
   echo "25. .ps1: a launcher that resolves is registered"
   stub "$FX" npx 'exit 0'
-  ( env -u PSModulePath PATH="$TMP/$FX/bin" HOME="$TMP/$FX/home" \
+  ( env -u PSModulePath PATH="$(ps_path "$FX" claude npx)" HOME="$TMP/$FX/home" \
       "$PWSH" -NoProfile -NoLogo -File "$TMP/$FX/harness.ps1" ) >"$TMP/out" 2>"$TMP/err"
   check "no error"                           yes "$(grep -q '^ERR=$' "$TMP/out" && echo yes || echo no)"
   check "reports the server as added"        yes "$(on_out "added MCP server 'azure'")"
