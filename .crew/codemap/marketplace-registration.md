@@ -120,13 +120,15 @@ three files, `skills/README.md`, `plugin/README.md` and root `README.md`, for th
 `` [`name`](link) `` and never opens `plugin/PLUGINS.md`: `PLUGINS.md` appears in
 `scripts/check-marketplace.py` only in a docstring (`:704`) and nowhere under `_verify/`. A
 `PLUGINS.md` section drifting from reality fails no registration check, though its marked claims are
-read by `check_self_claims` (it scans every tracked `.md`). `check_catalogs`, `check_menu_parity`
-(`:338`) and `check_group_parity` (`:392`) compare **keys** in order, never the `SKILL_NAME` /
-`PLUGIN_NAME` text.
+read by `check_self_claims` (it scans every tracked `.md`). `check_catalogs` compares **keys** in
+order. `check_menu_parity` (`:341`) and `check_group_parity` (`:454`) also compare, between the two
+scripts, every label, every group's plugin sources and the items that start unticked
+(CLDDEV-336). A label that differs on purpose is named in `DELIBERATE_LABELS`; `prereqs` is the
+only one. Neither says a label is true, only that both scripts say the same.
 
 ## Two catalogs the marketplace does not govern
 
-**DERIVED, re-measured.** `check_group_parity` (`scripts/check-marketplace.py:392-419`) enumerates four
+**DERIVED, re-measured.** `check_group_parity` (`scripts/check-marketplace.py:454`) enumerates, among others, four
 sub-picker groups: `own-skills`, `repo-plugins`, `team` (`TEAM_KEYS` / `$script:TeamCatalog`) and
 `community` (`COMMUNITY_KEYS` / `$script:CommunityCatalog`).
 
@@ -190,9 +192,10 @@ which owns this file.
 - `.claude-plugin/marketplace.json:247` — crew's `description`.
 - `scripts/check-marketplace.py:2057` — `main()`, nineteen checks.
 - `scripts/check-marketplace.py:113` — `check_registration`.
-- `scripts/check-marketplace.py:310`, `:338`, `:392` — `check_catalogs`, `check_menu_parity`,
+- `scripts/check-marketplace.py:313`, `:341`, `:454` — `check_catalogs`, `check_menu_parity`,
   `check_group_parity`.
-- `scripts/check-marketplace.py:422` — `check_docs`.
+- `scripts/check-marketplace.py:2211` — `install_pin_notes`, the note on the pinned install links.
+- `scripts/check-marketplace.py:513` — `check_docs`.
 - `scripts/check-marketplace.py:700`, `:1140`, `:1154`, `:1262`, `:1317` — `check_self_claims`,
   `DESCRIPTION_CLAIMS`, `check_description_claims`, `CATALOG_CLAIMS`, `check_catalog_claims`.
 - `scripts/install-prerequisites.sh:1317`, `:1406`, `:1469`, `:1505` — `SKILL_KEYS`, `PLUGIN_KEYS`,

@@ -97,8 +97,8 @@ weeks old, and none was re-confirmed against bdde58724.
 ### One sabotage that was wrong, not a hole
 
 Renaming a `Name =` display string in `install-prerequisites.ps1` left menu parity
-green. That is correct: `check_menu_parity` compares `MENU_KEYS` against `$script:Catalog`
-**keys**, and display text is not part of the contract. Re-aimed at the actual keys, both
+green. That was correct then: `check_menu_parity` compared `MENU_KEYS` against `$script:Catalog`
+**keys** only. Since CLDDEV-336 it compares the labels too, so the same edit now goes red. Re-aimed at the actual keys, both
 levels went red. Worth recording because a sabotage that misses looks identical to a
 coverage hole in the output.
 

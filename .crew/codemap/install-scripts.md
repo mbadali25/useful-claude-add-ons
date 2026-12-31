@@ -394,7 +394,10 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   selection still goes into both scripts and the module; `scripts/_test/installer-selection.py`
   turns red otherwise. An answer typed at the numbered menu goes the same way, as `--answer`,
   and its plan carries no `pick` records, so group ticks made in a sub-picker survive. The
-  cursor picker is not routed. `ShStyle` and `Ps1Style` hold the differences between the two
+  cursor picker is not routed: each script draws its own, and the same suite plays the same keys to both
+  and compares the ticks, so a key's effect changes in both scripts and in its `MENU_CASES`. Two defects
+  found and not fixed there: `l` and `h` work in the `.sh` only, and stock macOS's bash 3.2 refuses
+  `read -t 0.1`, so an arrow key reads as Escape and cancels. `ShStyle` and `Ps1Style` hold the differences between the two
   scripts. DERIVED, run.
 
 - **`scripts/installer_state.py` reads the installed marketplaces, plugins and MCP servers in a clone, and only there**
@@ -438,10 +441,10 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   `web-testing.sh`, `lsp-stack-tools.sh`. Since CLDDEV-331 the last two run in
   `_verify/smoke.sh` off Windows, and those two and `ps-install-keys.sh` run on a
   Windows runner in `marketplace.yml`'s `installer-suites-windows` job. DERIVED.
-- `scripts/check-marketplace.py`'s `check_menu_parity` (`:338`) and
-  `check_group_parity` (`:392`) were located and their docstrings and group
+- `scripts/check-marketplace.py`'s `check_menu_parity` (`:341`) and
+  `check_group_parity` (`:454`) were located and their docstrings and group
   tables read (`check_group_parity` covers `own-skills`, `team`, ..., and
-  `community` -> `COMMUNITY_KEYS`/`CommunityCatalog` at `:400`), but their
+  `community` -> `COMMUNITY_KEYS`/`CommunityCatalog`), but their
   bodies were not read line by line. `marketplace-registration.md` owns this
   file's full function map.
 - The `lsp-plugins` and `stack-tools` rows' actual installers (the code inside
