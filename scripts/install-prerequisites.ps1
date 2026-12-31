@@ -1846,6 +1846,8 @@ function Invoke-Picker {
                     switch ("$($key.KeyChar)".ToLower()) {
                         'k' { if ($Cursor -gt 0)          { $Cursor-- } }
                         'j' { if ($Cursor -lt $total - 1) { $Cursor++ } }
+                        'l' { if ($Sub[$Cursor]) { $action = 'submenu' } }
+                        'h' { $action = 'back' }
                         'a' { for ($i = 0; $i -lt $total; $i++) { $state[$i] = $true } }
                         'n' { for ($i = 0; $i -lt $total; $i++) { $state[$i] = $false } }
                         'd' { for ($i = 0; $i -lt $total; $i++) { $state[$i] = [bool]$Defaults[$i] } }

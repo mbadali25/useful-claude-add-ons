@@ -23,9 +23,10 @@ for the .sh, redirected streams or an override for the .ps1) and the answer is p
 The .sh is run from a copy whose terminal test is forced, as a pipe is not a terminal.
 
 Cursor menu: each installer draws its own, so the same keys are played to both and must
-leave the same ticks, but for one known difference (l and h). The keys are read, applied
-and drawn by the shipped code; only the terminal is a stand-in. A key's effect changed in
-a copy must turn a case red.
+leave the same ticks. The keys are read, applied and drawn by the shipped code; only the
+terminal is a stand-in. A key's effect changed in a copy must turn a case red. bash 3.2
+(stock macOS) is a stand-in too: a copy that sees version 3 and a `read` that refuses a
+fractional timeout. Run under a real bash 3.2, the suite plays every case on that.
 A person typing at a real console is not covered.
 
 Sabotage: each defect in DEFECTS goes into a copy of the module, and must turn a parity
@@ -722,13 +723,11 @@ KEY_NAMES = {"up": "UpArrow", "down": "DownArrow", "right": "RightArrow", "left"
              "space": "Spacebar", "enter": "Enter", "esc": "Escape"}
 
 
-def menu(keys, rows="defaults", add="", drop="", ticks=None, end="", breaks=0, answer="",
-         ps1=None):
+def menu(keys, rows="defaults", add="", drop="", ticks=None, end="", breaks=0, answer=""):
     """`keys` played, and the rows and group ticks they must end with. `breaks` is the
-    menu, counted from 1 as each is opened, that fails; `answer` is then typed. `ps1` is
-    what the .ps1 does instead: a known difference, named beside its case."""
+    menu, counted from 1 as each is opened, that fails; `answer` is then typed."""
     return types.SimpleNamespace(keys=keys.split(), rows=rows, add=add.split(), drop=drop.split(),
-                                 ticks=ticks or {}, end=end, breaks=breaks, answer=answer, ps1=ps1)
+                                 ticks=ticks or {}, end=end, breaks=breaks, answer=answer)
 
 
 TEAM = "down down down right "
@@ -749,11 +748,11 @@ MENU_CASES = {
     # The help on screen does not say so, but on the main menu Left starts the install.
     "left starts the install": menu("space left", drop="prereqs"),
     "a group: untick, enter, enter": menu(TEAM + "space enter enter", ticks={"team": "0111"}),
-    # KNOWN DIFFERENCE: l and h stand for Right and Left in the .sh only; the .ps1 ignores
-    # them, so there the same keys untick the row below.
     "a group: l opens it, h leaves it": menu("down down down l j space h enter",
-                                             ticks={"team": "1011"},
-                                             ps1=menu("", drop="find-skills")),
+                                             ticks={"team": "1011"}),
+    "a group: L and H do too": menu("down down down L j space H enter", ticks={"team": "1011"}),
+    "l on a row with no items": menu("l j l space enter", drop="cli"),
+    "h starts the install": menu("space h", drop="prereqs"),
     "a group: the cursor comes back to its row": menu(TEAM + "down down left space enter",
                                                       drop="team"),
     "a group: q discards": menu(TEAM + "n q enter"),
@@ -784,6 +783,11 @@ MENU_DEFECTS = [
      'group_set "$prefix" "$i" "${PICK_STATE[$i]}"', "a group: q discards"),
     (SH, "a visit does not tick the row", "&& MENU_STATE[$parent_row]=1", "&& true",
      "a group: opening it ticks its row"),
+    (SH, "l does nothing", "l|L) printf 'right'", "l|L) printf 'ignore'",
+     "a group: l opens it, h leaves it"),
+    (SH, "h does nothing", "h|H) printf 'left'", "h|H) printf 'ignore'", "h starts the install"),
+    (PS1, "l does nothing", "'l' { if", "'0' { if", "a group: l opens it, h leaves it"),
+    (PS1, "h does nothing", "'h' { $action", "'0' { $action", "h starts the install"),
     (PS1, "a does nothing", "'a' { for", "'0' { for", "a ticks all"),
     (PS1, "space only ticks", "$state[$Cursor] = -not $state[$Cursor]", "$state[$Cursor] = $true",
      "move and untick"),
@@ -813,6 +817,24 @@ show_selection() {
 
 """
 SH_AFTER_MENU = "\nselect_skillui_guide() {\n"
+# bash 3.2 as far as the menu can tell: the version it sees, and a `read` that refuses a
+# fractional timeout with 3.2's own message and status.
+OLD_BASH = ('"${BASH_VERSINFO[0]}"', '"3"')
+OLD_BASH_READ = r"""
+read() {
+  local _arg _before=""
+  for _arg in "$@"; do
+    case "$_before$_arg" in
+      -t*[!0-9]*) printf 'read: %s: invalid timeout specification\n' "$_arg" >&2; return 1 ;;
+    esac
+    _before=""
+    [ "$_arg" = "-t" ] && _before="-t"
+  done
+  builtin read "$@"
+}
+"""
+OLD_BASH_CASES = ("the ends stop the cursor", "left starts the install", "escape cancels",
+                  "a group: untick, enter, enter", "a group: the cursor comes back to its row")
 
 
 def expected_ticks(catalogue, item):
@@ -856,14 +878,14 @@ def play_ps1(shell, cases, tmp, installer=PS1):
             for name, result in run_ps1_cases(shell, typed_keys, tmp, installer).items()}
 
 
-def edited(tmp, installer, old="", new=""):
+def edited(tmp, installer, old="", new="", stand_ins=SH_STAND_INS):
     """A copy of an installer with one change, and the .sh's stand-ins."""
     with open(installer, encoding="utf-8", newline="") as handle:
         text = handle.read()
     changes = [(old, new)] if old else []
     if installer == SH:
         changes.append((TTY_TEST.decode(), "\nif true; then\n  TTY_FD=0\n"))
-        changes.append((SH_AFTER_MENU, SH_STAND_INS + SH_AFTER_MENU))
+        changes.append((SH_AFTER_MENU, stand_ins + SH_AFTER_MENU))
     for before, after in changes:
         if text.count(before) != 1:
             raise RuntimeError(f"{before!r} is in {installer} {text.count(before)} times")
@@ -875,15 +897,29 @@ def edited(tmp, installer, old="", new=""):
     return path
 
 
+def check_old_bash(bash, tmp, report, wants):
+    """An arrow key moves on bash 3.2 too, where a fractional read timeout is an error."""
+    stand_ins = SH_STAND_INS + OLD_BASH_READ
+    script = edited(os.path.join(tmp, "menu-old-bash"), SH, *OLD_BASH, stand_ins=stand_ins)
+    for name in OLD_BASH_CASES:
+        got = play_sh(bash, MENU_CASES[name], tmp, script)
+        report.check(f"[sh, as bash 3.2] menu: {name}", got == wants[name],
+                     f"got  {got}\n       want {wants[name]}")
+    # The same `read`, and a menu that takes itself to be on a newer bash.
+    script = edited(os.path.join(tmp, "menu-old-bash-defect"), SH, OLD_BASH[0], '"4"',
+                    stand_ins=stand_ins)
+    name = "left starts the install"
+    report.check("sabotage: menu, .sh: bash 3.2 is given a fraction",
+                 play_sh(bash, MENU_CASES[name], tmp, script) != wants[name],
+                 "its case did not notice")
+
+
 def check_menu(tmp, report):
     """The same keys leave the same ticks in both installers' cursor menus."""
     loaded = module(source())
-    wants = {installer: {name: expected_ticks(loaded.load(installer).catalogue,
-                                              item.ps1 if installer == PS1 and item.ps1 else item)
+    wants = {installer: {name: expected_ticks(loaded.load(installer).catalogue, item)
                          for name, item in MENU_CASES.items()} for installer in (SH, PS1)}
-    report.check("menu: the two differ only where MENU_CASES says so",
-                 all((wants[SH][name] == wants[PS1][name]) == (item.ps1 is None)
-                     for name, item in MENU_CASES.items()))
+    report.check("menu: the same ticks are wanted of both", wants[SH] == wants[PS1])
     bash, shells = bash_path(), powershells()
     if bash:
         script = edited(os.path.join(tmp, "menu-sh"), SH)
@@ -893,6 +929,7 @@ def check_menu(tmp, report):
         for name, job in jobs.items():
             report.check(f"[sh] menu: {name}", job.result() == wants[SH][name],
                          f"got  {job.result()}\n       want {wants[SH][name]}")
+        check_old_bash(bash, tmp, report, wants[SH])
     else:
         report.skip("the .sh's cursor menu", "no bash resolves here")
     for shell, path in shells.items():
