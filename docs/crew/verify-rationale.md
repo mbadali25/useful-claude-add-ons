@@ -42,7 +42,7 @@ CLDDEV-359 (2026-12-27): the steps of the localgpu and gizmoduck bootstraps move
 
 ## installer-selection
 
-CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same choices to both shipped installers and to scripts/installer_selection.py and compares every printed line. Nothing calls that module yet, so this rule is what keeps it true until the installers do. 90s measured once on a Windows 11 host, most of it 35 Git Bash dry runs, four at a time.
+CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same choices to both shipped installers and to scripts/installer_selection.py and compares every printed line. Nothing calls that module yet, so this rule is what keeps it true until the installers do. 90s measured once on a Windows 11 host, most of it 35 Git Bash dry runs, four at a time. Re-measured 2026-12-31 on Windows after the routing cases were added: 874s, with other suites running beside it.
 
 ## installer-state
 
@@ -222,7 +222,7 @@ Owner request 2026-11-09: no version may be silently absent from CHANGELOG.md. T
 
 ## preflight
 
-`scripts/preflight.py` runs the quick CI checks and the tests a change can break on HEAD merged with origin/main, before a push. The rule runs its suite only, never the tool on this checkout. Every case is a throwaway repository with stub checks beside the real gate-runner.py, ci-select.py and check-test-skips.py, which is why those three are in its paths. WSL is never started. Its table runs every way a step can end through the real gate-runner.py. Timed 2026-12-30 on Windows: 224s and 231s, 354s on a loaded machine; 55s on Linux. reach: local - the only fetch is from a repository in the temp directory.
+`scripts/preflight.py` runs the quick CI checks and the tests a change can break on HEAD merged with origin/main, before a push. The rule runs its suite only, never the tool on this checkout. Every case is a throwaway repository with stub checks beside the real gate-runner.py, ci-select.py and check-test-skips.py, which is why those three are in its paths. WSL is never started. Its table runs every way a step can end through the real gate-runner.py. Timed 2026-12-30 on Windows: 224s and 231s, 354s on a loaded machine; 55s on Linux. CLDDEV-413 added a note on a failure that origin/main has too (it never changes the result), suite time limits taken from this map's `seconds`, and the removal of checkouts that a killed run or a hung Git Bash child left behind; its cases bring Linux to 86s and 146s. Re-timed 2026-12-31 on Windows with other suites beside it: 831s. reach: local - the only fetch is from a repository in the temp directory.
 
 ## powershell-lint
 

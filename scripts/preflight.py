@@ -26,6 +26,9 @@ whatever its exit code and the lists say. A step that ran only some is INCOMPLET
 or a deselected test (slow, wallclock, quarantined), which --full does not run either. A script
 suite is judged by the counts and SKIP lines it prints, and has no list: any skip counts.
 
+A test step that fails is run again on origin/main alone. If it fails there too, a note beside the
+failure says so. The note changes nothing: the step is a FAIL.
+
 On Windows the Linux tests run in the default WSL distribution. A platform, tool or step that
 is not available is NOT RUN with its reason, never a pass, and nothing is installed for it.
 So is a platform on which no selected test ran.
@@ -40,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ctypes
 import fnmatch
 import importlib.util
 import json
@@ -63,6 +67,8 @@ EXITS = {PASS: 0, QUICK_PASS: 0, FAIL: 1, INCOMPLETE: 3}
 EXIT_REFUSED = 2
 PLATFORMS = ("windows", "linux")
 LINUX_SECONDS = 5400
+SUITE_SECONDS, MARGIN = 900, 4  # a suite's time limit: the least, and how often its measured time
+OWNER = "owner.lock"  # in the throwaway directory, locked for as long as its run lives
 CREW_TESTS = "plugin/crew/tests/"
 
 # Steps of gate-runner.py's table, by name: a renamed one stops the run.
@@ -145,10 +151,8 @@ def fetch_main(root: str) -> dict:
     return step_result("fetch", PASS)
 
 
-def build_merge(source: str, head: str, main: str, dest: str) -> dict:
-    """Make `dest` a checkout of `head` merged into `main`, shaped like CI's pull request
-    merge commit (first parent main). It borrows `source`'s objects and writes only in `dest`.
-    Returns the `merge` step."""
+def build_main(source: str, main: str, dest: str) -> None:
+    """Make `dest` a checkout of `main`. It borrows `source`'s objects and writes only in `dest`."""
     git_out(os.path.dirname(dest), "init", "--quiet", "--template=", dest)
     # LF, as CI checks out: Git for Windows' default would rewrite the generated files to CRLF.
     git_out(dest, "config", "core.autocrlf", "false")
@@ -163,6 +167,12 @@ def build_merge(source: str, head: str, main: str, dest: str) -> dict:
         sha, ref = line.split(" ", 1)
         git_out(dest, "update-ref", ref, sha)
     git_out(dest, "checkout", "--quiet", "--detach", main)
+
+
+def build_merge(source: str, head: str, main: str, dest: str) -> dict:
+    """Make `dest` a checkout of `head` merged into `main`, shaped like CI's pull request
+    merge commit (first parent main). Returns the `merge` step."""
+    build_main(source, main, dest)
     done = git(dest, "-c", "user.name=preflight", "-c", "user.email=preflight@example.invalid",
                "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", "merge", "--quiet",
                "--no-ff", "-m", f"Merge {head} into {main}", head)
@@ -174,26 +184,109 @@ def build_merge(source: str, head: str, main: str, dest: str) -> dict:
     return step_result("merge", NOT_RUN, f"git merge: {done.stderr.strip() or done.stdout.strip()}")
 
 
+def is_link(path: str) -> bool:
+    """A symlink, or on Windows any reparse point: os.walk goes into a junction. What cannot be
+    read counts as one, so nobody follows it."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return True
+    return stat.S_ISLNK(found.st_mode) or bool(getattr(found, "st_file_attributes", 0) & 0x400)
+
+
+def remove_tree(path: str) -> bool:
+    """git writes its objects read-only, which stops a delete on Windows, and a process that
+    just ended can hold a file for a moment. Nothing behind a link is touched."""
+    for _ in range(20):
+        for folder, dirs, files in os.walk(path) if os.name == "nt" else ():
+            dirs[:] = [name for name in dirs if not is_link(os.path.join(folder, name))]
+            for name in files:
+                full = os.path.join(folder, name)
+                with contextlib.suppress(OSError):
+                    if not is_link(full):
+                        os.chmod(full, stat.S_IWRITE)
+        shutil.rmtree(path, ignore_errors=True)
+        if not os.path.exists(path):
+            return True
+        time.sleep(0.5)
+    print(f"preflight: could not remove {path}; delete it by hand", file=sys.stderr)
+    return False
+
+
+def lock(handle) -> bool:
+    """Whether this process now holds the open file. The system lets go when the holder ends,
+    however it ends."""
+    try:
+        if os.name == "nt":
+            import msvcrt  # pylint: disable=import-outside-toplevel,import-error
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl  # pylint: disable=import-outside-toplevel,import-error
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def remove_abandoned() -> None:
+    """The directories of runs that were killed: `throwaway` made them and nobody holds their
+    OWNER file. One without that file is not known to be ours, a link is not what `throwaway`
+    makes, and one under a minute old may not be locked yet; all stay."""
+    for name in os.listdir(tempfile.gettempdir()):
+        path = os.path.join(tempfile.gettempdir(), name)
+        owner = os.path.join(path, OWNER)
+        try:
+            if not name.startswith("preflight-") or is_link(path) or is_link(owner):
+                continue
+            if time.time() - os.stat(owner).st_mtime < 60:
+                continue
+            with open(owner, "r+b") as handle:
+                dead = lock(handle)
+        except OSError:
+            continue
+        if dead and remove_tree(path):
+            print(f"preflight: removed {path}, left behind by a run that was stopped")
+
+
 @contextlib.contextmanager
 def throwaway():
-    """A directory that is gone afterwards. git writes its objects read-only, which stops
-    a delete on Windows, and a process that just ended can hold a file for a moment."""
+    """A directory that is gone afterwards."""
     path = tempfile.mkdtemp(prefix="preflight-")
     os.chmod(path, 0o755)  # a suite that drops root's privileges still reads the tree
     try:
-        yield path
+        with open(os.path.join(path, OWNER), "w+b") as owner:
+            lock(owner)
+            yield path
     finally:
-        for _ in range(20):
-            for folder, _dirs, files in os.walk(path):
-                for name in files if os.name == "nt" else ():
-                    with contextlib.suppress(OSError):
-                        os.chmod(os.path.join(folder, name), stat.S_IWRITE)
-            shutil.rmtree(path, ignore_errors=True)
-            if not os.path.exists(path):
-                break
-            time.sleep(0.5)
-        else:
-            print(f"preflight: could not remove {path}; delete it by hand", file=sys.stderr)
+        remove_tree(path)
+
+
+@contextlib.contextmanager
+def no_survivors():
+    """Yields a function that takes a started process. On Windows whatever that process started is
+    ended with the block, or with this run. gate-runner.py's taskkill walks parent ids, and Git
+    Bash's children lose theirs: a hung one kept the checkout as its directory. Elsewhere
+    gate-runner.py signals the whole process group."""
+    if os.name != "nt":
+        yield lambda process: None
+        return
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    job = ctypes.c_void_p(kernel.CreateJobObjectW(None, None))
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION (class 9), all zero but LimitFlags: KILL_ON_JOB_CLOSE.
+    limits = (ctypes.c_uint32 * (36 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28))()
+    limits[4] = 0x2000
+    kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+
+    def take(process) -> None:
+        # pylint: disable-next=protected-access
+        if not kernel.AssignProcessToJobObject(job, ctypes.c_void_p(int(process._handle))):
+            print("preflight: a process that a suite leaves behind will not be stopped", file=sys.stderr)
+    try:
+        yield take
+    finally:
+        kernel.TerminateJobObject(job, 1)
+        kernel.CloseHandle(job)
 
 
 # ---- what to run -----------------------------------------------------------
@@ -238,6 +331,20 @@ def mapped_tests(root: str, path: str) -> set:
         return found
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise CannotRun(f".crew/verify.json cannot be read: {exc!r}") from exc
+
+
+def measured_seconds(root: str) -> dict:
+    """{script suite: the longest `seconds` of a `.crew/verify.json` rule that runs it}."""
+    found = {}
+    try:
+        with open(os.path.join(root, ".crew", "verify.json"), encoding="utf-8") as fh:
+            rules = json.load(fh)["rules"]
+        for rule in rules:
+            for suite in filter(None, map(SUITE_COMMAND.match, rule["run"])):
+                found[suite[1]] = max(found.get(suite[1], 0), rule.get("seconds") or 0)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise CannotRun(f".crew/verify.json cannot be read: {exc!r}") from exc
+    return found
 
 
 def named_tests(path: str, crew_tests: list) -> set:
@@ -411,12 +518,14 @@ def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
         table.append(pytest_step("pytest-components", chosen["dirs"], combined))
     table += [copied(name, phase="heavy", group=group) for name in chosen["steps"]]
     timeouts = {arg: step.timeout for step in gate.TABLE for arg in step.argv}
+    measured = measured_seconds(root)
     for path in chosen["suites"]:
         name = path.removeprefix("scripts/_test/").removesuffix(".py").replace("/", "-")
         shell = path.endswith(".sh")
         table.append({"name": f"suite-{name}", "phase": "heavy", "group": group,
                       "argv": ["bash" if shell else "{python}", path],
-                      "needs": ["bash"] if shell else [], "timeout": max(900, timeouts.get(path, 0))})
+                      "needs": ["bash"] if shell else [],
+                      "timeout": max(SUITE_SECONDS, timeouts.get(path, 0), MARGIN * measured.get(path, 0))})
     return [each for step in table for each in with_report(step)]
 
 
@@ -454,10 +563,16 @@ def run_table(root: str, table: list, out: str) -> list:
     source, log, gate_out = (os.path.join(out, name) for name in ("table.json", "gate-runner.log", "gate"))
     with open(source, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(table, indent=1))
-    with open(log, "wb") as fh:
-        done = subprocess.run([sys.executable, os.path.join(root, "scripts", "gate-runner.py"), "--root", root,
-                               "--table", source, "--out", gate_out], cwd=root, env=leg_env(), stdout=fh,
-                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, check=False)
+    argv = [sys.executable, os.path.join(root, "scripts", "gate-runner.py"), "--root", root,
+            "--table", source, "--out", gate_out]
+    with open(log, "wb") as fh, no_survivors() as take, subprocess.Popen(
+            argv, cwd=root, env=leg_env(), stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL) as done:
+        take(done)
+        try:
+            done.wait()
+        except BaseException:  # a stopped run: leaving the block would wait for the whole table
+            done.kill()
+            raise
     try:
         with open(os.path.join(gate_out, "status.json"), encoding="utf-8") as fh:
             got = {row["name"]: row for row in json.load(fh)["steps"]}
@@ -614,6 +729,55 @@ def account(root: str, out: str, steps: list, test_names: set) -> list:
     return reported
 
 
+# ---- a failed step on origin/main --------------------------------------------------
+
+def failed_tests(checker, path: str) -> set:
+    try:
+        return {test for test, result in checker.read_junit(path).items() if result[0] in ("error", "failure")}
+    except checker.Unreadable:
+        return set()
+
+
+def on_main_row(root: str, item: dict, failed: set, out: str) -> dict:
+    """The table row that repeats `item` in main's checkout, or None if main has no such test. Of a
+    pytest step only the files with a failure."""
+    argv = item["argv"]
+    if argv[1:3] != ["-m", "pytest"]:
+        return item if os.path.isfile(os.path.join(root, argv[1])) else None
+    parts = {part for test in failed for part in re.split(r"[.:]+", test.split("[")[0])}
+    keep = [arg for arg in argv if not (arg.endswith(".py") and "/" in arg) or (
+        os.path.basename(arg)[:-3] in parts and os.path.isfile(os.path.join(root, arg)))]
+    if not failed or not any(arg.endswith((".py", "/")) for arg in keep):
+        return None
+    return {**item, "argv": [f"--junitxml={junit_path(out, item['name'])}" if arg.startswith("--junitxml=") else arg
+                             for arg in keep]}
+
+
+def compare_with_main(job: dict, folder: str, table: list, steps: list, out: str) -> None:
+    """Run the failed test steps on main as well, in a checkout of its own in `folder`, and note on
+    each what main does. It says that the same test or suite fails there, not that it fails for the
+    same reason, so it never changes a state."""
+    bad = {step["name"]: step for step in steps if step["state"] == FAIL and "ran" in step}
+    if not bad:
+        return
+    root, main_out = os.path.join(folder, "main"), os.path.join(out, "main")
+    try:
+        build_main(job["source"], job["main"], root)
+        checker = load(root, "scripts/check-test-skips.py")
+        failed = {name: failed_tests(checker, junit_path(out, name)) for name in bad}
+        rows = [on_main_row(root, item, failed[item["name"]], main_out) for item in table if item["name"] in bad]
+        rows = [row for row in rows if row]
+        for done in run_table(root, rows, main_out) if rows else ():
+            name = done["name"]
+            both = sorted(failed[name] & failed_tests(checker, junit_path(main_out, name)))
+            if both:
+                bad[name]["on_main"] = f"main also fails here, {len(both)} of {len(failed[name])}: {', '.join(both)}"
+            elif done["state"] == FAIL and not failed[name]:
+                bad[name]["on_main"] = f"main also fails here ({done['reason']})"
+    except (CannotRun, OSError, subprocess.SubprocessError) as exc:
+        print(f"preflight: failures not run on origin/main: {exc}", file=sys.stderr)
+
+
 def known_skips(root: str, out: str, crew: dict) -> dict:
     """The Windows crew run's skips against the baseline, judged by check-test-skips.py."""
     if not crew.get("ran") and not crew.get("skipped"):
@@ -661,6 +825,10 @@ def run_leg(job: dict, out: str, plan: bool = False, build=build_table) -> dict:
                 crew = [step for step in steps if step["name"] == "pytest-crew"]
                 if os.name == "nt" and (crew or job["full"]):
                     leg["steps"].append(known_skips(root, out, crew[0] if crew else {}))
+                leg["state"] = leg_state(leg["steps"])
+                if leg["state"] == FAIL:  # main's tests can outlast the leg's time limit
+                    write_json(os.path.join(out, "leg.json"), leg)
+                compare_with_main(job, folder, table, steps, out)
     except (CannotRun, OSError, subprocess.SubprocessError) as exc:
         leg["steps"].append(step_result("setup", NOT_RUN, str(exc)))
         leg["reason"] = str(exc)
@@ -686,22 +854,46 @@ def find_wsl() -> tuple:
     return [found, "-e"], ""
 
 
+def recorded_failures(out: str) -> list:
+    """The steps that gate-runner.py recorded as failed in `out` before a leg ended without a result.
+    It writes a heavy step to heavy-part.json first."""
+    found = {}
+    for name in ("status.json", "heavy-part.json"):
+        try:
+            with open(os.path.join(out, "gate", name), encoding="utf-8") as fh:
+                rows = json.load(fh)["steps"]
+            for row in rows.values() if isinstance(rows, dict) else rows:
+                # A collection is no step of the report, and "no tests" is no failure.
+                if row["state"] == FAIL and row["reason"] != NO_TESTS and not row["name"].startswith("collect-"):
+                    found[row["name"]] = {**step_result(row["name"], FAIL, row["reason"]), "argv": row["argv"],
+                                          "seconds": row["seconds"], "log": f"gate/logs/{row['name']}.log"}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return list(found.values())
+
+
 def read_leg(argv: list, out: str, timeout: float) -> dict:
-    """Run a leg elsewhere and read the leg.json it must write in `out`."""
-    log = os.path.join(out, "leg.log")
+    """Run a leg elsewhere and read the leg.json it must write in `out`. Of a leg that was stopped
+    only its failures count: those it saved, else those gate-runner.py recorded."""
+    log, stopped = os.path.join(out, "leg.log"), ""
     try:
-        with open(log, "wb") as fh:
-            code = subprocess.run(argv, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                  timeout=timeout, check=False).returncode
-        if code != 0:
-            raise CannotRun(f"exit {code}: {' '.join(tail(log, 2))}")
+        try:
+            with open(log, "wb") as fh:
+                code = subprocess.run(argv, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                      timeout=timeout, check=False).returncode
+            stopped = f"exit {code}: {' '.join(tail(log, 2))}" if code != 0 else ""
+        except subprocess.TimeoutExpired as exc:
+            stopped = str(exc)
         with open(os.path.join(out, "leg.json"), encoding="utf-8") as fh:
             leg = json.load(fh)
         if leg["state"] != leg_state(leg["steps"]):
             raise CannotRun("its result does not match its steps")
-        return leg
-    except (CannotRun, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
-        return {"state": NOT_RUN, "reason": str(exc), "tree": None, "steps": []}
+        if stopped and leg["state"] != FAIL:
+            raise CannotRun(stopped)
+        return {**leg, "reason": f"stopped early: {stopped}"} if stopped else leg
+    except (CannotRun, OSError, ValueError, KeyError, TypeError) as exc:
+        steps = recorded_failures(out)
+        return {"state": FAIL if steps else NOT_RUN, "reason": stopped or str(exc), "tree": None, "steps": steps}
 
 
 def other_leg(name: str, job: dict, out: str) -> dict:
@@ -751,7 +943,7 @@ def report_leg(name: str, leg: dict, out: str) -> None:
     where = f" (python {leg['python']})" if leg.get("python") else ""
     print(f"{name}: {leg['state']}{where}{' - ' + leg['reason'] if leg['reason'] else ''}")
     for step in leg["steps"]:
-        notes = "; ".join(text for text in (step["reason"], step.get("tests")) if text)
+        notes = "; ".join(text for text in (step["reason"], step.get("tests"), step.get("on_main")) if text)
         print(f"  {step['state']:<10} {step['name']}  {step['seconds']:g}s{'  ' + notes if notes else ''}")
         if step["state"] == FAIL and step.get("log"):
             log = os.path.join(out, name, *step["log"].split("/"))
@@ -789,6 +981,7 @@ def run(args) -> int:
     started = time.monotonic()
     root, job, fetch, loose = make_job(args)
     host = host_platform()
+    remove_abandoned()
     print(f"preflight: {job['head'][:12]} merged with origin/main {job['main'][:12]}, stage {args.stage}")
     if fetch["state"] != PASS:
         print(f"fetch: {fetch['state']} - {fetch['reason']}")
@@ -859,6 +1052,7 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(errors="replace")
     if args.leg:
         signal.signal(signal.SIGTERM, stop)
+        remove_abandoned()
         write_json(os.path.join(args.leg_out, "leg.json"), run_leg(json.loads(args.leg), args.leg_out))
         return 0
     try:
