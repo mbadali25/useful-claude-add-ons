@@ -350,9 +350,9 @@ emitting: one atomic `O_CREAT|O_EXCL` file per generation
 (`plugin/crew/hooks/scripts/event_claim.py:29-38`), so both flavours racing
 for the same event have exactly one winner.
 Since T-0051 `notify.sh` is a thin wrapper (its `notify.ps1` twin was deleted in
-L-0727 slice 3, L-0867; on Windows the dispatcher runs the `.sh` under Git Bash). Since CLDDEV-335 it
+L-0727 slice 3, L-0867), and since CLDDEV-338 the dispatcher's fallback only. Since CLDDEV-335 it
 only finds the project and a python and runs `plugin/crew/hooks/scripts/crew_notify.py entry`, which
-takes the claim, calls `hook` or `send`, and owns the config layering (`resolve_config`, so a
+the dispatcher and `commands/promote.md` (`entry deploy`) start themselves; it takes the claim, calls `hook` or `send`, and owns the config layering (`resolve_config`, so a
 lane worktree reads the main checkout's config), the `notification_type`
 filter, the subject line, the dedupe and episode records under
 `<git-common-dir>/crew/notify/`, and the Telegram/Teams send. DERIVED:
@@ -878,12 +878,12 @@ byte-identically. `crew_migrate.py` is 1381 lines at bdde58724 (1329 before); th
 
 JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose in this section is as of the commit it names, not re-read at `bdde58724`; only its `name` plus line citations were re-resolved by symbol against the `bdde58724` tree, and a line cited with no name beside it was not.
 
-Owner decision, crew 1.0 lane F4 (`crew_auto_clear.py:364-367`), reversing the
+Owner decision, crew 1.0 lane F4 (`crew_auto_clear.py:398-407`), reversing the
 pre-1.0 file-based gate: **gated on the `.crew/` DIRECTORY existing, not on
 `.crew/config.json`.** `context.autoClear` is a machine-global switch read
 by `crew_config.py`, so it must work in any crew repo without that repo
 having its own config — and "crew repo" is read the same way everywhere
-(the PowerShell flavour, `auto-clear.ps1`, was deleted in L-0867): `os.path.isdir(".crew")` at `:367`, checked
+(the PowerShell flavour, `auto-clear.ps1`, was deleted in L-0867): `os.path.isdir(".crew")` at `:407`, checked
 **before** `note()` can create `.crew/.autoclear.log` as a side
 effect, so a fresh checkout with no `.crew/` at all stays completely silent
 and gets nothing created.
@@ -935,10 +935,11 @@ Read in full on `T-0016-build` after review round 1 and the merge of main ce2354
   descendant tty scan); for tmux every process from the owner up to the pane must be on the
   owner's tty or none (`:769`, review round 1). Headless becomes method
   `notify-headless`, its text from `headless_notice` (`:1156`), printed and claimed at
-  `plugin/crew/hooks/scripts/crew_auto_clear.py:337-345`.
+  `plugin/crew/hooks/scripts/crew_auto_clear.py:343-351`.
 - DERIVED: `auto-clear.ps1`, which carried these rules natively, was deleted in L-0727 slice 3
   (L-0867); the rules now live only in `plugin/crew/hooks/scripts/crew_autocycle.py` (`session_owner`,
-  `classify`, `prove_target` at `:885`) run through `auto-clear.sh`.
+  `classify`, `prove_target` at `:885`) run through `crew_auto_clear.py`, which by hand takes
+  `auto-clear.sh`'s options itself (`options`, CLDDEV-338).
 - DERIVED: every process fact goes through `_proc`, and `CREW_AUTOCLEAR_PROC_STUB`
   (`crew_autocycle.py:101`) replaces the whole table, read only while CREW_AUTOCLEAR_INHIBIT is set
   (`_stubs_allowed`, `:560`, as is the window stub); the suite's fixtures are
@@ -959,7 +960,7 @@ citations taken with `grep -n` there.
   (`plugin/crew/hooks/scripts/crew_config.py:3771`, `REPO_VETO_ONLY`).
 - DERIVED: `plan` runs `wrapup_check` (`crew_autocycle.py:459`) after `verify_handoff` and before
   `resolve_method` (`:1033`), so a refusal (reason prefixed `wrap-up: `, `:402`) never reaches the
-  binding or the sender's claim; `plugin/crew/hooks/scripts/crew_auto_clear.py:309-312` also prints it as a
+  binding or the sender's claim; `plugin/crew/hooks/scripts/crew_auto_clear.py:315-318` also prints it as a
   `systemMessage` (the `auto-clear.ps1` flavour that read `wrapUp` natively was deleted in L-0867).
 - DERIVED: context-watch sends `wrapup_message` (`crew_autocycle.py:510`) instead of the one
   stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:334-338`; the `autoWrapUp` switch
@@ -1241,7 +1242,7 @@ say nothing; `line_exempt` (`:950`) adds the setting. The cloud guard: `_classif
 finding); `evaluate` (`cloud_guard.py:3181`) asks `line_plan` (`:964`, the setting read for
 the line's `-C` targets, or off) and `finding_exempt` (`:983`); `_judge_one`
 (`cloud_guard.py:3113`) keeps a git scope off the terraform table. The promote gate:
-`_promote_gate.Gate.git_allowed` (`_promote_gate.py:451`, bash) and
+`_promote_gate.Gate.git_allowed` (`_promote_gate.py:452`, bash) and
 `_promote_dispatch._git_allowed` (`_promote_dispatch.py:289`, the `allow` record
 `promote-gate.ps1:713` exits 0 on) call `promote_exempt` (`crew_gitallow.py:1021`): the line
 is `line_exempt` and no declared deploy that is itself a git command is contained in it.
@@ -3566,7 +3567,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   sibling and `os.replace`; `_carried_conflicts` stops at the marker (`:1037`). Tests:
   `plugin/crew/tests/test_upgrade.py` (`test_force_keeps_earlier_upgrade_reports` and neighbours).
 - DERIVED: temp hygiene. The auto-clear sender's first command unlinks it
-  (`plugin/crew/hooks/scripts/crew_auto_clear.py:282`; the last-line `rm` at `:294` is the Git Bash
+  (`plugin/crew/hooks/scripts/crew_auto_clear.py:288`; the last-line `rm` at `:300` is the Git Bash
   fallback). `plugin/crew/hooks/scripts/_test/run-tests.sh:39-41` keeps every fixture on
   `_CREW_TEST_TMP` behind one EXIT trap. `plugin/crew/tests/conftest.py:229`
   (`_isolated_tmpdir`) gives every test its own `TMPDIR`/`TEMP`/`TMP` and `tempfile.tempdir`, and

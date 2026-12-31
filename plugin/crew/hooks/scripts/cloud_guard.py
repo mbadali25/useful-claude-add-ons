@@ -4327,9 +4327,10 @@ def _read_input():
     return data, command, ""
 
 
-# Set by each wrapper for the call it makes, never read from anywhere else:
-# `bash` from cloud-guard.sh, `powershell` from cloud-guard.ps1. Unset (the
-# module run directly) judges every call.
+# Set by whatever starts this for the call it makes, never read from anywhere
+# else: `bash` from the hook dispatcher (crew_hook.DIRECT) and cloud-guard.sh,
+# `powershell` from cloud-guard.ps1. Unset (the module run by hand) judges
+# every call.
 FLAVOUR_VAR = "CREW_CLOUD_GUARD_FLAVOUR"
 _PS1_TWIN = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "cloud-guard.ps1")

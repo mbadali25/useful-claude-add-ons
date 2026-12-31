@@ -90,7 +90,7 @@ class Selector(Block):
 
 
 def fold(text):
-    """promote-gate.sh's case fold for the map's keys."""
+    """The promote gate's case fold for the map's keys."""
     return "".join(c.upper() if len(c.upper()) == 1 else c for c in text)
 
 

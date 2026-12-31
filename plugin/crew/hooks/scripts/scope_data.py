@@ -902,6 +902,25 @@ def runs_only_tests(command):
     return True
 
 
+# A git date format of placeholders and punctuation alone: the `ci` in `%ci` is no `Copy-Item`. Not on a line that
+# names crew's folder or a patch: there the stray `ci` may be all that stops a write into that folder.
+_NO_DATE_MASK_RE = re.compile(r"\.claude|crew|\b(?:apply|patch|am)\b", re.I)
+# Linear: each word before the option starts at its own space and holds none, so there is one way to split them;
+# a match starts only where a `git` word starts and no later word is `git`, so no two starts read the same words.
+_DATE_FORMAT_RE = re.compile(
+    r"""((?<![\w./=-])git(?: -C [\w./:-]+)? (?:log|show)"""
+    r"""(?: (?!--(?:format|pretty)=|git(?![\w./=-]))[\w./=-]+)* --(?:format|pretty)=)"""
+    r"""'((?:%[A-Za-z]{1,2}|[ :|,._-])+)'""", re.ASCII)
+
+
+def without_date_formats(command):
+    """The Bash `command` with the date placeholders of a quoted git format made unlike a copy."""
+    if len(command) > TEXT_ONLY_LIMIT or not _COMMIT_DATE_RE.search(command) \
+            or _NO_DATE_MASK_RE.search(re.sub(r"[\"'\\]", "", command)):
+        return command
+    return _DATE_FORMAT_RE.sub(lambda hit: f"{hit[1]}'{_COMMIT_DATE_RE.sub(r'\1_', hit[2])}'", command)
+
+
 # The same operand beside a program that is not inert (`python`, `git worktree add`, `while read`), which may
 # write anything. The guard judges that program as before; only the one operand is set aside, as the word
 # that a real `git show` reads. So nothing may give the operand's text to another command (`$_`, a function,
@@ -2538,3 +2557,58 @@ def spelling_refusal(paths, base):
         if not all(map(_ordinary_spelling, (re.sub(r"\A[\s\ufeff]+", "", path), ntpath.join(base, path)))):
             return f"{path} {SPELLING_REFUSAL}"
     return None
+
+
+# -- text that is only written down, for the machine-config check's bare-key rule alone ---------
+# A note or a message that names the key changes nothing. Allow-lists only. This lifts one rule,
+# the one that refuses the key's bare spelling; every path rule still judges the command.
+_NOTE_SUFFIXES = (".md", ".txt", ".log", ".out")
+_NOTE_REDIRECT_RE = re.compile(
+    r"""(?P<quoted>'[^'\n]*'|"(?:[^"\\\n]|\\.)*")|(?<![0-9&<>\\])>>?[ \t]*(?P<to>[\w./-]+)(?=[ \t\n;&|]|$)""")
+# `git commit -F -` reading a here-document with a quoted delimiter that ends the command.
+_COMMIT_DOCUMENT_RE = re.compile(
+    r"[ \t]*(?:cd[ \t]+[\w./-]+[ \t]*&&[ \t]*)?git[ \t]+commit[ \t]+-F[ \t]*-[ \t]*<<[ \t]*"
+    r"'(?P<end>[A-Z]+)'[ \t]*\n(?P<body>.*?)\n(?P=end)[ \t\n]*", re.S)
+
+
+def _writes_note_stage(stage):
+    words = stage.words
+    if words[:1] == ["echo"] or words[:1] == ["cd"]:
+        return True
+    if words[:1] == ["printf"]:  # `-v` sets a variable, PATH included
+        return len(words) > 1 and not _unquoted(words[1]).startswith("-")
+    return _stage_reads(stage, _CONFIG_READERS)
+
+
+def only_writes_text(command, cwd):
+    """True when `command` only reads, prints, redirects into note files or hands git a literal
+    commit message. "Could not tell" is False."""
+    # Only a command that spells the key has a rule to lift, so no other command pays for this reading.
+    if not isinstance(command, str) or "verifytrust" not in command.lower() or len(command) > TEXT_ONLY_LIMIT \
+            or re.search(r"[\0\1\r]", command):
+        return False
+    document = _COMMIT_DOCUMENT_RE.fullmatch(command)
+    if document:  # the first delimiter line ends the document: nothing may follow it
+        return document["end"] not in document["body"].split("\n")
+    targets = []
+
+    def drop(hit):
+        if hit["quoted"]:
+            return hit[0]
+        targets.append(hit["to"])
+        return " "
+
+    pipelines = _plain_pipelines(_NOTE_REDIRECT_RE.sub(drop, command))
+    stages = [stage for pipeline in pipelines or () for stage in pipeline]
+    if not stages or not all(map(_writes_note_stage, stages)):
+        return False
+    moved = any(stage.words[:1] == ["cd"] for stage in stages)
+    for target in targets:
+        if target == "/dev/null":
+            continue
+        if moved and not os.path.isabs(target):
+            return False
+        real = os.path.realpath(os.path.join(cwd or os.getcwd(), target))
+        if not (target.endswith(_NOTE_SUFFIXES) and real.endswith(_NOTE_SUFFIXES)):
+            return False
+    return True

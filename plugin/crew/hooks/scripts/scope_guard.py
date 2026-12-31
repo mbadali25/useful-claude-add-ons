@@ -2842,7 +2842,7 @@ def _resolved_machine_config():
     return os.path.normcase(os.path.realpath(path)) if path else None
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True, note=False):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2852,7 +2852,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     # Removing backslashes on the second reading joins a Windows directory
     # to the filename. Still recognise a literal backup suffix there.
     lower = text.lower()
-    if "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
+    if not note and "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
         return True
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
@@ -2915,9 +2915,10 @@ def _machine_config_refusal(command, written, tool, cwd):
     """`_AUTO_REFUSAL` when a reading, also unquoted or joined, may change the machine config, or None."""
     if tool == "PowerShell" and scope_data.ps_only_reads(command) and _as_written(command, written):  # CLDDEV-370
         return None
-    # The joined reading loses the quotes around a literal commit message.
-    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    note = tool == "Bash" and scope_data.only_writes_text(written, cwd)  # lifts the bare-key rule
+    message =tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
+        command = scope_data.without_date_formats(command)
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and scope_data.variable_destination(command.replace("\\", "/"), _TRANSFER)
@@ -2928,10 +2929,10 @@ def _machine_config_refusal(command, written, tool, cwd):
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
         if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
+            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys, note=note) and not (
                     written and _config_read_only(written, tool)):
                 return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message, msys=msys) and not (
+        elif _machine_config_named(text, cwd, message, msys=msys, note=note) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
         if msys and not message and scope_data.git_bash_transfer(text, cwd, bool(variable_dest), globals()) and not (

@@ -39,7 +39,7 @@ or empty. Record the result in `.crew/config.json`:
 ```
 
 **You no longer have to remember to re-detect.** A `SessionStart` hook
-(`hooks/scripts/platform-sync.sh`, delegating to `crew_platform.py`)
+(`hooks/scripts/crew_platform.py`, with `platform-sync.sh` as the fallback)
 does it on every session start and repairs the block in place. The hook
 dispatcher runs `crew_platform.py` itself, without the `.sh` wrapper (on Windows,
 under Git Bash only; `CREW_HOOK_DIRECT=0` takes the wrapper route). `.crew/config.json`

@@ -48,9 +48,9 @@ MAX_DEPTH = 8
 # deeper text is could-not-tell, never a RecursionError.
 _PARSE_NEST_LIMIT = 40
 
-# Set by each wrapper for the call it makes: `bash` from env-guard.sh,
-# `powershell` from env-guard.ps1. Unset (the module run directly) judges
-# every call.
+# Set by whatever starts this for the call it makes: `bash` from the hook
+# dispatcher (crew_hook.DIRECT) and env-guard.sh, `powershell` from
+# env-guard.ps1. Unset (the module run by hand) judges every call.
 FLAVOUR_VAR = "CREW_ENV_GUARD_FLAVOUR"
 _PS1_TWIN = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "env-guard.ps1")

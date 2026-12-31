@@ -296,6 +296,14 @@ is a note. The `Stop` event still resolves Git Bash first on Windows, because `v
 could not be said (CLDDEV-338). Before, a run that failed or was killed after the marker lost that handoff request: the
 next run found the marker and did not ask. A kill in the instant between the marker and the exit can still lose it.
 
+## Amendment, 2026-12-31 (CLDDEV-338, P4): the guard tests start the modules
+
+The suites of the cloud, env, role-write and promote guards start each guard's Python file as `DIRECT` does
+(`crew_fixtures.guard_command`), not its `.sh`. A test stays on the `.sh` while it is about what the shell does:
+no python, a killed or slow shell, the framing of the gate's statuses, or a mutation row that breaks the `.sh`.
+Those go with the wrappers. A pass of a moved test no longer says anything about the `.sh` route
+(`CREW_HOOK_DIRECT=0`); `test_promote_gate_as_wrapper.py` still compares the two for the promote gate.
+
 ## Amendment, 2026-12-31 (CLDDEV-338): every row but the verify gate goes direct on every system
 
 The guards, `crew-context` and the completion audit start their Python file without the wrapper on Linux and macOS too.

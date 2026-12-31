@@ -177,8 +177,8 @@ explicitly, with a leading BOM stripped, rather than via `sys.stdin.read()`
 -- which decodes using `PYTHONIOENCODING` / the interpreter's default text
 encoding, a setting this hook does not control and a caller's environment
 can leave unset or wrong regardless of what bytes role-write-guard.ps1's
-own stdin fix correctly sent. `role-write-guard.sh`/`.ps1` both also set
-`PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` in the child environment as a
+own stdin fix correctly sent. The hook dispatcher (`crew_hook.DIRECT`) and
+`role-write-guard.sh`/`.ps1` also set `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` in the child environment as a
 second, independent layer -- belt and braces for the input path, and the
 actual fix for this script's own stdout/stderr writes of a non-ASCII path,
 which still depend on the interpreter's text-mode default the same way

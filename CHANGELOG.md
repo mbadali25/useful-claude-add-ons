@@ -46,7 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.289: re-bump only - main was merged after this number was set, so this ships as 2.0.290
+- crew 2.0.289: re-bump only - main reached 2.0.293 after this number was set, so it ships as 2.0.294 (CLDDEV-338)
+- crew 2.0.291: re-bump only - a test fix from review came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
+- crew 2.0.290: re-bump only - a test fix came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
@@ -88,6 +90,7 @@ read entries under any `## [` heading.
 - install-prerequisites.ps1 (no version): `l` and `h` now work in the install menu as Right and Left, as they already did in the `.sh` (CLDDEV-336).
 - Install links (no version): the one-line install commands in README.md and the mailbox guide now fetch the installers as merged in #1134 (CLDDEV-336).
 - Install links (no version): they now fetch the installers as merged in #1138, with the menu key fixes (CLDDEV-336).
+- Install links (no version): they now fetch the installers as merged in #1144, whose only installer change is a comment (CLDDEV-336).
 - scripts/check-marketplace.py (no version): the two installers' menus are now also compared on every label, every plugin source and every item that is off by default. A note, never a failure, says when the one-line install would fetch a different script from the one here (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also decides whether each ticked plugin is installed, updated or left alone. One known difference, in both scripts with Python: once an update has rewritten `installed_plugins.json`, the module sees the new commit and skips a redundant `claude plugin update`. Without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script decides itself as before (CLDDEV-336).
@@ -127,11 +130,31 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.290: the scope guard reads a git listing or a printed header beside a config read
+### Fixed - crew 2.0.297: the scope guard reads a git listing or a printed header beside a config read
 
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
 - Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
+- A quoted `%ci` or `%cI` in a `git log` or `git show` format made of placeholders and punctuation alone is a date, no longer read as the `ci` copy command, unless the line names crew's folder or a patch. The format is matched in one pass, so a long line cannot stall the guard.
+- crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it ships as 2.0.297
+
+- crew 2.0.289: re-bump only - released as 2.0.293 after main was merged
+
+### Changed - crew 2.0.294 - batch: CLDDEV-338
+
+#### Changed - crew: promote and the auto-clear dry run start Python without a shell script (CLDDEV-338)
+
+- **Summary.** `/crew:promote` sends its deploy message through `crew_notify.py` itself, and the auto-clear dry run is now `python3 .../crew_auto_clear.py --dry-run --force`, so neither needs the `.sh` file.
+- `crew_auto_clear.py` takes the options `auto-clear.sh` takes and gives the same answers; an unknown one is refused with exit 2. The hooks still call it as before.
+- `crew_notify.py entry <event>` reads the project from `CLAUDE_PROJECT_DIR`, so it works from any folder in the project.
+- The configuration reference names `crew_context_watch.py` and `_promote_gate.py` as the readers of their keys, not the `.sh` files.
+- `scripts/measure-crew-hooks.py` labels every row that starts its Python file directly, on every system. It labelled eight of the thirteen, and only on Windows.
+- The tests of the cloud, env, role-write and promote guards now start each guard's Python file as the hook dispatcher does. Tests of what the `.sh` files themselves do still run them. No test was removed.
+
+### Fixed - crew 2.0.293: the scope guard allows notes and commit messages that only name the auto-owner key
+
+- A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
+- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.293 because 2.0.288 shipped from main and open PRs hold 2.0.290 to 2.0.292.
 
 ### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
 

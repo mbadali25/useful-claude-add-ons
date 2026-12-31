@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""promote-gate's pre-deploy verdict (checks 1-3 of promote-gate.sh's header): the
+"""promote-gate's pre-deploy verdict (checks 1-3): the
 upstream PASS rows, the rollback runbook and the human approval marker, for every
 matched environment.
 

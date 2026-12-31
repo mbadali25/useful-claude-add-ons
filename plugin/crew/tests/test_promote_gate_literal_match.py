@@ -86,7 +86,7 @@ needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
 needs_pwsh = pytest.mark.skipif(_PWSH is None,
                                 reason="no PowerShell 7 on this machine")
 # Every .ps1 case is `slow` (see the module docstring); the .sh runs by default.
-_MARKS = {"sh": [needs_bash], "ps1": [needs_pwsh, pytest.mark.slow],
+_MARKS = {"sh": [], "ps1": [needs_pwsh, pytest.mark.slow],
           "powershell": [pytest.mark.slow]}
 
 # The repro from the ticket, verbatim.
@@ -164,13 +164,13 @@ def run_gate(flavour, repo, command, path_prefix=None):
     """One flavour, as Claude Code runs it: payload on stdin, project dir in
     the environment. `command` is sent as given, so a non-string reaches the
     gate as JSON would carry it. `path_prefix` goes in front of PATH."""
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(repo.root)}
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.root))
     if path_prefix:
         env["PATH"] = str(path_prefix) + os.pathsep + env["PATH"]
-    if flavour == "sh":
-        argv = [_BASH, _SH.as_posix()]
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, env = crew_fixtures.bash_gate(flavour, _SH.parent, env, path=env["PATH"] if path_prefix else None)
     elif flavour == "powershell":
         env["OS"] = "Windows_NT"
         argv = crew_fixtures.python_gate_argv(_PS1.parent, path=env["PATH"] if path_prefix else None)
@@ -500,7 +500,7 @@ def test_a_union_survives_python_writing_crlf(command, tmp_path):
     malformed map on Windows. The .sh now strips CRs from the names."""
     repo = Repo(tmp_path / "r", {"qa": _env(command), "prod": _env(command + " --x")})
     # The command contains both deploys (L-0689: containment one way).
-    code, err = run_gate("sh", repo, command + " --x", path_prefix=_crlf_python(tmp_path))
+    code, err = run_gate("wrapper", repo, command + " --x", path_prefix=_crlf_python(tmp_path))
     assert code == 0, err
     assert repo.in_flight() == f"qa,prod {repo.sha}"
 
@@ -665,7 +665,7 @@ def _agreement_params():
         # map0 runs by default, so it is `wallclock` (CLDDEV-255): the .ps1
         # gate's 16s deadline counts from process start and PowerShell
         # start-up under CI's `-n 16` spends it (BLOCKED where .sh chooses).
-        marks = ([needs_bash, needs_pwsh]
+        marks = ([needs_pwsh]
                  + ([pytest.mark.slow] if i else [pytest.mark.wallclock]))
         out.append(pytest.param(i, marks=marks, id=f"map{i}"))
     return out
@@ -681,12 +681,12 @@ def test_both_flavours_pick_the_same_environment(index, tmp_path):
     for command in commands:
         sh = _chosen("sh", repo, command)
         ps1 = _chosen("ps1", repo, command)
-        assert sh == ps1, (f"{command!r}: promote-gate.sh chose {sh}, "
+        assert sh == ps1, (f"{command!r}: the Bash gate chose {sh}, "
                            f"promote-gate.ps1 chose {ps1}")
 
 
 @pytest.mark.parametrize("index", [
-    pytest.param(i, marks=[needs_bash] + ([pytest.mark.slow] if i else []), id=f"map{i}")
+    pytest.param(i, marks=[pytest.mark.slow] if i else [], id=f"map{i}")
     for i in range(len(_AGREEMENT))])
 def test_the_python_route_picks_the_same_environment(index, tmp_path):
     """The successor of the case above: the .sh gate and the Python route."""
@@ -696,4 +696,4 @@ def test_the_python_route_picks_the_same_environment(index, tmp_path):
     for command in commands:
         sh = _chosen("sh", repo, command)
         python = _chosen("powershell", repo, command)
-        assert sh == python, f"{command!r}: promote-gate.sh chose {sh}, the Python route {python}"
+        assert sh == python, f"{command!r}: the Bash gate chose {sh}, the Python route {python}"

@@ -2,7 +2,8 @@
 
 The wrapper decides a few things before it starts python: an unusable project folder, a map that is not
 a regular file, no map in the checkout or at HEAD, and the framing round the gate's own exit statuses.
-The mode answers those in python. Nothing calls it yet; it is what replaces the wrapper for a Bash call.
+The mode answers those in python. The dispatcher uses it where the map is not a regular file, and the
+promote suites use it for every Bash call; it is what replaces the wrapper.
 
 Each case runs both routes against the same fixture: the text below is the wrapper's, recorded, and the
 mode must give the same exit code and the same stderr.
