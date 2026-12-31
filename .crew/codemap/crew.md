@@ -276,7 +276,7 @@ up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it th
 it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
 outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
 (the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
-DERIVED (CLDDEV-417, crew 2.0.289, read in the files named): crew starts its Python files the same way everywhere. `OWN_FLAGS` (`-E -s -X utf8`) in
+DERIVED (CLDDEV-417, crew 2.0.291, read in the files named): crew starts its Python files the same way everywhere. `OWN_FLAGS` (`-E -s -X utf8`) in
 `plugin/crew/hooks/scripts/crew_hook.py` is the default of `Direct.flags`; `crew-hook.sh`, `crew-hook.ps1`, `_windows_command` in `crew_instructions.py`,
 `scope-guard.sh`, `approval-hook.sh`, `completion-audit.sh`, the children of `scope_guard.py` and `scope_built.py` and the record calls of `verify-gate.sh`
 pass the same. `python_env` drops the caller's `PYTHON*` names for every row but `CALLERS_PYTHON` (`verify-gate.sh`), and `-B` stands in for a set
