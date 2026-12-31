@@ -893,8 +893,9 @@ SCOPE_MUTATIONS = (
      "  /*|[A-Za-z]:/*) DIR=\"$(cd \"$(dirname \"${BASH_SOURCE[0]}\")\" && pwd)\" ;;\n",
      _SS + "test_the_bash_wrapper_starts_no_helper_programs[write-in-touch]"),
     ("the bash wrapper reads the payload itself again", GUARD_SH,
-     'PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" "$DIR/scope_guard.py"\n',
-     'INPUT=$(cat)\nprintf \'%s\' "$INPUT" | PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" "$DIR/scope_guard.py"\n',
+     'PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/scope_guard.py"\n',
+     'INPUT=$(cat)\nprintf \'%s\' "$INPUT" | PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY"'
+     ' -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/scope_guard.py"\n',
      _SS + "test_the_bash_wrapper_starts_no_helper_programs[bash-echo]"),
     # The fail-closed read-only exemption (`_read_only`, `_simple_commands`).
     ("the read-only exemption is never judged: every command is exempt", GUARD,

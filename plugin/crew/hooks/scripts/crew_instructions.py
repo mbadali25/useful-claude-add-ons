@@ -451,8 +451,9 @@ def _ps_quote(text):
 
 
 def _windows_command(python, script, event):
-    """What Codex runs on Windows, through PowerShell: this Python on the dispatcher, no launcher between."""
-    return f"& {_ps_quote(python)} {_ps_quote(script)} {event} --harness codex"
+    """What Codex runs on Windows, through PowerShell: this Python on the dispatcher, no launcher between, so it
+    carries the launcher's flags itself. No `-B`: the text is fixed when it is generated."""
+    return f"& {_ps_quote(python)} {' '.join(crew_hook.OWN_FLAGS)} {_ps_quote(script)} {event} --harness codex"
 
 
 def _placeholder(python):

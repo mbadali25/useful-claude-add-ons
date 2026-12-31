@@ -132,13 +132,16 @@ def env_for(root, **extra):
     return env
 
 
+MODULE_PYTHON = sys.executable   # the `module` flavour; a suite that needs CREW_TEST_START_FILE sets the seam python
+
+
 def run_hook(flavour, stem, payload, root):
     """Run one hook flavour. `stem` is `scope_guard` or `completion_audit`.
     Returns (code, stdout, stderr) as text."""
     data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
     dashed = stem.replace("_", "-")
     if flavour == "module":
-        cmd = [sys.executable, os.path.join(SCRIPTS, stem + ".py")]
+        cmd = [MODULE_PYTHON, os.path.join(SCRIPTS, stem + ".py")]
         env = env_for(root)
     elif flavour == "sh":
         cmd = [crew_fixtures.resolve_bash() or "bash", os.path.join(SCRIPTS, dashed + ".sh")]

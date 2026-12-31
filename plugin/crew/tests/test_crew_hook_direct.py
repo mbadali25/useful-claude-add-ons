@@ -70,7 +70,7 @@ class Spy:
         return [c for c in self.calls if c not in self.wrappers()]
 
     def modules(self):
-        return sorted(os.path.basename(c["argv"][1]) for c in self.direct())
+        return sorted(h.script_of(c["argv"]) for c in self.direct())
 
 
 def _dispatch(tmp_path, payload, event="PreToolUse", armed=True, windows=True, bash=FAKE_BASH, env_extra=None,
@@ -107,7 +107,7 @@ def test_the_direct_children_get_the_environment_and_stdin_their_wrappers_gave(m
 
     _, _, _, _, project = _dispatch(tmp_path, BASH_TOOL)
 
-    by = {os.path.basename(c["argv"][1]): c for c in spy.calls}
+    by = {h.script_of(c["argv"]): c for c in spy.calls}
     assert by["cloud_guard.py"]["env"]["CREW_CLOUD_GUARD_FLAVOUR"] == "bash"
     assert by["env_guard.py"]["env"]["CREW_ENV_GUARD_FLAVOUR"] == "bash"
     for name in ("cloud_guard.py", "env_guard.py", "scope_guard.py"):
@@ -144,7 +144,7 @@ def test_the_context_events_on_windows_spawn_no_sh(event, tool, monkeypatch, tmp
 
     assert code == 0 and spy.wrappers() == [] and asked == []
     assert spy.modules() == ["crew_context.py"]
-    assert spy.direct()[0]["argv"][2:] == ["--flavour", "sh"]
+    assert spy.direct()[0]["argv"][-2:] == ["--flavour", "sh"]
 
 
 def test_a_plain_prompt_on_windows_starts_only_the_context_hook(monkeypatch, tmp_path):
@@ -174,7 +174,7 @@ def test_the_rows_with_no_direct_route_still_resolve_git_bash_up_front(monkeypat
     code, _, _, asked, _ = _dispatch(tmp_path, payload, event="Stop")
 
     assert code == 0 and asked == [True]
-    ran = sorted(os.path.basename(c["argv"][1]) for c in spy.wrappers())
+    ran = sorted(h.script_of(c["argv"]) for c in spy.wrappers())
     assert ran == ["verify-gate.sh"]
     assert all(c["argv"][0] == FAKE_BASH for c in spy.wrappers())
 
@@ -194,7 +194,7 @@ def _bad_direct(module, code, noise=b"STALE-DIRECT-OUTPUT"):
     def decide(argv):
         if argv[0] == FAKE_BASH:
             return _result(0)
-        return _result(code, out=noise, err=noise) if os.path.basename(argv[1]) == module else _result(0)
+        return _result(code, out=noise, err=noise) if h.script_of(argv) == module else _result(0)
     return decide
 
 
@@ -212,7 +212,7 @@ def test_a_direct_exit_the_wrapper_would_not_pass_through_runs_the_wrapper(
     got, out, err, asked, _ = _dispatch(tmp_path, BASH_TOOL)
 
     assert got == 0 and asked == [True]
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == [wrapper]
+    assert [h.script_of(c["argv"]) for c in spy.wrappers()] == [wrapper]
     assert spy.wrappers()[0]["argv"][0] == FAKE_BASH
     assert "STALE-DIRECT-OUTPUT" not in out + err  # only the wrapper's answer is used
 
@@ -230,7 +230,7 @@ def test_exit_2_from_scope_and_promote_gate_is_a_decision_and_the_wrapper_is_not
 
 def test_a_failed_launch_runs_the_wrapper(monkeypatch, tmp_path):
     def decide(argv):
-        if argv[0] == sys.executable and os.path.basename(argv[1]) == "cloud_guard.py":
+        if argv[0] == sys.executable and h.script_of(argv) == "cloud_guard.py":
             return _result(error="could not start python: [WinError 5]")
         return _result(0)
 
@@ -239,12 +239,12 @@ def test_a_failed_launch_runs_the_wrapper(monkeypatch, tmp_path):
     got, _, _, _, _ = _dispatch(tmp_path, BASH_TOOL)
 
     assert got == 0
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == ["cloud-guard.sh"]
+    assert [h.script_of(c["argv"]) for c in spy.wrappers()] == ["cloud-guard.sh"]
 
 
 def test_a_direct_guard_that_times_out_is_not_rerun_through_the_wrapper(monkeypatch, tmp_path):
     def decide(argv):
-        if argv[0] == sys.executable and os.path.basename(argv[1]) == "scope_guard.py":
+        if argv[0] == sys.executable and h.script_of(argv) == "scope_guard.py":
             return _result(timed_out=True)
         return _result(0)
 
@@ -267,7 +267,7 @@ def test_a_missing_python_file_runs_the_wrapper(monkeypatch, tmp_path):
     got, _, _, _, _ = _dispatch(tmp_path, BASH_TOOL, scripts=str(scripts))
 
     assert got == 0
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == ["cloud-guard.sh"]
+    assert [h.script_of(c["argv"]) for c in spy.wrappers()] == ["cloud-guard.sh"]
     assert "cloud_guard.py" not in spy.modules()
 
 
@@ -354,7 +354,8 @@ def test_the_direct_plan_states_the_power_shell_language_and_sends_the_payload_a
 
     command, child, cwd, stdin, accept, last_word = _plan(["promote-gate.sh"], raw, env)
 
-    assert command == [sys.executable, os.path.join(SCRIPTS, "_promote_gate.py"), "--language", "powershell"]
+    assert command == [sys.executable, *crew_hook.OWN_FLAGS, os.path.join(SCRIPTS, "_promote_gate.py"),
+                       "--language", "powershell"]
     assert cwd == project and stdin == raw and accept == (0, 2) and last_word is False
     assert child["CREW_HEAD_MAP"] == "" and child["CREW_MAP_DIRTY"] == ""
     assert child["CREW_GATE_START"] != "1" and child["PYTHONIOENCODING"] == "utf-8"
@@ -363,7 +364,7 @@ def test_the_direct_plan_states_the_power_shell_language_and_sends_the_payload_a
 def test_the_direct_plan_for_a_bash_call_states_no_language(tmp_path):
     command = _plan(["promote-gate.sh"], BASH_TOOL, {"CLAUDE_PROJECT_DIR": _project(tmp_path)})[0]
 
-    assert command == [sys.executable, os.path.join(SCRIPTS, "_promote_gate.py")]
+    assert command == [sys.executable, *crew_hook.OWN_FLAGS, os.path.join(SCRIPTS, "_promote_gate.py")]
 
 
 @pytest.mark.parametrize("code", [1, 11, 22, 127])  # 124: test_crew_hook_direct_table.py
@@ -373,13 +374,13 @@ def test_a_direct_power_shell_exit_that_is_no_decision_runs_the_wrapper(code, mo
     got, out, err, _, _ = _dispatch(tmp_path, _power("x"))
 
     assert got == 0
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == ["promote-gate.sh"]
+    assert [h.script_of(c["argv"]) for c in spy.wrappers()] == ["promote-gate.sh"]
     assert "STALE-DIRECT-OUTPUT" not in out + err
 
 
 def test_a_direct_power_shell_gate_that_times_out_blocks_and_is_not_rerun(monkeypatch, tmp_path):
     def decide(argv):
-        if argv[0] == sys.executable and os.path.basename(argv[1]) == "_promote_gate.py":
+        if argv[0] == sys.executable and h.script_of(argv) == "_promote_gate.py":
             return _result(timed_out=True)
         return _result(0)
 
@@ -437,7 +438,7 @@ def test_off_windows_a_power_shell_call_is_read_as_power_shell_only(command, exp
 
     def only_the_gate(argv, raw, timeout, env, cwd=None):
         started.append([os.path.basename(str(a)) for a in argv])
-        if argv[0] == sys.executable and os.path.basename(argv[1]) == "_promote_gate.py":
+        if argv[0] == sys.executable and h.script_of(argv) == "_promote_gate.py":
             return real(argv, raw, timeout, env, cwd=cwd)
         return _result()
 
@@ -461,7 +462,8 @@ def test_off_windows_crew_hook_direct_zero_keeps_the_power_shell_gate_on_the_wra
 
 def _is_the_wrappers_own_mode(plan):
     """`--as-wrapper` is started where the dispatcher is: it enters CLAUDE_PROJECT_DIR itself."""
-    return (plan.command[1:] == [os.path.join(SCRIPTS, "_promote_gate.py"), "--as-wrapper"] and plan.cwd is None
+    return (plan.command[1:] == [*crew_hook.OWN_FLAGS, os.path.join(SCRIPTS, "_promote_gate.py"), "--as-wrapper"]
+            and plan.cwd is None
             and plan.stdin == BASH_TOOL and plan.last_word is True)
 
 
@@ -472,7 +474,7 @@ def test_promote_gate_judges_a_map_that_is_not_a_regular_file_itself(tmp_path):
 
     assert _is_the_wrappers_own_mode(_plan(["promote-gate.sh"], BASH_TOOL, env))
     power = _plan(["promote-gate.sh"], _power("x"), env)
-    assert power.command[2:] == ["--language", "powershell"] and power.cwd == str(project)
+    assert power.command[-2:] == ["--language", "powershell"] and power.cwd == str(project)
 
 
 def test_promote_gate_with_no_map_anywhere_is_the_wrappers_own_exit_0(tmp_path):
@@ -494,7 +496,7 @@ def test_promote_gate_judges_a_map_committed_but_deleted_itself(tmp_path):
     env = {"CLAUDE_PROJECT_DIR": project}
     assert _is_the_wrappers_own_mode(_plan(["promote-gate.sh"], BASH_TOOL, env))
     power = _plan(["promote-gate.sh"], _power("x"), env)
-    assert power.command[2:] == ["--language", "powershell"] and power.cwd == project and power.last_word is False
+    assert power.command[-2:] == ["--language", "powershell"] and power.cwd == project and power.last_word is False
 
 
 def test_an_unusable_project_dir_is_the_gates_own_for_bash_and_the_wrappers_for_power_shell(tmp_path):

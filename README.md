@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.297**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
-- **crew 2.0.294**: Promote and the auto-clear dry run start Python without a shell script.
+- **crew 2.0.298**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
+- **crew 2.0.297**: Crew starts its Python files the same way everywhere. Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

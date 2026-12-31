@@ -46,6 +46,12 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.292: re-bump only - test fixes came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.289: re-bump only - main reached 2.0.293 after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.291: re-bump only - a test fix from review came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.290: re-bump only - a test fix came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
@@ -130,13 +136,22 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.297: the scope guard reads a git listing or a printed header beside a config read
+### Fixed - crew 2.0.298: the scope guard reads a git listing or a printed header beside a config read
 
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
 - Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
 - A quoted `%ci` or `%cI` in a `git log` or `git show` format made of placeholders and punctuation alone is a date, no longer read as the `ci` copy command, unless the line names crew's folder or a patch. The format is matched in one pass, so a long line cannot stall the guard.
-- crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it ships as 2.0.297
+- crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it was set to 2.0.297
+- crew 2.0.297: re-bump only - #1148 landed as 2.0.297, so this ships as 2.0.298
+
+### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
+
+- **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
+- **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.
+- **`PYTHONHOME`.** A Python that works only with it set is no longer used. `PYTHONDONTWRITEBYTECODE` still works.
+- **Codex on Windows.** Run `crew_instructions.py codex` again (`codex --check` calls the older file stale), trust the hooks again in Codex, and confirm that one ran.
+- No config key.
 
 - crew 2.0.289: re-bump only - released as 2.0.293 after main was merged
 

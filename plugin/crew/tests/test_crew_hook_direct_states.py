@@ -628,6 +628,7 @@ def test_a_python_that_is_new_enough_goes_on(version, monkeypatch):
 # A python3 that says it is 3.7: nothing for the launcher's own probe, and the real dispatcher with that version.
 STAND_IN = """#!/bin/sh
 printf 'x' >> "{log}"
+if [ "$1" = -E ]; then shift 4; [ "$1" != -B ] || shift; fi  # the launcher's own flags
 case "$1" in -*) exit 0 ;; esac
 exec "{python}" -c 'import os, runpy, sys
 sys.version_info = (3, 7, 9, "final", 0)

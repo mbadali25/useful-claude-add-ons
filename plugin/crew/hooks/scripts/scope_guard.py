@@ -3326,9 +3326,9 @@ def _long_command(data):
 
 
 def _judge_in_child(data, seconds=_JUDGE_SECONDS):
-    """`decide(data)` in a child, its output relayed; refused when it is still deciding at
-    `seconds`, cannot start, or exits other than 0 or 2."""
-    argv, tool = [sys.executable, os.path.abspath(__file__), _JUDGE_FLAG], data.get("tool_name")
+    """`decide(data)` in a child, its output relayed; refused when not done at `seconds`, not started, or not 0 or 2."""
+    argv, tool = [sys.executable, "-E", "-s", "-X", "utf8", *(["-B"] if sys.dont_write_bytecode else []),
+                  os.path.abspath(__file__), _JUDGE_FLAG], data.get("tool_name")  # flags are not inherited
     try:
         child = subprocess.run(argv, input=json.dumps(data).encode("utf-8"), capture_output=True,
                                timeout=seconds, check=False)

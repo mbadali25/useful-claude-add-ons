@@ -63,10 +63,10 @@ def _armed_repo(tmp_path):
     return root
 
 
-def _env(root, tmp_path):
+def _env(root, tmp_path, python=sys.executable):
     env = crew_fixtures.isolated_home_env(tmp_path / "home")
     env["CLAUDE_PROJECT_DIR"] = str(root)
-    env["CREW_PYTHON"] = sys.executable
+    env["CREW_PYTHON"] = python
     return env
 
 
@@ -91,16 +91,15 @@ def _python_runs(programs):
     return [p for p in programs if re.match(r"^(python[0-9.]*|py)(\.exe)?$", p, re.I)]
 
 
-def _spawned(tmp_path, root, case, argv, extra_env=None):
+def _spawned(tmp_path, root, case, argv, python, extra_env=None):
     """Run a guard with every subprocess the python start is logged; returns
     (completed process, the logged argvs)."""
-    site = tmp_path / "site"
-    site.mkdir(exist_ok=True)
-    (site / "sitecustomize.py").write_text(_SITE, encoding="utf-8")
+    start = tmp_path / "start.py"
+    start.write_text(_SITE, encoding="utf-8")
     log = tmp_path / f"spawn-{case}.log"
-    env = _env(root, tmp_path)
+    env = _env(root, tmp_path, python)
     env["SPAWN_LOG"] = str(log)
-    env["PYTHONPATH"] = str(site)
+    env["CREW_TEST_START_FILE"] = str(start)
     env.update(extra_env or {})
     payload = dict(_payload(root, case), hook_event_name="PreToolUse", cwd=str(root),
                    session_id="s")
@@ -116,10 +115,10 @@ def _git_spawns(spawned):
 
 
 @pytest.mark.parametrize("case", [_WRITE, _BASH_CMD])
-def test_the_allow_path_asks_git_once(tmp_path, case):
+def test_the_allow_path_asks_git_once(tmp_path, case, seam_python):
     root = _armed_repo(tmp_path)
     proc, spawned = _spawned(tmp_path, root, case,
-                             [sys.executable, str(_SCRIPTS / "scope_guard.py")])
+                             [seam_python, str(_SCRIPTS / "scope_guard.py")], seam_python)
 
     assert proc.returncode == 0, proc.stderr
     git = _git_spawns(spawned)
@@ -130,10 +129,10 @@ def test_the_allow_path_asks_git_once(tmp_path, case):
 
 @needs_bash
 @pytest.mark.parametrize("case", [_WRITE, _BASH_CMD])
-def test_the_bash_wrapper_starts_no_helper_programs(tmp_path, case):
+def test_the_bash_wrapper_starts_no_helper_programs(tmp_path, case, seam_python):
     root = _armed_repo(tmp_path)
     path = str(_SCRIPTS / "scope-guard.sh").replace("\\", "/")  # as crew_hook._argv_for does
-    proc, spawned = _spawned(tmp_path, root, case, [_BASH, "-x", path], {"PS4": "+ "})
+    proc, spawned = _spawned(tmp_path, root, case, [_BASH, "-x", path], seam_python, {"PS4": "+ "})
     programs = _programs(proc.stderr)
 
     assert proc.returncode == 0, proc.stderr[-4000:]

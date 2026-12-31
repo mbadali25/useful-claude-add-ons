@@ -54,20 +54,22 @@ import context  # noqa: F401  pylint: disable=unused-import
 import scope_built
 import scope_guard
 from complexity import cpu_units
+import scope_fixtures
 from scope_fixtures import FLAVOUR_MATRIX, SCRIPTS, make_repo, run_hook
 
 _SHIPPED_SECONDS = scope_built.SCRIPT_SECONDS   # as imported, before conftest raises it for each test
 
 
 @pytest.fixture(autouse=True)
-def _hooks_time_out_of_reach(tmp_path_factory, monkeypatch):
+def _hooks_time_out_of_reach(tmp_path_factory, monkeypatch, seam_python):
     """The limit on reading scripts, raised in the hooks these tests start as conftest does in this process:
     on a busy machine an allowed script was refused, and a refusal could be for the time alone."""
-    site = tmp_path_factory.mktemp("site")
-    (site / "sitecustomize.py").write_text(
+    start = tmp_path_factory.mktemp("start") / "start.py"
+    start.write_text(
         f"import sys\nsys.path.insert(0, {SCRIPTS!r})\nimport scope_built\nscope_built.SCRIPT_SECONDS = 600.0\n",
         encoding="utf-8")
-    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(site), os.environ.get("PYTHONPATH")])))
+    monkeypatch.setenv("CREW_TEST_START_FILE", str(start))
+    monkeypatch.setattr(scope_fixtures, "MODULE_PYTHON", seam_python)
 
 
 @pytest.fixture(name="repo")
