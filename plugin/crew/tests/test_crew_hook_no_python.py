@@ -31,8 +31,8 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="no bash - crew-hook.sh was
 
 ROOTLESS = not h.WINDOWS and os.geteuid() != 0
 NEEDED = ("awk bash basename cat chmod cksum cmp comm cp cut date dirname env expr find git grep head id ln ls mkdir "
-          "mktemp mv od paste printf ps readlink realpath rm rmdir sed seq sh sleep sort stat tail tee timeout touch tr "
-          "uname uniq wc xargs").split()
+          "mktemp mv od paste printf ps readlink realpath rm rmdir sed seq sh sleep sort stat tail tee timeout touch "
+          "tr uname uniq wc xargs").split()
 DEADLINE = {"hang-git": 5, "hang-grep": 5}
 LIMIT = 8388608
 
@@ -95,6 +95,8 @@ _case("A4-read", "PreToolUse", _pre("Read", file_path="a"), "own", 0, 2)
 _case("A5-empty", "PreToolUse", "", "own", 2, 2)
 _case("A5-cut-off", "PreToolUse", LS[:-1], "own", 2, 2)
 _case("A5-nul", "PreToolUse", LS + "\0", "own", 2, 2)
+# an install command with something behind it is not that command
+_case("A5-install-nul", "PreToolUse", INSTALL + "\0" + LS, "own", 2, 2)
 _case("A5-tool-twice", "PreToolUse", '{"tool_name": "Read", ' + LS[1:], "own", 2, 2)
 _case("A5-tool-escaped", "PreToolUse", LS.replace("tool_name", "tool\\u005fname"), "own", 2, 2)
 _case("A5-no-tool", "PreToolUse", "{}", "own", 2, 2)
@@ -342,7 +344,7 @@ def build(state, base):
     elif state == "missing-tree":
         _drop_object(root, _git(root, "rev-parse", "HEAD^{tree}"))
     elif state == "badgit":
-        shutil.rmtree(os.path.join(root, ".git"), onerror=_force)
+        _remove_tree(os.path.join(root, ".git"))
         os.makedirs(os.path.join(root, ".git"))
     elif state == "unsearchable":
         os.chmod(root, 0o600)
@@ -355,9 +357,12 @@ def build(state, base):
     return cwd, env
 
 
-def _force(function, path, _info):
-    os.chmod(path, 0o666)
-    function(path)
+def _remove_tree(root):
+    """git writes its objects read-only, and Windows does not remove such a file."""
+    for folder, _, files in os.walk(root):
+        for name in files:
+            os.chmod(os.path.join(folder, name), 0o666)
+    shutil.rmtree(root)
 
 
 def _stub(folder, name, body):
@@ -403,6 +408,7 @@ def launch(event, data, cwd, env, path, tmpdir, *, codex=False, never_closes=Fal
     argv += ["--harness", "codex"] if codex else []
     data = data.encode("utf-8") if isinstance(data, str) else data
     started = time.monotonic()
+    code, out, err = None, b"", b""
     if not never_closes:
         done = subprocess.run(argv, input=data, capture_output=True, env=full, cwd=cwd, timeout=120, check=False)
         code, out, err = done.returncode, done.stdout, done.stderr
