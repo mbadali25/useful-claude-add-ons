@@ -5,12 +5,12 @@
 
 | Item | Value |
 |---|---|
-| Commit | `69de978c` |
-| Generated | 2026-10-04 |
-| Verify map | ok (52 rule(s)) |
-| Environments | none declared |
-| CI files | `.github/workflows/instruction-budgets.yml`, `.github/workflows/marketplace.yml`, `.github/workflows/mcp-servers.yml`, `.github/workflows/plugin-evals.yml`, `.github/workflows/publish-mcp-servers.yml`, `.github/workflows/pylint.yml`, `.github/workflows/pytest-crew.yml`, `.github/workflows/runner-autostart.yml`, `.github/workflows/shell-suites.yml`, `.github/workflows/verify-gate.yml` |
-| Audit | 2 GAP, 0 UNKNOWN, 12 PASS, 6 N/A |
+| Commit | `c86e1e71` |
+| Generated | 2026-12-31 |
+| Verify map | ok (132 rule(s)) |
+| Environments | production |
+| CI files | `.github/workflows/crew-hooks-macos.yml`, `.github/workflows/diagrams.yml`, `.github/workflows/instruction-budgets.yml`, `.github/workflows/marketplace.yml`, `.github/workflows/mcp-servers.yml`, `.github/workflows/plugin-evals.yml`, `.github/workflows/pr-tests.yml`, `.github/workflows/publish-guides.yml`, `.github/workflows/publish-mcp-servers.yml`, `.github/workflows/pylint.yml`, `.github/workflows/pytest-crew.yml`, `.github/workflows/runner-autostart.yml`, `.github/workflows/rust-hook.yml`, `.github/workflows/shell-suites.yml`, `.github/workflows/vault-hooks.yml`, `.github/workflows/verify-gate.yml` |
+| Audit | 5 GAP, 0 UNKNOWN, 13 PASS, 2 N/A |
 
 ## How a change is checked
 
@@ -18,10 +18,10 @@ Every change passes the Stop gate, review and CI before it merges. Dashed red bo
 
 ```mermaid
 flowchart TD
-  edit(["change"]) --> stop["Stop gate<br/>52 rule(s) in .crew/verify.json"]
+  edit(["change"]) --> stop["Stop gate<br/>132 rule(s) in .crew/verify.json"]
   stop -->|red| fix1["fix, then the Stop gate runs again"]
   stop -->|green| review["review<br/>(/crew:review)"]
-  review --> ci["CI<br/>10 workflow file(s)"]
+  review --> ci["CI<br/>16 workflow file(s)"]
   ci -->|red| fix2["fix, push, CI runs again"]
   ci -->|green| merge(["merge"])
   merge --> ladder["promotion ladder<br/>(see the ladder diagram)"]
@@ -35,20 +35,22 @@ The audit reports and never blocks. During setup, a phase with an open GAP is `p
 ```mermaid
 flowchart LR
   trig["qaAuditStale<br/>at session start"] --> run["qa_audit.py"]
-  run --> result["2 GAP, 0 UNKNOWN"]
+  run --> result["5 GAP, 0 UNKNOWN"]
   result --> act["fix one GAP<br/>through the gate<br/>open GAP: phase partial"]
   act --> stamp["qa_audit.py --stamp"]
 ```
 
 ## Promotion ladder
 
-No `environments` block in `.crew/verify.json`. Merging is the last gate this repository declares; `/crew:init --phase 8` adds one.
+| Environment | Deploy | Smoke | Regression | Verify | Rollback | Data |
+|---|---|---|---|---|---|---|
+| production | **none** | `python3 scripts/check-marketplace.py` | `python3 scripts/gate-runner.py` | **none** | docs/runbooks/rollback.md | production |
 
 ```mermaid
 flowchart LR
   merge(["merge to the default branch"])
-  none["no environments declared in .crew/verify.json<br/>merge is the last gate"]:::gap
-  merge --> none
+  env_production["<b>production</b><br/>smoke > regression<br/>human approval"]
+  merge --> env_production
   classDef gap stroke:#c0392b,stroke-width:2px,stroke-dasharray:4 3
 ```
 
@@ -56,48 +58,48 @@ flowchart LR
 
 | # | Paths | Runs | Reach | Seconds |
 |---|---|---|---|---|
-| 0 | `.claude-plugin/marketplace.json`, `**/.claude-plugin/plugin.json`, `**/pyproject.toml`, `plugin/**` | `python3 scripts/check-marketplace.py` | local | 9 |
-| 1 | `plugin/PLUGINS.md`, `plugin/README.md`, `plugin/*/README.md`, `**/SKILL.md` | `bash _verify/smoke.sh` | local | 5 |
-| 2 | `README.md`, `CLAUDE.md`, `AGENTS.md`, `TODO.md` | `python3 scripts/check-marketplace.py`<br/>`python3 scripts/_test/self-claims.py`<br/>`python3 scripts/sync-updates.py --check` | local | 12 |
-| 3 | `scripts/**` | `python3 scripts/check-marketplace.py`<br/>`python3 scripts/_test/self-claims.py`<br/>`python3 scripts/_test/version-drift.py` | local | 81 |
-| 4 | `plugin/crew/hooks/scripts/verify-gate.sh`, `plugin/crew/hooks/scripts/verify-gate.ps1`, `plugin/crew/hooks/scripts/promote-gate.sh`, `plugin/crew/hooks/scripts/promote-gate.ps1` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_verify` | local | 28 |
-| 5 | `plugin/crew/hooks/scripts/crew_guards.py`, `plugin/crew/tests/test_guard*.py` | `python3 -m pytest plugin/crew/tests/test_guards.py plugin/crew/tests/t` | local | 4 |
-| 6 | `plugin/crew/hooks/scripts/cloud_guard.py`, `plugin/crew/hooks/scripts/crew_guards.py`, `plugin/crew/hooks/scripts/cloud-guard.sh`, `plugin/crew/hooks/scripts/cloud-guard.ps1` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_cloud_` | local | 29 |
-| 7 | `plugin/crew/hooks/scripts/crew_config.py`, `plugin/crew/templates/**`, `plugin/crew/CONFIG.md`, `plugin/crew/skills/crew-setup/SKILL.md` | `python3 -m pytest plugin/crew/tests/test_crew_config.py plugin/crew/te` | local | 13 |
-| 8 | `plugin/crew/hooks/scripts/crew_state.py`, `plugin/crew/hooks/scripts/crew_common.py`, `plugin/crew/hooks/scripts/crew_endpoints.py`, `plugin/crew/hooks/scripts/crew_incident.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_s` | local | 12 |
-| 9 | `plugin/crew/tests/conftest.py`, `plugin/crew/tests/crew_fixtures.py`, `plugin/crew/tests/context.py`, `plugin/crew/tests/sabotage.py` | `sh -c 'if python3 -c "import xdist" >/dev/null 2>&1; then python3 -m p` | local | 377 |
-| 10 | `plugin/crew/tests/poll_fixtures.py`, `plugin/crew/tests/test_poll_fixtures.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_poll_f` | local | 24 |
-| 11 | `plugin/crew/skills/crew-graph/scripts/crew_upgrade.py`, `plugin/crew/tests/test_upgrade.py`, `plugin/crew/tests/test_sabotage_harness.py` | `python3 -m pytest plugin/crew/tests/test_upgrade.py plugin/crew/tests/` | local | 5 |
-| 12 | `plugin/crew/hooks/scripts/crew_ticket.py`, `plugin/crew/tests/test_approval_digest.py`, `plugin/crew/tests/test_scope_base_branch.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_approv` | local | 5 |
-| 13 | `plugin/crew/commands/**`, `plugin/crew/agents/**`, `plugin/crew/skills/**`, `plugin/crew/hooks/hooks.json` | `(cd plugin/crew && python3 hooks/scripts/_test/validate-prompts.py)` | local | 1 |
-| 14 | `plugin/crew/skills/crew-diagrams/**` | `bash plugin/crew/skills/crew-diagrams/scripts/_test/render.sh` | local | 8 |
-| 15 | `**/*.ps1`, `**/*.psm1` | `sh -c 'for c in pwsh pwsh.exe "/c/Program Files/PowerShell/7/pwsh" "/c` | local | 2 |
-| 16 | `**/*.py`, `.pylintrc`, `ruff.toml` | `sh -c 'python3 -m ruff --version >/dev/null 2>&1 \|\| { echo "TOOL MISSI`<br/>`sh -c 'python3 -m pylint --version >/dev/null 2>&1 \|\| { echo "TOOL MIS` | local | 38 |
-| 17 | `plugin/gizmoduck/**` | `python3 -m pytest plugin/gizmoduck/scripts/_test/ -q` | local | 30 |
-| 18 | `mcp-servers/**` | `sh -c 'command -v npm >/dev/null 2>&1 \|\| { echo "TOOL MISSING: npm is ` | local | 196 |
-| 19 | `skills/bitbucket/**` | `bash skills/bitbucket/scripts/_test/merge_gate.sh` | local | 5 |
-| 20 | `skills/doc-builder/**` | `bash skills/doc-builder/scripts/_test/checklist.sh` | local | 1 |
-| 21 | `skills/mermaid-svg-bitbucket/**`, `skills/notify/**`, `skills/cisco-meraki/**` | `python3 -m pytest skills/mermaid-svg-bitbucket/tests/ skills/notify/te` | local | 12 |
-| 22 | `_verify/**` | `bash _verify/smoke.sh` | local | 5 |
-| 23 | `.github/workflows/**` | `python3 scripts/_test/gate-runner.py` | local | 60 |
-| 24 | `graphify-out/**`, `.crew/codemap/**`, `.crew/**`, `.serena/**` |  | local | 0 |
-| 25 | `.claude/rules/**`, `.crew/codemap/**` | `python3 plugin/crew/hooks/scripts/crew_instructions.py rules --root . ` | local | 1 |
-| 26 | `plugin/crew/hooks/scripts/crew_refresh_check.py`, `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/hooks/scripts/completion_audit.py`, `plugin/crew/hooks/scripts/crew_freshness.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_refres` | local | 15 |
-| 27 | `plugin/crew/hooks/scripts/crew_resume.py`, `plugin/crew/hooks/scripts/crew_context.py`, `plugin/crew/hooks/scripts/handoff-write.sh`, `plugin/crew/hooks/scripts/handoff-write.ps1` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_r` | local | 25 |
-| 28 | `plugin/crew/hooks/scripts/crew_autopilot.py`, `plugin/crew/commands/autopilot.md`, `plugin/crew/tests/test_crew_autopilot.py`, `plugin/crew/tests/test_crew_autopilot_status.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_a` | local | 9 |
-| 29 | `plugin/crew/hooks/scripts/crew_autopilot.py`, `plugin/crew/commands/autopilot.md`, `plugin/crew/tests/test_crew_autopilot_policy.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_a` | local | 9 |
-| 30 | `plugin/crew/hooks/scripts/crew_tracker.py`, `plugin/crew/tests/test_crew_tracker.py`, `plugin/crew/tests/sabotage_tracker.py`, `plugin/crew/tests/tracker_fixtures/**` | `python3 -m pytest plugin/crew/tests/test_crew_tracker.py -q` | local | 4 |
-| 31 | `plugin/crew/hooks/scripts/crew_route.py`, `plugin/crew/hooks/scripts/crew_context.py`, `plugin/crew/tests/test_crew_route.py`, `plugin/crew/tests/test_crew_route_hook.py` | `python3 -m pytest plugin/crew/tests/test_crew_route.py plugin/crew/tes` | local | 10 |
-| 32 | `plugin/crew/hooks/scripts/approval_hook.py`, `plugin/crew/hooks/scripts/approval-hook.sh`, `plugin/crew/hooks/scripts/approval-hook.ps1`, `plugin/crew/hooks/scripts/crew_ticket.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_approv` | local | 11 |
-| 33 | `plugin/crew/hooks/scripts/crew_refresh_check.py`, `plugin/crew/hooks/scripts/crew_instructions.py`, `plugin/crew/tests/test_refresh_admission.py`, `plugin/crew/tests/refresh_fixtures.py` | `python3 -m pytest plugin/crew/tests/test_refresh_admission.py -q` | local | 12 |
-| 34 | `plugin/crew/hooks/scripts/review_run.py`, `plugin/crew/hooks/scripts/review_limit.py`, `plugin/crew/hooks/scripts/crew_common.py`, `plugin/crew/tests/test_review_limit.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_review` | local | 5 |
-| 35 | `plugin/crew/hooks/scripts/review_*.py`, `plugin/crew/hooks/scripts/verify_fingerprint.py`, `plugin/crew/commands/review.md`, `plugin/crew/tests/test_review_*.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_review` | local | 36 |
-| 36 | `plugin/crew/skills/crew-qa-standards/**`, `plugin/crew/tests/test_qa_audit.py`, `plugin/crew/tests/sabotage_qa.py`, `plugin/crew/tests/test_qa_audit_env.py` | `python3 -m pytest plugin/crew/tests/test_qa_audit.py plugin/crew/tests` | local | 2 |
-| 37 | `plugin/crew/hooks/scripts/crew_standards.py`, `plugin/crew/hooks/scripts/review_run.py`, `plugin/crew/hooks/scripts/review_prompt.py`, `plugin/crew/skills/crew-standards/**` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_s` | local | 30 |
-| 38 | `plugin/crew/hooks/scripts/crew_train.py`, `plugin/crew/tests/test_crew_train.py` | `python3 -m pytest plugin/crew/tests/test_crew_train.py -q` | local | 8 |
-| 39 | `plugin/crew/hooks/scripts/review_*.py`, `plugin/crew/hooks/scripts/verify-gate.sh`, `plugin/crew/hooks/scripts/verify-gate.ps1`, `plugin/crew/hooks/scripts/verify_record.py` | `python3 scripts/check-tooling-pr.py`<br/>`python3 scripts/_test/tooling-pr.py`<br/>`python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_review` | local | 7 |
+| 0 | `.claude-plugin/marketplace.json`, `**/.claude-plugin/plugin.json`, `**/pyproject.toml`, `plugin/**` | `python3 scripts/check-marketplace.py --pending-bump` | local | 78 |
+| 1 | `plugin/PLUGINS.md`, `plugin/README.md`, `plugin/*/README.md`, `**/SKILL.md` | `bash _verify/smoke.sh` | local | 419 |
+| 2 | `README.md`, `CLAUDE.md`, `AGENTS.md`, `TODO.md` | `python3 scripts/check-marketplace.py --pending-bump`<br/>`python3 scripts/_test/self-claims.py`<br/>`python3 scripts/sync-updates.py --check` | local | 100 |
+| 3 | `scripts/measure-crew-hooks.py`, `scripts/_test/measure-crew-hooks.py` | `python3 scripts/_test/measure-crew-hooks.py` | local | 25 |
+| 4 | `scripts/check-test-skips.py`, `scripts/_test/check-test-skips.py`, `scripts/baselines/**` | `python3 scripts/_test/check-test-skips.py`<br/>`python3 scripts/_test/windows-shards.py` | local | 15 |
+| 5 | `scripts/install-prerequisites.sh`, `scripts/install-prerequisites.ps1`, `scripts/_test/lsp-stack-tools.sh`, `scripts/_test/web-testing.sh` | `bash scripts/_test/lsp-stack-tools.sh`<br/>`bash scripts/_test/web-testing.sh` | local | 180 |
+| 6 | `plugin/localgpu/bootstrap.*`, `plugin/localgpu/commands/doctor.md`, `plugin/gizmoduck/bootstrap.*`, `claude-obsidian-setup/setup-claude-obsidian.*` | `python3 scripts/_test/installer-python-isolated.py` | local | 60 |
+| 7 | `plugin/localgpu/bootstrap.*`, `plugin/gizmoduck/bootstrap.*`, `plugin/localgpu/cli/*.py`, `plugin/localgpu/mcp/*.py` | `python3 scripts/_test/bootstrap-port.py` | local | 300 |
+| 8 | `scripts/install-prerequisites.sh`, `scripts/install-prerequisites.ps1`, `scripts/installer_selection.py`, `scripts/_test/installer-selection.py` | `python3 scripts/_test/installer-selection.py` | local | 875 |
+| 9 | `scripts/install-prerequisites.sh`, `scripts/install-prerequisites.ps1`, `scripts/installer_state.py`, `scripts/_test/installer-state.py` | `python3 scripts/_test/installer-state.py` | local | 253 |
+| 10 | `scripts/install-prerequisites.sh`, `scripts/install-prerequisites.ps1`, `scripts/_test/installer-requirements.py`, `plugin/crew/hooks/native/crew-hook/rust-toolchain.toml` | `python3 scripts/_test/installer-requirements.py` | local | 80 |
+| 11 | `scripts/**`, `evals/crew-outcome/**` | `python3 scripts/check-marketplace.py --pending-bump`<br/>`python3 scripts/_test/self-claims.py`<br/>`python3 scripts/_test/version-drift.py` | local | 175 |
+| 12 | `plugin/crew/hooks/scripts/verify-gate.sh`, `plugin/crew/hooks/scripts/promote-gate.sh`, `plugin/crew/hooks/scripts/_promote_tree.py`, `plugin/crew/hooks/scripts/_promote_ps.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_verify` | local | 50 |
+| 13 | `plugin/crew/hooks/scripts/promote-gate.sh`, `plugin/crew/hooks/scripts/_promote_github.py`, `plugin/crew/hooks/scripts/_promote_dispatch.py`, `plugin/crew/hooks/scripts/crew_ghdeploy.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_promot` | local | 482 |
+| 14 | `plugin/crew/hooks/scripts/promote-gate.sh`, `plugin/crew/hooks/scripts/_promote_review.py`, `plugin/crew/hooks/scripts/review_ledger.py`, `plugin/crew/hooks/scripts/review_delta.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_promot` | local | 324 |
+| 15 | `plugin/crew/hooks/scripts/crew_ghdeploy.py`, `plugin/crew/tests/test_crew_ghdeploy.py`, `plugin/crew/tests/ghdeploy_mutations.py`, `plugin/crew/hooks/scripts/promote-gate.sh` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_g` | local | 259 |
+| 16 | `plugin/crew/hooks/scripts/crew_guards.py`, `plugin/crew/tests/test_guard*.py` | `python3 -m pytest plugin/crew/tests/test_guards.py plugin/crew/tests/t` | local | 4 |
+| 17 | `plugin/crew/hooks/scripts/crew_memory.py`, `plugin/crew/tests/test_crew_memory.py`, `plugin/crew/tests/test_crew_memory_save.py`, `plugin/crew/tests/test_crew_memory_migrate.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_m` | local | 14 |
+| 18 | `plugin/crew/hooks/scripts/crew_unattended.py`, `plugin/crew/tests/test_crew_unattended.py`, `plugin/crew/tests/test_crew_unattended_windows.py`, `plugin/crew/tests/sabotage_unattended.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_u` | local | 6 |
+| 19 | `plugin/crew/hooks/scripts/cloud_guard.py`, `plugin/crew/hooks/scripts/crew_psreread.py`, `plugin/crew/hooks/scripts/crew_awk.py`, `plugin/crew/tests/reread_mutations.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_cloud_` | local | 47 |
+| 20 | `plugin/crew/hooks/scripts/crew_arith.py`, `plugin/crew/hooks/scripts/cloud_guard.py`, `plugin/crew/hooks/scripts/env_guard.py`, `plugin/crew/hooks/scripts/crew_guards.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_guard_` | local | 45 |
+| 21 | `plugin/crew/hooks/scripts/cloud_guard.py`, `plugin/crew/hooks/scripts/crew_psreread.py`, `plugin/crew/hooks/scripts/crew_awk.py`, `plugin/crew/hooks/scripts/crew_arith.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_guard_` | local | 60 |
+| 22 | `plugin/crew/hooks/scripts/env_guard.py`, `plugin/crew/hooks/scripts/crew_arith.py`, `plugin/crew/hooks/scripts/env-guard.sh`, `plugin/crew/hooks/scripts/crew_guards.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_env_gu` | local | 70 |
+| 23 | `plugin/crew/hooks/scripts/crew_config.py`, `plugin/crew/templates/**`, `plugin/crew/CONFIG.md`, `plugin/crew/docs/configuration/reference.md` | `python3 -m pytest plugin/crew/tests/test_crew_config.py plugin/crew/te` | local | 66 |
+| 24 | `plugin/crew/hooks/scripts/crew_guards.py`, `plugin/crew/hooks/scripts/crew_config.py`, `plugin/crew/hooks/scripts/crew_backup.py`, `plugin/crew/hooks/scripts/crew_ticket.py` | `python3 -m pytest plugin/crew/tests/test_crew_config_personal.py plugi` | local | 39 |
+| 25 | `docs/crew/review.md`, `plugin/crew/hooks/scripts/crew_state.py`, `plugin/crew/hooks/scripts/crew_common.py`, `plugin/crew/hooks/scripts/crew_endpoints.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_s` | local | 72 |
+| 26 | `plugin/crew/tests/conftest.py`, `plugin/crew/tests/crew_fixtures.py`, `plugin/crew/tests/context.py`, `plugin/crew/tests/sabotage.py` | `sh -c 'if python3 -c "import xdist" >/dev/null 2>&1; then python3 -m p` | local | 377 |
+| 27 | `plugin/crew/tests/poll_fixtures.py`, `plugin/crew/tests/test_poll_fixtures.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_poll_f` | local | 24 |
+| 28 | `plugin/crew/hooks/scripts/crew_paths.py`, `plugin/crew/hooks/scripts/crew_worktrees.py`, `plugin/crew/tests/test_crew_paths.py`, `plugin/crew/tests/paths_mutations.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_p` | local | 51 |
+| 29 | `plugin/crew/skills/crew-graph/scripts/crew_upgrade.py`, `plugin/crew/tests/test_upgrade.py`, `plugin/crew/tests/test_config_migrate_l0725.py`, `plugin/crew/tests/test_sabotage_harness.py` | `python3 -m pytest plugin/crew/tests/test_upgrade.py plugin/crew/tests/` | local | 10 |
+| 30 | `plugin/crew/hooks/scripts/crew_migrate.py`, `plugin/crew/tests/test_migrate.py`, `plugin/crew/tests/sabotage_migrate.py`, `plugin/crew/commands/migrate.md` | `python3 -m pytest plugin/crew/tests/test_migrate.py plugin/crew/tests/` | local | 12 |
+| 31 | `plugin/crew/hooks/scripts/crew_ticket.py`, `plugin/crew/tests/test_approval_digest.py`, `plugin/crew/tests/test_scope_base_branch.py`, `plugin/crew/tests/test_crew_bookkeeping.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_approv` | local | 103 |
+| 32 | `plugin/crew/commands/**`, `plugin/crew/agents/**`, `plugin/crew/skills/**`, `plugin/crew/hooks/hooks.json` | `(cd plugin/crew && python3 hooks/scripts/_test/validate-prompts.py)` | local | 3 |
+| 33 | `plugin/crew/skills/crew-diagrams/**` | `bash plugin/crew/skills/crew-diagrams/scripts/_test/render.sh` | local | 8 |
+| 34 | `plugin/crew/skills/crew-diagrams/scripts/render.sh`, `plugin/crew/skills/crew-diagrams/scripts/render_diagrams.py`, `plugin/crew/tests/data/render_frozen.sh`, `plugin/crew/tests/test_render_port.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_render` | local | 32 |
+| 35 | `plugin/crew/skills/crew-debugging/find-polluter.sh`, `plugin/crew/skills/crew-debugging/find_polluter.py`, `plugin/crew/tests/data/find_polluter_frozen.sh`, `plugin/crew/tests/test_find_polluter_port.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_find_p` | local | 76 |
+| 36 | `plugin/crew/skills/crew-setup/templates/**`, `plugin/crew/tests/test_setup_verify_templates.py` | `python3 -m pytest plugin/crew/tests/test_setup_verify_templates.py -q ` | local | 10 |
+| 37 | `plugin/crew/skills/crew-setup/scripts/claude-md-audit.sh`, `plugin/crew/skills/crew-setup/scripts/claude_md_audit.py`, `plugin/crew/tests/data/claude_md_audit_frozen.sh`, `plugin/crew/tests/test_claude_md_audit_port.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_claude`<br/>`bash plugin/crew/skills/crew-setup/scripts/_test/placeholders.sh`<br/>`bash plugin/crew/skills/crew-setup/scripts/_test/round-trip.sh` | local | 219 |
+| 38 | `plugin/crew/skills/crew-setup/scripts/detect.sh`, `plugin/crew/skills/crew-setup/scripts/detect.py`, `plugin/crew/tests/data/detect_frozen.sh`, `plugin/crew/tests/test_detect_port.py` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_detect` | local | 27 |
+| 39 | `plugin/crew/skills/crew-setup/scripts/platform.sh`, `plugin/crew/skills/crew-setup/scripts/platform.ps1`, `plugin/crew/skills/crew-setup/scripts/platform_facts.py`, `plugin/crew/tests/data/platform_frozen.sh` | `python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_platfo` | local | 225 |
 
-12 more rule(s) in `.crew/verify.json`.
+92 more rule(s) in `.crew/verify.json`.
 
 ## QA audit findings
 
@@ -105,25 +107,25 @@ UNKNOWN means the audit could not tell. It is not a pass.
 
 | Rule | Status | Check | Evidence |
 |---|---|---|---|
-| H2 | GAP | Parallel test runner | pytest without -n on a large suite: .github/workflows/pytest-crew.yml:286 (5994 tests), .github/workflows/pytest-crew.yml:289 (5994 tests), .github/workflows/pytest-crew.yml:337 (4869 tests), .github/workflows/pytest-crew.yml:380 (4869 tests); serial and small enough that workers would cost more: .github/workflows/pytest-crew.yml:146 (137 tests), .github/workflows/pytest-crew.yml:160 (31 tests) |
-| H6 | GAP | Fast linter: rule set named, version pinned | ruff installed unpinned at .github/workflows/verify-gate.yml:69 |
-| H3 | PASS | Wall-clock tests run serially | parallel runs exclude a marker that a serial run selects; not judged (select a marker subset): .github/workflows/pytest-crew.yml:209, .github/workflows/pytest-crew.yml:386 |
+| H2 | GAP | Parallel test runner | pytest without -n on a large suite: .github/workflows/crew-hooks-macos.yml:53 (15098 tests), .github/workflows/pr-tests.yml:93 (828 tests), .github/workflows/pr-tests.yml:144 (15098 tests), .github/workflows/pr-tests.yml:332 (15098 tests), .github/workflows/pytest-crew.yml:148 (828 tests), .github/workflows/pytest-crew.yml:594 (15098 tests), .github/workflows/pytest-crew.yml:663 (13754 tests), .github/workflows/pytest-crew.yml:722 (13754 tests); serial and small enough that workers would cost more: .github/workflows/pr-tests.yml:177 (137 tests), .github/workflows/pr-tests.yml:184 (31 tests), .github/workflows/pytest-crew.yml:392 (137 tests), .github/workflows/pytest-crew.yml:411 (31 tests), .github/workflows/pytest-crew.yml:591 (0 tests) |
+| R9 | GAP | Always-loaded instructions stay small | CLAUDE.md is 22089 chars (~5522 tokens, loaded every session; threshold 12000) |
+| E2 | GAP | Every environment has a rehearsed rollback | production: docs/runbooks/rollback.md last rehearsed 117 days ago (ceiling 90) |
+| E4 | GAP | Deploy workflows fail loudly | .github/workflows/pr-tests.yml:110 continue-on-error; .github/workflows/pr-tests.yml:148 continue-on-error; .github/workflows/pr-tests.yml:315 swallows an exit code; .github/workflows/pr-tests.yml:330 swallows an exit code; .github/workflows/pr-tests.yml:366 continue-on-error |
+| E5 | GAP | Credential inventory: reach and live columns | environments are declared but .crew/secrets.md does not exist |
+| H3 | PASS | Wall-clock tests run serially | parallel runs exclude a marker that a serial run selects; not judged (select a marker subset): .github/workflows/pytest-crew.yml:488, .github/workflows/pytest-crew.yml:732 |
 | H4 | PASS | Fixtures isolated from global git config | conftest/fixture modules pin commit.gpgsign, maintenance.auto |
 | H5 | PASS | Deep linter parallel, explicit job count | 1 pylint invocation(s) with an explicit -j |
-| H7 | PASS | CI runs the configured fast linter | ruff runs at .github/workflows/pylint.yml:74, .github/workflows/pylint.yml:97 |
-| R9 | PASS | Always-loaded instructions stay small | CLAUDE.md is 11076 chars (~2769 tokens, loaded every session; threshold 12000) |
+| H6 | PASS | Fast linter: rule set named, version pinned | ruff.toml names its rule set; CI installs are pinned |
+| H7 | PASS | CI runs the configured fast linter | ruff runs at .github/workflows/pylint.yml:86, .github/workflows/pylint.yml:116 |
 | R11 | PASS | Repo carries a steward skill | .claude/skills/steward/SKILL.md present |
-| G1 | PASS | Every gate rule declares reach and seconds | all 52 rule(s) declare reach and seconds |
-| G2 | PASS | No fire-and-forget commands in the verify map | 67 command(s); none fire-and-forget |
+| G1 | PASS | Every gate rule declares reach and seconds | all 132 rule(s) declare reach and seconds |
+| G2 | PASS | No fire-and-forget commands in the verify map | 173 command(s); none fire-and-forget |
 | G3 | PASS | _verify scripts: explicit env, strict flags, zero checks fails | 3 script(s); none carry the template's known defects |
 | G4 | PASS | Generated directories are ignored (or tracked on purpose) | 1 generated dir(s) handled; tracked (a decision to confirm, not a gap): graphify-out |
 | G5 | PASS | .gitignore carries crew's .crew/* block | `.crew/*`, `.crew/.approved-*` and `.work/` all present |
+| E3 | PASS | Deploys name the promoted SHA, not the checkout's HEAD | no deploy derives its ref from the checkout |
 | E7 | PASS | CI runs the _verify entry points the gate runs | 1 _verify entry point(s) also run in CI |
-| E1 | N/A | Non-production environments declare data provenance | no environments block |
-| E2 | N/A | Every environment has a rehearsed rollback | no environments block |
-| E3 | N/A | Deploys name the promoted SHA, not the checkout's HEAD | no environments block and no deploy workflow |
-| E4 | N/A | Deploy workflows fail loudly | no deploy workflow |
-| E5 | N/A | Credential inventory: reach and live columns | no environments block and no .crew/secrets.md |
+| E1 | N/A | Non-production environments declare data provenance | only production environments declared |
 | E6 | N/A | No verifier scripts inside a served directory | no served directory (public, public_html, wwwroot, htdocs, www, web) |
 
 ## Keeping this page current
