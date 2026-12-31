@@ -46,8 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.244: re-bump only - main took 2.0.244 before this branch landed, so its scope guard entry ships as 2.0.263.
-- crew 2.0.261: re-bump only - main took 2.0.261 (preflight) while this branch was in CI, so the scope guard entry ships as 2.0.263.
+- crew 2.0.263: re-bump only - main was merged again after this number was set, and open PRs hold up to 2.0.267, so the scope guard entry ships as 2.0.268.
+- crew 2.0.244: re-bump only - main took 2.0.244 before this branch landed, so its scope guard entry ships as 2.0.268.
+- crew 2.0.261: re-bump only - main took 2.0.261 (preflight) while this branch was in CI, so the scope guard entry ships as 2.0.268.
 - crew 2.0.264: re-bump only - main moved before this landed, so it ships as 2.0.262.
 - obsidian-vault 0.5.20: re-bump only - main moved before this landed, so it ships as 0.5.21.
 - crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
@@ -99,7 +100,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### `crew 2.0.263`: the scope guard closes two Windows gaps (CLDDEV-411)
+### `crew 2.0.268`: the scope guard closes two Windows gaps (CLDDEV-411)
 
 - **Summary.** On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
 - **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.

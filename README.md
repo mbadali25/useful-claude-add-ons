@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.263**: The scope guard closes two Windows gaps. On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
+- **crew 2.0.268**: The scope guard closes two Windows gaps. On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
 - **crew 2.0.262**: The process reaper knows the vault hook launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
