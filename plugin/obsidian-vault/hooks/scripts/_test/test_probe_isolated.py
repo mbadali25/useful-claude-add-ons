@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The three hook wrappers import no Python module from the session's directory (CLDDEV-347).
+"""The hook launcher imports no Python module from the session's directory (CLDDEV-347).
 
     python3 hooks/scripts/_test/test_probe_isolated.py
 
@@ -20,7 +20,8 @@ import tempfile
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
 BASH = shutil.which("bash")
-HOOKS = (("vault-guard", []), ("bridge-status", []), ("vault-capture", ["session-end"]))
+HOOKS = tuple(("vault-hook", [event]) for event in
+              ("session-start", "post-tool-use", "session-end", "pre-compact"))
 
 
 def failures_in(base):
@@ -37,7 +38,7 @@ def failures_in(base):
     for stem, args in HOOKS:
         script = SCRIPTS / f"{stem}.sh"
         done = subprocess.run([BASH, script.as_posix(), *args], cwd=project, env=env,
-                              input="{}", capture_output=True, text=True, check=False,
+                              input='{"session_id": "s1"}', capture_output=True, text=True, check=False,
                               timeout=60)
         if marker.exists():
             found.append(f"{stem}.sh imported {marker.read_text(encoding='utf-8').strip()} "

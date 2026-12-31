@@ -46,7 +46,7 @@ CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same cho
 
 ## installer-state
 
-CLDDEV-336 (2026-12-29): scripts/_test/installer-state.py runs the detection functions cut out of both shipped installers and scripts/installer_state.py over the same made-up `claude plugin ... --json` listings. Neither installer calls the module yet.
+CLDDEV-336 (2026-12-29): scripts/_test/installer-state.py runs the detection functions cut out of both shipped installers and scripts/installer_state.py over the same made-up `claude plugin ... --json` and `claude mcp list` output. In a clone both installers take their listings from that module, so the suite also runs them that way: the result must equal their own reading, and every way out of the route (no Python, one downloaded file, bad output and so on) must leave that reading.
 
 ## installer-requirements
 
@@ -432,7 +432,7 @@ L-0557. Every pwsh the suites spawn runs with its own XDG_CACHE_HOME, so concurr
 
 ## vault-hooks
 
-CLDDEV-360 (epic CLDDEV-330): no rule named the vault plugin's hook suite, so a change to the guard, the capture hook or bridge status ran nothing locally except the unrelated vault-recall and PowerShell-cache checks. The rule runs plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh: throwaway vaults and HOMEs, no live Obsidian, no sockets, so reach is local. On Windows the two shell-wrapper sub-suites fail where the fixture's linked dirname cannot load its DLLs (seen 2026-12-30, the same counts on an untouched origin/main); they pass on Linux. The seconds value was measured once on that Windows host.
+CLDDEV-360 (epic CLDDEV-330): no rule named the vault plugin's hook suite, so a change to the guard, the capture hook or bridge status ran nothing locally except the unrelated vault-recall and PowerShell-cache checks. The rule runs plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh: throwaway vaults and HOMEs, no live Obsidian, no sockets, so reach is local. The two shell-wrapper sub-suites that failed on Windows (their fixture linked dirname, which cannot load its DLLs there) are replaced by test_vault_hook_launcher.py, which links nothing. The seconds value was measured once on that Windows host.
 
 ## vault-recall
 

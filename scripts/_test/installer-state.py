@@ -4,9 +4,15 @@
 Parity: the detection functions are cut out of the shipped install-prerequisites.{sh,ps1}
 and run with `claude` replaced by a function that prints a made-up listing, and every
 answer must equal the module's. The .sh is run with jq (where there is one) and with its
-Python back end.
+Python back end. INSTALL_SHELL_SELECTION=1 makes each use its own reading there.
 
-Sabotage: each defect in DEFECTS goes into a copy of the module and must turn a case red.
+Routing: the same functions, in a file laid out as in a clone, take the listings from the
+module. What they then hold must equal their own reading. A copy of the module that adds
+an entry to every listing proves the route is taken, and every way of not taking it must
+leave the installer's own reading.
+
+Sabotage: each defect in DEFECTS goes into a copy of the module and must turn a case red,
+and each in ROUTE_DEFECTS must turn a routed one red.
 
 No real `claude` is started, nothing is installed and no real config is read. A shell that
 is missing is NOT RUN, which is not a pass.
@@ -16,10 +22,12 @@ Run: python3 scripts/_test/installer-state.py
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SH = os.path.join(SCRIPTS, "install-prerequisites.sh")
@@ -39,25 +47,39 @@ def plugin(ident, version="1.0.0", enabled=True):
     return row
 
 
-# name -> (marketplaces, plugins)
+# Names only: 'plugin' is what both installers take from 'plugin:github:github'.
+SERVERS = ("Checking MCP server health\u2026\n\nplaywright: npx -y @playwright/mcp - \u2713 Connected\n"
+           "  aws.docs_1 : uvx aws --key=PRIVATE\nclaude.ai Mail: https://mail.example - ! Sign in\n"
+           "plugin:github:github: https://api.example\nPlaywright: again\nno colon here\n")
+CRLF = "Windows line ends"
+# name -> (marketplaces, plugins, what `claude mcp list` prints)
 CASES = {
-    "nothing": ([], []),
+    "nothing": ([], [], "No MCP servers configured.\n"),
     "by name and repo": ([market("official", "anthropics/claude-plugins-official"),
                           market("useful-claude-add-ons")],
-                         [plugin("github@official", "2.0.0")]),
+                         [plugin("github@official", "2.0.0")], SERVERS),
     "two marketplaces, one bare name": ([market("a", "o/a"), market("b", "o/b")],
                                         [plugin("github@a", "1.0.0", False),
                                          plugin("github@b", "2.0.0", True),
-                                         plugin("github@b", "3.0.0", False)]),
-    "none enabled": ([], [plugin("github@a", "1.0.0", False), plugin("github@b", "2.0.0", False)]),
-    "last enabled wins": ([], [plugin("github@a", "1.0.0"), plugin("github@b", "2.0.0")]),
-    "no version, no marketplace": ([], [plugin("github", None), plugin("crew@a", None, False)]),
-    "capitals": ([market("Official", "Owner/Repo")], [plugin("GitHub@Official")]),
+                                         plugin("github@b", "3.0.0", False)], "a: b\n"),
+    "none enabled": ([], [plugin("github@a", "1.0.0", False), plugin("github@b", "2.0.0", False)],
+                     ""),
+    "last enabled wins": ([], [plugin("github@a", "1.0.0"), plugin("github@b", "2.0.0")], ""),
+    "no version, no marketplace": ([], [plugin("github", None), plugin("crew@a", None, False)], ""),
+    "capitals": ([market("Official", "Owner/Repo")], [plugin("GitHub@Official")], "PLAYWRIGHT: x\n"),
+    "a non-English name": ([market("m\u00f6rket", "\u00f6/m\u00f6rket")],
+                           [plugin("caf\u00e9@m\u00f6rket", "1.0-\u00e4")],
+                           "caf\u00e9: x\nb: caf\u00e9\n"),
+    CRLF: ([market("a", "o/a"), market("b")],
+           [plugin("github@a"), plugin("crew@b", "2.0.0", False)], SERVERS),
 }
+FEW = [list(CASES).index(name) for name in
+       ("by name and repo", "two marketplaces, one bare name", "a non-English name")]
 MARKETS = ("official", "Official", "useful-claude-add-ons", "anthropics/claude-plugins-official",
            "someone/useful-claude-add-ons", "owner/repo", "a", "o/b", "missing", "x/missing")
 NAMES = ("github", "GitHub", "crew", "missing")
 WANTED = ("", "a", "b", "official", "Official")
+MCP_NAMES = ("playwright", "Playwright", "aws.docs_1", "plugin", "claude.ai", "no", "a", "b")
 
 # (what breaks, text in installer_state.py, its replacement)
 DEFECTS = [
@@ -76,38 +98,56 @@ DEFECTS = [
     ("all copies must be enabled", "return any(copy[2] for copy", "return all(copy[2] for copy"),
     ("missing version is empty everywhere", '("unknown" if self.sh else "")', '""'),
 ]
+# The same, run through the installers.
+ROUTE_DEFECTS = [
+    ("the repo is lost", '("marketplace", name, repo)', '("marketplace", name, "")'),
+    ("every plugin is enabled", '"1" if enabled else "0"', '"1"'),
+    ("a server needs no colon", "{space}*:", "{space}*"),
+    ("the text is not read as UTF-8", 'decode("utf-8-sig")', 'decode("latin-1")'),
+    ("the .sh gets one plugin", "for copy in self.plugins]", "for copy in self.plugins[:1]]"),
+    ("the .ps1 gets the last copy", "chosen = self._chosen(copies)", "chosen = copies[-1]"),
+    ("the .ps1 gets one marketplace", "*self._unique(copies)", "*self._unique(copies)[:1]"),
+]
 # The CLI prints [] for none, so empty text is a failed read.
 UNREADABLE = ("", " \n", "{", '{"name": "a"}', "[1]")
 UNREADABLE_MARKETPLACES = ('[{"name": 3}]', '[{"name": "a\\tb"}]', "[{}]")
-UNREADABLE_PLUGINS = ('[{"id": 3}]', '[{"id": "a\\tb"}]', '[{"id": "a", "version": 3}]')
+UNREADABLE_PLUGINS = ('[{"id": 3}]', '[{"id": "a\\tb"}]', '[{"id": "a", "version": 3}]',
+                      '[{"id": "@a"}]', '[{"id": "a", "version": "\\u0001"}]',
+                      '[{"id": "a", "enabled": "yes"}]')
+# Listings each installer reads in its own way, as the module refuses them.
+DOUBTFUL = ([(text, "[]", "a: b\n") for text in UNREADABLE + UNREADABLE_MARKETPLACES]
+            + [("[]", text, "a: b\n") for text in UNREADABLE + UNREADABLE_PLUGINS]
+            + [("[]", '[{"id": "a", "version": "-"}]', " \n")])
 
 SH_FUNCTIONS = ("have", "json_query", "claude_available", "load_marketplaces",
                 "marketplace_installed", "load_plugins", "plugin_version",
-                "plugin_installed_from", "plugin_marketplaces", "plugin_enabled")
+                "plugin_installed_from", "plugin_marketplaces", "plugin_enabled",
+                "load_mcp_servers", "mcp_server_registered")
+SH_CORE = re.compile(r"^# --- Shared Python core.*?(?=^# --- )", re.M | re.S)
+PS1_FUNCTIONS = ("Test-ClaudeAvailable", "Find-SharedCore", "Invoke-SharedListing",
+                 "Get-ClaudeMarketplaces", "Test-MarketplaceInstalled", "Get-ClaudePlugins",
+                 "Get-ClaudeMcpServers", "Test-McpServerRegistered")
 
 # The .ps1 asks "installed from that marketplace" inline in Install-ClaudePlugin.
 PS1_INLINE = "(@($existing.Marketplaces) -notcontains $wantMkt)"
 
-DRIVER = r"""param([string]$Installer, [string]$CasesFile, [string]$OutFile)
+# "raw" lines show what the installer then holds. They are compared between its own
+# reading and the routed one, not with the module.
+PS1_DRIVER = r"""
 $ErrorActionPreference = 'Stop'
-$errors = $null; $tokens = $null
-$ast = [Management.Automation.Language.Parser]::ParseFile($Installer, [ref]$tokens, [ref]$errors)
-$code = ''
-foreach ($name in 'Test-ClaudeAvailable', 'Get-ClaudeMarketplaces', 'Test-MarketplaceInstalled', 'Get-ClaudePlugins') {
-    $found = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and
-                         $n.Name -eq $name }, $true)
-    if (-not $found) { throw "$name was not found" }
-    $code += $found.Extent.Text + "`n"
+function Write-Warn2 { param($Message) $script:answers.Add("raw WARN $Message") }
+function claude {
+    if ($args -contains 'marketplace') { $script:case.marketplaces }
+    elseif ($args -contains 'mcp') { $script:case.servers -split "`n" }
+    else { $script:case.plugins }
 }
-. ([scriptblock]::Create($code))
-function Write-Warn2 { param($Message) throw $Message }
-function claude { if ($args -contains 'marketplace') { $script:case.marketplaces } else { $script:case.plugins } }
-$data = ConvertFrom-Json ([IO.File]::ReadAllText($CasesFile))
+$data = ConvertFrom-Json ([IO.File]::ReadAllText($env:STATE_CASES))
 $results = @{}
 foreach ($case in $data.cases) {
     $script:case = $case
-    $script:MarketplaceCache = $null; $script:PluginCache = $null
-    $answers = [Collections.Generic.List[string]]::new()
+    $script:MarketplaceCache = $null; $script:PluginCache = $null; $script:McpCache = $null
+    $script:answers = [Collections.Generic.List[string]]::new()
+    $global:LASTEXITCODE = 42
     foreach ($id in $data.markets) { $answers.Add("market $id $([int](Test-MarketplaceInstalled $id))") }
     $map = Get-ClaudePlugins
     foreach ($name in $data.names) {
@@ -120,21 +160,55 @@ foreach ($case in $data.cases) {
             $answers.Add("from $name $wanted $([int][bool]$from)")
         }
     }
+    foreach ($name in $data.servers) { $answers.Add("server $name $([int](Test-McpServerRegistered $name))") }
+    foreach ($m in (Get-ClaudeMarketplaces)) { $answers.Add("raw market $($m.name)|$($m.repo)") }
+    foreach ($key in (@($map.Keys) | Sort-Object)) {
+        $p = $map[$key]
+        $answers.Add("raw plugin $key|$($p.Id)|$($p.Version)|$($null -eq $p.Version)|$([int][bool]$p.Enabled)|$(@($p.Marketplaces).Count)|$($p.Marketplaces -join ',')")
+    }
+    $answers.Add("raw servers $((Get-ClaudeMcpServers) -join ',')")
+    $answers.Add("raw exit $LASTEXITCODE")
     $results[$case.number] = $answers.ToArray()
 }
-[IO.File]::WriteAllText($OutFile, (ConvertTo-Json $results -Depth 4))
+[IO.File]::WriteAllText($env:STATE_OUT, (ConvertTo-Json $results -Depth 4))
 """
+
+# How the .sh's shell sees Python: it works, it is too old, or there is none.
+SH_PYTHONS = {
+    "good": "python3() {{ {real} \"$@\"; }}",
+    "old": "python3() {{ case \"$*\" in *version_info*) return 1 ;; esac; {real} \"$@\"; }}\n"
+           "python() {{ return 1; }}\npy() {{ return 1; }}",
+    "none": "have() {{ case \"$1\" in python3|python|py) return 1 ;; esac; "
+            "command -v \"$1\" >/dev/null 2>&1; }}",
+}
 
 
 def listings(case):
-    markets, plugins = CASES[case]
-    return json.dumps(markets), json.dumps(plugins)
+    markets, plugins, servers = CASES[case]
+    if case == CRLF:
+        return tuple(text.replace("\n", "\r\n") for text in
+                     (json.dumps(markets, indent=1), json.dumps(plugins, indent=1), servers))
+    return (json.dumps(markets, ensure_ascii=False), json.dumps(plugins, ensure_ascii=False),
+            servers)
+
+
+def everything(few=False):
+    """number -> listings: the cases, then the doubtful ones. A few of them are enough
+    where the question is only whose reading is in use."""
+    texts = dict(enumerate([listings(case) for case in CASES] + DOUBTFUL))
+    return {number: texts[number] for number in (FEW if few else texts)}
+
+
+def load(text):
+    names = {"__name__": "installer_state"}
+    exec(compile(text, MODULE, "exec"), names)  # pylint: disable=exec-used
+    return names
 
 
 def module_answers(text, style, case):
-    names = {"__name__": "installer_state"}
-    exec(compile(text, MODULE, "exec"), names)  # pylint: disable=exec-used
-    state = names["State"](style, *listings(case))
+    names = load(text)
+    markets, plugins, servers = listings(case)
+    state = names["State"](style, markets, plugins)
     answers = [f"market {ident} {int(bool(state.marketplace_installed(ident)))}" for ident in MARKETS]
     for name in NAMES:
         version = state.plugin_version(name)
@@ -143,85 +217,142 @@ def module_answers(text, style, case):
                        f"{int(state.plugin_enabled(name))}")
         answers += [f"from {name} {wanted} {int(state.installed_from(name, wanted))}"
                     for wanted in WANTED]
-    return answers
+    fold = str.lower if style == "ps1" else str
+    found = [fold(name) for name in names["mcp_servers"](style, servers)] if servers else []
+    return answers + [f"server {name} {int(fold(name) in found)}" for name in MCP_NAMES]
 
 
-def sh_functions():
-    with open(SH, encoding="utf-8") as handle:
+def module_lines(lines):
+    """An installer's answers without what only the installer itself can say."""
+    return [line for line in lines if re.match("(market|plugin|from|server) ", line)]
+
+
+def write(path, text, encoding="utf-8"):
+    with open(path, "w", encoding=encoding, newline="\n") as handle:
+        handle.write(text)
+
+
+def clone(tmp, name, module_text, marketplace=True):
+    """A directory laid out as in a clone; the runner puts its installer there."""
+    base = os.path.join(tmp, name)
+    os.makedirs(os.path.join(base, "scripts"))
+    if module_text is not None:
+        write(os.path.join(base, "scripts", "installer_state.py"), module_text)
+    if marketplace:
+        os.makedirs(os.path.join(base, ".claude-plugin"))
+        write(os.path.join(base, ".claude-plugin", "marketplace.json"), "{}")
+    return os.path.join(base, "scripts")
+
+
+def shipped(path, names, head):
+    """An installer's text, and the named functions as it has them."""
+    with open(path, encoding="utf-8-sig") as handle:
         text = handle.read()
     found = []
-    for name in SH_FUNCTIONS:
-        match = (re.search(rf"^{name}\(\) *\{{[^\n]*\}}$", text, re.M)
-                 or re.search(rf"^{name}\(\) *\{{.*?^\}}$", text, re.M | re.S))
+    for name in names:
+        start = head.format(name=re.escape(name))
+        match = (re.search(rf"^{start} *\{{[^\n]*\}}$", text, re.M)
+                 or re.search(rf"^{start} *\{{.*?^\}}$", text, re.M | re.S))
         if not match:
-            raise RuntimeError(f"{name} was not found in the .sh")
+            raise RuntimeError(f"{name} was not found in {os.path.basename(path)}")
         found.append(match.group(0))
-    return "\n".join(found)
+    return text, "\n".join(found)
+
+
+def environment(routed, **extra):
+    env = dict(os.environ, **extra)
+    env.pop("INSTALL_SHELL_SELECTION", None)
+    if not routed:
+        env["INSTALL_SHELL_SELECTION"] = "1"
+    return env
 
 
 def quoted(words):
     return " ".join("'" + word + "'" for word in words)
 
 
-def sh_answers(bash, backend, tmp):
-    """Every case through the .sh's own functions, one bash process per case."""
-    results = {}
-    python = sys.executable.replace("\\", "/")
-    hide = 'have() { [ "$1" != jq ] && command -v "$1" >/dev/null 2>&1; }\n'
-    for case in CASES:
-        markets, plugins = listings(case)
-        script = "\n".join([
-            sh_functions(), hide if backend == "python" else "",
-            f"python3() {{ '{python}' \"$@\"; }}",
-            f"claude() {{ case \"$*\" in *marketplace*) printf '%s' '{markets}' ;; "
-            f"*) printf '%s' '{plugins}' ;; esac; }}",
-            "load_marketplaces", "load_plugins",
-            f"for id in {quoted(MARKETS)}; do marketplace_installed \"$id\" && v=1 || v=0; "
-            'echo "market $id $v"; done',
-            f"for n in {quoted(NAMES)}; do",
-            '  if ver="$(plugin_version "$n")"; then plugin_enabled "$n" && e=1 || e=0',
-            '    echo "plugin $n $ver|$(plugin_marketplaces "$n")|$e"',
-            '  else echo "plugin $n -"; fi',
-            f"  for w in {quoted(WANTED)}; do plugin_installed_from \"$n\" \"$w\" && v=1 || v=0; "
-            'echo "from $n $w $v"; done',
-            "done", ""])
-        path = os.path.join(tmp, "detect.sh")
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(script)
-        done = subprocess.run([bash, path], stdin=subprocess.DEVNULL, capture_output=True,
-                              timeout=120, check=False)
-        if done.returncode or done.stderr:
-            raise RuntimeError(f"{case}: exit {done.returncode}: {done.stderr.decode()}")
-        results[case] = done.stdout.decode().splitlines()
-    return results
+def sh_answers(bash, backend, here, routed=False, python="good", piped=False,
+               name="install-prerequisites.sh", few=False):
+    """Every listing through the .sh's own functions, in one bash process."""
+    text, code = shipped(SH, SH_FUNCTIONS, r"{name}\(\)")
+    core = SH_CORE.search(text)
+    if not core:
+        raise RuntimeError("the shared core section was not found in the .sh")
+    real = shlex.quote(sys.executable.replace("\\", "/"))
+    script = [
+        "set -uo pipefail", 'SCRIPT_FILE=""',
+        '[ -n "${FUNCNAME[*]-}" ] || SCRIPT_FILE="${BASH_SOURCE[0]:-}"',
+        code, core.group(0), SH_PYTHONS[python].format(real=real),
+        'have() { [ "$1" != jq ] && command -v "$1" >/dev/null 2>&1; }' if backend == "python" else "",
+        "claude() { case \"$*\" in *marketplace*) printf '%s' \"$MARKETS\" ;; "
+        "*mcp*) printf '%s' \"$SERVERS\" ;; *) printf '%s' \"$PLUGINS\" ;; esac; }",
+        "ask() {", "load_marketplaces", "load_plugins", "load_mcp_servers",
+        f"for id in {quoted(MARKETS)}; do marketplace_installed \"$id\" && v=1 || v=0; "
+        'echo "market $id $v"; done',
+        f"for n in {quoted(NAMES)}; do",
+        '  if ver="$(plugin_version "$n")"; then plugin_enabled "$n" && e=1 || e=0',
+        '    echo "plugin $n $ver|$(plugin_marketplaces "$n")|$e"',
+        '  else echo "plugin $n -"; fi',
+        f"  for w in {quoted(WANTED)}; do plugin_installed_from \"$n\" \"$w\" && v=1 || v=0; "
+        'echo "from $n $w $v"; done',
+        "done",
+        f"for n in {quoted(MCP_NAMES)}; do mcp_server_registered \"$n\" && v=1 || v=0; "
+        'echo "server $n $v"; done',
+        "printf 'raw [%s]\\n' \"$MARKETPLACES_CACHE\" \"$PLUGINS_CACHE\" \"$MCP_CACHE\"",
+        "}"]
+    for number, (markets, plugins, servers) in everything(few).items():
+        script += [f"MARKETS={shlex.quote(markets)}", f"PLUGINS={shlex.quote(plugins)}",
+                   f"SERVERS={shlex.quote(servers)}", f"echo '== {number}'; ask"]
+    path = os.path.join(here, name)
+    write(path, "\n".join(script) + "\n")
+    with open(path if piped else os.devnull, "rb") as feed:
+        done = subprocess.run([bash, "-s"] if piped else [bash, path], stdin=feed, cwd=here,
+                              capture_output=True, timeout=600, check=False,
+                              env=environment(routed))
+    if done.returncode or done.stderr:
+        raise RuntimeError(f"the .sh: exit {done.returncode}: {done.stderr.decode(errors='replace')}")
+    parts = re.split(r"^== (\d+)\n", done.stdout.decode(errors="replace"), flags=re.M)[1:]
+    return {int(number): lines.split("\n")[:-1] for number, lines in zip(parts[::2], parts[1::2])}
 
 
-def ps1_answers(shell, tmp):
-    with open(PS1, encoding="utf-8-sig") as handle:
-        if PS1_INLINE not in handle.read():
-            raise RuntimeError("Install-ClaudePlugin's marketplace test changed: update DRIVER")
-    driver, wanted, got = (os.path.join(tmp, name) for name in ("d.ps1", "in.json", "out.json"))
-    cases = [dict(zip(("marketplaces", "plugins"), listings(case)), number=str(number))
-             for number, case in enumerate(CASES)]
-    data = {"cases": cases, "markets": MARKETS, "names": NAMES, "wanted": WANTED}
-    for path, text in ((driver, DRIVER), (wanted, json.dumps(data))):
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
+def ps1_answers(shell, here, routed=False, python="good", piped=False,
+                name="install-prerequisites.ps1", few=False):
+    """Every listing through the .ps1's own functions, in one PowerShell process."""
+    text, code = shipped(PS1, PS1_FUNCTIONS, "function {name}")
+    if PS1_INLINE not in text:
+        raise RuntimeError("Install-ClaudePlugin's marketplace test changed: update PS1_DRIVER")
+    path, wanted, got = (os.path.join(here, file) for file in (name, "in.json", "out.json"))
+    write(path, code + PS1_DRIVER, "utf-8-sig")
+    cases = [dict(zip(("marketplaces", "plugins", "servers"), texts), number=str(number))
+             for number, texts in everything(few).items()]
+    write(wanted, json.dumps({"cases": cases, "markets": MARKETS, "names": NAMES,
+                              "wanted": WANTED, "servers": MCP_NAMES}))
+    paths = os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]
+    if python != "good":
+        paths = os.path.join(here, python)
+        os.makedirs(paths, exist_ok=True)
+        for file in ("python3", "python", "py") if python == "old" else ():
+            stub = os.path.join(paths, file + (".cmd" if WINDOWS else ""))
+            write(stub, "@exit /b 1\n" if WINDOWS else "#!/bin/sh\nexit 1\n")
+            os.chmod(stub, 0o755)
     argv = [shell, "-NoProfile", "-NonInteractive"]
     argv += ["-ExecutionPolicy", "Bypass"] if WINDOWS else []
-    done = subprocess.run(argv + ["-File", driver, PS1, wanted, got], stdin=subprocess.DEVNULL,
-                          capture_output=True, timeout=300, check=False)
-    if done.returncode or not os.path.exists(got):
+    argv += (["-Command", f"Invoke-Expression ([IO.File]::ReadAllText('{path}'))"] if piped
+             else ["-File", path])
+    done = subprocess.run(argv, stdin=subprocess.DEVNULL, cwd=here, capture_output=True,
+                          timeout=600, check=False,
+                          env=environment(routed, PATH=paths, STATE_CASES=wanted, STATE_OUT=got))
+    if done.returncode or done.stdout or not os.path.exists(got):
         raise RuntimeError(f"the .ps1 driver failed (exit {done.returncode}): "
                            f"{(done.stdout + done.stderr).decode(errors='replace')}")
     with open(got, encoding="utf-8-sig") as handle:
         results = json.load(handle)
     os.remove(got)
-    return {case: results[str(number)] for number, case in enumerate(CASES)}
+    return {int(number): lines for number, lines in results.items()}
 
 
 def shells():
-    """label -> (style, a function of a scratch directory giving every case's answers)."""
+    """label -> (style, a function of a scripts directory giving every listing's answers)."""
     found, missing = {}, []
     if WINDOWS:
         bash = next((path for path in (r"C:\Program Files\Git\bin\bash.exe",
@@ -230,10 +361,11 @@ def shells():
     else:
         bash = shutil.which("bash")
     if bash:
-        found[".sh, python back end"] = ("sh", lambda tmp: sh_answers(bash, "python", tmp))
+        found[".sh, python back end"] = (
+            "sh", lambda here, **how: sh_answers(bash, "python", here, **how))
         probe = subprocess.run([bash, "-c", "command -v jq"], capture_output=True, check=False)
         if probe.returncode == 0:
-            found[".sh, jq"] = ("sh", lambda tmp: sh_answers(bash, "jq", tmp))
+            found[".sh, jq"] = ("sh", lambda here, **how: sh_answers(bash, "jq", here, **how))
         else:
             missing.append(".sh, jq")
     else:
@@ -244,42 +376,123 @@ def shells():
     for label, shell in (("pwsh", pwsh),
                          ("powershell 5.1", shutil.which("powershell") if WINDOWS else None)):
         if shell:
-            found[label] = ("ps1", lambda tmp, shell=shell: ps1_answers(shell, tmp))
+            found[label] = ("ps1", lambda here, shell=shell, **how: ps1_answers(shell, here, **how))
         elif label == "pwsh" or WINDOWS:
             missing.append(label)
     return found, missing
 
 
-def main():
-    with open(MODULE, encoding="utf-8") as handle:
-        source = handle.read()
-    passed, failed, reference = 0, [], {}
-    found, missing = shells()
-    with tempfile.TemporaryDirectory() as tmp:
-        for label, (style, answers) in found.items():
-            got = answers(tmp)
-            reference.setdefault(style, got)
-            for case in CASES:
-                mine = module_answers(source, style, case)
-                if mine == got[case]:
-                    passed += 1
-                else:
-                    differ = [pair for pair in zip(mine, got[case]) if pair[0] != pair[1]]
-                    failed.append(f"{label}: {case}: (module, installer) {differ or (mine, got[case])}")
+# A module that adds an entry to every listing, to show whose reading is in use.
+ROWS = "rows = records(style, listing, text)\n"
+MARK = "ROUTED"
+LIE = ROWS + f"""        rows.append({{"marketplaces": ("marketplace", "{MARK}", ""),
+                     "plugins": ("plugin", "{MARK}", "1", "1", "x"),
+                     "mcp": ("server", "{MARK}")}}[listing])
+"""
 
+
+def changed(text, old, new):
+    if text.count(old) != 1:
+        raise RuntimeError(f"the module's text is there {text.count(old)} times: {old!r}")
+    return text.replace(old, new)
+
+
+def with_record(source, *fields):
+    """The module with one more record, of a shape no listing has."""
+    return changed(source, ROWS, ROWS + f"        rows.append({fields!r})\n")
+
+
+def difference(want, got):
+    return [(number, pair) for number, lines in want.items()
+            for pair in zip(lines, got.get(number, ["missing"])) if pair[0] != pair[1]][:6] or got
+
+
+def check_routing(tmp, source, label, style, answers, own, check):
+    """Routed equals its own reading; every way out of the route leaves that reading."""
+    got = answers(clone(tmp, "good", source), routed=True)
+    check(f"{label}: routed", got == own, difference(own, got))
+    lies = changed(source, ROWS, LIE)
+    got = answers(clone(tmp, "lies", lies), routed=True, few=True)
+    for number in FEW:
+        seen = sum(MARK in line for line in got[number])
+        check(f"{label}: the module is asked for all three listings: {number}",
+              seen == 3, got[number])
+    # what -> (the module, how the installer is started)
+    ways = {
+        "INSTALL_SHELL_SELECTION=1": (lies, {"routed": False}),
+        "no Python that is new enough": (lies, {"python": "old"}),
+        "piped to the shell": (lies, {"piped": True}),
+        "the installer under another name": (lies, {"name": "renamed." + style}),
+        "no module beside it": (None, {}),
+        "not a clone of this repository": (lies, {"marketplace": False}),
+        "no last line": (changed(lies, '"end\\n"', '""'), {}),
+        "a failure after the output": (changed(lies, "return 0\n", "return 3\n"), {}),
+        "the module raises": ("raise SystemError\n", {}),
+        "an unknown record": (with_record(source, "other", "x"), {}),
+        "a record with a field missing": (with_record(source, "plugin", "x"), {}),
+        "a record with an empty name": (with_record(source, "marketplace", "", "x"), {}),
+    }
+    if "python back end" not in label:   # that back end needs a Python itself
+        ways["no Python"] = (lies, {"python": "none"})
+    few = {number: own[number] for number in FEW}
+    with ThreadPoolExecutor(4) as pool:
+        jobs = {}
+        for number, (what, (text, how)) in enumerate(ways.items()):
+            here = clone(tmp, f"way{number}", text, how.pop("marketplace", True))
+            jobs[what] = pool.submit(answers, here, **{"routed": True, "few": True, **how})
+        for what, job in jobs.items():
+            got = job.result()
+            check(f"{label}: not routed: {what}", got == few, difference(few, got))
+
+
+def check_command_line(tmp, source, check):
+    """What a case cannot send, and what must never be repeated."""
+    path = os.path.join(clone(tmp, "command", source), "installer_state.py")
+
+    def ask(text, *args):
+        done = subprocess.run([sys.executable, "-I", path, *args], input=text,
+                              capture_output=True, timeout=60, check=False)
+        return done.returncode, done.stdout, done.stderr
+
+    got = ask(b'\xef\xbb\xbf[{"name": "caf\xc3\xa9"}]', "ps1", "marketplaces")
+    check("command line: a byte order mark, UTF-8 and plain line feeds",
+          got == (0, b"marketplace\tcaf\xc3\xa9\t\nend\n", b""), got)
+    got = ask(SERVERS.encode(), "sh", "mcp")
+    check("command line: server names only", got[0] == 0 and b"PRIVATE" not in got[1] + got[2], got)
+    for args, text in ((("sh", "mcp"), b"a: PRIVATE \xff\n"), (("sh", "mcp"), b"  \n"),
+                       (("sh", "plugins"), b"PRIVATE"),
+                       (("ps1", "plugins"), b'[{"id": "PRIVATE@a", "version": "-"}]')):
+        got = ask(text, *args)
+        check(f"command line: refused: {args} {text!r}",
+              got[:2] == (1, b"") and b"PRIVATE" not in got[2], got)
+    for args in ((), ("sh",), ("zsh", "mcp"), ("sh", "skills"), ("sh", "mcp", "x")):
+        got = ask(b"[]", *args)
+        check(f"command line: usage: {args}", got[:2] == (2, b""), got)
+
+
+def check_defects(source, reference, routes, check):
+    both = {"sh", "ps1"} <= set(reference)
     for what, old, new in DEFECTS:
-        if source.count(old) != 1:
-            failed.append(f"sabotage '{what}': its text is not in the module exactly once")
-            continue
-        broken = source.replace(old, new)
-        if any(module_answers(broken, style, case) != got[case]
-               for style, got in reference.items() for case in CASES):
-            passed += 1
-        elif {"sh", "ps1"} <= set(reference):
-            failed.append(f"sabotage '{what}': no case went red")
+        broken = changed(source, old, new)
+        red = any(module_answers(broken, style, case) != module_lines(own[number])
+                  for style, own in reference.items() for number, case in enumerate(CASES))
+        if red or both:
+            check(f"sabotage '{what}'", red, "no case went red")
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
+        jobs = {}
+        for number, (what, old, new) in enumerate(ROUTE_DEFECTS):
+            broken = changed(source, old, new)
+            jobs[what] = [(style, pool.submit(answers, clone(tmp, f"{style}{number}", broken),
+                                              routed=True, few=True))
+                          for style, answers in routes.items()]
+        for what, runs in jobs.items():
+            red = any(run.result() != {number: reference[style][number] for number in FEW}
+                      for style, run in runs)
+            if red or both:
+                check(f"routed sabotage '{what}'", red, "no case went red")
 
-    names = {"__name__": "installer_state"}
-    exec(compile(source, MODULE, "exec"), names)  # pylint: disable=exec-used
+
+def check_refusals(names, check):
     # One listing is bad and the other good, so each is shown to be refused on its own.
     bad = [(text, "[]") for text in UNREADABLE + UNREADABLE_MARKETPLACES]
     bad += [("[]", text) for text in UNREADABLE + UNREADABLE_PLUGINS]
@@ -287,15 +500,41 @@ def main():
         for markets, plugins in bad:
             try:
                 names["State"](style, markets, plugins)
-                failed.append(f"unreadable listing accepted ({style}): {markets!r} {plugins!r}")
+                refused = False
             except names["ListingError"]:
-                passed += 1
+                refused = True
+            check(f"refused ({style}): {markets!r} {plugins!r}", refused, "accepted")
+
+
+def main():
+    with open(MODULE, encoding="utf-8") as handle:
+        source = handle.read()
+    passed, failed, reference, routes = [], [], {}, {}
+
+    def check(name, good, detail=""):
+        (passed if good else failed).append(name if good else f"{name}: {detail}")
+
+    found, missing = shells()
+    for label, (style, answers) in found.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            own = answers(clone(tmp, "own", source))
+            reference.setdefault(style, own)
+            routes.setdefault(style, answers)
+            for number, case in enumerate(CASES):
+                mine, got = module_answers(source, style, case), module_lines(own[number])
+                check(f"{label}: {case}", mine == got, "(module, installer) "
+                      f"{[pair for pair in zip(mine, got) if pair[0] != pair[1]] or (mine, got)}")
+            check_routing(tmp, source, label, style, answers, own, check)
+    check_defects(source, reference, routes, check)
+    with tempfile.TemporaryDirectory() as tmp:
+        check_command_line(tmp, source, check)
+    check_refusals(load(source), check)
 
     for line in failed:
         print("FAIL " + line)
     for label in missing:
         print("NOT RUN " + label)
-    print(f"\ninstaller-state: {passed} passed, {len(failed)} failed, {len(missing)} not run")
+    print(f"\ninstaller-state: {len(passed)} passed, {len(failed)} failed, {len(missing)} not run")
     return 1 if failed else 0
 
 

@@ -269,6 +269,10 @@ COUNT_UPDATED=0
 FAILED_STEPS=()
 INSTALL_SCOPE="user"
 eval "$(awk '/^step\(\)/,/^have\(\) \{/' "$SCRIPT")"
+# No script file, as under the one-liner: the fixtures' PATH decides which tools exist,
+# so the script's own reading runs here. installer-state.py covers the shared one.
+SCRIPT_FILE=""
+eval "$(awk '/^# --- Shared Python core/,/^# --- Detection: marketplaces/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^# --- Detection: plugins/,/^# --- Detection: what a marketplace clone/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^# --- Detection: MCP servers/,/^# --- Detection: user-level skills/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^# --- Skill-level Python dependencies/,/^# --- 3\. This repo/' "$SCRIPT" | sed '$d')"

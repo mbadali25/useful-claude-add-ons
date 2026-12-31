@@ -62,8 +62,9 @@ Common switches:
                         installing anything
                         (in a clone with Python, a flag-driven selection, and an
                         answer typed at the numbered menu, are worked out by
-                        installer_selection.py; INSTALL_SHELL_SELECTION=1
-                        keeps them in this script)
+                        installer_selection.py, and what is already installed is
+                        read by installer_state.py; INSTALL_SHELL_SELECTION=1
+                        keeps all of it in this script)
     -SkipBootstrap      narrow the selection to prerequisites + the Claude Code CLI
     -InstallScope       scope for marketplace/plugin installs: user (default), project, local
                         (accepts -PluginHubScope as an alias for backward compatibility)
@@ -334,6 +335,76 @@ function Install-UvOnce {
     Write-Ok "uv installed via 'pip install --user uv' ($($cmd.Source))"
 }
 
+# --- Shared Python core ------------------------------------------------------
+# CLDDEV-336: in a clone of this repository, installer_selection.py and
+# installer_state.py beside this file work things out for both installers. They are not
+# reached under 'iex' (no $PSCommandPath), from one downloaded file or without Python,
+# and any doubt changes nothing, so each caller keeps its own code.
+$script:SharedPython = $null
+
+function Find-SharedCore {
+    # The path of the module, or $null; sets $script:SharedPython. A Python that works
+    # is remembered; its absence is not, because this run may install one.
+    param([string]$Module)
+    if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $null }
+    # Only as this file under its own name, as in the .sh.
+    if ((Split-Path -Leaf $PSCommandPath) -ne 'install-prerequisites.ps1') { return $null }
+    $here = Split-Path -Parent $PSCommandPath
+    $path = Join-Path $here $Module
+    $marker = Join-Path (Split-Path -Parent $here) '.claude-plugin/marketplace.json'
+    if (-not ((Test-Path -LiteralPath $path) -and (Test-Path -LiteralPath $marker))) { return $null }
+    if ($script:SharedPython) { return $path }
+    foreach ($name in @('python3', 'python', 'py')) {
+        $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if (-not $found) { continue }
+        $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>$null
+        if ($LASTEXITCODE -eq 0) { $script:SharedPython = $found.Source; return $path }
+    }
+    return $null
+}
+
+function Invoke-SharedListing {
+    # What claude printed, read by installer_state.py: a list of records, each an array
+    # of fields, or $null for the caller's own parsing.
+    param([string]$Listing, [string[]]$Text)
+    $ErrorActionPreference = 'Continue'
+    $exit = $global:LASTEXITCODE
+    try {
+        $module = Find-SharedCore 'installer_state.py'
+        if (-not $module) { return $null }
+        # 5.1 pipes ASCII to a program and reads its answer in the console's code page.
+        # Not New-Object: 5.1 ignores the wrapped object it gives, and pipes ASCII still.
+        $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $console = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = $OutputEncoding
+            # On stdin, never as an argument: the MCP listing can hold keys.
+            $lines = @($Text | & $script:SharedPython -I $module ps1 $Listing 2>$null)
+            $status = $LASTEXITCODE
+        } finally {
+            [Console]::OutputEncoding = $console
+        }
+        if ($status -ne 0 -or $lines.Count -eq 0 -or $lines[-1] -cne 'end') { return $null }
+        $shape = switch ($Listing) {
+            'marketplaces' { '^marketplace\t[^\t]+\t[^\t]*\z' }
+            'plugins' { '^plugin\t[^\t@][^\t]*\t[^\t]+\t[01](\t[^\t]+)*\z' }
+            'mcp' { '^server\t[A-Za-z0-9_.-]+\z' }
+        }
+        # Read it all before using any of it.
+        $records = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+            if ($lines[$i] -cnotmatch $shape) { return $null }
+            [void]$records.Add(@($lines[$i] -split "`t"))
+        }
+        return , $records
+    } catch {
+        return $null
+    } finally {
+        $global:LASTEXITCODE = $exit
+    }
+}
+
 # --- Detection helpers -------------------------------------------------------
 
 function Test-ClaudeAvailable {
@@ -401,6 +472,12 @@ function Get-ClaudeMarketplaces {
     if (Test-ClaudeAvailable) {
         try {
             $raw = claude plugin marketplace list --json
+            $records = $null
+            if ($raw) { $records = Invoke-SharedListing 'marketplaces' $raw }
+            if ($null -ne $records) {
+                $list = @($records | ForEach-Object { [pscustomobject]@{ name = $_[1]; repo = $_[2] } })
+                $raw = $null
+            }
             # 5.1's ConvertFrom-Json writes a JSON array as ONE object, so @() alone
             # holds the array, not its entries; ForEach-Object unrolls it.
             if ($raw) { $list = @($raw | ConvertFrom-Json | ForEach-Object { $_ }) }
@@ -435,7 +512,15 @@ function Get-ClaudePlugins {
     if (Test-ClaudeAvailable) {
         try {
             $raw = claude plugin list --json
-            if ($raw) {
+            $records = $null
+            if ($raw) { $records = Invoke-SharedListing 'plugins' $raw }
+            if ($null -ne $records) {
+                # One record per name, the copies already weighed as below; '-' is no version.
+                foreach ($r in $records) {
+                    $version = if ($r[2] -cne '-') { $r[2] }
+                    $map[$r[1].Split('@')[0]] = [pscustomobject]@{ Id = $r[1]; Version = $version; Enabled = ($r[3] -eq '1'); Marketplaces = @($r | Select-Object -Skip 4) }
+                }
+            } elseif ($raw) {
                 # Unrolled for 5.1, as in Get-ClaudeMarketplaces: without it two or
                 # more plugins read as one entry and none of them matched.
                 foreach ($p in @($raw | ConvertFrom-Json | ForEach-Object { $_ })) {
@@ -484,7 +569,13 @@ function Get-ClaudeMcpServers {
     $names = @()
     if (Test-ClaudeAvailable) {
         try {
-            foreach ($line in (claude mcp list 2>$null)) {
+            $raw = @(claude mcp list 2>$null)
+            $records = Invoke-SharedListing 'mcp' $raw
+            if ($null -ne $records) {
+                $names = @($records | ForEach-Object { $_[1] })
+                $raw = @()
+            }
+            foreach ($line in $raw) {
                 if ("$line" -match '^\s*([A-Za-z0-9_.-]+)\s*:') { $names += $Matches[1] }
             }
         } catch {
@@ -1751,23 +1842,14 @@ function Show-InstallMenu {
 }
 
 function Invoke-SharedSelection {
-    # CLDDEV-336: in a clone of this repository, installer_selection.py settles a
+    # CLDDEV-336: where Find-SharedCore allows it, installer_selection.py settles a
     # flag-driven selection and, given -Answer, what was typed at the numbered menu.
-    # Under 'iex' there is no $PSCommandPath, and any doubt returns $false before
-    # anything changes, so Select-InstallItems stays.
+    # Any doubt returns $false before anything changes, so Select-InstallItems stays.
     param([hashtable]$Specs, [string]$Answer)
     $answering = $PSBoundParameters.ContainsKey('Answer')
     $ErrorActionPreference = 'Continue'
     try {
-        if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $false }
-        # Only as this file under its own name, as in the .sh.
-        if ((Split-Path -Leaf $PSCommandPath) -ne 'install-prerequisites.ps1') { return $false }
-        $here = Split-Path -Parent $PSCommandPath
-        $module = Join-Path $here 'installer_selection.py'
-        $marker = Join-Path (Split-Path -Parent $here) '.claude-plugin/marketplace.json'
-        if (-not ((Test-Path -LiteralPath $module) -and (Test-Path -LiteralPath $marker))) { return $false }
-
-        $pyArgs = @($module, $PSCommandPath, '--plan')
+        $pyArgs = @($PSCommandPath, '--plan')
         # A typed answer says nothing about the groups: their ticks are already here.
         $typed = "$Select"
         $groups = $script:Groups
@@ -1788,16 +1870,9 @@ function Invoke-SharedSelection {
         # Anything else (quotes, '*') reaches the two differently, so it stays here.
         if ($typed -cnotmatch '^[A-Za-z0-9 ,._-]*\z') { return $false }
 
-        $python = $null
-        foreach ($name in @('python3', 'python', 'py')) {
-            $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
-                Select-Object -First 1
-            if (-not $found) { continue }
-            $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>$null
-            if ($LASTEXITCODE -eq 0) { $python = $found.Source; break }
-        }
-        if (-not $python) { return $false }
-        $plan = @(& $python -I @pyArgs 2>$null)
+        $module = Find-SharedCore 'installer_selection.py'
+        if (-not $module) { return $false }
+        $plan = @(& $script:SharedPython -I $module @pyArgs 2>$null)
         if ($LASTEXITCODE -ne 0 -or $plan.Count -eq 0 -or $plan[-1] -cne 'end') { return $false }
 
         # Read it all before applying any of it: each record must fit this script's catalogue.
