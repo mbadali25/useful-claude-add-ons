@@ -1166,9 +1166,9 @@ creation; documented behaviour, not run against the live CLI);
 `crew_wave._init_refusal` admits a lane under the same directory. JUDGEMENT:
 nothing registers the hook. `hooks.json` is harness (`HARNESS`) and a hook that
 replaces creation for every user is the owner's to opt into, so
-`hook-snippet` prints the settings block. Tests:
+`hook-snippet` prints the settings block, with the flags of `crew_hook.OWN_FLAGS` (crew 2.0.298). Tests:
 `plugin/crew/tests/test_crew_worktrees.py`; mutations
-`plugin/crew/tests/worktrees_mutations.py` (17, run alone: `sabotage*.py` is
+`plugin/crew/tests/worktrees_mutations.py` (18, run alone: `sabotage*.py` is
 harness).
 
 ## Machine-owned run folders and the safe delete (`crew_paths.py`, R-04)

@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.300**: The scope guard compares files by identity.
+- **crew 2.0.298**: The opt-in worktree hook starts Python the way crew's other hooks do. If you registered crew's worktree hook, print its settings block again and replace the old one; the new block starts Python with the same flags as crew's other hooks.
 - **crew 2.0.297**: Crew starts its Python files the same way everywhere. Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

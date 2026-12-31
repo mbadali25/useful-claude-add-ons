@@ -411,7 +411,8 @@ def hook_snippet(python=None, script=None):
     script = script or os.path.abspath(__file__)
 
     def command(which):
-        return f'"{python}" "{script}" {which}'
+        # crew_hook.OWN_FLAGS, written out: this is text for a settings file.
+        return f'"{python}" -E -s -X utf8 "{script}" {which}'
     return json.dumps({"hooks": {
         "WorktreeCreate": [{"hooks": [{"type": "command", "command": command("hook-create")}]}],
         "WorktreeRemove": [{"hooks": [{"type": "command", "command": command("hook-remove")}]}],
