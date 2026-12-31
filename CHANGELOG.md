@@ -128,7 +128,7 @@ read entries under any `## [` heading.
 
 ### Fixed - crew 2.0.289: crew starts its Python files the same way everywhere (CLDDEV-417)
 
-- **Summary.** Your own `PYTHON*` variables no longer change how crew's hooks and its verify gate run; if you use Codex on Windows, generate its hooks file once more.
+- **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
 - **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.
 - **`PYTHONHOME`.** A Python that works only with it set is no longer used. `PYTHONDONTWRITEBYTECODE` still works.
 - **Codex on Windows.** Run `crew_instructions.py codex` again (`codex --check` calls the older file stale), trust the hooks again in Codex, and confirm that one ran.

@@ -424,6 +424,10 @@ refused as UNKNOWN: a project's `.claude/settings.json` `env` block reaches hook
 (measured 2026-10-25, claude 2.1.304), so `CREW_VERIFY_TRUST_FILE`, `CLAUDE_CONFIG_DIR` and
 `HOME` must name an absolute path outside the repo being checked.
 
+Since crew 2.0.289 the map's commands differ in what they get of your `PYTHON*` variables. The gate's rules get them
+as they are. An environment's `externalReview` command, which the promotion gate runs, does not get `PYTHONPATH`: one
+that needs it fails and the deploy is refused, so let the command find its modules itself.
+
 Accepted residuals: `--price` opens its map, and `bash` reopens the smoke script, after the trust
 check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can
 edit the store too). The scope guard is a textual tripwire, not a sandbox: the boundary is the OS user.
