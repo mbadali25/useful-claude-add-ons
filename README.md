@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.304**: The cloud guard allows a PowerShell process listing that looks for terraform by name. A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
+- **crew 2.0.305**: The cloud guard allows a PowerShell process listing that looks for terraform by name. A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - **crew 2.0.303**: The scope guard compares files by identity.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

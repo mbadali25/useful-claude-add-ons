@@ -1,4 +1,4 @@
-<!-- crew-standards-export digest=d371e63f6d8c55c73f21babbad2b51c5e946d6ccd362dc759f8320bef18d8b5c crew=2.0.304 -->
+<!-- crew-standards-export digest=d371e63f6d8c55c73f21babbad2b51c5e946d6ccd362dc759f8320bef18d8b5c crew=2.0.305 -->
 # Review rules
 
 Generated from crew's standards by `crew_standards.py export --write`; do not edit by hand. Check every change against the standards below. The always-on standards are written out in full. For each stack set, read the linked file when the change touches files matching its scope; the lists show ids and names only.
