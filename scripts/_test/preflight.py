@@ -561,6 +561,138 @@ class NotRunTests(Case):
         self.assertEqual((leg["state"], leg["reason"]), ("NOT RUN", "no tests selected"), out)
 
 
+class OnMain(Case):
+    """CLDDEV-413: a failure that origin/main has too is named as such. It is never a pass, and
+    any doubt that it is the same failure leaves it a FAIL."""
+
+    TEST, SUITE = "plugin/crew/tests/test_new.py", "scripts/_test/new.py"
+
+    def broken(self, path: str, text: str) -> None:
+        """`path` fails on main; the branch changes the script it is named after."""
+        self.repo.advance_main(path, text)
+        write(self.repo.work, "plugin/crew/hooks/scripts/new.py" if path == self.TEST else "scripts/new.py", "")
+        write(self.repo.work, "detail.txt", "other")
+
+    def check(self, step: str, state: str, code: int) -> tuple:
+        self.repo.commit("row")
+        got, out, result = self.run_it()
+        self.assertEqual((self.host(result)[step]["state"], got), (state, code), out)
+        self.assertEqual(os.listdir(self.tmp), [])
+        return self.host(result)[step], out, result
+
+    def test_the_same_test_failure_on_main_is_named_and_is_not_a_pass(self):
+        self.broken(self.TEST, "def test_old():\n    assert 1 == 2\n\n\n" + OK)
+        step, out, result = self.check("pytest-crew", "FAILS ON MAIN", 3)
+        self.assertIn("test_new::test_old", step["reason"])
+        self.assertEqual(result["overall"], "INCOMPLETE", out)
+        self.assertIn("origin/main", step["reason"])
+
+    def test_what_else_did_not_run_is_still_said(self):
+        self.broken(self.TEST, "def test_old():\n    assert 1 == 2\n\n\n" + MARKED.format("wallclock", "pass"))
+        self.assertIn("1 tests deselected", self.check("pytest-crew", "FAILS ON MAIN", 3)[0]["reason"])
+
+    def test_the_same_test_failing_another_way_is_a_failure(self):
+        self.broken(self.TEST, "import os\n\n\ndef test_old():\n    assert os.path.exists('detail.txt'), 'gone'\n"
+                               "    assert open('detail.txt').read() == 'x'\n")
+        self.check("pytest-crew", "FAIL", 1)
+
+    def test_a_new_failure_beside_an_old_one_is_a_failure_and_names_both(self):
+        self.broken(self.TEST, "import os\n\n\ndef test_old():\n    assert 1 == 2\n\n\n"
+                               "def test_mine():\n    assert not os.path.exists('detail.txt')\n")
+        reason = self.check("pytest-crew", "FAIL", 1)[0]["reason"]
+        self.assertRegex(reason, r"on origin/main too: \S*test_new::test_old")
+        self.assertRegex(reason, r"not on origin/main: \S*test_new::test_mine")
+
+    def test_the_same_suite_failure_on_main_is_named(self):
+        text = "print('  FAIL  a case')\nprint('        wanted: 1')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n"
+        self.broken(self.SUITE, text)
+        self.assertIn("a case", self.check("suite-new", "FAILS ON MAIN", 3)[0]["reason"])
+
+    def test_a_suite_failure_with_another_detail_is_a_failure(self):
+        self.broken(self.SUITE, "import os\nprint('  FAIL  a case')\n"
+                                "print('        got:', os.path.exists('detail.txt'))\n"
+                                "print('2 passed, 1 failed')\nraise SystemExit(1)\n")
+        self.check("suite-new", "FAIL", 1)
+
+    def test_a_check_is_never_compared(self):
+        self.repo.advance_main("fail.txt", "check-changelog.py")
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.check("check-changelog", "FAIL", 1)
+
+    def test_only_failures_the_output_names_completely_can_be_compared(self):
+        """None: it cannot be told what failed, so the step stays a FAIL."""
+        unit = ["=" * 9, "FAIL: test_a (m.T)", "-" * 9, "Traceback (most recent call last):",
+                '  File "x.py", line 7, in test_a', "AssertionError: 1 != 2", "-" * 9, "Ran 3 tests in 0.1s",
+                "FAILED (failures=1)"]
+        table = ((unit, {"FAIL: test_a (m.T)": ["AssertionError: 1 != 2"]}),
+                 (["  FAIL  a", "        got: 1", "  PASS  b", "1 passed, 1 FAILED"], {"FAIL a": ["", "got: 1"]}),
+                 (["1. x", "  FAIL  a", "    got: 1", "2. y", "  FAIL  a", "    got: 1", "0 passed, 2 failed"],
+                  {"FAIL a": ["1. x", "got: 1"], "FAIL a (after: 2. y)": ["2. y", "got: 1"]}),
+                 (["\x1b[31m  FAIL  a\x1b[0m", "RESULT: 1 passed, 1 failed"], {"FAIL a": [""]}),
+                 (["FAIL a", "1 passed, 2 failed"], None), (["FAIL a"] * 3 + ["0 passed, 3 failed"], None),
+                 (["FAIL a"], None), (["1 passed, 1 failed"], None), ([], None),
+                 (["FAIL a", "0 passed, 1 failed", "Traceback (most recent call last):", "OSError: x"], None))
+        for lines, want in table:
+            self.assertEqual(preflight.suite_failures(lines), want, lines)
+
+    def test_only_temporary_names_are_ignored_in_a_detail(self):
+        same = preflight.same_text
+        self.assertEqual(same("/tmp/pytest-of-root/pytest-8/popen-gw2/a1 0x7f3a"),
+                         same("/tmp/pytest-of-root/pytest-9/popen-gw0/a1 0x7f3b"))
+        for one, other in (("exit 1", "exit 2"), ("a1", "a2"), ("5 != 6", "5 != 7")):
+            self.assertNotEqual(same(one), same(other))
+
+
+class Timeouts(Case):
+    def test_a_suite_gets_four_times_its_measured_time_and_never_less_than_before(self):
+        suites = {"slow": 500, "quick": 5, "unmeasured": None}
+        rules = [{"paths": ["x"], "run": [f"python3 scripts/_test/{name}.py"],
+                  **({"seconds": seconds} if seconds else {})} for name, seconds in suites.items()]
+        write(self.repo.work, ".crew/verify.json", json.dumps({"rules": rules}))
+        chosen = {"crew": [], "dirs": [], "steps": [], "suites": [f"scripts/_test/{name}.py" for name in suites]}
+        job = {"quick": False, "full": False, "stage": "land"}
+        table = preflight.build_table(self.repo.work, chosen, job, self.tmp)
+        self.assertEqual({step["name"]: step["timeout"] for step in table},
+                         {"suite-slow": 2000, "suite-quick": 900, "suite-unmeasured": 900})
+
+
+class Scratch(Case):
+    """CLDDEV-413: checkouts were left behind by a killed run and by a process a timeout missed."""
+
+    LEAVES = ("import subprocess, sys\n"
+              "kid = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], creationflags=0x208,\n"
+              "                       stdin=-3, stdout=-3, stderr=-3)\n"
+              "print('kid', kid.pid)\nprint('1 passed, 0 failed', flush=True)\n")
+
+    def test_a_dead_runs_checkout_is_removed_and_a_live_ones_kept(self):
+        code = ("import importlib.util, os, sys, tempfile\n"
+                "spec = importlib.util.spec_from_file_location('preflight', sys.argv[1])\n"
+                "module = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n"
+                "tempfile.tempdir = sys.argv[2]\n"
+                "with module.throwaway() as folder:\n    os.mkdir(os.path.join(folder, 'repo'))\n    os._exit(0)\n")
+        subprocess.run([sys.executable, "-c", code, os.path.join(SCRIPTS, "preflight.py"), self.tmp], check=True)
+        dead, = os.listdir(self.tmp)
+        foreign = os.path.join(self.tmp, "preflight-other")
+        os.mkdir(foreign)  # no owner file: not known to be a run's
+        with preflight.throwaway() as live, contextlib.redirect_stdout(io.StringIO()) as out:
+            preflight.remove_abandoned()
+            self.assertTrue(os.path.isdir(live))
+            self.assertIn(dead, os.listdir(self.tmp), "too young to judge")
+            os.utime(os.path.join(self.tmp, dead, preflight.OWNER), (0, 0))
+            os.utime(os.path.join(live, preflight.OWNER), (0, 0))
+            preflight.remove_abandoned()
+            self.assertEqual(sorted(os.listdir(self.tmp)), sorted([os.path.basename(live), "preflight-other"]))
+            self.assertIn(dead, out.getvalue())
+
+    @unittest.skipUnless(os.name == "nt", "Windows: elsewhere gate-runner.py signals the process group")
+    def test_a_process_a_suite_leaves_behind_is_stopped(self):
+        write(self.repo.work, "scripts/_test/new.py", self.LEAVES)
+        self.repo.commit("leaves")
+        _, out, result = self.run_it()
+        self.assertEqual(self.host(result)["suite-new"]["state"], "PASS", out)
+        self.assertEqual(os.listdir(self.tmp), [], out)
+
+
 class Judge(unittest.TestCase):
     """The rules alone, over every combination of what a step can report."""
 

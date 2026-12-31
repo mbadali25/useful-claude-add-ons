@@ -93,9 +93,13 @@ throwaway checkout and leaves the branch alone. On Windows it also runs the test
   in the same change. Script suites have no list, so a skipped case there is always `INCOMPLETE`.
 - A `slow`, `wallclock` or `quarantine` test in a selected file is never run here, `--full` included, and makes the
   result `INCOMPLETE`. A step or a platform on which no test ran is `NOT RUN`, whatever its exit code.
+- A failing test step is run again on `origin/main` alone. If every failure is there too, with the same detail, the
+  step reads `FAILS ON MAIN` and the result is `INCOMPLETE`, not `FAIL`: this change did not cause it, and it is still
+  not a pass. A step with a new failure stays `FAIL` and names which are new. The quick checks are not compared.
+- A script suite may take four times the `seconds` of its `.crew/verify.json` rule, and at least 15 minutes.
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
-- Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but
-  something is `NOT RUN`, which is not a pass.
+- Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing new
+  failed, but something is `NOT RUN` or `FAILS ON MAIN`, which is not a pass.
 - It runs part of what CI runs. A green preflight does not replace layers 3 to 6.
 
 ### 5. Regression
