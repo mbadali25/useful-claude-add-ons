@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.263**: The scope guard closes two Windows gaps. On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
-- **crew 2.0.260**: The crew README is trimmed below its line ceiling. The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
+- **doc-builder 1.7.5**: Two tests that failed on a clean local run. doc-builder's tests pass on Windows and LibreOffice 26.2.7 again, and its docs now say the hardened LibreOffice profile does not block a remote stylesheet.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

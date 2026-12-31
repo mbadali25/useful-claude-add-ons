@@ -750,11 +750,17 @@ def test_the_soffice_profile_is_seeded_with_the_restrictions(tmp_path):
 def test_a_remote_reference_is_not_fetched_during_conversion(tmp_path):
     """The security fix, measured the way it was found.
 
-    Two real conversions of the same HTML, which carries an <img> pointing at a
-    loopback HTTP server. The CONTROL runs soffice with a bare profile and must
-    hit that server - without it this test would pass on a machine where nothing
-    could reach the network anyway, which is a green light that proves nothing.
-    Slow (two soffice starts, a few seconds each) and worth it.
+    Two real conversions of the same HTML, which carries an <img> and a body
+    background pointing at a loopback HTTP server. The CONTROL runs soffice with
+    a bare profile and must hit that server - without it this test would pass on
+    a machine where nothing could reach the network anyway, which is a green
+    light that proves nothing. Slow (two soffice starts, a few seconds each) and
+    worth it.
+
+    Both references, because LibreOffice 26.2.7 (measured 2026-12-30) no longer
+    fetches the <img> at all while converting, only the background. A remote
+    <link rel="stylesheet"> is NOT covered: that build fetches it even from a
+    hardened profile (render_engine limit 1).
     """
     import http.server            # pylint: disable=import-outside-toplevel
     import pathlib                # pylint: disable=import-outside-toplevel
@@ -770,6 +776,9 @@ def test_a_remote_reference_is_not_fetched_during_conversion(tmp_path):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        # soffice probes with OPTIONS and HEAD too; any of them is a leak.
+        do_HEAD = do_OPTIONS = do_GET
+
         def log_message(self, *_a):
             return None
 
@@ -778,7 +787,7 @@ def test_a_remote_reference_is_not_fetched_during_conversion(tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         src = tmp_path / "remote.html"
-        src.write_text(f'<html><body><p>hello</p>'
+        src.write_text(f'<html><body background="http://127.0.0.1:{port}/background.png"><p>hello</p>'
                        f'<img src="http://127.0.0.1:{port}/beacon.png" width="50" height="50">'
                        f'</body></html>', encoding="utf-8")
 
@@ -790,7 +799,7 @@ def test_a_remote_reference_is_not_fetched_during_conversion(tmp_path):
                         "--headless", "--norestore", "--convert-to", "pdf",
                         "--outdir", str(control_out), str(src)],
                        capture_output=True, text=True, timeout=600, check=False)
-        assert hits, ("the control conversion did not fetch the remote image, so this test "
+        assert hits, ("the control conversion fetched no remote reference,so this test "
                       "cannot tell a working restriction from a machine with no network")
 
         hits.clear()
