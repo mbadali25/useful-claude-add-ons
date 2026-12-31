@@ -400,6 +400,79 @@ class Selection(Case):
         self.assertNotIn("scripts/tool.py", self.pick("rust/odd.rs", "scripts/tool.py")["unmatched"])
 
 
+class NotRunTests(Case):
+    """A test that did not run is never inside a pass, and a selection with nothing to run
+    is not a failure."""
+
+    MIXED = ("import pytest\n\ndef test_ok():\n    pass\n\n"
+             "@pytest.mark.wallclock\ndef test_timed():\n    assert False\n\n"
+             "@pytest.mark.slow\ndef test_slow():\n    assert False\n")
+    # As crew's conftest deselects `slow` and `quarantine`; under -n only the workers see it.
+    CONFTEST = ("def pytest_collection_modifyitems(config, items):\n"
+                "    drop = [item for item in items if item.get_closest_marker('slow')]\n"
+                "    if drop:\n"
+                "        config.hook.pytest_deselected(items=drop)\n"
+                "        items[:] = [item for item in items if item not in drop]\n")
+
+    def leg(self, result) -> dict:
+        return result["legs"][preflight.host_platform()]
+
+    def test_deselected_tests_are_not_run_and_the_leg_is_not_a_pass(self):
+        write(self.repo.work, "plugin/crew/tests/conftest.py", self.CONFTEST)
+        write(self.repo.work, "plugin/crew/tests/test_new.py", self.MIXED)
+        self.repo.commit("mixed")
+        for args in ((), ("--full",)):
+            code, out, result = self.run_it(*args)
+            steps, leg = self.host(result), self.leg(result)
+            self.assertEqual(steps["pytest-crew"]["state"], "PASS", out)
+            step = steps["deselected-pytest-crew"]
+            self.assertEqual(step["state"], "NOT RUN", out)
+            self.assertIn("2 tests deselected", step["reason"])
+            self.assertEqual(leg["state"], "INCOMPLETE", out)
+            both = {"windows": leg, "linux": leg}
+            self.assertEqual(preflight.verdict({"state": "PASS"}, both, bool(args))[0], "INCOMPLETE")
+            self.assertEqual(code, 3)
+
+    def test_nothing_deselected_adds_no_step(self):
+        write(self.repo.work, "plugin/crew/tests/test_new.py", "def test_ok():\n    pass\n")
+        self.repo.commit("plain")
+        _, out, result = self.run_it()
+        self.assertEqual([name for name in self.host(result) if "deselected" in name or name == "tests"], [], out)
+
+    def test_a_changed_file_of_only_deselected_tests_is_not_a_failure(self):
+        write(self.repo.work, "plugin/crew/tests/test_new.py",
+              "import pytest\n\n@pytest.mark.wallclock\ndef test_timed():\n    pass\n")
+        self.repo.commit("only wallclock")
+        code, out, result = self.run_it()
+        steps = self.host(result)
+        self.assertEqual(steps["pytest-crew"]["state"], "NOT RUN", out)
+        self.assertIn("no tests selected", steps["pytest-crew"]["reason"])
+        self.assertIn("1 tests deselected", steps["deselected-pytest-crew"]["reason"])
+        self.assertEqual(self.leg(result)["state"], "NOT RUN", out)
+        self.assertEqual(code, 3, out)
+
+    def test_a_leg_with_no_test_selected_is_not_run(self):
+        write(self.repo.work, "rust/odd.rs", "")
+        self.repo.commit("no test")
+        _, out, result = self.run_it()
+        leg = self.leg(result)
+        self.assertEqual((leg["state"], leg["reason"]), ("NOT RUN", "no tests selected"), out)
+
+    def test_a_leg_whose_tests_were_all_skipped_is_not_run(self):
+        write(self.repo.work, "plugin/crew/tests/test_new.py",
+              "import pytest\n\n@pytest.mark.skip(reason='elsewhere')\ndef test_no():\n    pass\n")
+        write(self.repo.work, "scripts/baselines/windows-skips.json", json.dumps({"sets": {
+            "default": [{"reason": "elsewhere", "tests": ["plugin.crew.tests.test_new::test_no"]}],
+            "slow": [], "wallclock": []}}))
+        self.repo.commit("skipped")
+        _, out, result = self.run_it()
+        self.assertEqual(self.leg(result)["state"], "NOT RUN", out)
+
+    def test_a_count_that_could_not_be_read_is_not_zero(self):
+        step = preflight.deselected(self.tmp, preflight.step_result("collect-pytest-crew", "PASS"))
+        self.assertEqual(step["state"], "NOT RUN", step)
+
+
 class Verdict(unittest.TestCase):
     @staticmethod
     def leg(*states: str) -> dict:
