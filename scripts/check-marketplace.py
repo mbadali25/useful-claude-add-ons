@@ -391,6 +391,65 @@ def check_menu_parity(fail):
         ]
         fail(f"menu rows are ticked by default in one script and not the other: {differing}")
 
+    catalogues = installer_catalogues(shell, pwsh, fail)
+    if catalogues:
+        for ours, theirs in zip(catalogues[0].menu, catalogues[1].menu):
+            if ours.key == theirs.key and ours.key not in DELIBERATE_LABELS:
+                compare_text(f"menu row {ours.key}: the label", ours.name, theirs.name, fail)
+
+
+# Menu rows whose text differs between the two scripts on purpose, and why.
+DELIBERATE_LABELS = {
+    "prereqs": "each names its own package set, and root or sudo against Administrator",
+}
+
+
+def compare_text(what: str, shell: str, pwsh: str, fail) -> None:
+    """One thing both scripts state, compared as written."""
+    if shell != pwsh:
+        fail(f"{what} differs between the install scripts\n"
+             f"      .sh:  {shell}\n      .ps1: {pwsh}")
+
+
+def installer_catalogues(shell: str, pwsh: str, fail):
+    """Both catalogues as scripts/installer_selection.py reads them, or None.
+
+    That reader refuses text it does not know, so a label it cannot read is a failure
+    here and never a row that went uncompared."""
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import installer_selection as reader  # pylint: disable=import-outside-toplevel,import-error
+    try:
+        return reader.read_sh(shell), reader.read_ps1(pwsh)
+    except reader.CatalogueError as error:
+        fail(f"the installers' catalogues cannot be compared: {error}")
+        return None
+
+
+def group_specs(shell: str, pwsh: str, bash_var: str, ps_var: str, fail):
+    """Each group item's 'plugin@marketplace|source|marketplace-name', from both scripts.
+
+    SKILL_SPEC and SkillCatalog build theirs from the key, so the shared ending is read
+    and put back on each key. None, after a failure, where either cannot be read."""
+    sh_block = re.search(rf"^{bash_var}_SPEC=\((.*?)^\)", shell, re.S | re.M)
+    ps_block = re.search(rf"\$script:{ps_var}\s*=\s*@\((.*?)^\)", pwsh, re.S | re.M)
+    sh_specs = re.findall(r'^\s*"([^"]+)"', sh_block.group(1), re.M) if sh_block else []
+    ps_specs = re.findall(r"^[^#\n]*?\bSpec\s*=\s*'([^']+)'", ps_block.group(1),
+                          re.M) if ps_block else []
+    if bash_var == "SKILL":
+        sh_end = re.search(r'SKILL_SPEC\+=\("\$\{SKILL_KEYS\[\$_i\]\}(@[^"$]+)"\)', shell)
+        ps_end = re.search(r'-NotePropertyName Spec -NotePropertyValue "\$\(\$sk\.Key\)(@[^"$]+)"',
+                           pwsh)
+        sh_specs = [key + sh_end.group(1) for key in bash_array(shell, "SKILL_KEYS") or []
+                    ] if sh_end else []
+        ps_specs = [key + ps_end.group(1) for key in ps_keys(pwsh, ps_var) or []
+                    ] if ps_end else []
+    for name, specs in ((f"{bash_var}_SPEC in the .sh", sh_specs), (f"${ps_var} in the .ps1", ps_specs)):
+        if not specs:
+            fail(f"no plugin source could be read from {name}")
+    return (sh_specs, ps_specs) if sh_specs and ps_specs else None
+
 
 def check_group_parity(fail):
     """Every sub-picker group has to hold the same entries, in order, in both scripts."""
@@ -422,20 +481,33 @@ def check_group_parity(fail):
         if not sh_keys:
             fail(f"{menu_key}: the group is empty, so its sub-picker would show nothing")
 
-    # The skill-sets row names third-party marketplaces, so its Spec strings (plugin,
-    # pinned source, marketplace name) must also match across the two scripts: a name
-    # that differs in one makes that platform re-add the marketplace on every run.
-    sh_specs = re.search(r"^SKILLSET_SPEC=\((.*?)^\)", shell, re.S | re.M)
-    ps_block = re.search(r"\$script:SkillSetCatalog\s*=\s*@\((.*?)^\)", pwsh, re.S | re.M)
-    if sh_specs and ps_block:
-        sh_list = re.findall(r'^\s*"([^"]+)"', sh_specs.group(1), re.M)
-        ps_list = re.findall(r"Spec\s*=\s*'([^']+)'", ps_block.group(1))
-        if sh_list != ps_list:
-            fail(
-                "skill-sets: SKILLSET_SPEC and SkillSetCatalog Spec values do not match\n"
-                f"      .sh:  {sh_list}\n"
-                f"      .ps1: {ps_list}"
-            )
+        # The Spec strings (plugin, pinned source, marketplace name) must match too: a name
+        # that differs in one makes that platform re-add the marketplace on every run.
+        specs = group_specs(shell, pwsh, bash_var.removesuffix("_KEYS"), ps_var, fail)
+        if specs and specs[0] != specs[1]:
+            compare_text(f"{menu_key}: the plugin sources", str(sorted(set(specs[0]) - set(specs[1]))),
+                         str(sorted(set(specs[1]) - set(specs[0]))), fail)
+        if specs and len(specs[0]) != len(sh_keys):
+            fail(f"{menu_key}: {len(sh_keys)} items but {len(specs[0])} plugin sources")
+
+    # What a sub-picker shows, and which of its items start unticked.
+    catalogues = installer_catalogues(shell, pwsh, lambda _: None)  # check_menu_parity reports it
+    if not catalogues:
+        return
+    for ours, theirs in zip(catalogues[0].groups, catalogues[1].groups):
+        for part in ("menu_key", "noun", "single", "label"):
+            compare_text(f"group {ours.menu_key}: the {part}", getattr(ours, part),
+                         getattr(theirs, part), fail)
+        for one, other in zip(ours.entries, theirs.entries):
+            if one.key == other.key:
+                compare_text(f"{ours.menu_key} item {one.key}: the label", one.name, other.name, fail)
+        off = [[entry.key for entry in group.entries if not entry.on] for group in (ours, theirs)]
+        compare_text(f"group {ours.menu_key}: the items off by default", str(off[0]), str(off[1]), fail)
+        if theirs.menu_key == "community":
+            opt_in = re.search(r"^\$script:CommunityOptIn = @\((.*?)\)", pwsh, re.M)
+            listed = re.findall(r"'([^']+)'", opt_in.group(1)) if opt_in else None
+            if listed != off[1]:
+                fail(f"community: the .ps1 starts {off[1]} unticked but D leaves {listed} unticked")
 
 
 def check_docs(entries, fail):
@@ -2130,6 +2202,40 @@ def check_hook_commands(entries, fail):
                         )
 
 
+# Every tracked file that carries a one-line install command, and the link in it.
+PINNED_FILES = ("README.md", "docs/guides/exchange-mailbox/Running-a-Mailbox-Job.json")
+PIN_RE = re.compile(r"raw\.githubusercontent\.com/mbadali25/useful-claude-add-ons/([^/\s]+)/"
+                    r"(scripts/install-prerequisites\.(?:sh|ps1))")
+
+
+def install_pin_notes() -> list[str]:
+    """What the one-line install would download, against the scripts here.
+
+    Notes, never failures: a change to an installer can only be pinned after it merges.
+    """
+    notes = []
+    for name in PINNED_FILES:
+        try:
+            links = sorted(set(PIN_RE.findall(read(os.path.join(ROOT, name)))))
+        except OSError:
+            links = []
+        if not links:
+            notes.append(f"could not tell which installer {name} links to: no install link found")
+        for commit, script in links:
+            if not re.fullmatch(r"[0-9a-f]{40}", commit):
+                notes.append(f"{name} links {script} at '{commit}', which is not a full commit id")
+                continue
+            done = subprocess.run(["git", "-C", ROOT, "diff", "--quiet", commit, "--", script],
+                                  capture_output=True, check=False)
+            if done.returncode == 1:
+                notes.append(f"{name} installs {script} from {commit[:9]}, which differs from the "
+                             "one here - re-pin the link once this has merged")
+            elif done.returncode:
+                notes.append(f"could not tell whether {name}'s {script} is current: commit "
+                             f"{commit[:9]} is not available here")
+    return notes
+
+
 def pending_bump_applies(requested: bool) -> bool:
     """Whether --pending-bump takes effect: asked for, and the checked-out branch
     is not `main`. A detached HEAD (a CI merge ref) is not `main`."""
@@ -2193,6 +2299,8 @@ def main(argv: list[str] | None = None) -> int:
 
     skills = sum(1 for e in entries if e["source"].startswith("./skills/"))
     plugins = len(entries) - skills
+    for note in install_pin_notes():
+        print(f"  note: {note}")
     return report(skills, plugins, problems, pending)
 
 

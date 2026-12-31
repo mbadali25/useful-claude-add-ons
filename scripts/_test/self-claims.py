@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Sabotage suite for check-marketplace.py's check_self_claims.
+"""Sabotage suite for check-marketplace.py's check_self_claims, its two installer menu
+checks and its note on the pinned install links.
 
 Every case here builds a throwaway git repo in a temp directory and points the
 checker's ROOT at it. Nothing touches this repository's own files.
@@ -18,7 +19,9 @@ Run: python3 scripts/_test/self-claims.py
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -1446,8 +1449,147 @@ CASES_PLUGIN_HOOKS: list[tuple[str, dict, int, str, object]] = [
 ]
 
 
+# The two installers' menus (CLDDEV-336): one edit to a copy of one installer, and what
+# the check must say. (name, installer, old text, new text, needle)
+AWS_SOURCE = "zxkane/aws-skills#68530c6f296ccd2f5e99c79782f3e0fbf962c51a"
+CASES_MENUS = [
+    ("a menu label", "sh", '"Strix AI pentesting CLI (', '"Strix AI scanning CLI (', "strix"),
+    ("a menu label, .ps1", "ps1", "Name = 'Strix AI pentesting", "Name = 'Strix AI scanning", "strix"),
+    ("a menu row's default", "sh", "MENU_DEFAULT=(1 1", "MENU_DEFAULT=(1 0", "cli"),
+    ("a group's menu label", "sh", '"Team plugins: %s of %s (', '"Team add-ons: %s of %s (', "team"),
+    ("a group's warning noun", "ps1", "Single = 'team plugin'", "Single = 'plugin'", "team"),
+    ("a skill's label", "sh", "- Drata: controls,", "- Drata: checks,", "drata"),
+    ("a repo plugin's label", "ps1", "- Virtual dev team:", "- Virtual team:", "crew"),
+    ("a team plugin's source", "sh", "|lexiaoyao20/excalidraw-generator|", "|someone/else|",
+     "excalidraw-generator"),
+    ("a community plugin's marketplace name", "ps1", "claude-plugins-community|claude-community'",
+     "claude-plugins-community|claude-plugins-community'", "eli5"),
+    ("a repo plugin's source", "ps1", "'crew@useful-claude-add-ons|mbadali25/", "'crew@useful-claude-add-ons|x/",
+     "crew"),
+    ("every skill's source", "sh", "${SKILL_KEYS[$_i]}@useful-claude-add-ons|mbadali25/",
+     "${SKILL_KEYS[$_i]}@useful-claude-add-ons|x/", "aws-opensearch"),
+    ("every skill's source in a form not known", "ps1", '"$($sk.Key)@useful', '"$($sk.Name)@useful',
+     "SkillCatalog"),
+    ("a skill set's pinned commit", "sh", f'"aws-iac@aws-skills|{AWS_SOURCE}',
+     f'"aws-iac@aws-skills|{AWS_SOURCE[:-1]}b', "aws-iac"),
+    ("an item off by default, ticked in the .sh", "sh", 'COMMUNITY_OPT_IN=("taste-skill" ',
+     "COMMUNITY_OPT_IN=(", "taste-skill"),
+    ("an item off by default, ticked in the .ps1", "ps1", "Key = 'taste-skill';       Selected = $false",
+     "Key = 'taste-skill';       Selected = $true", "taste-skill"),
+    ("D would tick an item that is off by default", "ps1", "CommunityOptIn = @('taste-skill', ",
+     "CommunityOptIn = @(", "taste-skill"),
+    ("a catalogue that cannot be read", "sh", '"Supabase plugin (', '"$X plugin (', "MENU_NAME"),
+]
+
+
+def run_menus(installer: str = "", old: str = "", new: str = "") -> list[str]:
+    """Both menu checks against copies of the shipped installers, one of them edited."""
+    saved = CHECKER.SH, CHECKER.PS1
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        copies = {}
+        for name, path in (("sh", saved[0]), ("ps1", saved[1])):
+            text = CHECKER.read(path)
+            if name == installer:
+                if text.count(old) != 1:
+                    return [f"the text to change is there {text.count(old)} times"] * 99
+                text = text.replace(old, new)
+            copies[name] = os.path.join(tmp, "install-prerequisites." + name)
+            with open(copies[name], "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+        CHECKER.SH, CHECKER.PS1 = copies["sh"], copies["ps1"]
+        try:
+            CHECKER.check_menu_parity(problems.append)
+            CHECKER.check_group_parity(problems.append)
+        finally:
+            CHECKER.SH, CHECKER.PS1 = saved
+    return problems
+
+
+def menu_results() -> list[tuple[str, bool, object]]:
+    """[(case, passed, what was seen)] for CASES_MENUS and the shipped pair."""
+    clean = run_menus()
+    results: list[tuple[str, bool, object]] = [
+        ("menus: the shipped installers agree", not clean, clean)]
+    for name, installer, old, new, needle in CASES_MENUS:
+        problems = run_menus(installer, old, new)
+        results.append((f"menus: {name} differs", 0 < len(problems) < 99
+                        and any(needle in p for p in problems), problems))
+    return results
+
+
+def pin_results() -> list[tuple[str, bool, object]]:
+    """The install links: a note when the pinned script differs, never a failure."""
+    def repo_git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            check=True, capture_output=True, text=True).stdout.strip()
+
+    def write(name: str, text: str) -> None:
+        path = os.path.join(tmp, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    def links(sha: str) -> None:
+        base = f"https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/{sha}/scripts/"
+        write("README.md", f"irm '{base}install-prerequisites.ps1' | iex\n"
+                           f"curl -fsSL '{base}install-prerequisites.sh' | bash\n")
+        write(CHECKER.PINNED_FILES[1], f"irm '{base}install-prerequisites.ps1' | iex\n")
+
+    results: list[tuple[str, bool, object]] = []
+    saved = CHECKER.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        CHECKER.ROOT = tmp
+        try:
+            repo_git("init", "-q")
+            for name in ("sh", "ps1"):
+                write(f"scripts/install-prerequisites.{name}", "one\n")
+            repo_git("add", "-A")
+            repo_git("commit", "-q", "-m", "one")
+            sha = repo_git("rev-parse", "HEAD")
+            links(sha)
+            notes = CHECKER.install_pin_notes()
+            results.append(("pin: the pinned scripts are the current ones, no note", not notes, notes))
+            write("scripts/install-prerequisites.sh", "two\n")
+            notes = CHECKER.install_pin_notes()
+            results.append(("pin: only the script that changed is named", len(notes) == 1
+                            and "README.md" in notes[0] and "install-prerequisites.sh" in notes[0]
+                            and "differs" in notes[0], notes))
+            links("0" * 40)
+            notes = CHECKER.install_pin_notes()
+            results.append(("pin: a commit that is not here is could not tell", len(notes) == 3
+                            and all("could not tell" in n for n in notes), notes))
+            links("main")
+            notes = CHECKER.install_pin_notes()
+            results.append(("pin: a link that is not pinned to a commit is named", len(notes) == 3
+                            and all("not a full commit" in n for n in notes), notes))
+            write("README.md", "no link\n")
+            os.remove(os.path.join(tmp, CHECKER.PINNED_FILES[1]))
+            notes = CHECKER.install_pin_notes()
+            results.append(("pin: no link, or no file, is could not tell", len(notes) == 2
+                            and all("could not tell" in n for n in notes), notes))
+        finally:
+            CHECKER.ROOT = saved
+    # main() prints the notes and still exits 0.
+    real, out = CHECKER.install_pin_notes, io.StringIO()
+    CHECKER.install_pin_notes = lambda: ["a pin note"]
+    try:
+        with contextlib.redirect_stdout(out):
+            code = run_main_description_wiring(True)
+    finally:
+        CHECKER.install_pin_notes = real
+    results.append(("pin: main() prints the note and passes",
+                    code == 0 and "note: a pin note" in out.getvalue(), (code, out.getvalue())))
+    return results
+
+
 def main() -> int:
     passed = failed = 0
+    for name, ok, seen in menu_results() + pin_results():
+        passed += ok
+        failed += not ok
+        print(f"  ok   {name}" if ok else f"  FAIL {name}\n       got {seen}")
     for name, docs, expected, needle, widget_hooks in CASES_PLUGIN_HOOKS:
         problems = run_hooks(docs, widget_hooks)
         ok = len(problems) == expected
