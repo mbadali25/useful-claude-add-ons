@@ -397,7 +397,7 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   cursor picker is not routed: each script draws its own, and the same suite plays the same keys to both
   and compares the ticks, so a key's effect changes in both scripts and in its `MENU_CASES`. Stock
   macOS's bash 3.2 refuses a fractional `read -t`, so `picker_key` waits 1 second there and 0.1 elsewhere; the
-  suite holds that with a stand-in `read`, since no runner has bash 3.2. `ShStyle` and `Ps1Style` hold the differences between the two
+  suite holds that with a stand-in `read`, since no CI job runs it on bash 3.2. `ShStyle` and `Ps1Style` hold the differences between the two
   scripts. DERIVED, run.
 
 - **`scripts/installer_state.py` reads the installed marketplaces, plugins and MCP servers in a clone, and only there**
