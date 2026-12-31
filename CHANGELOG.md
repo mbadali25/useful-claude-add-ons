@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.273: re-bump only - tests changed after this number was set, so the scope guard entry ships as 2.0.274.
 - crew 2.0.270: re-bump only - main moved before this landed, so it ships as 2.0.272.
 - crew 2.0.267: re-bump only - main moved before this landed, so it ships as 2.0.269.
 - crew 2.0.266: re-bump only - main was merged after this number was set, so this ships as 2.0.267 (CLDDEV-338)
@@ -108,6 +109,12 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - crew 2.0.274: the scope guard protects the root folder in Git Bash from any drive
+
+- **Summary.** In Git Bash on Windows, the scope guard refuses a copy or an unpack into the root folder from any drive.
+- **Behaviour change.** Some harmless commands that name the root beside a copy, such as `cp a b; ls /`, are refused from any drive too. Run the two separately.
+- Nothing that was refused is allowed now. PowerShell's own commands, Linux and macOS are judged as before. No config key (CLDDEV-414).
 
 ### Changed - crew 2.0.272: the session hooks start without a shell script on every system
 

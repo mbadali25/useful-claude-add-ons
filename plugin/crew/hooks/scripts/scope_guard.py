@@ -2669,6 +2669,7 @@ _EXTRACT = re.compile(
 _TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
 _TRANSFER = re.compile(
     rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
+_transfer_in = functools.lru_cache(maxsize=4)(_TRANSFER.search)  # two readings ask it
 _MESSAGE_COMMAND = re.compile(
     r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
 _FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
@@ -2856,9 +2857,8 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
     crew_cwd = os.path.basename(current).lower() == "crew"
-    copy = _TRANSFER.search(text)
-    # Only discount verbs known to be arguments of one literal command.
-    # Wrappers, scripts, substitutions and command lists remain possible transfers.
+    copy = _transfer_in(text)
+    # Only discount verbs known to be arguments of one literal command: any other text may transfer.
     if copy and (message or _MESSAGE_COMMAND.match(text) and _PLAIN_COMMAND_RE.fullmatch(text)):
         copy = None
     # Escaped JSON quotes alone do not make each field a Windows path.
@@ -2879,13 +2879,11 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     nearby = nearby or current == directory
     # A quoted script can contain a second level of quotes around the directory.
     nearby = nearby or directory.replace("\\", "/").lower() + "/" in text.lower()
-    # Long commands may repeat thousands of shell fragments. Resolve each
-    # distinct path once and leave bare non-path words to the text checks.
-    # Keep the last position so a resolved directory alias used as a copy
-    # operand is distinguishable from a preceding cd into that directory.
+    # Long commands may repeat thousands of shell fragments: resolve each distinct path once and leave bare non-path
+    # words to the text checks. Keep the last position so a resolved directory alias used as a copy operand is
+    # distinguishable from a preceding cd into that directory.
     words = dict(_config_words(text, copy))
-    # A plain, nonrecursive file copy cannot populate a subtree under home.
-    # Still check the machine file and its immediate directory below.
+    # A plain, nonrecursive file copy cannot populate a subtree under home. The file and its folder are still checked.
     file_to_home = _FILE_TO_HOME.fullmatch(text)
     for word, position in words.items():
         # An earlier ancestor can supply an unresolved destination.
@@ -2907,8 +2905,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
 
 
 def _config_read_only(written, tool):
-    # A literal home-directory listing has no writable operand. Validate
-    # its options using the same allowlist as other read-only commands.
+    # A literal home-directory listing has no writable operand. Its options meet the same allowlist as other reads.
     if tool == "Bash" and _LIST_CREW.fullmatch(written):
         written = written.replace("~", ".").replace("*", "x")
     return _read_only(written)
@@ -2935,6 +2932,9 @@ def _machine_config_refusal(command, written, tool, cwd):
                     written and _config_read_only(written, tool)):
                 return _AUTO_REFUSAL
         elif _machine_config_named(text, cwd, message, msys=msys) and not (
+                written and _config_read_only(written, tool)):
+            return _AUTO_REFUSAL
+        if msys and not message and scope_data.git_bash_transfer(text, cwd, bool(variable_dest), globals()) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
     return None

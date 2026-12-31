@@ -18,6 +18,7 @@ What is only data is found here, and nothing is run:
 * `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
   one limit of time and work (CLDDEV-319).
 * `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
+* `git_bash_transfer`: a copy or an unpack into the root that Git Bash shows (CLDDEV-414).
 * `variable_destination`: a copy, a move or an unpack goes to a folder that a variable holds.
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
@@ -1721,6 +1722,165 @@ def drive_path(word, msys=True):
     if drive:
         return f"{drive[1]}:{plain[drive.end():] or '/'}"
     return f"{word[1]}:{word[2:]}" if re.match(r"/[A-Za-z]/", word) else None
+
+
+# CLDDEV-414: where a word leads in Git Bash on Windows. Its `/` holds the drives as `/c` and `/g`, so `..` leaves a
+# drive, and `/proc` has more names for the same places. A place is the list of its parts from `/`; None is a place
+# that cannot be told. Nothing is looked up on disk, and the list is never joined to a string: many `cd` stay cheap.
+_PROC_ID_RE = re.compile(r"self|[0-9]+|\$\$|\$\{?\w+\}?")
+_PWD_RE = re.compile(r"\$(?:PWD|\{PWD\})(?=/|\Z)")
+_HOME_RE = re.compile(rf"(?:~|\$(?:{HOME_NAME}|\{{{HOME_NAME}\}})|%USERPROFILE%)(?=/|\Z)", re.IGNORECASE)
+_CD_RE = re.compile(r"cd|pushd|chdir", re.IGNORECASE)
+_CD_OPTION_RE = re.compile(r"-[A-Za-z@-]+")
+_CD_ALONE_RE = re.compile(r"[ \t\r]*(?:[;&|\n)]|\Z)")
+# `tar tf`, `tar -czf`, `unzip -l`: the first word says nothing is unpacked. `f` ends it, or what follows is a name.
+_ONLY_LISTS_RE = re.compile(r"(?:(?i:bsd)?(?i:tar)[ \t]+-?[vzjJ]*[tcru][vzjJ]*f?|(?i:unzip)[ \t]+-[ltZ])(?=[ \t])")
+# In PowerShell and cmd, where these are commands, `/` is the drive's root. Git Bash has none of them, unless the
+# text itself gives the name a meaning.
+_PS_TRANSFER_RE = re.compile(r"ci|cpi|mi|copy|move|copy-item|move-item", re.IGNORECASE)
+_NAME_GIVEN_RE = re.compile(
+    r"\bfunction\s+(?P<word>[\w-]+)|(?<![\w-])(?P<name>[\w-]+)\s*\(\s*\)|\b(?:alias|hash)\b", re.IGNORECASE)
+
+
+def _windows_place(path):
+    """The place of the Windows path `path`, or None when it is on no drive (a network folder)."""
+    drive, tail = ntpath.splitdrive(ntpath.normpath(path))
+    return [drive[0].lower(), *filter(None, tail.split("\\"))] if re.fullmatch("[A-Za-z]:", drive) else None
+
+
+def _start_places(cwd):
+    """Every place `cwd` may be: Git Bash calls the user's Temp `/tmp`, so `..` from there is `/`."""
+    folder, places = ntpath.normcase(ntpath.normpath(cwd)), [_windows_place(cwd)]
+    temps = [os.environ.get(name) for name in ("TMP", "TEMP")]
+    temps.append(ntpath.join(os.environ.get("LOCALAPPDATA") or "", "Temp"))
+    for temp in {ntpath.normcase(ntpath.normpath(temp)) for temp in temps if temp and ntpath.isabs(temp)}:
+        if (folder + "\\").startswith(temp + "\\"):
+            places.append(["tmp", *filter(None, folder[len(temp):].split("\\"))])
+    return places
+
+
+def _walk(place, steps, folder):
+    """Change `place` by `steps`, following the links in `/proc` to `/` and to the running `folder`."""
+    for step in steps:
+        if step == "..":
+            del place[-1:]
+        elif step not in ("", "."):
+            place.append(step)
+            if place == ["proc", "cygdrive"]:  # it holds the drives, as `/` does
+                place.clear()
+            elif len(place) == 3 and place[0] == "proc" and _PROC_ID_RE.fullmatch(place[1]):
+                if step == "root":
+                    place.clear()
+                elif step == "cwd" and folder is not None:
+                    place[:] = folder
+    return place
+
+
+def _place(word, folder):
+    """The place `word` names from the place `folder`, as a new list, or None."""
+    if re.match(r"[A-Za-z]:(?:/|\Z)", word):
+        return _windows_place(word + "/")
+    if word[:2] == "//":
+        return None
+    if word[:1] == "/":
+        return _walk([], word.split("/"), folder)
+    start, at = folder, _PWD_RE.match(word)
+    if not at and (at := _HOME_RE.match(word)):
+        start = _windows_place(os.path.expanduser("~"))
+    if start is None or not at and word[:1] in "~$%`":
+        return None
+    return _walk(list(start), word[at.end() if at else 0:].split("/"), folder)
+
+
+def _holds(place, config):
+    """Is `place` the config's own place `config` or above it? The root is above any config, also one that is on no
+    drive and so has no place. Names in `/proc` keep their case; those on a drive do not."""
+    if not place:
+        return place is not None
+    if place[0] == "proc":
+        return len(place) == 1 or place[1] == "sys" or len(place) == 2 and bool(_PROC_ID_RE.fullmatch(place[1]))
+    return config is not None and len(place) <= len(config) and all(
+        ours.lower() == theirs.lower() for ours, theirs in zip(place, config))
+
+
+def _first_transfer(text, transfer):
+    """The first copy, move or unpack in `text` that Git Bash itself may run, or None."""
+    given = None
+    for found in transfer.finditer(text):
+        name = found[0].lower()
+        if not _PS_TRANSFER_RE.fullmatch(name) or text[max(0, found.start() - 1):found.start()] in ("$", "{", "/"):
+            return found
+        if given is None:  # once: a text may hold many of these words, and many an `alias`
+            hits = list(_NAME_GIVEN_RE.finditer(text))
+            given = {(hit["word"] or hit["name"] or "").lower() for hit in hits}
+        if name in given or "" in given:  # after any `alias` or `hash` the name may be anything
+            return found
+    return None
+
+
+def _git_bash_words(text, transfer, guard):
+    """`(word, offset, escaped, operand, unpacks)` for each word: `escaped` when a backslash wrote one of its
+    slashes, `operand` when it follows the transfer, `unpacks` when it is an unpack that names no folder."""
+    flat = text.replace("\\", "/")
+    unpacks = {at for at in guard["_implicit_extracts"](flat) if not _ONLY_LISTS_RE.match(flat, at)}
+    for word, at in guard["_config_words"](flat, transfer):
+        first = at if flat.startswith(word, at) else at + 1  # a quoted word is reported at its quote
+        yield (word, first, "\\" in text[first:first + len(word)], at >= transfer.end(),
+               at + word.rfind("/") + 1 in unpacks)
+
+
+def _far_below(word, start, config):
+    """No need to walk: from far below the config a relative `word` cannot reach a folder above it."""
+    return start is not None and start[:2] != ["proc", "sys"] and word[:1] not in "/~$" and (
+        len(start) - word.count("..") > len(config or ()) + 3)
+
+
+def _transfers_above(words, start, config, dynamic, text):
+    """Follow each `cd` from the place `start`: does a transfer reach a place at or above the place `config`?"""
+    here, changing, moved = None if start is None else list(start), False, False
+    for word, first, escaped, operand, unpacks in words:
+        if moved and unpacks and _holds(here, config):
+            return True
+        if not changing and _CD_RE.fullmatch(word):
+            changing = True
+            if not _CD_ALONE_RE.match(text, first + len(word)):
+                continue
+            word, escaped = "~", False  # `cd` alone goes home
+        if changing:
+            if _CD_OPTION_RE.fullmatch(word) or escaped and not word.strip("/") and text[first + 1:first + 2] in "\r\n":
+                continue
+            changing, moved = False, True
+            if escaped and word[:1] == "/":  # `cd \` is the root of the drive
+                here = here and here[:1]
+            elif re.match("[A-Za-z]:[^/]", word):  # `G:\work` once its backslash is gone: some folder on that drive
+                here = [word[0].lower(), word[2:]]
+            elif here is not None and word[:1] not in "/~$%`-" and word[1:2] != ":":
+                _walk(here, word.split("/"), list(here) if "cwd" in word else None)  # in place: `here` may be long
+            else:
+                here = None if word == "-" else _place(word, here)
+        elif not escaped and (operand or dynamic) and word[:1] != "-":
+            # A `cd` may not last: in a group, after `||`, or when it fails. So the first folder counts as well.
+            for place in (here, start) if moved else (start,):
+                if not _far_below(word, place, config) and _holds(_place(word, place), config):
+                    return True
+    return False
+
+
+def git_bash_transfer(text, cwd, dynamic, guard):
+    """True when `text`, read as Git Bash on Windows reads it, copies, moves or unpacks into the machine config or a
+    folder above it. `guard` is scope_guard's own names. This only adds to the guard's other reading, which takes `/`
+    for the root of the working folder's drive: what that one refuses stays refused."""
+    if os.name != "nt" or not guard["_transfer_in"](text):
+        return False
+    transfer = _first_transfer(text, guard["_TRANSFER"])
+    if not transfer or guard["_MESSAGE_COMMAND"].match(text) and guard["_PLAIN_COMMAND_RE"].fullmatch(text):
+        return False
+    config = guard["_resolved_machine_config"]()
+    # One plain file put into home fills no folder there: the other reading allows it as well.
+    if not config or guard["_FILE_TO_HOME"].fullmatch(text.replace("\\", "/")):
+        return False
+    words, config = list(_git_bash_words(text, transfer, guard)), _windows_place(config)
+    return any(_transfers_above(words, start, config, dynamic, text) for start in _start_places(cwd or os.getcwd()))
 
 
 def without_cmd_switches(text):
