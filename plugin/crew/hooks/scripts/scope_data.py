@@ -20,6 +20,8 @@ What is only data is found here, and nothing is run:
 * `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
 * `git_bash_transfer`: a copy or an unpack into the root that Git Bash shows (CLDDEV-414).
 * `variable_destination`: a copy, a move or an unpack goes to a folder that a variable holds.
+* `without_plain_notes`: the command without the text of its saved notes, when only plain commands stand beside
+  them (ANEWINF-3331).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -1061,6 +1063,49 @@ def raw_and_joined(rest):
     name that a continuation splits."""
     joined = rest.replace("\\\n", "")
     return rest if joined == rest else f"{rest}\n{joined}"
+
+
+# ANEWINF-3331: what may stand beside a saved note whose body the trust rules skip. An allowlist, and nothing on it
+# starts another program: no `git` (aliases, pagers, hooks), no `gh`, no interpreter. A word is bare and plain, so the
+# shell changes nothing in it: no quote, backslash, `$`, `~`, wildcard, brace, `=`, `#` or `!`.
+_NOTE_WORD = r"[A-Za-z0-9_./:@,+-]+"
+_BESIDE_NOTE_RE = re.compile(rf"[ \t]*(?:(cat|cd|echo|head|ls|mkdir|pwd|tail|wc)(?:[ \t]+{_NOTE_WORD})*)?[ \t]*")
+_NOTE_HEAD_RE = re.compile(
+    rf"[ \t]*cat[ \t]*(?:>>?[ \t]*(?P<to>{_NOTE_WORD})[ \t]*<<[ \t]*'(?P<end>[A-Za-z_][A-Za-z0-9_]*)'"
+    rf"|<<[ \t]*'(?P<last_end>[A-Za-z_][A-Za-z0-9_]*)'[ \t]*>>?[ \t]*(?P<last_to>{_NOTE_WORD}))[ \t]*")
+_NOTE_FILES = (".md", ".txt")
+
+
+def without_plain_notes(command, tool, cwd=None):
+    """`command` without the bodies of its saved notes, or all of it unless every other part is surely a plain
+    command: `cat > FILE <<'WORD'` at the end of its line, FILE a `.md` or `.txt` that is no link to another kind of
+    file, and beside it only `_BESIDE_NOTE_RE`, joined by `&&`, `;` or a new line. `cwd` is the folder of the call."""
+    if tool != "Bash" or "<<" not in command or re.search(r"[\0\r]", command):  # bash drops a NUL, Git Bash a CR
+        return command
+    kept, end, moved = [], None, False
+    for line in command.split("\n"):
+        if end is not None:
+            if line != end:
+                continue
+            end = None
+            kept.append(line)
+            continue
+        kept.append(line)
+        *parts, last = re.split(r"&&|;", line)
+        head = _NOTE_HEAD_RE.fullmatch(last)
+        for part in parts if head else (*parts, last):
+            beside = _BESIDE_NOTE_RE.fullmatch(part)
+            if not beside:
+                return command
+            moved = moved or beside[1] == "cd"
+        if head:
+            end, target = head["end"] or head["last_end"], head["to"] or head["last_to"]
+            if moved and not os.path.isabs(target):
+                return command
+            real = os.path.realpath(os.path.join(cwd if isinstance(cwd, str) else os.getcwd(), target))
+            if not (target.endswith(_NOTE_FILES) and real.endswith(_NOTE_FILES)):
+                return command
+    return command if end is not None else "\n".join(kept)
 
 
 # The environment variables that move the verify trust store or the machine config.

@@ -2402,7 +2402,7 @@ def _literal_dest(dest, before):
 # name is then run), `tee`, `sed` or `awk`; not an interpreter, `source`, `eval`, `xargs`.
 _PROSE_READERS = frozenset({"cat", "ls", "grep", "egrep", "fgrep", "head", "tail", "wc", "stat",
                             "diff", "cmp", "git", "gh", "du", "sha256sum", "sha1sum", "md5sum",
-                            "rm", "echo", "printf", "test", "[", "cd", "mkdir"})
+                            "rm", "echo", "printf", "test", "[", "cd"})
 _STAGE_LEAD = frozenset({"do", "then", "else", "elif", "if", "while", "until", "{", "(", "!"})
 _FD_REDIRECT_RE = re.compile(r"\d*>&\d+|&>|\d*>>?\s*/dev/null|\d*>>?\s*\$null")
 _CAT_OF_NAME_RE = re.compile(r"\$\(\s*cat\s+[^\s)|;&<>`$]+\s*\)|`\s*cat\s+[^\s`|;&<>$]+\s*`")
@@ -3057,7 +3057,8 @@ def trust_refusal(data, began=None):
             return None
         if began is None:
             scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
-        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
+        # Only bodies written as data go, and their redirects stay.
+        command = _strip_heredocs(scope_data.without_plain_notes(command, tool, data.get("cwd")), tool, "prose")
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True, first := began or scope_data.Budget(), scope_spelled.Added(first, globals())):
@@ -3096,21 +3097,19 @@ def trust_refusal(data, began=None):
     return None
 
 
-def shell_refusal(command, common, top=None, agent_type=None, tool=None):
-    """Why a Bash/PowerShell `command` is refused, or None (module docstring,
-    "Bash and PowerShell"). Textual on purpose, and conservative: a benign
-    command that names crew's state beside a writing word is refused too.
-    `top` is the worktree whose autopilot policy judges `crew_autopilot.py
-    approve`; without it that command is refused. `agent_type`, when a
-    non-empty string, is a subagent: the never-list is refused too. `tool` is
-    the shell (`SHELLS`); without it nothing gets a trust exemption. The trust
-    rules skip a here-document body that is data, as `trust_refusal` does
-    (ANEWINF-3331); every other rule reads it. Each distinct reading `_joined`
-    gives is judged once, in order (A-0013): an autopilot approve runs about
-    fourteen git calls, and three of those outran crew_hook's 15 s limit."""
+def shell_refusal(command, common, top=None,  # pylint: disable=too-many-positional-arguments
+                  agent_type=None, tool=None, cwd=None):
+    """Why a Bash/PowerShell `command` is refused, or None (module docstring, "Bash and PowerShell"). Textual on
+    purpose, and conservative: a benign command that names crew's state beside a writing word is refused too. `top`
+    is the worktree whose autopilot policy judges `crew_autopilot.py approve`; without it that command is refused.
+    `agent_type`, when a non-empty string, is a subagent: the never-list is refused too. `tool` is the shell
+    (`SHELLS`); without it nothing gets a trust exemption. The trust rules skip a saved note only beside plain
+    commands (`scope_data.without_plain_notes`, ANEWINF-3331; `cwd` is the call's folder), a narrower list than
+    `trust_refusal` has; every other rule reads it. Each distinct reading `_joined` gives is judged once, in order
+    (A-0013): an autopilot approve runs about fourteen git calls, and three of those outran crew_hook's limit."""
     if not isinstance(command, str):
         return None
-    kept = _strip_heredocs(command, tool, "prose")
+    kept = scope_data.without_plain_notes(command, tool, cwd)
     for reading, judged in dict.fromkeys(zip(_joined(command), _joined(kept))):
         reason = _reading_refusal(reading, command, common, top, agent_type, tool, (judged, kept))
         if reason:
@@ -3260,7 +3259,7 @@ def decide(data):
     if tool in SHELLS:
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        reason = shell_refusal(command, common, top, data.get("agent_type"), tool)
+        reason = shell_refusal(command, common, top, data.get("agent_type"), tool, root)
         if reason is None:
             return 0
         if reason == LANE_REFUSAL:
