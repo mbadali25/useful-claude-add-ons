@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.299.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
@@ -142,6 +143,15 @@ read entries under any `## [` heading.
 
 - **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - The allowance covers the whole command only, from the PowerShell tool only. A second statement, a comment, a script block or a double-quoted pattern beside it is judged as before.
+
+### Fixed - crew 2.0.303 - batch: CLDDEV-419
+
+#### Fixed - crew: the scope guard compares files by identity (CLDDEV-419)
+
+- **Summary.** The scope guard now compares files by identity as well as by name when Claude's file tools write to the machine config, the verify trust store, the approval records or a settings file.
+- Write, Edit, MultiEdit and NotebookEdit no longer change the files in `.claude/crew/trust-seals/`; crew's own commands still do.
+- An edit of a config or settings file is refused only when the same edit under the file's own name would be. Ordinary files are not affected.
+- No config key.
 
 ### Removed - crew 2.0.302: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
 

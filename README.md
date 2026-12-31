@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.304**: The cloud guard allows a PowerShell process listing that looks for terraform by name. A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
-- **crew 2.0.302**: The old PowerShell promote gate, `promote-gate.ps1`. The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
+- **crew 2.0.303**: The scope guard compares files by identity.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
