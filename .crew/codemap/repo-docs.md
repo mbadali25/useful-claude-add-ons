@@ -205,9 +205,9 @@ guide HTML/DOCX/PDF are the generated parts; `scripts/check-crew-docs.py`/`build
   (`:2884`). The same stale shape holds for `INSTALLATION.md`'s "Playwright CLI (15)" bullet in `### Optional: extra tooling` (`:235` onwards) and for
   the step lists at `:76`/`:96` ("MCP servers - AWS, Azure, Playwright"). `grep -n web-testing INSTALLATION.md` hits only `:181`
   (the unrelated `web-testing-playwright` skill). Not fixed here (outside this note's scope).
-- **`README.md`'s install-URL pin is current.** `README.md:12` and `:18` read `4e032ad91d96529e9b0ca288a7de54157f95cb2e` (the #1134
+- **`README.md`'s install-URL pin is current.** `README.md:12` and `:18` read `7d69fdab98e3aecde05071d0889671b16b6be6ef` (the #1138
   merge, 2026-12-31). It goes stale the moment an install-script change merges; re-run
-  `git log 4e032ad91..HEAD -- scripts/install-prerequisites.{sh,ps1}` rather than trusting this line.
+  `git log 7d69fdab9..HEAD -- scripts/install-prerequisites.{sh,ps1}` rather than trusting this line.
   `check-marketplace.py` prints a note, never a failure, when a pinned script differs from the one here.
   `docs/guides/exchange-mailbox/Running-a-Mailbox-Job.json:18` carries the same sha, with its DOCX and PDF rebuilt;
   it goes stale the same way.
