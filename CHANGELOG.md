@@ -49,6 +49,9 @@ read entries under any `## [` heading.
 - crew 2.0.263: re-bump only - main was merged again after this number was set, and open PRs hold up to 2.0.267, so the scope guard entry ships as 2.0.268.
 - crew 2.0.244: re-bump only - main took 2.0.244 before this branch landed, so its scope guard entry ships as 2.0.268.
 - crew 2.0.261: re-bump only - main took 2.0.261 (preflight) while this branch was in CI, so the scope guard entry ships as 2.0.268.
+- crew 2.0.264: re-bump only - review fixes came after this number was set, so this ships as 2.0.265 (CLDDEV-402)
+- crew 2.0.263: re-bump only - main was merged after this number was set, so this ships as 2.0.264 (CLDDEV-402)
+- crew 2.0.262: re-bump only - review fixes came after this number was set, so this ships as 2.0.264 (CLDDEV-402)
 - crew 2.0.264: re-bump only - main moved before this landed, so it ships as 2.0.262.
 - obsidian-vault 0.5.20: re-bump only - main moved before this landed, so it ships as 0.5.21.
 - crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
@@ -106,6 +109,11 @@ read entries under any `## [` heading.
 - **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.
 - **Behaviour change.** `S=; cp -r home "$S/"` is refused on Windows, as it already was on Linux and as `cp -r home /` already was everywhere. So is an unpack there. A copy of one file that is not the config is still allowed.
 - Nothing that was refused is allowed now. No config key.
+
+### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
+
+- **Summary.** The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
+- The command is read only when every word of it is on a list; anything else is judged as before (CLDDEV-402).
 
 ### Changed - crew 2.0.262 - batch: CLDDEV-360
 

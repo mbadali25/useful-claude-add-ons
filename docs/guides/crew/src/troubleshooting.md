@@ -677,6 +677,12 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
+  An XML tag such as `<a />` in a `sed -i` script beside a `cp` may be refused as well: make that change with the
+  Edit tool. The next point is a command it does allow.
+- In PowerShell, `robocopy SOURCE TARGET /L`, which only lists, with switches that choose or show what is
+  listed, such as `/E`, `/XJ`, `/BYTES`, `/NFL`, `/R:0` and `/MAX:1000`. Write the
+  switches without quotes and the paths with `\`. `/LOG:`, `/SAVE:`, `/JOB:`, `/XD` and `/XF` are judged as
+  before, and so is any `robocopy` without `/L`.
 - “A wildcard script path is given a variable” means a word with `*`, `?` or `[` that may name a Python script
   stands before a variable. A PowerShell property (`$_.Properties[0].Value`) is not such a word in a command made
   only of common readers such as `Get-WinEvent` and `ForEach-Object {`. Nor is the text in single quotes after

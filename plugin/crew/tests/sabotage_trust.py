@@ -3394,3 +3394,4 @@ TRUST_MUTATIONS = (
 TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_plain").PLAIN_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_documents").DOCUMENT_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_shapes").SHAPE_MUTATIONS
