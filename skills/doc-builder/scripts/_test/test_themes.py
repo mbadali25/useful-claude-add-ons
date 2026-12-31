@@ -361,6 +361,9 @@ def test_stamp_page_colour_writes_background_and_keeps_the_package(tmp_path):
     d.add_paragraph("x")
     d.save(str(path))
     os.chmod(path, 0o644)
+    mode = os.stat(path).st_mode & 0o777
+    # Windows keeps only a read-only bit, so chmod(0o644) reads back as 0o666 there.
+    assert os.name == "nt" or mode == 0o644
     with zipfile.ZipFile(path) as z:
         before = z.namelist()
     build_report.stamp_page_colour(str(path), "2E3440")
@@ -373,7 +376,7 @@ def test_stamp_page_colour_writes_background_and_keeps_the_package(tmp_path):
     assert "displayBackgroundShape" in order
     if "zoom" in order:
         assert order.index("displayBackgroundShape") > order.index("zoom")
-    assert oct(os.stat(path).st_mode & 0o777) == oct(0o644)
+    assert oct(os.stat(path).st_mode & 0o777) == oct(mode)
     assert build_report.page_colour(str(path)) == 0x2E + (0x34 << 8) + (0x40 << 16)
 
 

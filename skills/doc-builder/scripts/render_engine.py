@@ -43,6 +43,11 @@ are not.
    user profile, which is exactly where these settings live. Nothing here
    restricts what LibreOffice may read from the local filesystem.
 
+   Measured again 2026-12-30, LibreOffice 26.2.7.3 on Ubuntu 26.04: the `<img>`
+   above is no longer fetched even unseeded, a `<body background>` is fetched
+   unseeded and blocked seeded, and a `<link rel="stylesheet" href="http://...">`
+   IS FETCHED even when seeded. The seeded profile does not stop that one.
+
 2. The /Producer check is ADVISORY. `classify_producer` reads a string the PDF
    declares about itself, and a text editor turns "LibreOffice" into "Microsoft
    Word" in one edit. It defeats ACCIDENT - converting with the wrong engine and
