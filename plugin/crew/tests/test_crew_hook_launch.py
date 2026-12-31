@@ -21,7 +21,7 @@ import crew_instructions
 import record_golden_hooks as rgh
 import test_promote_gate_review as receipts
 import test_promote_review_external as external
-from test_crew_hook_launch_gate import _LOG
+from test_crew_hook_launch_gate import _entries, _writer
 
 SCRIPTS = pathlib.Path(h.SCRIPTS)
 needs_bash = pytest.mark.skipif(h.BASH is None, reason="no bash - crew-hook.sh was NOT run")
@@ -38,22 +38,17 @@ class Seen:
     def __init__(self, base, module="sitecustomize.py"):
         self.named, self.base = base / "named", base
         self.named.mkdir()
-        (self.named / module).write_text(_LOG.format(log=str(base / "loaded.log")), encoding="utf-8")
-        (base / "start.py").write_text(_LOG.format(log=str(base / "started.log")), encoding="utf-8")
+        (self.named / module).write_text(_writer(base / "loaded"), encoding="utf-8")
+        (base / "start.py").write_text(_writer(base / "started"), encoding="utf-8")
         self.env = {"PYTHONPATH": str(self.named), "CREW_TEST_START_FILE": str(base / "start.py")}
-
-    def _read(self, name):
-        path = self.base / name
-        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-        return [json.loads(line) for line in lines]
 
     @property
     def loaded(self):
-        return self._read("loaded.log")
+        return _entries(self.base / "loaded")
 
     @property
     def starts(self):
-        return self._read("started.log")
+        return _entries(self.base / "started")
 
     @property
     def started(self):
@@ -168,8 +163,9 @@ def test_other_ways_to_name_a_module_are_ignored_too(shape, tmp_path):
     module = {"neighbour": "crew_common.py", "json": "json.py", "warnings": "planted.py"}.get(shape, "sitecustomize.py")
     seen = Seen(tmp_path, module)
     if shape == "json":  # the log line itself needs json, so this one only names the file it was
-        (seen.named / module).write_text(f"open({str(tmp_path / 'loaded.log')!r}, 'a').write('[1]\\n')\n",
-                                         encoding="utf-8")
+        (seen.named / module).write_text(
+            f"import os\nopen(os.path.join({str(tmp_path / 'loaded')!r}, str(os.getpid())), 'w').write('[1]')\n",
+            encoding="utf-8")
     if shape == "warnings":
         seen.env["PYTHONWARNINGS"] = "ignore::planted.Category"
     if shape in ("here", "relative"):

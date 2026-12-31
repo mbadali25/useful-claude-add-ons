@@ -20,9 +20,11 @@ _SH = os.path.join(context._ROOT, "hooks", "scripts", "verify-gate.sh")  # pylin
 _BASH = crew_fixtures.resolve_bash()
 pytestmark = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
-_LOG = """import json, sys
-with open({log!r}, "a", encoding="utf-8") as fh:
-    fh.write(json.dumps(list(getattr(sys, "orig_argv", None) or getattr(sys, "argv", []))) + "\\n")
+# A log is a folder and each process writes a file of its own there: hooks run side by side, and on Windows two
+# processes that append to one file can overwrite each other's line.
+_LOG = """import json, os, sys
+with open(os.path.join({log!r}, str(os.getpid()) + "-" + os.urandom(8).hex()), "x", encoding="utf-8") as fh:
+    fh.write(json.dumps(list(getattr(sys, "orig_argv", None) or getattr(sys, "argv", []))))
 """
 _STABLE = "tree-snapshot --stable"
 _PROBE = "python3 probe.py '{out}'"
@@ -59,8 +61,15 @@ def _repo(tmp_path, rules):
     return root
 
 
-def _entries(path):
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+def _writer(folder):
+    """The source that records each process that runs it, in `folder`, which this makes."""
+    folder.mkdir()
+    return _LOG.format(log=str(folder))
+
+
+def _entries(folder):
+    """One entry per process. A file that does not parse is an error here, never a start left out."""
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.iterdir())]
 
 
 def _record_calls(entries):
@@ -78,10 +87,10 @@ def _record_calls(entries):
 def _gate(tmp_path, root, *args):
     folder = tmp_path / "named"
     folder.mkdir()
-    loaded, started = tmp_path / "loaded.log", tmp_path / "started.log"
-    (folder / "sitecustomize.py").write_text(_LOG.format(log=str(loaded)), encoding="utf-8")
+    loaded, started = tmp_path / "loaded", tmp_path / "started"
+    (folder / "sitecustomize.py").write_text(_writer(loaded), encoding="utf-8")
     seam = tmp_path / "start.py"
-    seam.write_text(_LOG.format(log=str(started)), encoding="utf-8")
+    seam.write_text(_writer(started), encoding="utf-8")
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root), PYTHONPATH=str(folder), CREW_TEST_START_FILE=str(seam))
     env.pop("PYTEST_ADDOPTS", None)
     done = crew_fixtures.run_gate([_BASH, _SH, *args], input="{}", cwd=str(root), env=env, capture_output=True,
