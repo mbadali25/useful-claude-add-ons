@@ -39,8 +39,8 @@ the event's rows at once with the payload bytes it was given, and combines what 
 
 In a repo crew governs ("armed": a repo config, a linked worktree's main checkout config, or the machine
 config) a dispatcher fault, a missing script or a guard past its timeout is exit 2 with the cause named, on
-`PreToolUse`, `UserPromptSubmit` and `Stop`; anywhere else it is exit 0. Without python the POSIX launcher
-runs the scripts itself and each script's own fallback decides. The design, the merge rule and the latency
+`PreToolUse`, `UserPromptSubmit` and `Stop`; anywhere else it is exit 0. Without python the launcher
+starts no script and answers by itself (see "Python is required" below). The design, the merge rule and the latency
 figures are in [ADR 0009](../../adr/0009-hook-single-dispatch.md).
 
 **Every hook is inert until a repository has `.crew/config.json`.** Installing the
@@ -312,10 +312,10 @@ Two things worth knowing:
   Bash the command runs in PowerShell and fails: from 2.1.299 a `PreToolUse` guard that fails this way blocks the
   tool call, and before that the call went through unguarded. The changelog names `PreToolUse` and
   `PermissionRequest` only, so do not count on it for `UserPromptSubmit` or `Stop`.
-- **With no python on Windows** an armed repo is refused on the same three events and an unarmed one is not,
-  except that a `PreToolUse` write by a restricted or unreadable role is still refused (the config-independent
-  fallback the deleted `role-write-guard.ps1` always had).
+- **With no python** the answer is the same on Windows, Linux and macOS: see "Python is required" below.
 
 **Python is required.** Python 3.8 or later is required. Every hook script resolves `python3`, then `python`, then `py`. When none of them works, crew's guards refuse what they cannot judge in a repo crew governs, and the refusal says that Python is required, with the command to install it. So does every session start. The launchers let exactly these commands through, each compared whole, from the Bash or PowerShell tool: `winget install -e --id Python.Python.3.13`, `brew install python3`, `sudo apt-get install -y python3` and `sudo dnf install -y python3`, the last two also without `sudo`. A longer or different command is refused as before.
+
+**With no Python that works, `crew-hook.sh` answers by itself (CLDDEV-338 P2)** and starts no hook script. In a repo crew governs every tool call but those install commands is refused, whatever `scope.mode` or a guard key says, and so is a `Stop`, once. In any other repo it refuses only a write by a restricted role, a Bash or PowerShell call where a deployment map is committed, and a call it cannot read. A prompt that names `crew:approve`, `crew:confirm-config` or `crew:allow-run` is refused everywhere, because nothing would be recorded. Before a compaction the old resume record is removed, but no transcript is copied and no skeleton handoff is written.
 
 The **commands** are the other half, and they do require it: 14 of the files under `commands/` now invoke `python3` by name (re-measure with `grep -l python3 plugin/crew/commands/*.md`). Those are instructions to the model rather than scripts that source `_common.sh`, so they get no resolution step. On a machine where only `python` or `py` resolves, the hooks stay inert-but-honest and the slash commands fail at the call site. At `61af85cb` that count was **nine**: `commands/emergency.md` invoked bare `python` at five call sites while its own text claimed all three names were resolved — the one command meant to be run under pressure was the only one that broke on a default Ubuntu or WSL box. It was brought into line on 2026-09-14, which is what moved the count to 10.

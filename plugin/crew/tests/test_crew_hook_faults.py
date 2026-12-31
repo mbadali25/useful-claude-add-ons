@@ -234,19 +234,6 @@ def test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow(config, a
 
 
 @needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("inherited", True), ("none", False)])
-def test_with_no_python_the_scripts_own_fallbacks_decide(config, armed, tmp_path):
-    scripts = _copy_scripts(tmp_path)
-    root, home = _repo(tmp_path, config)
-    path = rgh.no_python_path(str(tmp_path))
-
-    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, path=path)
-
-    assert code == (2 if armed else 0), err
-
-
-@needs_runner
 @pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_a_child_printing_malformed_json_is_passed_on_as_plain_text(flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
@@ -508,61 +495,6 @@ def test_settle_gives_exit_2_or_0_whatever_the_children_exited():
     assert {v for k, v in seen.items() if not k[1]} == {0} and soft == {0}
 
 
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_a_wedged_guard_is_a_fault_at_the_deadline(config, armed, tmp_path):
-    scripts = _copy_scripts(tmp_path)
-    _plant_slow_guard(scripts)
-    root, home = _repo(tmp_path, config)
-    started = time.monotonic()
-
-    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, env_extra=_deadline(2.0),
-                        path=rgh.no_python_path(str(tmp_path)), timeout=60)
-
-    assert code == (2 if armed else 0), err
-    assert time.monotonic() - started < 20
-    # armed, the other guards (no python) block first and say so; unarmed the wedged one is the fault
-    assert armed or "scope-guard.sh exited 137 without a decision" in err
-
-
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_a_crashed_guard_is_a_fault(config, armed, tmp_path):
-    scripts = _copy_scripts(tmp_path)
-    _plant_guard_exits(1)(scripts)
-    root, home = _repo(tmp_path, config)
-
-    code, _, err = _run("sh", scripts, "PreToolUse", BASH_PAYLOAD, root, home, path=rgh.no_python_path(str(tmp_path)))
-
-    assert code == (2 if armed else 0), err
-
-
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_a_stdin_that_never_closes_is_a_fault(config, armed, tmp_path):
-    scripts = _copy_scripts(tmp_path)
-    root, home = _repo(tmp_path, config)
-    env = rgh.env_for(root, home, path=rgh.no_python_path(str(tmp_path)))
-    env.update(_deadline(2.0))
-    env["CLAUDE_PLUGIN_ROOT"] = os.path.dirname(os.path.dirname(scripts))
-    proc = subprocess.Popen([h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), "PreToolUse"],  # pylint: disable=consider-using-with
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=root)
-    try:
-        proc.stdin.write(b'{"tool_name": "Bash"')
-        proc.stdin.flush()
-        code = proc.wait(timeout=30)
-        err = proc.stderr.read().decode("utf-8", "replace")
-    finally:
-        proc.kill()
-        proc.communicate()
-
-    assert code == (2 if armed else 0), err
-    assert "stdin did not close before the deadline" in err
-
-
 @pytest.mark.parametrize("name", ["trace.txt", "ran.log"])
 def test_a_trace_path_without_the_suffix_is_never_written(name, tmp_path):
     target = tmp_path / name
@@ -597,22 +529,6 @@ def test_the_sh_launcher_check_is_armed_when_home_is_unset(tmp_path):
 
     assert done.stdout.strip() == "0"
 
-
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the no-python POSIX path is not a Windows path (B10)")
-@pytest.mark.parametrize("config,armed", [("own", True), ("none", False)])
-def test_with_no_python_the_approval_hook_crashing_is_a_fault_on_user_prompt_submit(config, armed, tmp_path):
-    """On this event no other script blocks without python, so the crashed guard is the only reason."""
-    scripts = _copy_scripts(tmp_path)
-    with open(os.path.join(scripts, "approval-hook.sh"), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("#!/usr/bin/env bash\ncat >/dev/null\nexit 1\n")
-    root, home = _repo(tmp_path, config)
-    data = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "hi", "session_id": "s-1"}).encode()
-
-    code, _, err = _run("sh", scripts, "UserPromptSubmit", data, root, home, path=rgh.no_python_path(str(tmp_path)))
-
-    assert code == (2 if armed else 0), err
-    assert "approval-hook.sh exited 1 without a decision" in err
 
 # --- PR A: a guard timeout is one bounded retry, then UNKNOWN (never a policy deny, never an allow) ----
 # Driven in process against fake guards (crew_hook_harness.fake_guards), so each case is a few seconds.

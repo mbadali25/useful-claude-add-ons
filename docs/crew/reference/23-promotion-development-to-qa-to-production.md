@@ -131,8 +131,9 @@ is NOT covered: deploy the reviewed head, or review the merged tree.
 The review search is bounded: one 16s deadline for the whole gate, under the
 20s hook timeout, after which it is killed and the deploy blocks as
 could-not-tell. Without a python that works the gate lets through only the exact
-commands that install one, which its refusals name (CLDDEV-338). It does not stand
-down for anything else: with `jq` it
+commands that install one, which its refusals name (CLDDEV-338). Run by the hooks, it
+is not started then: the launcher refuses every Bash and PowerShell call where a map is
+committed. Run by hand it does not stand down for anything else: with `jq` it
 blocks any command that and a string in the map contain one another, and
 without `jq` it blocks every command while a map exists.
 

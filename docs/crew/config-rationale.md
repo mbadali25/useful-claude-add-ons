@@ -2488,6 +2488,12 @@ effect when python is available; without it, a restricted role's write is
 refused regardless of what either config layer says, until python is
 installed and the real classifier can run.
 
+Since CLDDEV-338 P2 the hook launcher `crew-hook.sh` gives this answer itself and does not
+start the wrapper when no python works. It reads the role by the same rule, and
+`session-relay` is on its list as it is on `role_write_guard.py`'s. In a repo crew governs it
+refuses every tool call but the listed install commands, so no key, `scope.mode: off`
+included, lets a call through there.
+
 
 ---
 
@@ -3445,6 +3451,10 @@ The rule now is that a layer counts as **unarmed only when off can be proved**, 
 - every `"profile"` token and every token of the guard's own key has the literal value `off`, and the number of values extracted equals the number of tokens found. A value split over two lines extracts nothing, so it is armed.
 
 An unrelated `"profile"` key, for example `unattendedCloud.aws.readOnly.profile`, arms the layer: that is a refusal while python is missing, never a pass. The launchers `crew-hook.sh` and `crew-hook.ps1` carry no guard-key check, only a config-file presence check, and are unchanged.
+
+Since CLDDEV-338 P2 the launcher does not start these hooks when no python works: a config file is enough to
+refuse the call. The shell check still decides when python runs but `cloud_guard.py` or `env_guard.py` fails, and
+when a hook is run by hand.
 
 ## Removed keys and migration
 

@@ -11,17 +11,15 @@ the rest of the system on that contract:
     same event, matcher, script, argument and timeout (the recorded entry list);
   * every script TABLE names exists, and so does each PowerShell twin the plugin ships
     (a twin whose file is gone is not used: the row's `.sh` judges the call);
-  * crew-hook.sh's no-python list, and both launchers' event timeouts, equal TABLE;
+  * both launchers' event timeouts equal TABLE (without python the launcher starts no script, and
+    test_crew_hook_no_python.py holds it to refusing every call a guard row of TABLE would see);
   * the Codex registrations are the HOOK_TABLE rows, through the launcher.
 """
 import glob
 import json
 import os
 import re
-import subprocess
 import sys
-
-import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_hook
@@ -34,10 +32,6 @@ SCRIPTS = os.path.join(PLUGIN, "hooks", "scripts")
 HOOKS_JSON = os.path.join(PLUGIN, "hooks", "hooks.json")
 SH_TEXT = h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
 PS1_TEXT = h.read_text(os.path.join(SCRIPTS, "crew-hook.ps1"))
-BASH = "bash"
-# A bare `bash` on Windows is WSL's launcher, and the sh launcher is not a Windows path (it exits 0
-# there); the same table-equality is proven on the POSIX hosts.
-not_on_windows = pytest.mark.skipif(h.WINDOWS, reason="the sh launcher is not a Windows path")
 
 
 def _hooks():
@@ -184,40 +178,6 @@ def test_the_table_covers_every_script_the_event_needs_and_dedupes_nothing_by_ac
     assert len(keys) == len(set(keys)) == 18
 
 
-def _rows_for_function():
-    start = SH_TEXT.index("_rows_for() {")
-    return SH_TEXT[start:SH_TEXT.index("\n}\n", start) + 3]
-
-
-def _launcher_rows(event, harness):
-    script = f'EVENT={event}\nHARNESS={harness}\n{_rows_for_function()}\n_rows_for\n'
-    done = subprocess.run([BASH, "-c", script], capture_output=True, text=True, check=True)
-    return done.stdout.splitlines()
-
-
-def _table_rows(event, harness):
-    lines = []
-    for row in crew_hook.TABLE:
-        if row.event != event:
-            continue
-        if harness == "codex":
-            if row.codex is None:
-                continue
-            matcher = "@vault" if row.codex == crew_hook.VAULT_MATCHER else row.codex
-            lines.append(f"{row.script};--harness codex;{matcher}")
-        else:
-            matcher = "@vault" if row.matcher == crew_hook.VAULT_MATCHER else row.matcher
-            lines.append(f"{row.script};{' '.join(row.extra)};{matcher}")
-    return lines
-
-
-@not_on_windows
-@pytest.mark.parametrize("harness", ["claude", "codex"])
-@pytest.mark.parametrize("event", crew_hook.EVENTS)
-def test_the_no_python_list_in_crew_hook_sh_equals_the_table(event, harness):
-    assert _launcher_rows(event, harness) == _table_rows(event, harness)
-
-
 def test_the_sh_launcher_timeouts_equal_the_registration_timeouts():
     block = SH_TEXT[SH_TEXT.index('case "$EVENT" in\n  SessionStart|PreToolUse) TIMEOUT'):]
     block = block[:block.index("esac")]
@@ -323,19 +283,3 @@ def test_the_ps1_flavour_guard_trusts_the_platform_not_only_the_environment():
     # parameter default (which runs before it) puts OS back on a real Windows host
     assert guard == ["if ($env:OS -ne 'Windows_NT') { exit 0 }"]
     assert default in PS1_TEXT
-
-
-@not_on_windows
-@pytest.mark.parametrize("matcher,tool,runs", [
-    ("Write|Edit", "Edit", True), ("Write|Edit", "Bash", False), ("", "Bash", True), ("Bash", "", True),
-    ("@vault", "mcp__obsidian__search", True), ("@vault", "Read", False),
-    ("mcp__.*(x|y)", "Read", True),  # a regex it cannot judge: the row runs and the script decides
-])
-def test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge(matcher, tool, runs):
-    start = SH_TEXT.index("_tool_matches() {")
-    function = SH_TEXT[start:SH_TEXT.index("\n}\n", start) + 3]
-
-    done = subprocess.run([BASH, "-c", f"{function}\n_tool_matches '{matcher}' '{tool}'; echo $?"],
-                          capture_output=True, text=True, check=True)
-
-    assert (done.stdout.strip() == "0") is runs
