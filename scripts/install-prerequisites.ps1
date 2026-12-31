@@ -2422,7 +2422,7 @@ if ((Test-Selected 'prereqs') -and $script:IsElevated) {
 # has the same steps in the same order with the same wording.
 $script:RequiredPython = '3.6'
 $script:RequiredRust = '1.85'      # the first release that builds edition 2024
-$script:RustToolchain = '1.101.0'  # the channel in rust/crew-hook/rust-toolchain.toml
+$script:RustToolchain = '1.101.0'  # the channel in rust-toolchain.toml, in rust/crew-hook or plugin/crew/hooks/native/crew-hook
 # rustup's installer, for when winget and Chocolatey cannot provide rustup. The .sh says
 # how to move the pin; both scripts pin the same version.
 $script:RustupVersion = '1.29.4'
