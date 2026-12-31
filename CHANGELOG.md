@@ -98,12 +98,21 @@ read entries under any `## [` heading.
 
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
+- crew 2.0.266: re-bump only - main was merged after this number was set, so this ships as 2.0.267 (CLDDEV-338)
+
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
 ### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
 
 - **Summary.** The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
 - The command is read only when every word of it is on a list; anything else is judged as before (CLDDEV-402).
+
+### Changed - crew 2.0.267: Codex hooks on Windows start Python directly (CLDDEV-338)
+
+- **Summary.** On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
+- `commandWindows` in `.codex/hooks.json` names the Python that generated the file. `crew_instructions.py codex --check` and `/crew:status` report a path that is no longer there; regenerate the file after a Python upgrade that moves it. The generator refuses the Windows Store placeholder.
+- Behaviour change: in a repo crew governs, a Codex prompt with no working Python used to be refused. It now goes on without crew's context, and Codex reports the hook as failed. No guard is lost: crew registers none for Codex.
+- A file written by an older crew keeps working and is reported as stale; `crew-hook.ps1` still ships for it.
 
 ### Changed - crew 2.0.262 - batch: CLDDEV-360
 

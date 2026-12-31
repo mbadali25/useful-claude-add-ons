@@ -4,7 +4,7 @@
 
 Fourteen scripts across eight events, run by one dispatcher behind 8 hook entries<!-- claim: plugin-hooks:crew -->:
 `hooks.json` registers one bash launcher per event (`crew-hook.sh`; crew 1.3.60 dropped the `shell: powershell`
-entry, and `crew-hook.ps1` is only Codex's `commandWindows`), and the launcher starts `crew_hook.py <Event>`, which runs that event's scripts below
+entry, and nothing registers `crew-hook.ps1` since CLDDEV-338), and the launcher starts `crew_hook.py <Event>`, which runs that event's scripts below
 (L-0850). The table lists the scripts, which are unchanged; the `.sh` is the one that runs. crew 1.0 removed
 `pm-brief` and `pm-pulse`.
 
@@ -292,6 +292,15 @@ row's twin; on Windows `promote-gate.sh` still hands the call to it when the dir
 that exists (dead code now). The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness
 twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and
 `crew-hook.ps1` are the only hook `.ps1` files left.
+
+**Codex on Windows (CLDDEV-338 P7).** `crew_instructions.py codex` writes a `commandWindows` that
+starts the Python it was run with, by absolute path, on `crew_hook.py <Event> --harness codex`. Before, it started
+`crew-hook.ps1`, which nothing registers now; it stays for a `.codex/hooks.json` written by an older crew until that
+file is regenerated. Two things differ. The Python path is fixed when the file is written, so an upgrade that moves
+Python needs a regenerate: `--check` and `/crew:status` name a path that is gone. And in a repo crew governs, a
+prompt with no Python used to be refused; now Codex reports the hook as failed and the prompt goes on without
+crew's context. No guard is lost, since crew registers none for Codex. Codex runs the command through PowerShell; on
+a machine with none it would use `cmd.exe`, where the command does not start.
 
 Two things worth knowing:
 

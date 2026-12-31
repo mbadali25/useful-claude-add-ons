@@ -61,7 +61,7 @@ or behaves like an older release.
 ## Hook noise
 
 Every hook crew runs, and the config key that turns its behaviour up or down. `plugin/crew/hooks/hooks.json`
-registers one bash launcher per event (`crew-hook.sh`; `crew-hook.ps1` is only Codex's `commandWindows`);
+registers one bash launcher per event (`crew-hook.sh`);
 the launcher starts one dispatcher, `crew_hook.py <Event>`, which runs that event's scripts below at once and
 combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the `Stop` completion audit's, the notification hook's, platform sync's and the two handoff hooks' too (set `CREW_HOOK_DIRECT=0` to go back to their `.sh` wrappers), so no event fires twice. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory runs its wrapper from the start; so does one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
 launcher or dispatcher itself fails in a repo crew governs, `PreToolUse`, `UserPromptSubmit` and `Stop` refuse

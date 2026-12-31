@@ -24,7 +24,7 @@ work is in `platform_facts.py`, beside them. Their JSON does not have the same
 fields, and one that is absent was not looked for (`skills/crew-setup/platform.md`).
 
 `hooks.json` registers **one bash launcher per event** (`crew-hook.sh`), on every
-platform; `crew-hook.ps1` is only Codex's `commandWindows`. On Windows the
+platform; Codex's hooks on Windows start Python directly. On Windows the
 launcher runs under Git for Windows, which crew needs there, and the
 dispatcher it starts runs the hot guards' Python directly and the remaining
 `.sh` scripts through a strictly resolved Git Bash. The `PreToolUse` guards branch on which **tool** the command came from

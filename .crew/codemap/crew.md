@@ -189,8 +189,9 @@ only `reviewer.md` itself (naming its own predecessor in prose),
 DERIVED at `8f2267e60` (L-0850, L-0727 slice 2; parsed from the JSON and from
 `crew_hook.TABLE`). SUPERSEDED at crew 1.3.60 (DERIVED, parsed from `plugin/crew/hooks/hooks.json`): it registers **eight** events
 and **8** entries, ONE `bash` launcher per event and no `shell: "powershell"` entry (the 16 below were 1.2.58-1.3.54),
-so the line numbers and the pair description in this paragraph are the 16-entry file's. `crew-hook.ps1` is now only Codex's
-`commandWindows`. `plugin/crew/hooks/hooks.json` registered **eight** events and **16** entries
+so the line numbers and the pair description in this paragraph are the 16-entry file's. SUPERSEDED (CLDDEV-338
+P7, DERIVED, read in `_windows_command` in `plugin/crew/hooks/scripts/crew_instructions.py`): nothing registers `crew-hook.ps1`;
+Codex's `commandWindows` starts the generating Python on `crew_hook.py`. `plugin/crew/hooks/hooks.json` registered **eight** events and **16** entries
 (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `PreCompact`,
 `Notification`, `Stop`, at `plugin/crew/hooks/hooks.json:3`, `:7`, `:11`, `:17`, `:23`, `:27`, `:31`,
 `:35`): per event one `bash` launcher entry (`crew-hook.sh <Event>`) and one `shell: "powershell"`
@@ -241,7 +242,7 @@ rather than exec it: exit 0 and 2 pass through, anything else becomes the armed/
 under one deadline (`CREW_HOOK_DEADLINE`, the registration timeout minus 5 s). SUPERSEDED at crew 1.3.60 (DERIVED, read in `crew-hook.sh` and `hooks.json`): `crew-hook.sh` no longer exits 0 on
 Windows (the build-triple and `uname` stand-downs are gone) and is the only registered launcher on every platform; its
 fast path also treats exit 49 (the Store `python3` stub) as an interpreter failure. `crew-hook.ps1` still exits 0 unless the
-platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and now runs only for Codex's `commandWindows`. On Windows
+platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and since CLDDEV-338 runs only for a `.codex/hooks.json` an older crew wrote. On Windows
 `crew_hook.dispatch` runs `DIRECT`'s Python files without their `.sh` wrappers (`crew_hook.py`, `DIRECT`, `direct_plan`; the
 wrapper is the fallback for any exit it would not pass through) and resolves Git Bash lazily; `CREW_HOOK_DIRECT=0` turns it off.
 DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`, only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
