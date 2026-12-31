@@ -264,6 +264,7 @@ _case("E-install-103-no-tmp", "PreToolUse", INSTALL, "own", 0, 0, "exits-103", k
 _case("E-prompt-40k-2", "UserPromptSubmit", _prompt("a" * 40000), "none", 2, 0, "exits-2")
 _case("E-write-40k-2", "PreToolUse", _write(content="a" * 40000), "none", 2, 2, "exits-2")
 _case("E-prompt-over-the-limit-2", "UserPromptSubmit", _prompt("a" * (LIMIT + 10)), "none", 2, 2, "exits-2")
+_case("E-cut-off-3", "Stop", _stop(": true")[:-1], "none", 0, 0, "exits-3")
 _case("E-session-start-2", "SessionStart", "{}", "none", 2, 0, "exits-2", kind=ANSWER)
 # the payload was read, whole or in part, so the status may be the dispatcher's own: today's answer stands
 _case("E-read-2", "UserPromptSubmit", _prompt("hello"), "none", 2, 2, "reads-2", kind="as-it-was")
@@ -502,13 +503,25 @@ def test_a_refusal_is_lost_only_where_the_table_says_so():
 
 def test_the_answers_leave_nothing_behind(world):
     """No transcript copy, no skeleton handoff, no log and no temporary folder (C6)."""
-    for name in ("A2-own", "S1-own", "N2-own-PreCompact", "U5-bash", "U23-over-the-limit"):
+    for name in ("A2-own", "S1-own", "N2-own-PreCompact", "U5-bash", "U23-over-the-limit", "E-cut-off-3"):
         world.run(next(case for case in CASES if case.name == name))
+    cwd, env = world.repo("own")
+    launch("Stop", "{" + "a" * (LIMIT + 10), cwd, env, world.path("plain"), os.path.join(world.base, "tmp"),
+           codex=True)
 
     root = world.repo("own")[0]
     assert sorted(os.listdir(root)) == [".crew", ".git", "src"]
     assert os.listdir(os.path.join(root, ".crew")) == ["config.json"]
     assert os.listdir(os.path.join(world.base, "tmp")) == []
+
+
+def test_no_exit_trap_is_there_for_a_watchdog_to_inherit():
+    """bash 5.3 ran an inherited one in about 1 of 160 children ended right after their fork, so the temporary
+    folder went while the launcher still used it. That is too rare to wait for here."""
+    with open(os.path.join(SCRIPTS, "crew-hook.sh"), encoding="utf-8") as handle:
+        traps = [line for line in handle if re.match(r"\s*trap\b", line)]
+
+    assert [line.split()[-1] for line in traps] == ["TERM"]
 
 
 # --- what the launcher no longer does --------------------------------------------------------------

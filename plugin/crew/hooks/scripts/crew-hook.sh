@@ -251,11 +251,17 @@ _read_start() {
   fi
 }
 
+# Every way out after _read_rest removes its folder with this. An EXIT trap must not do it: a watchdog that is
+# ended right after its fork can still run the trap it inherited, and the folder would go while it is in use.
+_clean() {
+  [ -z "$TMP" ] || rm -rf "$TMP"
+  TMP=""
+}
+
 # The whole payload into $TMP/in. FAULT says why that could not be done.
 _read_rest() {
   local out=/dev/null left pid rc size
   if TMP=$(mktemp -d 2>/dev/null) && [ -n "$TMP" ]; then
-    trap 'rm -rf "$TMP"' EXIT
     out="$TMP/in"
     printf '%s' "$payload" >"$out" || FAULT="the payload could not be stored"
   else
@@ -288,12 +294,14 @@ _read_rest() {
 }
 
 _refuse() {
+  _clean
   echo "crew-hook: $1; refused, because without Python crew cannot judge it." >&2
   _say_install_python
   exit 2
 }
 
 _pass() {
+  _clean
   [ -z "${1:-}" ] || echo "crew-hook: $1." >&2
   _say_install_python
   exit 0
@@ -500,6 +508,7 @@ _answer() {
   local why="" rc
   if [ "$HARNESS" = codex ]; then
     # crew registers no guard for Codex, so there is nothing to refuse
+    _clean
     [ -z "$FAULT" ] || _fail "$FAULT"
     _pass
   fi
@@ -571,6 +580,7 @@ _when_no_python_runs() {
       _answer
     fi
   fi
+  _clean
   _say_install_python
 }
 
