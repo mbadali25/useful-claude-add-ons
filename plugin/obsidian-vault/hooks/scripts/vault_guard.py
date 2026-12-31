@@ -277,10 +277,10 @@ def main():
             f"hook payload from stdin ({type(e).__name__}: {e})")
 
     # Explicit UTF-8, not `json.load(sys.stdin)`. `sys.stdin` decodes with
-    # whatever the process's locale says - PYTHONUTF8=1 (set by the wrappers
-    # as a backstop, see vault-guard.sh) normally forces UTF-8 there
-    # too, but this is the layer that stays correct even if that env var is
-    # ever unset, overridden by PYTHONIOENCODING, or the hook is ever invoked
+    # whatever the process's locale says - UTF-8 mode (switched on by
+    # vault-hook.sh as a backstop) normally forces UTF-8 there
+    # too, but this is the layer that stays correct even if that is ever
+    # dropped, overridden by PYTHONIOENCODING, or the hook is ever invoked
     # some other way. Without it, a non-ASCII note edited under a non-UTF-8
     # console codepage (the ANSI default on Windows) decodes as mojibake
     # rather than raising - `check_ascii` still fires, but names the wrong
@@ -311,7 +311,7 @@ def main():
     # degrades to the SAME loud "NOT checked" stand-down below instead of an
     # uncaught traceback, which is what a bare `.decode("utf-8")` outside any
     # try produces (confirmed by sabotaging exactly that in
-    # _test/test_vault_guard_sh.sh).
+    # _test/test_vault_guard_entry.py).
     try:
         payload = json.loads(raw.decode("utf-8", errors="surrogateescape"))
     except Exception as e:
@@ -321,7 +321,7 @@ def main():
         # silence, the same "unknown collapsing into the safe-looking value"
         # CLAUDE.md names. Failing OPEN here (not exit 2) rather than closed
         # matches the guard's own established philosophy stated in
-        # vault-guard.sh's header: PostToolUse fires after the write has
+        # vault-hook.sh's header: PostToolUse fires after the write has
         # already landed, so exit 2 cannot prevent anything, only report a
         # specific violation - and there is no file path or content to name
         # one against when the payload itself did not parse. Blocking every
@@ -423,7 +423,7 @@ def _utf8_output():
 
 def run():
     """The entry point. Exits 0 or 2 and nothing else by its own doing: a check
-    that crashes stands down loudly, the policy vault-guard.sh applies to any
+    that crashes stands down loudly, the policy vault-hook.sh applies to any
     other status (and still does, for an interpreter that dies or never starts).
     PostToolUse treats every status but 2 as non-blocking."""
     try:

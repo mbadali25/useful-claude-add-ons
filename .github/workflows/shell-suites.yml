@@ -68,13 +68,8 @@ jobs:
       # to trust - a number restated here would drift out from under this
       # comment the next time a case is added, so it is deliberately not
       # restated (CLAUDE.md's "a self-referential count changes itself").
-      # run-tests.sh exits 77, not 0, when a sub-suite printed a SKIP and
-      # nothing FAILED (same convention render.sh uses for a missing mmdc) -
-      # and GitHub Actions has no SKIP status for a step, so 77 turns the job
-      # red. That is intended: read the log first, exit 77 means a TOOL
-      # MISSING on the runner, not a failed test. Was green locally and run by
-      # nothing until this line - this plugin's own suite had no CI step at
-      # all before, only `claude plugin validate` in marketplace.yml.
+      # The hook launcher's own suite also runs on Windows and macOS, in
+      # vault-hooks.yml.
       - name: obsidian-vault -- hook and bridge regression suite
         if: steps.select.outputs.obsidian_vault != 'false'
         run: bash plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh

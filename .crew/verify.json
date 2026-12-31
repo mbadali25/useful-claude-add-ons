@@ -616,6 +616,12 @@
       "reach": "local",
       "why": "Every version a branch sets owes a CHANGELOG.md entry or a `re-bump only` line. Suite only; the check itself runs in CI and gate-runner. Full rationale: docs/crew/verify-rationale.md#changelog-per-version" },
 
+    { "id": "preflight", "paths": ["scripts/preflight.py", "scripts/_test/preflight.py", "scripts/gate-runner.py", "scripts/ci-select.py", "scripts/check-test-skips.py"],
+      "seconds": 220,
+      "run": ["python3 scripts/_test/preflight.py"],
+      "reach": "local",
+      "why": "scripts/preflight.py tells a builder whether a push will pass the quick CI checks, so a check that did not run must never read as a pass. Suite only. Full rationale: docs/crew/verify-rationale.md#preflight" },
+
     { "id": "powershell-lint", "paths": ["**/*.ps1", "**/*.psm1"],
       "seconds": 5,
       "run": ["python3 scripts/pwsh_isolated.py -NoProfile -File ./scripts/check-powershell.ps1"],
@@ -1016,6 +1022,7 @@
       "why": "L-0557. Every pwsh the suites spawn runs with its own XDG_CACHE_HOME, so concurrent pwsh never share the startup profile they race on (-6 'Stack overflow.' / -11 SIGSEGV at start-up). Full rationale: docs/crew/verify-rationale.md#pwsh-cache-isolation" },
     { "id": "vault-hooks", "paths": ["plugin/obsidian-vault/hooks/hooks.json",
                 "plugin/obsidian-vault/hooks/scripts/*.sh",
+                "plugin/obsidian-vault/hooks/scripts/vault_hook.py",
                 "plugin/obsidian-vault/hooks/scripts/vault_guard.py",
                 "plugin/obsidian-vault/hooks/scripts/vault_capture.py",
                 "plugin/obsidian-vault/hooks/scripts/bridge_status.py",
@@ -1024,7 +1031,7 @@
       "seconds": 90,
       "run": ["bash plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh"],
       "reach": "local",
-      "why": "CLDDEV-360. The vault hooks' own suite: the guard, capture and bridge status. Full rationale: docs/crew/verify-rationale.md#vault-hooks" },
+      "why": "CLDDEV-360. The vault hooks' own suite: the launcher, the guard, capture and bridge status. Full rationale: docs/crew/verify-rationale.md#vault-hooks" },
 
     { "id": "vault-recall", "paths": ["plugin/obsidian-vault/hooks/scripts/vault_recall.py",
                 "plugin/obsidian-vault/hooks/scripts/_test/test_memory_ops.py"],

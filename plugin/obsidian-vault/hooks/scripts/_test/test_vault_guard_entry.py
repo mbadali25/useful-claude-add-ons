@@ -3,11 +3,11 @@
 
     python3 hooks/scripts/_test/test_vault_guard_entry.py
 
-A launcher that is not vault-guard.sh runs `<python> -I vault_guard.py`, so the
-wrapper's two policies that python can hold itself are asserted here: a check
-that crashes stands down loudly with exit 0, never a bare exit 1, and the
-violation text is UTF-8 whatever the console code page is. `-I` ignores the
-wrapper's PYTHONUTF8=1, which is the point.
+The policies python can hold without the launcher are asserted here: a check that
+crashes stands down loudly with exit 0, never a bare exit 1; the violation text is
+UTF-8 whatever the console code page is; and the payload is decoded as UTF-8
+whatever PYTHONIOENCODING says. UTF-8 mode is off in every run, so the launcher's
+`-X utf8` cannot be what makes a row pass.
 
 Sabotage rows mutate a throwaway COPY. HOME, USERPROFILE and the vault are all
 temporary; no real config or vault is read. Exit 0 all passed, 1 a failure.
@@ -49,6 +49,47 @@ def run_full(scripts, home, path, content, raw=None, also=()):
 def run(scripts, home, path, content, raw=None):
     rc, _, err = run_full(scripts, home, path, content, raw)
     return rc, err
+
+
+def encoding_rows(base, vault):
+    """The payload is decoded as UTF-8, and a byte that is not UTF-8 still blocks."""
+    home = base / "ascii-home"
+    config = home / ".claude" / "obsidian"
+    config.mkdir(parents=True)
+    (config / "config.json").write_text(json.dumps(
+        {"vaultPath": str(vault), "guard": {"asciiOnly": True, "checkCanvas": False}}),
+        encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("OBSIDIAN", "PYTHON"))}
+    # The wrong decoding a Windows console code page gives, made on any system.
+    env.update(HOME=str(home), USERPROFILE=str(home), PYTHONIOENCODING="cp1252")
+
+    def guard(scripts, name, content):
+        path = vault / "wiki" / name
+        path.write_bytes(content)
+        payload = (b'{"tool_input": {"file_path": ' + json.dumps(str(path)).encode("utf-8")
+                   + b', "content": "' + content + b'"}}')
+        done = subprocess.run(
+            [sys.executable, "-X", "utf8=0", str(scripts / "vault_guard.py")],
+            input=payload, env=env, capture_output=True, check=False, timeout=60)
+        return done.returncode, done.stderr.decode("utf-8", errors="replace")
+
+    dash, invalid = b"a \xe2\x80\x94 b", b"bad \xff\xe2\x80\x94 x"
+    rc, err = guard(SCRIPTS, "dash.md", dash)
+    check("must block: an em dash, named correctly under a wrong PYTHONIOENCODING",
+          rc == 2 and "U+2014" in err and "U+00E2" not in err, (rc, err))
+    rc, err = guard(SCRIPTS, "invalid.md", invalid)
+    check("must block: a byte that is not UTF-8, named with the em dash beside it",
+          rc == 2 and "U+DCFF" in err and "U+2014" in err, (rc, err))
+
+    decode = 'json.loads(raw.decode("utf-8", errors="surrogateescape"))'
+    copy = sandbox(base, "sab-stdin", ("raw = sys.stdin.buffer.read()", "pass"),
+                   (decode, "json.load(sys.stdin)"))
+    rc, err = guard(copy, "dash.md", dash)
+    check("sabotage: a decode by locale names the wrong character", "U+2014" not in err, (rc, err))
+    copy = sandbox(base, "sab-strict", (decode, 'json.loads(raw.decode("utf-8"))'))
+    rc, err = guard(copy, "invalid.md", invalid)
+    check("sabotage: a strict decode allows the byte, and says NOT checked",
+          rc == 0 and "NOT checked" in err, (rc, err))
 
 
 def warning(out):
@@ -222,6 +263,7 @@ def main():
         else:
             print("NOTE: the reconfigure sabotage row needs a Windows code page; not run here")
         new_rows(base, home, note)
+        encoding_rows(base, vault)
     finally:
         shutil.rmtree(base, ignore_errors=True)
 

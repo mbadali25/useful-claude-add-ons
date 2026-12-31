@@ -287,6 +287,7 @@ TABLE = (
          ci=(("marketplace.yml", "python3 scripts/check-changelog.py"),)),
     _py_suite("check-changelog-suite", "scripts/_test/check-changelog.py"),
     _py_suite("ci-timings-suite", "scripts/_test/ci-timings.py"),
+    _py_suite("preflight-suite", "scripts/_test/preflight.py", timeout=600),
     # CLDDEV-166: local-only until marketplace.yml runs it (no ci= pin, so --check-ci
     # does not demand a workflow line; table steps CI does not run are allowed).
     Step("next-free-version-suite", "cheap", (PY, "scripts/_test/next-free-version.py")),
@@ -401,6 +402,8 @@ EXCLUDED_WORKFLOWS = (
     ("runner-autostart.yml", "dispatches a start of the self-hosted runner host; checks nothing"),
     ("rust-hook.yml", "builds rust/crew-hook on five hosted targets and needs a Rust toolchain (CLDDEV-357); "
                       "a lane's check is .crew/verify.json's rust-hook rule"),
+    ("vault-hooks.yml", "runs the vault hook launcher suite on hosted Windows and macOS (CLDDEV-360); a lane "
+                        "runs the same file through obsidian-vault-run-tests"),
     ("verify-gate.yml", "runs verify-gate.sh --all on the self-hosted pool and uploads its receipt "
                         "(L-0555); the lane's own gate is that same command, not a CI suite"),
 )
@@ -725,6 +728,12 @@ def write_status(path: str, data: dict) -> None:
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
+    # Windows refuses to replace a file that a reader has open: wait it out, at most 5 s.
+    for _ in range(100):
+        with contextlib.suppress(PermissionError):
+            os.replace(tmp, path)
+            return
+        time.sleep(0.05)
     os.replace(tmp, path)
 
 
