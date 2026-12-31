@@ -83,6 +83,8 @@ HARNESS = (
     "plugin/crew/hooks/scripts/scope_moves.py",
     # CLDDEV-397: judges removing or moving a folder that holds the trust files.
     "plugin/crew/hooks/scripts/scope_folder.py",
+    # CLDDEV-419: the file tools' half of the trust rule.
+    "plugin/crew/hooks/scripts/scope_files.py",
     "plugin/crew/hooks/scripts/scope-guard.sh",
     "plugin/crew/hooks/scripts/scope-guard.ps1",
     "plugin/crew/hooks/scripts/scope_base.py",

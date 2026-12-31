@@ -144,6 +144,7 @@ import crew_ticket
 import role_write_guard
 import scope_built
 import scope_data
+import scope_files
 import scope_moves
 import scope_spelled
 import verify_trust
@@ -2619,43 +2620,6 @@ _TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) 
 _SETTINGS_REFUSAL = "it sets a project environment variable that redirects verify trust"
 
 
-def _machine_edit_changes(tool, payload, path, settings=False):
-    """Replay literal edits. Unknown before/after or ambiguous matches refuse."""
-    try:
-        raw = verify_trust.read_regular(path)
-    except FileNotFoundError:
-        raw = b"{}"
-    except (verify_trust.TrustError, OSError):
-        return True
-    try:
-        text = raw.decode("utf-8", "strict")
-        before = verify_trust.parse_machine_config(text)
-        if tool == "Write":
-            text = payload.get("content")
-        else:
-            edits = [payload] if tool == "Edit" else payload.get("edits")
-            if not isinstance(edits, list) or not edits:
-                return True
-            for edit in edits:
-                if not isinstance(edit, dict) or (tool == "MultiEdit" and edit.get("file_path")):
-                    return True
-                old, new = edit.get("old_string"), edit.get("new_string")
-                if not isinstance(old, str) or not old or not isinstance(new, str):
-                    return True
-                if old not in text or (text.count(old) != 1 and edit.get("replace_all") is not True):
-                    return True
-                text = text.replace(old, new)
-        if not isinstance(text, str):
-            return True
-        after = verify_trust.parse_machine_config(text)
-        if settings:
-            env = after.get("env", {})
-            return not isinstance(env, dict) or any(key.upper() in _TRUST_ENV for key in env)
-        return "verifyTrust" in before or "verifyTrust" in after or "autoOwners" in after
-    except (ValueError, RecursionError):
-        return True
-
-
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|(?<![\w.-])claude~[0-9]+/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
 _COPY_COMMAND = re.compile(  # `/ci-speed` is a longer name, not `ci`; `/cp-9.1` and `/install-sh` do copy
@@ -3068,33 +3032,7 @@ def trust_refusal(data, began=None):
                     return reason
         return scope_moves.refusal(readings, data, first, globals()) or (
             scope_moves.sed_refusal(data, first, globals()) if began is None else None)
-    try:
-        store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
-    except verify_trust.TrustError:
-        # A store location a repo can author (relative, from settings env) is
-        # UNKNOWN to the trust check; the guard still refuses the store's names.
-        store = None
-    for target in targets(data):
-        absolute = os.path.abspath(target)
-        real = role_write_guard._resolve_real_target(absolute)  # pylint: disable=protected-access
-        if tool in ("Write", "Edit", "MultiEdit"):
-            candidate = os.path.join(data.get("cwd") or os.getcwd(), target)
-            resolved = os.path.realpath(candidate)
-            names = [os.path.normpath(p).replace("\\", "/").lower() for p in (candidate, resolved)]
-            if (any(re.search(r"(?:^|/)\.claude/settings[^/]*\.json$", p) for p in names)
-                    and _machine_edit_changes(tool, tool_input, candidate, settings=True)):
-                return _SETTINGS_REFUSAL
-            if ((any(p.endswith("/crew/config.json") for p in names)
-                 or os.path.normcase(resolved) == _resolved_machine_config())
-                    and _machine_edit_changes(tool, tool_input, candidate)):
-                return _AUTO_REFUSAL
-        for path in (absolute, real):
-            if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
-                    or _short_store(os.path.basename(path)) \
-                    or (store and os.path.normcase(path) in (store, store + ".lock")):
-                return ("it writes the verify trust store, which only a person at a terminal "
-                        "may change")
-    return None
+    return scope_files.refusal(data, globals())
 
 
 def shell_refusal(command, common, top=None, agent_type=None, tool=None):
