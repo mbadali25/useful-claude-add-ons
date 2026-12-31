@@ -27,6 +27,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -77,6 +78,37 @@ def _promote_row_added(record):
     return record["case"].startswith("powershell-")
 
 
+RECORDED_OS = ("this is linux;", "platform.os: None -> 'linux'")
+
+
+def _expected_here(record, system=sys.platform):
+    """`h.expected`, with the one fact that names the machine told for this one: the corpus was recorded on Linux, and
+    platform-sync.sh reports `macos` on a Mac. Everything else is compared as recorded."""
+    want = h.expected(record)
+    if system == "darwin":
+        for text in RECORDED_OS:
+            want["pieces"] = [piece.replace(text, text.replace("linux", "macos")) for piece in want["pieces"]]
+    return want
+
+
+def test_only_the_name_of_the_system_is_told_for_a_mac():
+    changed = {}
+    for key in PYTHON_KEYS:
+        record = rgh.load_golden()[key]
+        linux, mac = _expected_here(record, "linux"), _expected_here(record, "darwin")
+        assert linux == h.expected(record)
+        assert {**mac, "pieces": None} == {**linux, "pieces": None}
+        lines = [pair for one, two in zip(linux["pieces"], mac["pieces"], strict=True)
+                 for pair in zip(one.splitlines(), two.splitlines(), strict=True) if pair[0] != pair[1]]
+        if lines:
+            changed[h.golden_ids(key)] = lines
+
+    told = [("## platform - config said unset, this is linux; updated 3 field(s) in .crew/config.json",
+             "## platform - config said unset, this is macos; updated 3 field(s) in .crew/config.json"),
+            ("- platform.os: None -> 'linux'", "- platform.os: None -> 'macos'")]
+    assert changed == {f"SessionStart/{case}.armed": told for case in ("clear", "compact", "startup")}
+
+
 @h.needs_bash
 @pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("key", PYTHON_KEYS, ids=h.golden_ids)
@@ -97,7 +129,7 @@ def test_launcher_matches_the_golden_result(key, flavour, tmp_path):
     if record["case"] == "powershell-declared-deploy" and record["armed"]:
         assert got[0] == 2 and "PROMOTION BLOCKED" in got[2], got
         return
-    h.assert_same(h.expected(record), got, root, home, strict=not h.WINDOWS)
+    h.assert_same(_expected_here(record), got, root, home, strict=not h.WINDOWS)
 
 
 # PreToolUse calls the scripts let through without python and the launcher refuses. A Read never reaches the hook

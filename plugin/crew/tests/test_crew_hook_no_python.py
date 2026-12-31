@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from collections import namedtuple
 
@@ -416,10 +417,32 @@ def tools_path(state, base):
     return os.pathsep.join([stubs, real]) if os.path.isdir(stubs) else real
 
 
+def _tmpdir_only_mktemp(path):
+    """`path` with a `mktemp -d` that asks for a folder in TMPDIR and nowhere else. macOS's own prefers the user's
+    folder under /var/folders, which is always there, so a TMPDIR that is gone does not stop it. The real mktemp
+    still does the work, and fails by itself."""
+    real = shutil.which("mktemp", path=path)
+    folder = os.path.join(os.path.dirname(path.split(os.pathsep)[0]), "tmpdir-only")
+    _stub(folder, "mktemp", '[ "$*" = "-d" ] || exit 64\n' + f'exec "{real}" -d "$TMPDIR/tmp.XXXXXXXXXX"')
+    return os.pathsep.join([folder, path])
+
+
+def _assert_no_temp_folder(env, cwd):
+    """The state itself: the launcher's own `mktemp -d`, with its PATH and TMPDIR, makes nothing."""
+    made = subprocess.run([BASH, "-c", "mktemp -d"], env=env, cwd=cwd, capture_output=True, text=True, timeout=60,
+                          stdin=subprocess.DEVNULL, check=False)
+    assert made.returncode not in (0, 126, 127) and made.stdout == "", (
+        f"TMPDIR={env['TMPDIR']} is not there, and mktemp -d still answered: {made}")
+
+
 def launch(event, data, cwd, env, path, tmpdir, *, codex=False, never_closes=False, seconds=None, scripts=None):
     """(exit, stdout, stderr, seconds taken) of the launcher."""
     full = rgh.env_for(cwd, env.get("HOME") or cwd, path=path)
     full.update(env, TMPDIR=tmpdir)
+    if not os.path.isdir(tmpdir):
+        if sys.platform == "darwin":
+            full["PATH"] = _tmpdir_only_mktemp(path)
+        _assert_no_temp_folder(full, cwd)
     if seconds:
         full["CREW_HOOK_DEADLINE"] = str(int((time.time() + seconds) * 1000))
     argv = [BASH, (scripts or SCRIPTS).replace("\\", "/") + "/crew-hook.sh", event]

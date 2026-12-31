@@ -120,6 +120,8 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.279: hook tests also run on macOS
+
 ### Changed - crew 2.0.278: with no Python that works the hook launcher answers by itself (CLDDEV-338)
 
 - **Summary.** When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and it lets the command that installs Python through, except when `python3` hangs.
