@@ -99,7 +99,11 @@ class _Late(Exception):
 
 
 def script_bytes(path):
-    """The bytes of the regular file `path`; None when it cannot be read or is over the size limit."""
+    """The bytes of the regular file `path`; None when it cannot be read or is over the size limit.
+    On Windows a path with no drive letter is not read: Git Bash's `/tmp/x` is a file in its own `/tmp`, and
+    PowerShell's is on the drive it stands on, while Python opens `C:\\tmp\\x`, so another file would be judged."""
+    if os.name == "nt" and not re.match(r"[A-Za-z]:[\\/]", path):
+        return None
     try:
         if not os.path.isfile(path) or os.path.getsize(path) > _SCRIPT_BYTES:
             return None

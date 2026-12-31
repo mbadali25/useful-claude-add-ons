@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.269**: Codex hooks on Windows start Python directly. On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
-- **crew 2.0.269**: Setup changes ignore and config files with the file editor. `/crew:init`, `/crew:onboard` and `/crew:graph` now tell Claude to change files such as `.graphifyignore` with the file editor, so setup no longer runs into the scope guard over a shell command.
+- **crew 2.0.269**: The scope guard closes two Windows gaps. On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
+- **crew 2.0.265**: The scope guard allows a listing robocopy. The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
