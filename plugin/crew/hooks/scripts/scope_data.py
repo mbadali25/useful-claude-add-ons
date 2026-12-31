@@ -1793,6 +1793,8 @@ def with_new_folder(command, tool):
                 return command
             names.add(name)
             if step["made"]:
+                if step["made"].lower() in _PS_FIXED_NAMES:  # `$home` cannot be set, so the block returns home
+                    return command
                 folder = (name, step["on"].lower())
         ends = _PS_ENDS_RE.match(command, pos)
         if ends:

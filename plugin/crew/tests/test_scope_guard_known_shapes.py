@@ -213,6 +213,7 @@ UNPACKS = {
     "argument-before-it": bundle("-ArgumentList $dir", "-ArgumentList $HOME,$dir"),
     "home-for-the-parameter": bundle("param($d) Expand-Archive \"$d\\b.zip\" $d",
                                      "param($home) Expand-Archive \"$home\\b.zip\" $home"),
+    "home-for-the-new-folder": MAKE.replace("$d", "$Home").replace("$Homeir", "$dir") + UNPACK,
     "a-default": bundle("param($d)", "param($d=$HOME)"),
     "another-session": bundle("Invoke-Command -Session $s -Arg", "Invoke-Command -Session $t -Arg"),
     "this-machine": bundle("Invoke-Command -Session $s -Arg", "Invoke-Command -Arg"),
