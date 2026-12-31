@@ -624,10 +624,10 @@ _GATE_PS1 = os.path.join(_HOOKS, "promote-gate.ps1")
 def _gate(flavour, root, command):
     """What the real promote-gate.<flavour> decides for `command`: the names
     it gates it as (blocked or allowed), "map" for a refused map, or None."""
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
+    project = {"CLAUDE_PROJECT_DIR": str(root)}
     if flavour == "sh":
-        argv, env = crew_fixtures.bash_gate(flavour, _HOOKS, env)
-        tool, extra = "Bash", {}
+        argv, extra = crew_fixtures.bash_gate(flavour, _HOOKS, project)
+        tool = "Bash"
     elif flavour == "powershell":
         argv = crew_fixtures.python_gate_argv(_HOOKS)
         tool, extra = "PowerShell", {"OS": "Windows_NT"}
@@ -641,7 +641,8 @@ def _gate(flavour, root, command):
         marker.unlink()
     payload = json.dumps({"tool_name": tool, "tool_input": {"command": command}})
     proc = subprocess.run(argv, input=payload, capture_output=True, text=True,
-                          check=False, cwd=str(root), timeout=120, env=dict(env, **extra))
+                          check=False, cwd=str(root), timeout=120,
+                          env=dict(os.environ, **{**project, **extra}))
     if proc.returncode == 0:
         return marker.read_text(encoding="utf-8").split()[0] if marker.exists() else None
     assert proc.returncode == 2, f"{flavour} exited {proc.returncode}: {proc.stderr}"
