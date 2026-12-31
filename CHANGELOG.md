@@ -125,6 +125,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.287: the Rust hook source ships inside the plugin (CLDDEV-404)
+
+- **Summary.** The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
+- The crate moved from `rust/crew-hook/` to `plugin/crew/hooks/native/crew-hook/`, with no change to its files. An installed crew carries about 20 KB more source and no binary.
+- **For work on this repository.** The crate, its workflow and its parity suite now land alone, like the rest of the review and gate harness. `scripts/_test/rust-hook-parity.py` builds in `target/crew-hook/` at the repo root unless `CARGO_TARGET_DIR` is set.
+
 ### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 
 - **Summary.** On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
