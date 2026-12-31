@@ -144,6 +144,19 @@ Configuration Guide in the same PR.** Owner rule, 2026-11-07. That means the gui
 `docs/guides/crew/src/` (`build.py`, `config_reference.py`) and the published Claude Docs doc titled
 "Configuration Guide", so the template and every supported value stay documented.
 
+## Standing rule - keep the harness lane fast
+
+Owner rule, 2026-12-31. The harness is defined under "Scope discipline" above.
+
+- **No further crew scope-guard relaxations until the CLDDEV-330 Python migration is complete**,
+  security fixes excepted.
+- **A harness change gets a written approach and a full input/state case table, reviewed by a
+  separate agent, before any code.**
+- **Independent review starts while CI runs, never on a head known red.** Nothing merges until CI
+  is green on that exact head.
+- **Join small neighbouring migration steps, never mixing harness with non-harness.** Batch
+  non-harness PRs only when three or more are ready together.
+
 ## Stop and ask - the conditions that should halt work
 
 - **Content change with no `version` bump.** `claude plugin update` compares the *declared version*,
