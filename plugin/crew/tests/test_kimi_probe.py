@@ -31,7 +31,9 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture(name="fake")
 def _fake(tmp_path, monkeypatch):
     pass_knobs(monkeypatch)
-    return str(fake_kimi_bin(tmp_path / "bin") / "kimi")
+    folder = str(fake_kimi_bin(tmp_path / "bin"))
+    monkeypatch.setenv("PATH", folder + os.pathsep + os.environ.get("PATH", ""))
+    return os.path.join(folder, "kimi")
 
 
 @pytest.fixture(name="home")
@@ -358,6 +360,7 @@ def test_resolve_alias_a_string_provider_of_type_kimi_still_resolves():
 @pytest.mark.skipif(os.name == "nt", reason="the POSIX fake kimi is run by its shebang")
 def test_probe_through_a_relative_path_entry_launches_the_absolute_exe(tmp_path, home,
                                                                        monkeypatch):
+    """CLDDEV-403: as review_run.launch answers; `exe` is still the absolute path."""
     pass_knobs(monkeypatch)
     fake_kimi_bin(tmp_path / "bin")
     monkeypatch.chdir(tmp_path)
@@ -366,7 +369,8 @@ def test_probe_through_a_relative_path_entry_launches_the_absolute_exe(tmp_path,
 
     result = kimi_probe.probe("k3", home=home)
 
-    assert (result["state"], result["exe"]) == ("ok", str(tmp_path / "bin" / "kimi"))
+    assert (result["state"], result["exe"]) == ("unknown", str(tmp_path / "bin" / "kimi"))
+    assert "kimi was not started" in result["reason"]
 
 
 def test_probe_an_absolute_path_entry_is_unchanged(fake, home, monkeypatch):

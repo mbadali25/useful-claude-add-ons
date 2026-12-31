@@ -3118,15 +3118,16 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   `Refused` (state `failed`) on anything it cannot do in full. `withheld` checks the prompt and the change's
   paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool
   calls (`escaped`). `ROLE_TOOLS` is `Read`, plus `WebSearch` for `researcher`. `kimi_probe.kimi_env` gives a
-  child `CHILD_ENV` and proxies without user info only; the review round gets that too.
+  child `CHILD_ENV` and proxies without user info only; the review round gets that too. Both launches pass
+  `repo=_repository(root)` to `review_launch.settle`; `kimi_probe.probe` with no `runner` calls `settle` itself, and so does `providers_report.py` for its `kimi --version`.
   Cases: `plugin/crew/tests/test_kimi_box.py`; mutations: `kimi_box_mutations.py` (registered in `sabotage.py`).
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
   `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
   with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
-  (`plugin/crew/hooks/scripts/kimi_probe.py:742`) must find the asked-for alias and model in the run's session
+  (`plugin/crew/hooks/scripts/kimi_probe.py:782`) must find the asked-for alias and model in the run's session
   log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client
   requested, not what the server used, so a server-side substitution cannot be detected.
-- **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:218`) takes
+- **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:251`) takes
   `tools`, `disallowed`, `name`, `filename`, `description` and `body`; its defaults are the review
   round's file byte for byte, the `tools:` line kept literal for `sabotage_kimi.py`'s anchor.
   `read_only_flags` (`:254`) passes them through.

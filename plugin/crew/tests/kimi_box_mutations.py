@@ -15,18 +15,48 @@ _S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "
 BOX = os.path.join(_S, "kimi_box.py")
 AGENT = os.path.join(_S, "crew_kimi_agent.py")
 PROBE = os.path.join(_S, "kimi_probe.py")
-_T = "tests/test_kimi_box.py::"
+REPORT = os.path.join(os.path.dirname(os.path.dirname(_S)), "skills", "crew-setup", "scripts",
+                      "providers_report.py")
+_T= "tests/test_kimi_box.py::"
 _ROLE = _T + "test_the_role_runs_in_the_copy_and_nowhere_else"
 _DENIED = _T + "test_a_denied_name_is_left_out_even_when_tracked"
 _RULE = _T + "test_the_rule_denies_reads_outside_the_box"
 _WITHHELD = _T + "test_a_secret_in_the_task_or_the_diff_launches_nothing"
 _VERSION = _T + "test_an_unverified_version_launches_nothing"
-_ESCAPED = _T + "test_an_answer_from_a_run_that_reached_out_is_not_relayed"
+_ELSEWHERE = _T + "test_a_role_started_elsewhere_runs_no_program_of_the_repository"
+_ALONE = _T + "test_the_probe_by_itself_runs_no_program_of_the_repository"
+_ASKED = ("tests/test_providers_port.py::"
+          "test_the_version_call_runs_no_program_of_the_repository")
+_ESCAPED =_T + "test_an_answer_from_a_run_that_reached_out_is_not_relayed"
 
 KIMI_BOX_MUTATIONS = (
     ("kimi box: Kimi starts in the repository", AGENT,
-     "                cmd, workdir, args.timeout, started=started,\n",
-     "                cmd, root, args.timeout, started=started,\n", _ROLE),
+     "                cmd, workdir, args.timeout, started=started, repo",
+     "                cmd, root, args.timeout, started=started, repo", _ROLE),
+    ("kimi box: the probe calls are not told the repository", AGENT,
+     "unstopped=unstopped, repo=_repository(root))", "unstopped=unstopped)",
+     _ELSEWHERE + "[kimi]"),
+    ("kimi box: the run is not told the repository", AGENT,
+     "started=started, repo=_repository(root),\n", "started=started,\n",
+     _ELSEWHERE + "[node]"),
+    ("kimi box: only --root itself is told", AGENT,
+     "    return review_launch._repository(real) or real ", "    return real ",
+     _T + "test_the_repository_a_role_names_is_the_whole_one"),
+    ("kimi probe: by itself it starts whatever is found", PROBE,
+     "        if why:\n            return _result(\"unknown\", f\"kimi was not",
+     "        if False:\n            return _result(\"unknown\", f\"kimi was not",
+     _ALONE + "[absolute-kimi-plain]"),
+    ("kimi probe: by itself it hands on the whole PATH", PROBE,
+     "return _run(asked, settled, limit, cwd)", "return _run(asked, _env, limit, cwd)",
+     _ALONE + "[absolute-node-plain]"),
+    ("kimi probe: started with -I it finds no launcher rules", PROBE,
+     "    sys.path.append(_HERE)\n", "    pass\n", _ALONE + "[absolute-node-isolated]"),
+    ("kimi probe: the version call starts whatever is found", REPORT,
+     " + why if why else found(program, env))", " if False else found(program, env))",
+     _ASKED + "[kimi-report]"),
+    ("kimi probe: the version call gets the whole PATH", REPORT,
+     " + why if why else found(program, env))", " + why if why else found(program))",
+     _ASKED + "[node-report]"),
     ("kimi box: the name list is not used", BOX,
      "    for pattern in DENIED_NAMES:\n", "    for pattern in ():\n", _DENIED + "[.env]"),
     ("kimi box: names are compared with case", BOX,

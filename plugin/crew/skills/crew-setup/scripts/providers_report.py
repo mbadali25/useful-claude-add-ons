@@ -13,7 +13,10 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIMI_PROBE = os.path.join(HERE, "..", "..", "..", "hooks", "scripts", "kimi_probe.py")
+HOOKS = os.path.join(HERE, "..", "..", "..", "hooks", "scripts")
+KIMI_PROBE = os.path.join(HOOKS, "kimi_probe.py")
+if os.name == "nt":  # what this starts looks programs up on PATH only
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 TOKENS = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 
 
@@ -46,13 +49,13 @@ def find_program(name):
     return None
 
 
-def output(argv, merge=False):
+def output(argv, merge=False, env=None):
     """What a program prints on stdout, with stderr too if `merge`. Its exit status is not
     looked at, and one that cannot be started printed nothing."""
     try:
         done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT if merge else subprocess.DEVNULL,
-                              check=False)
+                              env=env, check=False)
     except OSError:
         return b""
     return done.stdout.replace(b"\r\n", b"\n") if os.name == "nt" else done.stdout
@@ -62,8 +65,20 @@ def first_line(data):
     return data.split(b"\n", 1)[0]
 
 
-def found(program):
-    return b"found (" + first_line(output([program, "--version"])) + b")"
+def found(program, env=None):
+    return b"found (" + first_line(output([program, "--version"], env=env)) + b")"
+
+
+def settle(program):
+    """(environment, None) to start `program` with, or (None, why not): the answer of the
+    check every Kimi start goes through (CLDDEV-403). Without it nothing is started."""
+    if HOOKS not in sys.path:  # last, so a module of python's own is found first
+        sys.path.append(HOOKS)
+    try:
+        import review_launch  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return None, "review_launch.py is missing. Reinstall the crew plugin"
+    return review_launch.settle([program])
 
 
 def codex():
@@ -82,7 +97,8 @@ def kimi(probe_kimi):
         say("kimi:", "not found -> curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash")
         say("", "then: kimi login   (~/.kimi-code/bin must be on PATH)")
         return
-    say("kimi:", found(program))
+    env, why = settle(program)
+    say("kimi:", "not started - " + why if why else found(program, env))
     # tests/sabotage_kimi.py looks for the next line, once in this file.
     if probe_kimi:
         say("probe:", first_line(output([sys.executable, "-I", "-X", "utf8", KIMI_PROBE],

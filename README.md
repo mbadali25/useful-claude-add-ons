@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.258**: The Kimi probe, roles and version check use the review's program lookup. The Kimi probe run by itself, a crew role on Kimi started from another folder, and the Kimi version check in `providers.sh` now look programs up the way the review round does.
 - **crew 2.0.253**: The Kimi review round runs in an isolated copy. A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
-- **crew 2.0.252**: The promote gate can give its wrapper's answer in Python. Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
