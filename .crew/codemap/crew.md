@@ -252,8 +252,10 @@ DERIVED (CLDDEV-335, `crew_hook.py`: `SESSION_DIRECT`, `_SESSION_PYTHON`, `sessi
 row goes direct on Windows only (promote-gate for a PowerShell call excepted). A guard in the set by mistake is ignored (`not row.guard`).
 DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT["context-watch.sh"]`, `_opens`, `_continuing`, `run_wrapper`): `crew_context_watch.py entry`
 is believed on exit 0 and 2; a module that cannot be opened goes to the wrapper before any start. On a continuing Stop only exit 0 is
-believed, and an exit 2 from the wrapper becomes exit 0 with a note. KNOWN GAP: a run that fails or is killed after it wrote
-`.crew/.handoff-requested-<key>` loses that handoff request; held as it is by `test_crew_hook_direct_session.py` (CLDDEV-338 P4).
+believed, and an exit 2 from the wrapper becomes exit 0 with a note.
+DERIVED (CLDDEV-338, `crew_context_watch.py`: `claim`, `ask`): `.crew/.handoff-requested-<key>` is written once the request's text is
+ready, and removed when it could not be said, so a failed or killed run is asked about again. Only a kill in the instant between the
+claim and the exit still loses it. Tests: `test_context_watch_entry.py`, `test_crew_hook_direct_session.py`.
 DERIVED (crew 1.3.99, `crew_hook.py`: `DIRECT["completion-audit.sh"]`, `_audit_marker`, `_audit_marker_clear`, `direct_plan`): the Stop
 row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher keeps the wrapper's blocked-once marker itself (the
 `crew-completion-audit.<session>-<cksum>` file, a Python POSIX cksum), skips python on a `stop_hook_active` continuation and clears the
@@ -375,7 +377,7 @@ rounds reason fires only through autopilot.
 
 **Context-watch's forced-continuation marker is now session-scoped, not
 repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68` defines
-`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:253-254` the
+`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:272-273` the
 `marker` and `sent` names — all keyed on
 the session key, so two concurrent sessions on the same repo no longer share
 one marker (a correction to the previous anchor's description, which had a
@@ -958,10 +960,10 @@ citations taken with `grep -n` there.
   binding or the sender's claim; `plugin/crew/hooks/scripts/crew_auto_clear.py:309-312` also prints it as a
   `systemMessage` (the `auto-clear.ps1` flavour that read `wrapUp` natively was deleted in L-0867).
 - DERIVED: context-watch sends `wrapup_message` (`crew_autocycle.py:510`) instead of the one
-  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:318-321`; the `autoWrapUp` switch
+  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:334-338`; the `autoWrapUp` switch
   is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the watcher has a single text left; the
   `context-watch.ps1` flavour was deleted in L-0867), and in the marker branch escalates a failed
-  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:255`, check at `:302-305`);
+  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:274`, check at `:323-325`);
   the CLI verbs are `_wrapup_cli` (`crew_autocycle.py:1339`).
   SessionStart removes the claim (`plugin/crew/hooks/scripts/crew_handoff_read.py:103` `reset`, and the same reset at
   `plugin/crew/hooks/scripts/handoff-read.sh:24` when no python runs, CLDDEV-335).

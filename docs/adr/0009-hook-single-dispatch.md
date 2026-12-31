@@ -291,6 +291,6 @@ launch, or a module that cannot be opened runs the wrapper. Exit 2 asks for a ha
 never blocks a Stop that is already continuing: a direct exit 2 goes to the wrapper there, and an exit 2 from the wrapper
 is a note. The `Stop` event still resolves Git Bash first on Windows, because `verify-gate.sh` needs it.
 
-Known gap, recorded and not fixed here: when `context-watch`'s Python fails or is killed after it wrote its "already
-asked" marker, that handoff request is lost, because the wrapper finds the marker and does not ask again. It is not new
-(the wrapper's own run of the module could fail at the same place), and the fix belongs in the module (CLDDEV-338).
+`context-watch` writes its "already asked" marker only when the request's text is ready, and removes it when the request
+could not be said (CLDDEV-338). Before, a run that failed or was killed after the marker lost that handoff request: the
+next run found the marker and did not ask. A kill in the instant between the marker and the exit can still lose it.

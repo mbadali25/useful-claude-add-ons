@@ -120,6 +120,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.284: a handoff request is not lost when the context watcher fails (CLDDEV-338)
+
+- **Summary.** When the context watcher fails or runs out of time while it asks for a handoff, it now asks again instead of staying quiet for the rest of the session.
+- It used to note "already asked" first and then work out what to say, so a run that stopped in between was never repeated. The note is now written last, and taken back when the request could not be said. The same goes for the one reminder about an incomplete wrap-up.
+- A process killed in the instant between the note and its exit can still lose the request.
+- The crew-notify and crew-setup skills now say that the notifier and the platform check run without their shell wrappers on every system. No config key.
+
 ### Fixed - crew 2.0.279: hook tests also run on macOS
 
 ### Changed - crew 2.0.278: with no Python that works the hook launcher answers by itself (CLDDEV-338)
