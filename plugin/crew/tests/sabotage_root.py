@@ -1,0 +1,75 @@
+"""Sabotage cases for the root that Git Bash shows on Windows (CLDDEV-414). Same tuple shape as `sabotage_trust.py`'s
+TRUST_MUTATIONS, and appended to it there. Each target runs on Windows only (`sabotage_platform.PLATFORM_ONLY`)."""
+import os
+
+_S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
+GUARD = os.path.join(_S, "scope_guard.py")
+DATA = os.path.join(_S, "scope_data.py")
+_T = "tests/test_scope_guard_trust.py::"
+_OTHER = _T + "test_the_git_bash_root_is_above_the_config_from_another_drive"
+_OWN = _T + "test_the_git_bash_root_is_above_the_config_from_its_own_drive"
+_ORDINARY = _T + "test_ordinary_use_from_another_drive_is_allowed"
+
+ROOT_MUTATIONS = (
+    ("scope guard: the root is above nothing (CLDDEV-414)", DATA,
+     "        return place is not None\n", "        return False\n",
+     _OTHER + "[copy]"),
+    ("scope guard: a path is judged before its dots are folded (CLDDEV-414)", DATA,
+     '        if step == "..":\n            del place', '        if False:\n            del place',
+     _OTHER + "[tmp-up]"),
+    ("scope guard: the folder of drives under /proc is not known (CLDDEV-414)", DATA,
+     'if place == ["proc", "cygdrive"]:', "if False:",
+     _OTHER + "[drive-proc-drives]"),
+    ("scope guard: PowerShell's root is read as Git Bash's (CLDDEV-414)", GUARD,
+     "if msys and not message and scope_data.git_bash_transfer(", "if not message and scope_data.git_bash_transfer(",
+     _T + "test_powershell_at_the_root_of_another_drive_is_allowed[tar]"),
+    ("scope guard: a backslash is read as the root (CLDDEV-414)", DATA,
+     '"\\\\" in text[first:first + len(word)]', "False",
+     _ORDINARY + "[continued]"),
+    ("scope guard: only the last place of a word is judged (CLDDEV-414)", DATA,
+     'in guard["_config_words"](flat, transfer):', 'in dict(guard["_config_words"](flat, transfer)).items():',
+     _T + "test_the_git_bash_reading_judges_each_place_of_a_word"),
+    ("scope guard: a change to the root stays on the drive (CLDDEV-414)", DATA,
+     'if escaped and word[:1] == "/":', 'if word == "/":',
+     _OTHER + "[cd]"),
+    ("scope guard: a relative word forgets the change of folder (CLDDEV-414)", DATA,
+     "in (here, start) if moved else (start,):", "in (start,):",
+     _OTHER + "[drive-cd-relative]"),
+    ("scope guard: the Git Bash reading replaces the older one (CLDDEV-414)", GUARD,
+     "elif _machine_config_named(text, cwd, message, msys=msys) and not (",
+     "elif not msys and _machine_config_named(text, cwd, message, msys=msys) and not (",
+     _OWN + "[stay-cd-folder]"),
+    ("scope guard: a relative word is not joined to its folder (CLDDEV-414)", DATA,
+     'if start is None or not at and word[:1] in "~$%`":', "if start is None or not at:",
+     _OTHER + "[climb]"),
+    ("scope guard: a folder loses its drive (CLDDEV-414)", DATA,
+     "return [drive[0].lower(), *filter(", "return [*filter(",
+     _ORDINARY + "[up]"),
+    ("scope guard: a link to the root under /proc is a folder (CLDDEV-414)", DATA,
+     'if step == "root":', "if False:",
+     _OTHER + "[drive-proc-root-drive]"),
+    ("scope guard: a verb of PowerShell counts in Git Bash (CLDDEV-414)", DATA,
+     "if not _PS_TRANSFER_RE.fullmatch(name) or", "if True or",
+     _ORDINARY + "[npm-ci]"),
+    ("scope guard: a verb that the text defines is passed over (CLDDEV-414)", DATA,
+     'if name in given or "" in given:', "if False:",
+     _OTHER + "[ci-function]"),
+    ("scope guard: the Temp folder has one name (CLDDEV-414)", DATA,
+     'if (folder + "\\\\").startswith(temp + "\\\\"):', "if False:",
+     _T + "test_the_git_bash_root_is_found_from_each_kind_of_folder[temp-drive]"),
+    ("scope guard: a change of folder always lasts (CLDDEV-414)", DATA,
+     "in (here, start) if moved else (start,):", "in (here,) if moved else (start,):",
+     _OTHER + "[cd-lost-group]"),
+    ("scope guard: a link to the working folder is a folder (CLDDEV-414)", DATA,
+     'elif step == "cwd" and folder is not None:', "elif False:",
+     _OTHER + "[drive-proc-cwd]"),
+    ("scope guard: each verb looks for its meaning again (CLDDEV-414)", DATA,
+     "        if given is None:  # once", "        if True:  # once",
+     _T + "test_a_long_command_from_another_drive_is_judged_in_time[many-verbs]"),
+    ("scope guard: a listing of an archive fills a folder (CLDDEV-414)", DATA,
+     ' if not _ONLY_LISTS_RE.match(flat, at)}', "}",
+     _ORDINARY + "[cd-tar-list]"),
+    ("scope guard: one file put into home fills a folder (CLDDEV-414)", DATA,
+     ' or guard["_FILE_TO_HOME"].fullmatch(text.replace("\\\\", "/"))', "",
+     _T + "test_machine_ancestor_allowed[literal]"),
+)

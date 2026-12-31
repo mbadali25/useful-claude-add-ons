@@ -78,6 +78,8 @@ def _older_trust_rules_alone(request, monkeypatch):
         return
     if module == "test_scope_guard_trust_fetched":  # its reading asks all of the others (CLDDEV-353)
         return
+    if not re.search("git_bash|another_drive|any_drive", name):  # the added reading of Git Bash's root (CLDDEV-414)
+        monkeypatch.setattr(sys.modules["scope_data"], "git_bash_transfer", lambda *_args: False)
     monkeypatch.setattr(sys.modules["scope_moves"], "fetched_refusal", lambda *_args: None)
     if module != "test_scope_guard_trust_moves":
         monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
