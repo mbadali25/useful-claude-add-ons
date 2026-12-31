@@ -512,13 +512,29 @@ def _ps_native_word(word):
     return "," not in word and not (word.startswith("-") and ":" in word)
 
 
+# CLDDEV-402: `robocopy /L` lists what it would copy and changes nothing. Each word must be one of these switches,
+# unquoted, or a path or file name. The switches choose what is listed and how it is shown: none names a file
+# (`/LOG:`, `/SAVE:`, `/JOB:`) or takes words after it (`/XD`). A path holds no `/` and starts with no blank or dash.
+_ROBOCOPY = frozenset({"robocopy", "robocopy.exe"})
+_ROBOCOPY_SWITCH_RE = re.compile(
+    r"/(?:l|e|s|xj|xjd|xjf|xo|xn|xc|xx|bytes|fp|np|nc|ns|nfl|ndl|njh|njs|ts|x|v"
+    r"|(?:r|w|mt|lev|min|max|minage|maxage):[0-9]+)", re.ASCII | re.IGNORECASE)
+_ROBOCOPY_PATH_RE = re.compile(
+    r"""[\w.*?\\][\w.*?\\:~-]*|(?P<quote>['"])[\w.*?\\][\w .*?\\:~()&,+=-]*(?<!\\)(?P=quote)""", re.ASCII)
+
+
+def _robocopy_lists(words):
+    paths = [word for word in words if not _ROBOCOPY_SWITCH_RE.fullmatch(word)]
+    return "/l" in map(str.lower, words) and all(map(_ROBOCOPY_PATH_RE.fullmatch, paths))
+
+
 def ps_only_reads(command):
-    """True when every command of the PowerShell text `command` is a reading cmdlet, or a `git`
-    or `rg` that the Bash reader list also accepts."""
+    """True when every command of the PowerShell text `command` is a reading cmdlet, a `robocopy` that only
+    lists, or a `git` or `rg` that the Bash reader list also accepts."""
     if len(command) > TEXT_ONLY_LIMIT or "--%" in command or not command.isascii():
         return False
     head = command[:200].split(None, 1)  # first: a long command that starts otherwise is not read again
-    if not head or head[0].lower() not in _PS_READERS | {"git", "rg"}:
+    if not head or head[0].lower() not in _PS_READERS | _ROBOCOPY | {"git", "rg"}:
         return False
     stages, stage, pos = [], [], 0
     while pos < len(command):
@@ -536,6 +552,8 @@ def ps_only_reads(command):
     for words in stages:
         name = words[0].lower()
         if name in _PS_READERS:
+            continue
+        if name in _ROBOCOPY and _robocopy_lists(words[1:]):
             continue
         if name not in ("git", "rg") or not all(map(_ps_native_word, words[1:])):
             return False
