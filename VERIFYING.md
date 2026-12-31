@@ -96,6 +96,8 @@ throwaway checkout and leaves the branch alone. On Windows it also runs the test
 - A failing test step is run again on main alone. If every failure is there too, with the same detail, the
   step reads `FAILS ON MAIN` and the result is `INCOMPLETE`, not `FAIL`: this change did not cause it, and it is still
   not a pass. A step with a new failure stays `FAIL` and names which are new. The quick checks are not compared.
+  The same detail includes the source line that failed and its number. So these stay `FAIL`: a failure that prints no
+  detail, and a script suite that names no source line and differs on main.
 - A script suite may take four times the `seconds` of its `.crew/verify.json` rule, and at least 15 minutes.
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
 - Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing new

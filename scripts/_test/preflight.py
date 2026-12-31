@@ -624,11 +624,11 @@ class OnMain(Case):
         unit = ["=" * 9, "FAIL: test_a (m.T)", "-" * 9, "Traceback (most recent call last):",
                 '  File "x.py", line 7, in test_a', "AssertionError: 1 != 2", "-" * 9, "Ran 3 tests in 0.1s",
                 "FAILED (failures=1)"]
-        table = ((unit, {"FAIL: test_a (m.T)": ["AssertionError: 1 != 2"]}),
+        table = ((unit, {"FAIL: test_a (m.T)": ['File "x.py", line 7, in test_a', "AssertionError: 1 != 2"]}),
                  (["  FAIL  a", "        got: 1", "  PASS  b", "1 passed, 1 FAILED"], {"FAIL a": ["", "got: 1"]}),
                  (["1. x", "  FAIL  a", "    got: 1", "2. y", "  FAIL  a", "    got: 1", "0 passed, 2 failed"],
                   {"FAIL a": ["1. x", "got: 1"], "FAIL a (after: 2. y)": ["2. y", "got: 1"]}),
-                 (["\x1b[31m  FAIL  a\x1b[0m", "RESULT: 1 passed, 1 failed"], {"FAIL a": [""]}),
+                 (["\x1b[31m  FAIL  a\x1b[0m", "RESULT: 1 passed, 1 failed"], {"FAIL a": []}),
                  (["FAIL a", "1 passed, 2 failed"], None), (["FAIL a"] * 3 + ["0 passed, 3 failed"], None),
                  (["FAIL a"], None), (["1 passed, 1 failed"], None), ([], None),
                  (["FAIL a", "0 passed, 1 failed", "Traceback (most recent call last):", "OSError: x"], None))
@@ -638,7 +638,8 @@ class OnMain(Case):
     def test_one_label_in_several_cases_is_told_apart_by_the_case(self):
         """mcp-preflight-catalog.sh on Windows: one label fails in three cases, each time after the same PASS."""
         def suite(*cases):
-            text = [line for case in cases for line in (case, "", "  PASS  returns 0", "  FAIL  says so", "    got: no")]
+            text = [line for case in cases
+                    for line in (case, "", "  PASS  returns 0", "  FAIL  says so", "    got: no")]
             return preflight.suite_failures([*text, f"{len(cases)} passed, {len(cases)} FAILED"])
         self.assertEqual(len(suite("13. x", "13b. y", "14. z") or ()), 3)
         self.assertIsNone(suite("13. x", "13b. y", "13b. y"))
@@ -646,10 +647,55 @@ class OnMain(Case):
 
     def test_only_temporary_names_are_ignored_in_a_detail(self):
         same = preflight.same_text
-        self.assertEqual(same("/tmp/pytest-of-root/pytest-8/popen-gw2/a1 0x7f3a"),
-                         same("/tmp/pytest-of-root/pytest-9/popen-gw0/a1 0x7f3b"))
-        for one, other in (("exit 1", "exit 2"), ("a1", "a2"), ("5 != 6", "5 != 7")):
+        self.assertEqual(same("/tmp/pytest-of-root/pytest-8/popen-gw2/a1 <A object at 0x7f3a>"),
+                         same("/tmp/pytest-of-root/pytest-9/popen-gw0/a1 <A object at 0x7f3b>"))
+        self.assertEqual(same("/tmp/tmpab12cd_9/x /tmp/tmp.Ab12Cd34Ef"), same("/tmp/tmpzz12cd_8/x /tmp/tmp.Zb12Cd34Eg"))
+        for one, other in (("exit 1", "exit 2"), ("a1", "a2"), ("5 != 6", "5 != 7"), ("exit 0xC0000005", "exit 0x1"),
+                           ("code at 0xC0000005", "code at 0x1"), ("tmp_is_empty", "tmp_is_wrong")):
             self.assertNotEqual(same(one), same(other))
+
+    def test_a_failure_that_says_nothing_is_never_the_same_one(self):
+        """Nothing printed below the FAIL line, or a pytest failure with no source line."""
+        self.broken(self.SUITE, "print('  FAIL  a case')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n")
+        self.check("suite-new", "FAIL", 1)
+        report = os.path.join(self.tmp, "junit.xml")
+        full = [">   assert a", "E   assert 0", "x.py:3: AssertionError"]
+        for body, want in (("x", []), ("path.py:3: Failed", []), ("\n".join(full).replace(">", "&gt;"), full)):
+            write(self.tmp, "junit.xml", '<testsuite><testcase classname="m" name="t"><failure message="">'
+                                         f"{body}</failure></testcase></testsuite>")
+            self.assertEqual(preflight.test_failures(report), {"m::t": want})
+        os.remove(report)
+
+    def test_another_assertion_with_the_same_text_is_a_failure(self):
+        same = "def check(value):\n    return value\n\n\ndef test_old():\n"
+        self.broken(self.TEST, "import os\n\n\n" + same + "    if os.path.exists('detail.txt'):\n"
+                               "        assert check(0) == 1\n    assert check(0) == 1\n")
+        self.check("pytest-crew", "FAIL", 1)
+
+    def test_a_suite_that_differs_on_main_is_not_compared(self):
+        """Its output names no source line, so an equal text could be another assertion."""
+        text = "print('  FAIL  a case')\nprint('        got: 1')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n"
+        self.broken(self.SUITE, text)
+        git(self.repo.work, "fetch", "-q", "origin")
+        self.repo.commit("before")
+        git(self.repo.work, "merge", "-q", "origin/main")
+        write(self.repo.work, self.SUITE, "import os\n" + text)
+        self.assertIn("differs on origin/main", self.check("suite-new", "FAIL", 1)[0]["reason"])
+
+    def test_the_result_is_saved_before_main_is_run(self):
+        """A leg stopped while main's tests run still reports the failure it found."""
+        self.broken(self.TEST, "def test_old():\n    assert 1 == 2\n")
+        head = self.repo.commit("row")
+        git(self.repo.work, "fetch", "-q", "origin")
+        job = {"source": os.path.join(self.repo.work, ".git"), "head": head, "quick": False, "full": False,
+               "main": git(self.repo.work, "rev-parse", "origin/main"), "stage": "land"}
+        out = os.path.join(os.path.dirname(self.tmp), "leg")
+        with mock.patch.object(preflight, "compare_with_main", side_effect=SystemExit(1)), \
+                self.assertRaises(SystemExit):
+            preflight.run_leg(job, out)
+        with open(os.path.join(out, "leg.json"), encoding="utf-8") as fh:
+            leg = json.load(fh)
+        self.assertEqual((leg["state"], preflight.leg_state(leg["steps"])), ("FAIL", "FAIL"))
 
 
 class Timeouts(Case):
@@ -692,6 +738,38 @@ class Scratch(Case):
             preflight.remove_abandoned()
             self.assertEqual(sorted(os.listdir(self.tmp)), sorted([os.path.basename(live), "preflight-other"]))
             self.assertIn(dead, out.getvalue())
+
+    def link(self, target: str, path: str) -> None:
+        """A directory link: a junction on Windows, which needs no privilege and is no symlink to os.walk."""
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", path, target], check=True, capture_output=True)
+        else:
+            os.symlink(target, path)
+
+    def test_a_delete_never_leaves_its_directory(self):
+        outside = os.path.join(os.path.dirname(self.tmp), "outside")
+        write(outside, "sub/kept.txt", "x")
+        kept = os.path.join(outside, "sub", "kept.txt")
+        os.chmod(kept, 0o444)
+        self.addCleanup(os.chmod, kept, 0o644)
+        tree = os.path.join(self.tmp, "tree")
+        write(tree, "own/file.txt", "x")
+        os.chmod(os.path.join(tree, "own", "file.txt"), 0o444)
+        self.link(outside, os.path.join(tree, "own", "link"))
+        self.assertTrue(preflight.remove_tree(tree))
+        self.assertEqual(os.stat(kept).st_mode & 0o777, 0o444)
+
+    def test_an_entry_that_is_a_link_is_not_a_dead_run(self):
+        outside = os.path.join(os.path.dirname(self.tmp), "outside")
+        write(outside, preflight.OWNER, "")
+        write(outside, "kept.txt", "x")
+        os.utime(os.path.join(outside, preflight.OWNER), (0, 0))
+        path = os.path.join(self.tmp, "preflight-link")
+        self.link(outside, path)
+        with mock.patch.object(preflight, "remove_tree") as removed:
+            preflight.remove_abandoned()
+        removed.assert_not_called()
+        self.assertEqual(sorted(os.listdir(outside)), ["kept.txt", preflight.OWNER])
 
     @unittest.skipUnless(os.name == "nt", "Windows: elsewhere gate-runner.py signals the process group")
     def test_a_process_a_suite_leaves_behind_is_stopped(self):
@@ -818,6 +896,18 @@ class RunnerStatus(unittest.TestCase):
 
 
 class LinuxLeg(unittest.TestCase):
+    def test_only_a_saved_failure_outlives_a_stopped_leg(self):
+        for state, sleep, want in (("FAIL", False, "FAIL"), ("FAIL", True, "FAIL"), ("PASS", False, "NOT RUN"),
+                                   ("PASS", True, "NOT RUN")):
+            with self.subTest(state=state, sleep=sleep), tempfile.TemporaryDirectory() as tmp:
+                saved = {"state": state, "reason": "", "tree": "t",
+                         "steps": [{"name": "s", "state": state, "reason": "", "seconds": 1, "ran": 1}]}
+                write(tmp, "leg.json", json.dumps(saved))
+                code = "import sys, time\ntime.sleep(60 * int(sys.argv[1]))\nsys.exit(124)"
+                leg = preflight.read_leg([sys.executable, "-c", code, str(int(sleep))], tmp, timeout=3)
+                self.assertEqual(leg["state"], want, leg)
+                self.assertTrue(leg["reason"])
+
     def test_wsl_that_dies_or_writes_nothing_is_not_run(self):
         """The second platform's exit code alone never makes it a pass."""
         with tempfile.TemporaryDirectory() as tmp:

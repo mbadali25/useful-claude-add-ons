@@ -183,14 +183,27 @@ def build_merge(source: str, head: str, main: str, dest: str) -> dict:
     return step_result("merge", NOT_RUN, f"git merge: {done.stderr.strip() or done.stdout.strip()}")
 
 
+def is_link(path: str) -> bool:
+    """A symlink, or on Windows any reparse point: os.walk goes into a junction. What cannot be
+    read counts as one, so nobody follows it."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return True
+    return stat.S_ISLNK(found.st_mode) or bool(getattr(found, "st_file_attributes", 0) & 0x400)
+
+
 def remove_tree(path: str) -> bool:
     """git writes its objects read-only, which stops a delete on Windows, and a process that
-    just ended can hold a file for a moment."""
+    just ended can hold a file for a moment. Nothing behind a link is touched."""
     for _ in range(20):
-        for folder, _dirs, files in os.walk(path):
-            for name in files if os.name == "nt" else ():
+        for folder, dirs, files in os.walk(path) if os.name == "nt" else ():
+            dirs[:] = [name for name in dirs if not is_link(os.path.join(folder, name))]
+            for name in files:
+                full = os.path.join(folder, name)
                 with contextlib.suppress(OSError):
-                    os.chmod(os.path.join(folder, name), stat.S_IWRITE)
+                    if not is_link(full):
+                        os.chmod(full, stat.S_IWRITE)
         shutil.rmtree(path, ignore_errors=True)
         if not os.path.exists(path):
             return True
@@ -216,13 +229,15 @@ def lock(handle) -> bool:
 
 def remove_abandoned() -> None:
     """The directories of runs that were killed: `throwaway` made them and nobody holds their
-    OWNER file. One without that file is not known to be ours, and one under a minute old may not
-    be locked yet; both stay."""
+    OWNER file. One without that file is not known to be ours, a link is not what `throwaway`
+    makes, and one under a minute old may not be locked yet; all stay."""
     for name in os.listdir(tempfile.gettempdir()):
         path = os.path.join(tempfile.gettempdir(), name)
         owner = os.path.join(path, OWNER)
         try:
-            if not name.startswith("preflight-") or time.time() - os.stat(owner).st_mtime < 60:
+            if not name.startswith("preflight-") or is_link(path) or is_link(owner):
+                continue
+            if time.time() - os.stat(owner).st_mtime < 60:
                 continue
             with open(owner, "r+b") as handle:
                 dead = lock(handle)
@@ -716,34 +731,39 @@ def account(root: str, out: str, steps: list, test_names: set) -> list:
 # ---- the same failure on origin/main ----------------------------------------------
 
 def same_text(text: str) -> str:
-    """Without what differs between two runs of one failure: temporary names and addresses."""
-    return re.sub(r"pytest-of-[^/\\\s]+[/\\]+pytest-\d+|popen-gw\d+|\btmp[._]?\w{8,10}\b|\b0x[0-9a-fA-F]+",
-                  "*", text).strip()
+    """Without what differs between two runs of one failure: the names of temporary directories, and
+    the address in an object's repr. Any other number stays, an exit code in hex above all."""
+    return re.sub(r"pytest-of-[^/\\\s]+[/\\]+pytest-\d+|popen-gw\d+|(?<=[/\\])tmp(?:\.\w{10}|\w{8})\b"
+                  r"|(?<= at )0x[0-9a-fA-F]+(?=>)", "*", text).strip()
 
 
 def test_failures(path: str) -> dict:
-    """{test: what its failure says} from a JUnit file, or None if that cannot be told."""
+    """{test: what its failure says} from a JUnit file, or None if that cannot be told. That is the
+    whole report: the source down to the line that failed, its number and the error. Empty for a
+    test whose report lacks the line or the error."""
     found = {}
     try:
         for case in ElementTree.parse(path).getroot().iter("testcase"):
             for bad in (*case.findall("error"), *case.findall("failure")):
-                errors = [line for line in (bad.text or "").splitlines() if re.match(r"E\s", line)]
-                found.setdefault(f"{case.get('classname', '')}::{case.get('name', '')}", []).extend(
-                    map(same_text, [bad.get("message") or "", *errors]))
+                lines = [line for line in map(same_text, (bad.text or "").splitlines()) if line]
+                told = all(any(re.match(part, line) for line in lines) for part in (r"E\s+\S", r">\s+\S|\S+:\d+: in "))
+                found.setdefault(f"{case.get('classname', '')}::{case.get('name', '')}", []).append(
+                    lines if told else [])
     except (OSError, ElementTree.ParseError):
         return None
-    return found or None
+    return {test: sum(parts, []) if all(parts) else [] for test, parts in found.items()} or None
 
 
 def suite_failures(lines: list) -> dict:
     """{FAIL line: its detail} from a script suite's output, or None unless those are all of its
     failures: as many as the suite counts, told apart, and no crash beside them. The detail starts
     with the case it is indented under and the last line before that is no failure, since suites
-    use one label in several cases."""
+    use one label in several cases. It is empty when the suite printed nothing below the FAIL line;
+    unittest's holds the source lines and their numbers."""
     lines = [re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip() for line in lines]
     unit = any(re.match(r"Ran \d+ tests? in ", line) for line in lines)
     head = re.compile(r"(?:FAIL|ERROR): " if unit else r"\s*(?:FAIL|ERROR)\b:?\s+\S")
-    found, detail, indent, total, before, case = {}, None, 0, 0, "", ""
+    found, told, detail, indent, total, before, case, current = {}, set(), None, 0, 0, "", "", ""
     for line in lines:
         depth = len(line) - len(line.lstrip())
         if head.match(line):
@@ -754,6 +774,7 @@ def suite_failures(lines: list) -> dict:
             if name in found:
                 return None
             detail, indent = found.setdefault(name, [] if unit else list(dict.fromkeys((under, before)))), depth
+            current = name
         elif unit and re.match(r"={5}|Ran \d", line):
             detail = None
         elif not unit and (depth <= indent or detail is None):
@@ -761,12 +782,15 @@ def suite_failures(lines: list) -> dict:
             case = before if line and not depth else case
             if line.startswith("Traceback "):
                 return None
-        elif detail is not None and (depth == 0 or not unit) and not re.match(r"-{5}|Traceback ", line):
+        elif detail is not None and not re.match(r"-{5}|Traceback ", line):
             detail.append(same_text(line))
+            told.add(current)
         counted = re.findall(r"\b(?:failures|errors)=(\d+)" if unit else r"\b(\d+) (?:failed|errors?)\b", line, re.I)
         if counted and detail is None:
             total = sum(map(int, counted))
-    return found if found and total == len(found) else None
+    if not found or total != len(found):
+        return None
+    return {name: detail if name in told else [] for name, detail in found.items()}
 
 
 def failures(out: str, step: dict) -> dict:
@@ -802,6 +826,14 @@ def compare_with_main(root: str, table: list, steps: list, out: str) -> None:
         return
     main_out = os.path.join(out, "main")
     try:
+        # Only unittest names the line that failed. Another script suite's output can be compared
+        # when the suite is the same file on both sides, not when an equal text may be another check.
+        differ = set(names(root, "diff", "--name-only", "HEAD", "refs/remotes/origin/main"))
+        for step in steps:
+            lines = [detail[:1] for detail in failed.get(step["name"], {}).values()]
+            if lines and step["argv"][1] in differ and not all(re.match('File "', "".join(line)) for line in lines):
+                del failed[step["name"]]
+                step["reason"] += f"; not compared: {step['argv'][1]} differs on origin/main"
         git_out(root, "checkout", "--quiet", "--force", "--detach", "refs/remotes/origin/main")
         git_out(root, "clean", "-ffdxq")
         rows = [on_main_row(root, item, failed[item["name"]], main_out) for item in table if item["name"] in failed]
@@ -815,7 +847,7 @@ def compare_with_main(root: str, table: list, steps: list, out: str) -> None:
         if name not in failed or name not in done:
             continue
         there = failures(main_out, {**done[name], "exit": done[name]["reason"]}) or {}
-        same = sorted(test for test, detail in failed[name].items() if there.get(test) == detail)
+        same = sorted(test for test, detail in failed[name].items() if detail and there.get(test) == detail)
         new = sorted(failed[name].keys() - set(same))
         step["on_main"] = same
         if same:
@@ -873,6 +905,9 @@ def run_leg(job: dict, out: str, plan: bool = False, build=build_table) -> dict:
                 crew = [step for step in steps if step["name"] == "pytest-crew"]
                 if os.name == "nt" and (crew or job["full"]):
                     leg["steps"].append(known_skips(root, out, crew[0] if crew else {}))
+                leg["state"] = leg_state(leg["steps"])
+                if leg["state"] == FAIL:  # main's tests can outlast the leg's time limit
+                    write_json(os.path.join(out, "leg.json"), leg)
                 compare_with_main(root, table, steps, out)
     except (CannotRun, OSError, subprocess.SubprocessError) as exc:
         leg["steps"].append(step_result("setup", NOT_RUN, str(exc)))
@@ -900,20 +935,29 @@ def find_wsl() -> tuple:
 
 
 def read_leg(argv: list, out: str, timeout: float) -> dict:
-    """Run a leg elsewhere and read the leg.json it must write in `out`."""
-    log = os.path.join(out, "leg.log")
+    """Run a leg elsewhere and read the leg.json it must write in `out`. Of a leg that was stopped
+    only a FAIL counts: it saves that before it runs main's tests."""
+    log, stopped = os.path.join(out, "leg.log"), ""
     try:
-        with open(log, "wb") as fh:
-            code = subprocess.run(argv, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                  timeout=timeout, check=False).returncode
-        if code != 0:
-            raise CannotRun(f"exit {code}: {' '.join(tail(log, 2))}")
+        try:
+            with open(log, "wb") as fh:
+                code = subprocess.run(argv, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                      timeout=timeout, check=False).returncode
+            stopped = f"exit {code}: {' '.join(tail(log, 2))}" if code != 0 else ""
+        except subprocess.TimeoutExpired as exc:
+            stopped = str(exc)
+        if stopped and not os.path.isfile(os.path.join(out, "leg.json")):
+            raise CannotRun(stopped)
         with open(os.path.join(out, "leg.json"), encoding="utf-8") as fh:
             leg = json.load(fh)
         if leg["state"] != leg_state(leg["steps"]):
             raise CannotRun("its result does not match its steps")
+        if stopped and leg["state"] != FAIL:
+            raise CannotRun(stopped)
+        if stopped:
+            leg["reason"] = f"stopped early, so its failures may not be compared with origin/main: {stopped}"
         return leg
-    except (CannotRun, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+    except (CannotRun, OSError, ValueError, KeyError, TypeError) as exc:
         return {"state": NOT_RUN, "reason": str(exc), "tree": None, "steps": []}
 
 
