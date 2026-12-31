@@ -6,8 +6,8 @@ notify and platform sync are not rerun once their python has started, that
 context-watch's exit 2 blocks a fresh Stop and never a continuing one, that
 anything else it says reaches its wrapper, that the exit code is the one the
 wrapper would have given, and that both routes leave the same output, files and
-messages. They also hold which rows are routed (`SESSION_DIRECT`) and what turns
-the route off. Another system is asked for with `windows=`, never by a skip.
+messages. They also hold which rows are routed and what turns the route off. Another
+system is asked for with `windows=`, never by a skip.
 test_crew_hook_direct_handoff.py covers the two handoff hooks.
 """
 import json
@@ -149,11 +149,11 @@ def test_a_project_directory_notify_cannot_enter_is_left_to_the_wrapper(tmp_path
 
 # --- which rows are routed, and what turns the route off -----------------------------------------
 
-def test_the_session_rows_are_exactly_these_five_and_none_is_a_guard():
-    assert crew_hook.SESSION_DIRECT == set(MODULES)
-    rows = [row for row in crew_hook.TABLE if row.script in crew_hook.SESSION_DIRECT]
-    assert len(rows) == 5 and not any(row.guard for row in rows)
-    assert crew_hook.SESSION_DIRECT <= set(crew_hook.DIRECT)
+def test_the_verify_gate_is_the_only_row_with_no_direct_route():
+    scripts = {row.script for row in crew_hook.TABLE if row.script.endswith(".sh")}
+
+    assert scripts - set(crew_hook.DIRECT) == {"verify-gate.sh"}
+    assert set(crew_hook.DIRECT) <= scripts and set(MODULES) <= set(crew_hook.DIRECT)
 
 
 @both_systems
@@ -165,9 +165,10 @@ def test_a_session_hook_goes_direct_on_every_system(script, windows, monkeypatch
     assert len(_module_calls(calls, MODULES[script])) == 1 and _wrapper_calls(calls, script) == []
 
 
-def test_off_windows_every_other_row_of_those_events_keeps_its_wrapper(monkeypatch, tmp_path):
-    for event, others in (("SessionStart", ["crew-context.sh"]), ("Stop", ["completion-audit.sh", "verify-gate.sh"])):
-        calls = _dispatch(monkeypatch, tmp_path, event, lambda _argv: _result(), windows=False)[3]
+def test_off_windows_only_the_verify_gate_of_those_events_keeps_its_wrapper(monkeypatch, tmp_path):
+    for event, others in (("SessionStart", []), ("Stop", ["verify-gate.sh"])):
+        calls = _dispatch(monkeypatch, tmp_path, event, lambda _argv: _result(), windows=False,
+                          env_extra={"TMPDIR": str(tmp_path)})[3]
 
         ran = sorted(os.path.basename(str(a)) for c in calls for a in c["argv"] if str(a).endswith(".sh"))
         assert ran == others
@@ -193,35 +194,7 @@ def test_an_explicit_direct_wins_over_the_variable(script, windows, monkeypatch,
     assert len(_module_calls(calls, MODULES[script])) == 1 and _wrapper_calls(calls, script) == []
 
 
-@both_systems
-@pytest.mark.parametrize("script", sorted(MODULES))
-def test_a_python_older_than_3_8_leaves_a_session_hook_to_its_wrapper(script, windows, monkeypatch, tmp_path):
-    monkeypatch.setattr(crew_hook, "_SESSION_PYTHON", False)
-
-    calls = _dispatch(monkeypatch, tmp_path, EVENTS[script], lambda _argv: _result(), windows=windows)[3]
-
-    assert len(_wrapper_calls(calls, script)) == 1 and _module_calls(calls, MODULES[script]) == []
-
-
 _TOOL = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": "a"}}).encode()
-
-
-@both_systems
-def test_a_python_older_than_3_8_changes_no_guards_route(windows, monkeypatch, tmp_path):
-    monkeypatch.setattr(crew_hook, "_SESSION_PYTHON", False)
-
-    calls = _dispatch(monkeypatch, tmp_path, "PreToolUse", lambda _argv: _result(), windows=windows, raw=_TOOL)[3]
-
-    assert len(_module_calls(calls, "scope_guard.py")) == (1 if windows else 0)
-    assert len(_wrapper_calls(calls, "scope-guard.sh")) == (0 if windows else 1)
-
-
-def test_a_guard_put_in_the_session_set_by_mistake_still_runs_its_wrapper_off_windows(monkeypatch, tmp_path):
-    monkeypatch.setattr(crew_hook, "SESSION_DIRECT", crew_hook.SESSION_DIRECT | {"scope-guard.sh"})
-
-    calls = _dispatch(monkeypatch, tmp_path, "PreToolUse", lambda _argv: _result(), windows=False, raw=_TOOL)[3]
-
-    assert len(_wrapper_calls(calls, "scope-guard.sh")) == 1 and _module_calls(calls, "scope_guard.py") == []
 
 
 # --- context-watch: how its exit is read ----------------------------------------------------------

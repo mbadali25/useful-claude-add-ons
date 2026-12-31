@@ -46,6 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
+- crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
+- crew 2.0.282: re-bump only - a test fix came after this number was set (CLDDEV-338)
+- crew 2.0.283: re-bump only - main was merged after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.284: re-bump only - the Markdown line count in BUDGETS.md was corrected after this number was set, so this ships as 2.0.285 (CLDDEV-338)
 - crew 2.0.277: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
 - crew 2.0.276: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
@@ -120,6 +124,16 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
+
+- **Summary.** On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
+- **The shell scripts stay as the fallback.** A direct run that gives no decision is judged by the hook's `.sh` file, as before. `CREW_HOOK_DIRECT=0` puts every hook back on its `.sh` file, on every system.
+- **Refused now, sometimes let through before.** The promotion gate at its own time limit (exit 124) is refused at once in every repository, and so is one that ended without a decision when its `.sh` file gives no answer either. In a repo crew governs, a cloud or env guard that reaches its own time limit is refused when its `.sh` file cannot answer in the time left. A completion audit that crashes where its marker file cannot be named blocks the `Stop`.
+- **Let through now, sometimes refused before.** On a system with no PowerShell on `PATH`, a PowerShell call in a checkout whose `.crew/verify.json` is a link, or is deleted but committed, is now read as PowerShell only. It used to be read as Bash too, so a command that only the Bash reading refused now passes. A deploy the map declares is still refused. A regular map was already read this way.
+- **Passes as before, now with a message.** In a checkout with no `.crew/verify.json` where git answers with an error, a shell call still passes, and a message now says that it was not checked for a deploy. A git that is missing or too slow is still left to the `.sh` file.
+- **An old Python.** On a Python older than 3.8 the dispatcher stops before it reads the call, and `crew-hook.sh` looks for a better `python3`. With none, the call is answered as if there were no Python.
+- **Other.** The promotion gate now judges a map that is a link, a folder, or deleted but committed without its `.sh` file; the one answer that changes is the PowerShell one above. The role guard and the approval hook read the same bytes on both routes. No config key.
 
 ### Fixed - crew 2.0.285: a handoff request is not lost when the context watcher fails (CLDDEV-338)
 

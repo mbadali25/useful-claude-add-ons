@@ -175,7 +175,7 @@ def test_the_rows_with_no_direct_route_still_resolve_git_bash_up_front(monkeypat
 
     assert code == 0 and asked == [True]
     ran = sorted(os.path.basename(c["argv"][1]) for c in spy.wrappers())
-    assert ran == ["completion-audit.sh", "verify-gate.sh"]  # context-watch goes direct (CLDDEV-335)
+    assert ran == ["verify-gate.sh"]
     assert all(c["argv"][0] == FAKE_BASH for c in spy.wrappers())
 
 
@@ -300,12 +300,13 @@ def test_crew_hook_direct_zero_takes_the_wrapper_route(monkeypatch, tmp_path):
     assert len(spy.wrappers()) == 4 and spy.direct() == []
 
 
-def test_off_windows_the_rows_run_through_bash_unless_asked_otherwise(monkeypatch, tmp_path):
+def test_off_windows_the_rows_start_no_shell(monkeypatch, tmp_path):
     spy = Spy(monkeypatch)
 
     _dispatch(tmp_path, BASH_TOOL, windows=False)
 
-    assert len(spy.wrappers()) == 4 and spy.direct() == []
+    assert spy.wrappers() == []
+    assert spy.modules() == ["_promote_gate.py", "cloud_guard.py", "env_guard.py", "scope_guard.py"]
 
 
 # --- direct_plan: promote-gate's own routing ------------------------------------------------------
@@ -351,10 +352,10 @@ def test_the_direct_plan_states_the_power_shell_language_and_sends_the_payload_a
     env = {"CLAUDE_PROJECT_DIR": project, "CREW_GATE_START": "1", "CREW_HEAD_MAP": "stale",
            "CREW_MAP_DIRTY": "stale"}
 
-    command, child, cwd, stdin, accept = _plan(["promote-gate.sh"], raw, env)
+    command, child, cwd, stdin, accept, last_word = _plan(["promote-gate.sh"], raw, env)
 
     assert command == [sys.executable, os.path.join(SCRIPTS, "_promote_gate.py"), "--language", "powershell"]
-    assert cwd == project and stdin == raw and accept == (0, 2)
+    assert cwd == project and stdin == raw and accept == (0, 2) and last_word is False
     assert child["CREW_HEAD_MAP"] == "" and child["CREW_MAP_DIRTY"] == ""
     assert child["CREW_GATE_START"] != "1" and child["PYTHONIOENCODING"] == "utf-8"
 
@@ -365,7 +366,7 @@ def test_the_direct_plan_for_a_bash_call_states_no_language(tmp_path):
     assert command == [sys.executable, os.path.join(SCRIPTS, "_promote_gate.py")]
 
 
-@pytest.mark.parametrize("code", [1, 11, 22, 124, 127])
+@pytest.mark.parametrize("code", [1, 11, 22, 127])  # 124: test_crew_hook_direct_table.py
 def test_a_direct_power_shell_exit_that_is_no_decision_runs_the_wrapper(code, monkeypatch, tmp_path):
     spy = Spy(monkeypatch, _bad_direct("_promote_gate.py", code))
 
@@ -458,11 +459,20 @@ def test_off_windows_crew_hook_direct_zero_keeps_the_power_shell_gate_on_the_wra
     assert [c for c in spy.wrappers() if str(c["argv"][-1]).endswith("promote-gate.sh")]
 
 
-def test_promote_gate_leaves_a_map_that_is_not_a_regular_file_to_the_wrapper(tmp_path):
+def _is_the_wrappers_own_mode(plan):
+    """`--as-wrapper` is started where the dispatcher is: it enters CLAUDE_PROJECT_DIR itself."""
+    return (plan.command[1:] == [os.path.join(SCRIPTS, "_promote_gate.py"), "--as-wrapper"] and plan.cwd is None
+            and plan.stdin == BASH_TOOL and plan.last_word is True)
+
+
+def test_promote_gate_judges_a_map_that_is_not_a_regular_file_itself(tmp_path):
     project = tmp_path / "p"
     (project / ".crew" / "verify.json").mkdir(parents=True)
+    env = {"CLAUDE_PROJECT_DIR": str(project)}
 
-    assert _plan(["promote-gate.sh"], BASH_TOOL, {"CLAUDE_PROJECT_DIR": str(project)}) is None
+    assert _is_the_wrappers_own_mode(_plan(["promote-gate.sh"], BASH_TOOL, env))
+    power = _plan(["promote-gate.sh"], _power("x"), env)
+    assert power.command[2:] == ["--language", "powershell"] and power.cwd == str(project)
 
 
 def test_promote_gate_with_no_map_anywhere_is_the_wrappers_own_exit_0(tmp_path):
@@ -471,7 +481,7 @@ def test_promote_gate_with_no_map_anywhere_is_the_wrappers_own_exit_0(tmp_path):
     assert _plan(["promote-gate.sh"], BASH_TOOL, {"CLAUDE_PROJECT_DIR": project}) == crew_hook._SKIP  # pylint: disable=protected-access
 
 
-def test_promote_gate_with_a_map_committed_but_deleted_is_left_to_the_wrapper(tmp_path):
+def test_promote_gate_judges_a_map_committed_but_deleted_itself(tmp_path):
     project = _git_repo(tmp_path / "g")
     os.makedirs(os.path.join(project, ".crew"))
     with open(os.path.join(project, ".crew", "verify.json"), "w", encoding="utf-8") as handle:
@@ -481,11 +491,17 @@ def test_promote_gate_with_a_map_committed_but_deleted_is_left_to_the_wrapper(tm
     subprocess.run(base + ["commit", "-qm", "map"], cwd=project, check=True, capture_output=True)
     os.remove(os.path.join(project, ".crew", "verify.json"))
 
-    assert _plan(["promote-gate.sh"], BASH_TOOL, {"CLAUDE_PROJECT_DIR": project}) is None
+    env = {"CLAUDE_PROJECT_DIR": project}
+    assert _is_the_wrappers_own_mode(_plan(["promote-gate.sh"], BASH_TOOL, env))
+    power = _plan(["promote-gate.sh"], _power("x"), env)
+    assert power.command[2:] == ["--language", "powershell"] and power.cwd == project and power.last_word is False
 
 
-def test_promote_gate_with_an_unusable_project_dir_is_left_to_the_wrapper(tmp_path):
-    assert _plan(["promote-gate.sh"], BASH_TOOL, {"CLAUDE_PROJECT_DIR": str(tmp_path / "gone")}) is None
+def test_an_unusable_project_dir_is_the_gates_own_for_bash_and_the_wrappers_for_power_shell(tmp_path):
+    env = {"CLAUDE_PROJECT_DIR": str(tmp_path / "gone")}
+
+    assert _is_the_wrappers_own_mode(_plan(["promote-gate.sh"], BASH_TOOL, env))
+    assert _plan(["promote-gate.sh"], _power("x"), env) is None  # that gate would judge the folder it is started in
 
 
 def test_the_direct_table_names_only_python_files_that_exist_and_codes_the_wrappers_pass_through():

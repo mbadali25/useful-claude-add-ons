@@ -267,15 +267,15 @@ model call on your own account.
 
 `crew-hook.sh` is the single registration on every platform, Windows included (crew 1.3.60; before that
 `crew-hook.ps1` was the Windows path and `crew-hook.sh` exited 0 there). Nothing stands the guards down by OS, by
-environment variable or by the shell's build triple. On Windows the dispatcher runs the Python file behind the hot
-`.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate
-for a Bash call, approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, handoff-read and handoff-write (CLDDEV-335), and the Stop row `completion-audit`,
+environment variable or by the shell's build triple. On every system the dispatcher runs the Python file behind the
+`.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate,
+approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, handoff-read and handoff-write (CLDDEV-335), and the Stop row `completion-audit`,
 whose blocked-once marker the dispatcher keeps itself, crew 1.3.99), believes the run only when it exits
 with a code the wrapper would have passed through, and otherwise runs the wrapper (`notify` and `platform-sync`,
 CLDDEV-335, are direct too and are rerun only when the launch itself fails; `context-watch` is direct as well, and
-its request for a handoff never blocks a turn that is already continuing). The five session hooks (`handoff-read`,
-`platform-sync`, `handoff-write`, `notify`, `context-watch`) go direct on Linux and macOS too; the guards there still
-run their wrappers. `CREW_HOOK_DIRECT=0` takes the wrapper route on every system. On Windows it runs every other `.sh` script through a strictly resolved
+its request for a handoff never blocks a turn that is already continuing). The guards do so on Linux and macOS since CLDDEV-338; `verify-gate` alone keeps
+its wrapper. The promotion gate at its own time limit is refused, not handed to its wrapper.
+`CREW_HOOK_DIRECT=0` takes the wrapper route on every system. On Windows it runs every other `.sh` script through a strictly resolved
 Git Bash (`crew_shell.resolve_gitbash(strict=True)`): the `bin/bash.exe` that `git --exec-path` or the default
 install names, that runs `-c 'exit 0'`, never a PATH `bash` and never `usr/bin/bash.exe`, which exits 127 on
 these scripts where `bin/bash.exe` runs them fine. With no such Git Bash an armed repo is refused on
