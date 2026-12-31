@@ -20,6 +20,7 @@ import pytest
 
 import context
 import crew_fixtures
+from kimi_fixtures import kimi_home, npm_kimi_bin, plant
 
 _ROOT = context._ROOT  # pylint: disable=protected-access
 _DIR = os.path.join(_ROOT, "skills", "crew-setup", "scripts")
@@ -74,6 +75,7 @@ class Box:
         shutil.copy(_LAUNCHER, self.scripts)
         shutil.copy(_REPORT, self.scripts)
         (self.hooks / "kimi_probe.py").write_text(_PROBE, encoding="utf-8")
+        shutil.copy(os.path.join(_ROOT, "hooks", "scripts", "review_launch.py"), self.hooks)
         self.probe(out=b"kimi: ok - stub\n")
         self.python = [os.path.dirname(sys.executable)]
         self.system = [os.path.dirname(_BASH)]
@@ -86,6 +88,24 @@ class Box:
                 (tools / name).symlink_to(shutil.which(name))
             (pythons / "python3").symlink_to(sys.executable)
             self.system, self.python = [str(tools)], [str(pythons)]
+
+    def restamp(self):
+        """Give the launcher copy the digest of the report as it is now, so a mutated
+        report is judged by what it does, not refused unread."""
+        launcher = self.scripts / "providers.sh"
+        digest = released((self.scripts / "providers_report.py").read_bytes())
+        text, count = re.subn(r"\b[0-9a-f]{64}\b", digest, launcher.read_text(encoding="utf-8"))
+        assert count == 1
+        launcher.write_text(text, encoding="utf-8", newline="\n")
+
+    def npm_kimi(self):
+        """Kimi as npm installs it, and the `git` that the launch check looks up."""
+        git = shutil.which("git")
+        npm_kimi_bin(self.bin, self.bin)
+        if _WINDOWS:
+            self.system.append(os.path.dirname(git))
+        else:
+            (self.root / "tools" / "git").symlink_to(git)
 
     def probe(self, out=b"", err=b""):
         (self.hooks / "probe.out").write_bytes(out)
@@ -113,7 +133,8 @@ class Box:
     def run(self, script="providers.sh", args=(), python=True, first=(), cwd=None, **extra):
         """(exit code, stdout, stderr, calls). `first` goes on PATH as it is."""
         env = {k: v for k, v in os.environ.items()
-               if k not in (*_TOKENS, "GEMINI_API_KEY", "PYTHONPATH", "PYTHONHOME", "BASH_ENV")}
+               if k.upper() not in (*_TOKENS, "GEMINI_API_KEY", "PYTHONPATH", "PYTHONHOME",
+                                    "BASH_ENV", "NODEFAULTCURRENTDIRECTORYINEXEPATH")}
         path = crew_fixtures.shell_path(
             "sh", [self.bin, *self.system, *(self.python if python else ())], base="")
         env.update(HOME=str(self.home), CREW_TEST_LOG=self.log.as_posix(),
@@ -408,3 +429,56 @@ def test_programs_in_the_current_directory_are_not_run(box, entry):
     assert b"codex:         NOT FOUND" in out
     if entry or not _WINDOWS:  # Git Bash drops an empty entry it is started with.
         assert box.run("providers_old.sh", first=(entry,))[3] != []
+
+
+def test_the_shipped_probe_runs_no_program_beside_it(box):
+    """A Kimi installed as npm installs it, and the probe crew ships (CLDDEV-403)."""
+    marker = box.root / "ran.txt"
+    shutil.copy(os.path.join(_ROOT, "hooks", "scripts", "kimi_probe.py"), box.hooks)
+    box.npm_kimi()
+    plant(box.cwd, marker, "kimi", "node", "git")
+
+    code, out, err, _ = box.run(args=("--probe-kimi",),
+                                KIMI_CODE_HOME=str(kimi_home(box.root / "kimi-home")))
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert (code, err) == (0, b"") and b"kimi:          found (2.11.1)" in out
+    if not _WINDOWS or sys.version_info >= (3, 12):
+        assert b"probe:         kimi: ok - answered PROBE_OK" in out
+
+
+@pytest.mark.parametrize("args", [(), ("--probe-kimi",)], ids=["report", "probe"])
+@pytest.mark.parametrize("name", ["kimi", "node", "git"])
+def test_the_version_call_runs_no_program_of_the_repository(box, name, args):
+    """An absolute PATH folder inside the repository it is run in (CLDDEV-403)."""
+    marker, tools = box.root / "ran.txt", box.cwd / "tools"
+    shutil.copy(os.path.join(_ROOT, "hooks", "scripts", "kimi_probe.py"), box.hooks)
+    (box.cwd / ".git").mkdir()
+    tools.mkdir()
+    box.npm_kimi()
+    plant(tools, marker, name)
+    box.restamp()
+
+    code, out, err, _ = box.run(args=args, first=(str(tools),),
+                                KIMI_CODE_HOME=str(kimi_home(box.root / "kimi-home")))
+
+    assert not marker.exists(), marker.read_text(encoding="utf-8")
+    assert (code, err) == (0, b"")
+    if name == "node":  # passed over: the next one on PATH is used
+        assert b"kimi:          found (2.11.1)" in out
+    else:
+        why = f"{name} is not in an absolute PATH folder outside the repository"
+        assert f"kimi:          not started - {why}\n".encode() in out.replace(b"\r\n", b"\n")
+    if args:
+        answer = b"ok - answered PROBE_OK" if name == "node" else b"unknown - kimi was not started: "
+        assert b"probe:         kimi: " + answer in out
+
+
+def test_kimi_is_not_started_without_the_launch_check(box):
+    box.tool("kimi")
+    (box.hooks / "review_launch.py").unlink()
+
+    code, out, err, calls = box.run()
+
+    assert (code, err, calls) == (0, b"", [])
+    assert b"kimi:          not started - review_launch.py is missing" in out
