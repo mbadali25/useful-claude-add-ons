@@ -125,6 +125,17 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.287 - batch: CLDDEV-338
+
+#### Changed - crew: promote and the auto-clear dry run start Python without a shell script (CLDDEV-338)
+
+- **Summary.** `/crew:promote` sends its deploy message through `crew_notify.py` itself, and the auto-clear dry run is now `python3 .../crew_auto_clear.py --dry-run --force`, so neither needs the `.sh` file.
+- `crew_auto_clear.py` takes the options `auto-clear.sh` takes and gives the same answers; an unknown one is refused with exit 2. The hooks still call it as before.
+- `crew_notify.py entry <event>` reads the project from `CLAUDE_PROJECT_DIR`, so it works from any folder in the project.
+- The configuration reference names `crew_context_watch.py` and `_promote_gate.py` as the readers of their keys, not the `.sh` files.
+- `scripts/measure-crew-hooks.py` labels every row that starts its Python file directly, on every system. It labelled eight of the thirteen, and only on Windows.
+- The tests of the cloud, env, role-write and promote guards now start each guard's Python file as the hook dispatcher does. Tests of what the `.sh` files themselves do still run them. No test was removed.
+
 ### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 
 - **Summary.** On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
