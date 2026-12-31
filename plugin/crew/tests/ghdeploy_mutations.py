@@ -20,7 +20,6 @@ GHRULE = os.path.join(CREW, "hooks", "scripts", "_promote_github.py")
 SH = os.path.join(CREW, "hooks", "scripts", "promote-gate.sh")
 GATE = os.path.join(CREW, "hooks", "scripts", "_promote_gate.py")
 MATCH = os.path.join(CREW, "hooks", "scripts", "_promote_match.py")
-PS1 = os.path.join(CREW, "hooks", "scripts", "promote-gate.ps1")
 _G = "tests/test_promote_gate_github.py::"
 APD = os.path.join(CREW, "hooks", "scripts", "crew_autopilot_deploy.py")
 _A = "tests/test_crew_autopilot_deploy_phase.py::"
@@ -269,7 +268,7 @@ GHDEPLOY_MUTATIONS = (
      _T + "test_is_dotnet_date_is_what_convertfrom_json_converts[/Date(99999999999999999999)/-False]"),
     ("ghdeploy: matching ignores .NET's fold", GH,
      "for fold in (_fold, _dotnet_fold))", "for fold in (_fold,))",
-     _T + "test_simulate_gate_refuses_when_either_gate_refuses[either9]"),
+     _T + "test_simulate_gate_refuses_when_sh_or_the_python_route_refuses[either9]"),
     ("ghdeploy: no fixed nesting bound (re-review CI)", GH,
      "    if _depth(text) > _MAX_DEPTH:\n", "    if False:\n",
      _T + "test_nesting_past_a_fixed_bound_is_refused_on_every_interpreter[201-True]"),
@@ -646,19 +645,11 @@ GHDEPLOY_MUTATIONS = (
      '        self.github_rule(full, tree, policy_blob)\n',
      '        pass\n',
      _G + "test_the_sha_input_must_be_the_reviewed_head[sha-input-short-sh]"),
-    ("promote-gate.ps1 no longer runs the sha rule", PS1,
-     "    if ($parts.Count -ge 2 -and $parts[0] -ceq 'block') { Stop-Promotion $parts[1] }\n",
-     "    if ($parts.Count -ge 2 -and $parts[0] -ceq 'block') { continue }\n",
-     _G + "test_the_sha_input_must_be_the_reviewed_head[sha-input-short-ps1]"),
     ('_promote_gate.py reads a malformed github as no github', MATCH,
      '            unreadable(f"environment `{name}` in .crew/verify.json has a `github` "\n',
      ('            pass\n        if False:\n'
       '            unreadable(f"environment `{name}` in .crew/verify.json has a `github` "\n'),
      _G + 'test_a_malformed_github_value_refuses_the_map[string-sh]'),
-    ("promote-gate.ps1 reads a malformed github as no github", PS1,
-     "    if (-not $ghOk) {\n",
-     "    if ($false) {\n",
-     _G + 'test_a_malformed_github_value_refuses_the_map[string-ps1]'),
     ("promote-gate: another dispatch's sha input stands in", GHRULE,
      "                problem = _scope_problem(scope, entry[\"shaInput\"],\n",
      "                problem = _scope_problem({\"inputs\": [i for s in scopes for i in s.get(\"inputs\", [])]},"
@@ -673,10 +664,6 @@ GHDEPLOY_MUTATIONS = (
      '        has_github = any(fold(k) == fold("github") for k in cfg)\n',
      '        has_github = get_ci(cfg, "github", None) is not None\n',
      _G + "test_a_malformed_github_value_refuses_the_map[null-sh]"),
-    ("promote-gate.ps1: github null reads as no github", PS1,
-     "    $ghOk = ($null -ne $ghVal) -and",
-     "    $ghOk = ($null -eq $ghVal) -or",
-     _G + "test_a_malformed_github_value_refuses_the_map[null-ps1]"),
     ("promote-gate: a shaInput that names no input switches the rule off", GHRULE,
      "    if not isinstance(name, str) or not name:\n        return (f\"the `github` entry's `shaInput`",
      "    if not isinstance(name, str) or not name:\n        return None\n        return (f\"the"

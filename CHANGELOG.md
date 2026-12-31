@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
+- crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
@@ -135,6 +137,18 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Removed - crew 2.0.302: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
+
+- **Summary.** The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
+- `plugin/crew/hooks/scripts/promote-gate.ps1` is deleted. A normal PowerShell call already went straight to
+  `_promote_gate.py --language powershell`. The fallback, `promote-gate.sh`, now passes that option on Windows too
+  instead of handing the call to the old script, also with `CREW_HOOK_DIRECT=0`.
+- On Windows the fallback therefore refuses the few calls that only the Python gate refused, such as a payload cut short
+  or a map with `rollback: true`. A project folder that cannot be entered is still no way past the gate.
+- `crew_ghdeploy.py check` still refuses every map that the old gate refused.
+- The `crew_tool_dispatch` helper in `_common.sh`, which nothing else used, is removed.
+- If a script or `.codex/hooks.json` of your own names `promote-gate.ps1`, name `promote-gate.sh` instead.
 
 ### Fixed - crew 2.0.298: the opt-in worktree hook starts Python the way crew's other hooks do (CLDDEV-417)
 

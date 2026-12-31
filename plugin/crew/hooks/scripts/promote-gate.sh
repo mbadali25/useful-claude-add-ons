@@ -56,7 +56,7 @@
 # python process: the containment match (_promote_match.py), the dispatch, tree
 # and github readers, the verdict (_promote_verdict.py) and the review search
 # (_promote_review.py) are modules it calls in-process. This script keeps only
-# what needs a shell: the PowerShell hand-off, the no-map opt-out, the python
+# what needs a shell: which language the call is read in, the no-map opt-out, the python
 # lookup, and the jq fallback for a host with no python at all. On Git Bash every
 # process start is an MSYS fork (0.3-0.5 s on a quiet host, seconds under load);
 # a deploy-shaped command used to cost about forty-five of them against a 20 s
@@ -97,28 +97,28 @@ IFS= read -r -d '' INPUT || :
 if crew_py_install_call "$INPUT" && [ -z "$(crew_py_strict </dev/null)" ]; then
   exit 0
 fi
-# A PowerShell call goes to promote-gate.ps1 only where that script judges it: it
-# answers 0 unless OS is Windows_NT (any case, as its `-ne` compares), which is no
-# decision (CLDDEV-334). Any other PowerShell call is judged below, read as
-# PowerShell. AS_BASH: the call is read as Bash as well, because this script did so
-# (no .ps1 beside it, or no PowerShell to run it), or because the text only names
-# PowerShell somewhere and another tool sent it. What that reading refuses stays refused.
+# A PowerShell call is judged below, read as PowerShell, on every system (CLDDEV-334).
+# AS_BASH: the call is read as Bash as well, because there is no PowerShell on PATH, or
+# because the text only names PowerShell somewhere and another tool sent it. What that
+# reading refuses stays refused.
 PS_CALL=""
 AS_BASH=1
 case "$INPUT" in
   *'"tool_name"'*'"PowerShell"'*)
     PS_CALL=1
-    case "${OS:-}" in
-      [Ww][Ii][Nn][Dd][Oo][Ww][Ss]_[Nn][Tt]) crew_tool_dispatch promote-gate.ps1 "$INPUT" ;;
-      *)
-        if [[ $INPUT =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"PowerShell\" ]] && [ -f "$DIR/promote-gate.ps1" ] \
-           && { command -v powershell.exe || command -v pwsh.exe || command -v powershell || command -v pwsh; } >/dev/null 2>&1; then
-          AS_BASH=""
-        fi ;;
-    esac ;;
+    if [[ $INPUT =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"PowerShell\" ]] \
+       && { command -v powershell.exe || command -v pwsh.exe || command -v powershell || command -v pwsh; } >/dev/null 2>&1; then
+      AS_BASH=""
+    fi ;;
 esac
 
-cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
+# A project folder that cannot be entered is a pass, except for a PowerShell call where OS
+# is Windows_NT: the PowerShell gate this script used to hand it to judged the folder it was
+# started in, and so does this (CLDDEV-334).
+cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || case "$AS_BASH:${OS:-}" in
+  :[Ww][Ii][Nn][Dd][Oo][Ww][Ss]_[Nn][Tt]) ;;
+  *) exit 0 ;;
+esac
 # NO map at all is an opt-out: a repo that never wrote one is not gated, and
 # that is the only state this line may pass. `-e`, not `-f`, on purpose -- a
 # DIRECTORY named .crew/verify.json is not an opt-out, it is a map that cannot

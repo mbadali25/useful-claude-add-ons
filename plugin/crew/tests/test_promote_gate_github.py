@@ -105,9 +105,8 @@ def test_a_pass_recorded_after_a_recorded_fail_admits(flavour, tmp_path, monkeyp
 # --- L-0648: the sha input of a declared github dispatch is the reviewed HEAD --
 #
 # Both real gates, on the effective-tree fixture (a main checkout and a linked
-# worktree one commit ahead). The .ps1 cases are `slow` and skip without
-# PowerShell 7; promote-gate.ps1 runs the same `_promote_github.py` as the
-# .sh, told the command is PowerShell.
+# worktree one commit ahead). The powershell cases are `slow`; that gate runs the
+# same `_promote_github.py` as the .sh, told the command is PowerShell.
 
 import test_promote_gate_effective_tree as tree  # noqa: E402  pylint: disable=wrong-import-position
 
@@ -419,7 +418,7 @@ def test_an_entry_with_another_ref_does_not_stand_in(flavour, form, ghrepo):
 
 def _marked(repo, command, marks):
     """What `_promote_github.py` prints for `command` behind `marks` marks,
-    fed as promote-gate.ps1 feeds it: UTF-8 bytes on stdin."""
+    fed as a pipe from PowerShell feeds it: UTF-8 bytes on stdin."""
     import os  # pylint: disable=import-outside-toplevel
     import subprocess  # pylint: disable=import-outside-toplevel
     import sys  # pylint: disable=import-outside-toplevel

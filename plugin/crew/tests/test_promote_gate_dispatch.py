@@ -10,11 +10,9 @@ containment matches nothing and the map declares a dispatch deploy, the
 command is read with T-0009's dispatch reader (`crew_dispatch.dispatch_read`)
 through `_promote_dispatch.py`.
 
-L-0664 runs every case on promote-gate.ps1 too (the PowerShell tool), which
-calls the same helper with `--shell powershell`: the same exit code for the
-same command, in PowerShell syntax where it differs. Its cases are `slow`
-like every .ps1 case (test_promote_gate_effective_tree.py) and skip where
-PowerShell 7 does not resolve; they never fail for that.
+L-0664 runs every case for the PowerShell tool too, on the Python gate reading a
+PowerShell call: the same exit code for the same command, in PowerShell syntax
+where it differs. Those cases are `slow` (test_promote_gate_effective_tree.py).
 
 This is a guard that can BLOCK, so the suite carries both directions (repo
 CLAUDE.md, "Adding a hook"); `promote_tree_mutations.py` holds the mutations
@@ -196,7 +194,6 @@ def test_the_helper_failing_blocks(flavour, repo, tmp_path, monkeypatch):
     (scripts / "_promote_dispatch.py").write_text(
         "raise SystemExit('boom')\n", encoding="utf-8")
     monkeypatch.setattr(tree, "_SH", scripts / "promote-gate.sh")
-    monkeypatch.setattr(tree, "_PS1", scripts / "promote-gate.ps1")
     code, err = gate(repo, REST.format(env="development"), flavour)
     assert code == 2, err
     assert "This is not a pass" in err
@@ -273,65 +270,6 @@ def test_an_open_incident_records_the_block_and_exits_0(flavour, repo):
     assert code == 0, err
     log = (repo.main / ".crew" / "incident-skips.log").read_text(encoding="utf-8")
     assert "workflow dispatch" in log and CNT in log
-
-
-# --- L-0664: promote-gate.ps1 with no python ----------------------------------
-
-_PS1_ONLY = pytest.mark.skipif(tree._PWSH is None,  # pylint: disable=protected-access
-                               reason="no PowerShell 7 on this machine")
-
-
-def _gate_without_python(repo, command, tmp_path, monkeypatch):
-    """promote-gate.ps1 with a PATH that holds git and nothing else, so no
-    python resolves."""
-    bare = tmp_path / "bare-bin"
-    bare.mkdir()
-    os.symlink(shutil.which("git"), bare / "git")
-    monkeypatch.setenv("PATH", str(bare))
-    return run_gate("ps1", repo, command)
-
-
-@_PS1_ONLY
-def test_ps1_without_python_blocks_a_dispatch_the_map_declares(repo, tmp_path, monkeypatch):
-    """must-block: the REST spelling of a declared dispatch deploy, no
-    python to read it: exit 2, and it says this is not a pass."""
-    code, err = _gate_without_python(repo, REST.format(env="production"), tmp_path,
-                                     monkeypatch)
-    assert code == 2, err
-    assert "python could not be found" in err and "This is not a pass" in err
-    assert repo.in_flight() is None
-
-
-@_PS1_ONLY
-def test_ps1_without_python_blocks_a_dispatch_beside_a_contained_deploy(tmp_path, monkeypatch):
-    """Group review r2: with no python, a dispatch after a declared deploy
-    containment matched still blocks; only the declared text is set aside."""
-    made = tree.Repo(tmp_path / "r")
-    doc = json.loads(json.dumps(MAP))
-    doc["environments"]["dev"]["deploy"] = "./deploy-dev.sh"
-    _write_map(made, doc)
-    code, err = _gate_without_python(made, "./deploy-dev.sh; " + REST.format(env="production"),
-                                     tmp_path, monkeypatch)
-    assert code == 2, err
-    assert "python could not be found" in err, err
-
-
-@_PS1_ONLY
-@pytest.mark.parametrize("command", ["Write-Output done", "gh pr list"])
-def test_ps1_without_python_lets_other_commands_through(repo, tmp_path, monkeypatch, command):
-    """must-allow: with no python, a command that names no dispatch passes."""
-    code, err = _gate_without_python(repo, command, tmp_path, monkeypatch)
-    assert code == 0, err
-    assert repo.in_flight() is None
-
-
-@_PS1_ONLY
-def test_ps1_without_python_and_no_dispatch_deploy_declared_passes(tmp_path, monkeypatch):
-    """must-allow: a map that declares no dispatch sees no new refusal, even
-    for a dispatch-looking command."""
-    repo = tree.Repo(tmp_path / "r")
-    code, err = _gate_without_python(repo, "gh workflow run x.yml", tmp_path, monkeypatch)
-    assert code == 0, err
 
 
 # --- L-0948: `environment` selects the environment, it is never an extra ------
@@ -523,10 +461,9 @@ def test_a_declared_workflow_id_does_not_block_every_command(flavour, tmp_path):
 
 # --- CLDDEV-343: a leading byte order mark is not part of the command -------
 #
-# promote-gate.ps1 pipes the command to the helper, and Windows PowerShell can
-# put U+FEFF in front of the text it pipes. The helper is run here on raw
-# bytes, so every platform covers the rule; one Windows case at the end runs
-# the real gate.
+# Windows PowerShell can put U+FEFF in front of the text it pipes to the helper.
+# The helper is run here on raw bytes, so every platform covers the rule; the
+# Windows console cases at the end run the real gate.
 
 _TAIL = "workflow run deploy.yml -f ref=main -f environment=production"
 _MARKED_DEPLOYS = [
@@ -563,7 +500,7 @@ def _marked_repo(tmp_path_factory):
 
 def _helper(repo, command, marks):
     """What `_promote_dispatch.py` prints for `command` behind `marks` marks,
-    fed as promote-gate.ps1 feeds it: UTF-8 bytes on stdin."""
+    fed as a pipe from PowerShell feeds it: UTF-8 bytes on stdin."""
     helper = tree._SCRIPTS / "_promote_dispatch.py"  # pylint: disable=protected-access
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main), PYTHONIOENCODING="utf-8",
                CREW_HEAD_MAP=json.dumps(MAP), CREW_MAP_DIRTY="")
@@ -613,15 +550,13 @@ _OWN_MARK = [pytest.param(text, id=name) for name, text in (
 
 
 def _says_mark(err):
-    # 5.1 wraps its error text at the console width.
     return "byteordermark" in "".join(err.split())
 
 
 @pytest.mark.parametrize("command", _OWN_MARK)
 @pytest.mark.parametrize("ps", tree.FLAVOURS[1:])
 def test_a_command_that_starts_with_a_mark_is_refused(repo, ps, command):
-    """must-block, whatever follows: promote-gate.ps1 refuses before a pipe
-    can make the command's own mark look like the pipe's."""
+    """must-block, whatever follows: no pipe may make the command's own mark look like its own."""
     code, err = gate(repo, "\ufeff" + command, ps)
     assert code == 2 and _says_mark(err), err
     assert repo.in_flight() is None
@@ -650,41 +585,11 @@ def test_a_byte_order_mark_inside_the_line_is_left_alone(marked_repo):
     assert _helper(marked_repo, inside, 0) != "env\tprod\n"
 
 
-_WINPS = crew_fixtures.resolve_windows_powershell()
 # Run by a child that owns a private console, so no shared one changes.
 _UTF8_CONSOLE = (
     "import ctypes, subprocess, sys; k = ctypes.windll.kernel32; "
     "assert k.SetConsoleCP(65001) and k.SetConsoleOutputCP(65001); "
     "sys.exit(subprocess.run(sys.argv[1:], check=False).returncode)")
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(_WINPS is None, reason="needs Windows PowerShell 5.1")
-@pytest.mark.parametrize("command,want", [
-    pytest.param(f"& 'gh' {_TAIL}", 2, id="deploy"),
-    pytest.param("gh workflow run lint.yml", 0, id="undeclared-workflow"),
-    pytest.param("\ufeffgh workflow run lint.yml", 2, id="own-mark"),
-])
-def test_windows_powershell_on_a_utf8_console_reads_the_command(repo, command, want):
-    """The real gate under Windows PowerShell 5.1, which crew_hook.py falls
-    back to without PowerShell 7. `crew_fixtures.resolve_pwsh` leaves 5.1 out
-    on purpose, so this case asks for it by name."""
-    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main), OS="Windows_NT")
-    # PowerShell 7's module path would shadow 5.1's own modules.
-    env.pop("PSModulePath", None)
-    proc = subprocess.run(
-        [sys.executable, "-c", _UTF8_CONSOLE, _WINPS, "-NoProfile", "-NonInteractive",
-         "-ExecutionPolicy", "Bypass", "-File",
-         str(tree._PS1)],  # pylint: disable=protected-access
-        input=json.dumps(payload).encode("utf-8"), capture_output=True, check=False,
-        env=env, cwd=str(repo.main), timeout=120,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    err = proc.stderr.decode("utf-8", "replace")
-    assert proc.returncode == want, err
-    if want:
-        # 5.1 wraps its error text at the console width.
-        assert "PROMOTION BLOCKED" in " ".join(err.split()), err
 
 
 _WIN_CONSOLE = pytest.mark.skipif(os.name != "nt", reason="needs a Windows console")
@@ -705,7 +610,7 @@ _ROUTES = [
 
 def _route_argv(route):
     """`gate` is the Python gate itself, `dispatcher` the live path, `wrapper`
-    promote-gate.sh, which hands a Windows PowerShell call on."""
+    promote-gate.sh, which judges a PowerShell call itself."""
     scripts = tree._SCRIPTS  # pylint: disable=protected-access
     if route == "gate":
         return crew_fixtures.python_gate_argv(scripts)
@@ -719,9 +624,8 @@ def _route_argv(route):
 @pytest.mark.parametrize("route", _ROUTES)
 def test_the_python_route_on_a_utf8_console_reads_the_command(tmp_path, route, command,
                                                               want, says):
-    """The Python successors of the Windows PowerShell 5.1 console cases above
-    (CLDDEV-334). The payload carries its non-ASCII characters as UTF-8 bytes,
-    not JSON escapes, so a wrong decoding changes what the gate reads."""
+    """A console whose code page is UTF-8 (CLDDEV-343, CLDDEV-334). The payload carries
+    its non-ASCII characters as UTF-8 bytes, not JSON escapes, so a wrong decoding changes what the gate reads."""
     repo = tree.Repo(tmp_path)
     doc = json.loads(json.dumps(MAP))
     doc["environments"]["accented"] = dict(doc["environments"]["prod"],
@@ -738,6 +642,5 @@ def test_the_python_route_on_a_utf8_console_reads_the_command(tmp_path, route, c
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     err = proc.stderr.decode("utf-8", "replace")
     assert proc.returncode == want, err
-    # PowerShell wraps its error text at the console width.
     assert "".join(says.split()) in "".join(err.split()), err
     assert repo.in_flight() is None

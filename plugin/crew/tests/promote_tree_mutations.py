@@ -10,17 +10,13 @@ family alone, with sabotage.py's own machinery:
 
 Each puts back one way the gate judged the wrong tree, or one neighbour the
 fix opened, and names the must-block or must-allow case that has to go red.
-The `.ps1` ones target the pwsh-flavour cases, which run wherever PowerShell 7
-resolves (see test_promote_gate_effective_tree.py's docstring).
+The rows for a PowerShell call are in promote_python_route_mutations.py.
 """
 import os
-
-import sabotage_platform
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 SH = os.path.join(_SCRIPTS, "promote-gate.sh")
-PS1 = os.path.join(_SCRIPTS, "promote-gate.ps1")
 TREE = os.path.join(_SCRIPTS, "_promote_tree.py")
 DISPATCH = os.path.join(_SCRIPTS, "_promote_dispatch.py")
 REVIEW = os.path.join(_SCRIPTS, "_promote_review.py")
@@ -66,22 +62,6 @@ PROMOTE_TREE_MUTATIONS = (
      '            elif kind == "midcd":\n',
      '            elif kind == "midcd-ignored":\n',
      _T + "test_a_cd_after_the_start_of_the_command_blocks[sh]"),
-    ("promote-gate.ps1 judges the project dir again, not the deploy's tree", PS1,
-     '  if (-not $tree) { $tree = $top }\n',
-     '  if (-not $tree) { $tree = $projectTop }\n',
-     _T + "test_a_pass_row_for_the_main_sha_does_not_admit_the_worktree_sha[ps1]"),
-    ("promote-gate.ps1 accepts a worktree of a different repository", PS1,
-     'if ($treeCommon -ne $projectCommon) {\n',
-     'if ($false) {\n',
-     _T + "test_a_worktree_of_a_different_repository_blocks[ps1]"),
-    ("promote-gate.ps1 lets a literal sha differ from the tree's HEAD", PS1,
-     '  if ($resolved -and $resolved -ne $full) {\n',
-     '  if ($false) {\n',
-     _T + "test_a_literal_sha_that_is_not_the_trees_head_blocks[ps1]"),
-    ("promote-gate.ps1 ignores a cd after the start of the command", PS1,
-     'if ($mid.Success) {\n',
-     'if ($false) {\n',
-     _T + "test_a_cd_after_the_start_of_the_command_blocks[ps1]"),
     ("_promote_tree.py stops refusing env -C / make -C", TREE,
      '    for m in _TOOLDIR.finditer(command):\n',
      '    for m in _TOOLDIR.finditer(""):\n',
@@ -129,43 +109,14 @@ PROMOTE_TREE_MUTATIONS = (
      '_GIT_FLAGS = {"--no-pager", ',
      '_GIT_FLAGS = {',
      _T + "test_git_global_options_before_dash_C_still_name_the_tree[sh]"),
-    ("promote-gate.ps1 trusts git status for the map again", PS1,
-     '  elseif ($workMap -ne $headMap) {',
-     '  elseif ($false) {',
-     _T + "test_skip_worktree_does_not_hide_an_uncommitted_map_edit[ps1]"),
-    ("promote-gate.ps1 lets git -C launder the dirty tree the deploy runs in", PS1,
-     'if ($runTop -ne $tree) { Assert-Clean $runTop }\n',
-     '\n',
-     _T + "test_git_dash_C_does_not_launder_the_dirty_tree_the_deploy_runs_in[ps1]"),
-    ("promote-gate.ps1 reads git -C inside quoted text again", PS1,
-     '  if (-not $live[$m.Index]) {',
-     '  if ($false) {',
-     _T + "test_git_forms_outside_the_allowlist_are_could_not_tell"
-     "[ps1-deploy-dev --note \"x git -C {wt} rev-parse HEAD\"]"),
-    ("promote-gate.ps1 reads a failed git status as clean", PS1,
-     '  if ($LASTEXITCODE -ne 0) { Stop-Promotion "could not read git status',
-     '  if ($false) { Stop-Promotion "could not read git status',
-     _T + "test_an_unreadable_status_is_not_clean[ps1]"),
-    ("promote-gate.ps1's leading cd chain is case-sensitive again", PS1,
-     "'\\s*(?:&&|;)'), 'IgnoreCase')",
-     "'\\s*(?:&&|;)'), 'None')",
-     _T + "test_powershell_directory_changes_are_case_insensitive"),
     ("_promote_tree.py lets a git -C outside a substitution name the sha", TREE,
      '            out.append(("Crun" if kind == "C" and not sub[m.start()] else kind, text))\n',
      '            out.append((kind, text))\n',
      _T + "test_git_dash_C_outside_a_substitution_does_not_name_the_sha[sh]"),
-    ("promote-gate.ps1 lets a git -C outside a substitution name the sha", PS1,
-     '  if ($inSub[$m.Index]) { $trees.Add($dir) } else { $runDirs.Add($dir) }\n',
-     '  $trees.Add($dir)\n',
-     _T + "test_git_dash_C_outside_a_substitution_does_not_name_the_sha[ps1]"),
     ('_promote_gate.py reads an unreadable committed map as matching nothing', MATCH,
      '            unreadable(f"the committed .crew/verify.json does not parse as JSON: {exc}", 3)\n',
      '            return []\n',
      _T + "test_an_unreadable_committed_map_is_could_not_tell_while_the_map_is_dirty[sh]"),
-    ("promote-gate.ps1 reads an unreadable committed map as matching nothing", PS1,
-     '  catch { Deny-UnreadableMap "the committed .crew/verify.json does not parse: $($_.Exception.Message)" }\n',
-     '  catch { exit 0 }\n',
-     _T + "test_an_unreadable_committed_map_is_could_not_tell_while_the_map_is_dirty[ps1]"),
     # A line that cannot send a dispatch is not read; these hold both directions.
     ("_promote_dispatch.py reads every line for a dispatch again", DISPATCH,
      "    if not _could_send_a_dispatch(command, shell, plain):\n",
@@ -237,18 +188,10 @@ PROMOTE_TREE_MUTATIONS = (
      "if \",\" in endpoint or ",
      "if False or ",
      _D + _BLOCKS + "[sh-gh api repos/o/r/{a,-XPOST}-gh api repos/o/r/$p,-XPOST]"),
-    ("_promote_dispatch.py misses a PowerShell comma array", DISPATCH,
-     "any(\",\" in w.raw for w in argv\n",
-     "any(False for w in argv\n",
-     _D + _BLOCKS + "[ps1-gh api repos/o/r/$P --jq $Q-gh api repos/o/r/$p --jq .$q,-XPOST]"),
     ("_promote_dispatch.py takes a wrapper under a variable directory for a program", DISPATCH,
      "            return False  # `$D/env",
      "            pass  # `$D/env",
      _D + _BLOCKS + "[sh-\"$D/ssh\" -v \"$CMD\"-& $cmd $args]"),
-    ("_promote_dispatch.py forgets a PowerShell word's literal text", DISPATCH,
-     "                out[index].raw = str(words[index])\n",
-     "                out[index].raw = \"\"\n",
-     _D + _RUNS + "[ps1-gh api repos/o/r/commits/$SHA-gh api repos/o/r/commits/$sha]"),
     # T-0062: promote-gate reads a workflow dispatch with T-0009's reader.
     ('_promote_gate.py no longer reads an unmatched command as a dispatch', GATE,
      '            records = _promote_dispatch.decide(text, "bash") if text.strip() else []\n',
@@ -263,11 +206,6 @@ PROMOTE_TREE_MUTATIONS = (
      '        names = list(names)\n        for record in records:\n',
      '        names = list(names)\n        for record in (records if not names else []):\n',
      _D + "test_a_contained_deploy_does_not_hide_a_second_dispatch[sh-script]"),
-    ("promote-gate.ps1 reads a dispatch only when containment matched nothing", PS1,
-     "$envName = if ($envNames.Count -eq 0) { \"workflow dispatch\" } else { $envNames -join ',' }\n",
-     "if ($envNames.Count -gt 0) { $cmd = 'true' }\n"
-     "$envName = if ($envNames.Count -eq 0) { \"workflow dispatch\" } else { $envNames -join ',' }\n",
-     _D + "test_a_contained_deploy_does_not_hide_a_second_dispatch[ps1-script]"),
     ("_promote_dispatch.py reads a dispatch it cannot read as no match", DISPATCH,
      '    if kind == "unsure":\n        raise Block(',
      '    if kind == "unsure":\n        return []\n        raise Block(',
@@ -306,28 +244,6 @@ PROMOTE_TREE_MUTATIONS = (
       '                       "(_promote_dispatch.py failed). This is not a pass.")\n'),
      '            records = []\n',
      "tests/test_promote_gate_one_process.py::test_a_dispatch_reader_that_raises_blocks"),
-    # L-0664: promote-gate.ps1 reads a workflow dispatch with the same helper.
-    ("promote-gate.ps1 no longer reads an unmatched command as a dispatch", PS1,
-     "    $dispatch = @($cmd | & $py (Join-Path $scriptDir '_promote_dispatch.py') --shell powershell -)\n",
-     "    $dispatch = @()\n",
-     _D + "test_the_rest_spelling_of_a_prod_deploy_is_gated[ps1]"),
-    ("promote-gate.ps1 reads the helper's could-not-tell as no match", PS1,
-     "    if ($parts[0] -ceq 'block') { Stop-Promotion $parts[1] }\n",
-     "    if ($parts[0] -ceq 'block') { continue }\n",
-     _D + "test_a_dispatch_the_gate_cannot_read_is_could_not_tell"
-     "[ps1-gh workflow run deploy.yml -f environment=$E]"),
-    ("promote-gate.ps1 with no python lets a declared dispatch through", PS1,
-     "    Stop-Promotion \"python could not be found, so the gate cannot read",
-     "    exit 0; Stop-Promotion \"python could not be found, so the gate cannot read",
-     _D + "test_ps1_without_python_blocks_a_dispatch_the_map_declares"),
-    ("promote-gate.ps1 reads the dispatch helper's failure as empty output", PS1,
-     "  if ($dispatchExit -ne 0) {\n",
-     "  if ($false) {\n",
-     _D + "test_the_helper_failing_blocks[ps1]"),
-    ("promote-gate.ps1 exits before the dispatch read when the dirty map lost environments", PS1,
-     "if (-not $envProperty -and $envNames.Count -eq 0 -and -not $mapDirty) { exit 0 }\n",
-     "if (-not $envProperty -and $envNames.Count -eq 0) { exit 0 }\n",
-     _D + "test_a_working_map_without_environments_still_reads_the_committed_dispatches[ps1]"),
     # L-0665: the newest row decides, both flavours.
     ('_promote_gate.py returns on the first matching row again (fail then pass)', VERDICT,
      '                newest = all(c.lower() == "pass" for c in cells[3:6])\n        return newest',
@@ -337,18 +253,6 @@ PROMOTE_TREE_MUTATIONS = (
      '                newest = all(c.lower() == "pass" for c in cells[3:6])\n        return newest',
      '                return all(c.lower() == "pass" for c in cells[3:6])\n        return newest',
      _R + "[pass-then-fail-sh]"),
-    ("promote-gate.ps1 returns on the first matching row again (fail then pass)", PS1,
-     "      $newest = if ($cells[3] -ieq 'pass' -and $cells[4] -ieq 'pass' -and $cells[5] -ieq '"
-     "pass') { 'pass' } else { 'fail' }\n",
-     "      return $(if ($cells[3] -ieq 'pass' -and $cells[4] -ieq 'pass' -and $cells[5] -ieq 'p"
-     "ass') { 'pass' } else { 'fail' })\n",
-     _R + "[fail-then-pass-ps1]"),
-    ("promote-gate.ps1 returns on the first matching row again (pass then fail)", PS1,
-     "      $newest = if ($cells[3] -ieq 'pass' -and $cells[4] -ieq 'pass' -and $cells[5] -ieq '"
-     "pass') { 'pass' } else { 'fail' }\n",
-     "      return $(if ($cells[3] -ieq 'pass' -and $cells[4] -ieq 'pass' -and $cells[5] -ieq 'p"
-     "ass') { 'pass' } else { 'fail' })\n",
-     _R + "[pass-then-fail-ps1]"),
     # L-0689: a fragment of a declared deploy is no deploy, both flavours, both maps.
     ('_promote_gate.py matches a fragment of a declared deploy again', MATCH,
      '        if any(isinstance(d, str) and d and fold(d) in fcmd\n',
@@ -358,15 +262,6 @@ PROMOTE_TREE_MUTATIONS = (
      '        if any(isinstance(d, str) and d and fold(d) in fcmd\n',
      '        if any(isinstance(d, str) and d and (fold(d) in fcmd or fcmd in fold(d))\n',
      _M + "test_a_fragment_with_the_map_dirty_matches_nothing_committed[sh]"),
-    ("promote-gate.ps1 matches a fragment of a declared deploy again", PS1,
-     "    return ($c.IndexOf($Dep, [StringComparison]::OrdinalIgnoreCase) -ge 0)\n",
-     "    return ($c.IndexOf($Dep, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or\n"
-     "            $Dep.IndexOf($c, [StringComparison]::OrdinalIgnoreCase) -ge 0)\n",
-     _M + "test_a_fragment_of_a_declared_deploy_is_not_a_deploy_must_allow[git rev-parse HEAD-ps1]"),
-    ("promote-gate.ps1 reads a declared deploy as a wildcard pattern again", PS1,
-     "    return ($c.IndexOf($Dep, [StringComparison]::OrdinalIgnoreCase) -ge 0)\n",
-     "    return ($c -like \"*$Dep*\")\n",
-     "tests/test_promote_gate_literal_match.py::test_a_deploy_holding_brackets_matches_itself_and_blocks[ps1]"),
     # --- L-0703: the exact-sha rule and the review evidence ------------------
     ('_promote_gate.py counts a 7-character prefix as this sha again', VERDICT,
      '        if cell == full:\n            return "full"\n',
@@ -376,10 +271,6 @@ PROMOTE_TREE_MUTATIONS = (
      '        if 0 < len(cell) < len(full) and full.startswith(cell):\n            return "short"\n',
      '        if 0 < len(cell) < len(full) and full.startswith(cell):\n            return "full"\n',
      _V + "test_a_short_row_for_the_deploying_sha_is_refused[7-sh]"),
-    ("promote-gate.ps1 counts a 7-character prefix as this sha again", PS1,
-     '    if ($cell -ceq $sha) {\n',
-     '    if ($sha.StartsWith($cell.Substring(0, [Math]::Min(7, $cell.Length)))) {\n',
-     _V + "test_a_pass_row_for_a_same_prefix_different_sha_is_refused[ps1]"),
     ("_promote_review.py drops the tree-identity filter", REVIEW,
      '                  if line == f"{want} tree"]\n',
      '                  if line.endswith(" tree")]\n',
@@ -408,18 +299,10 @@ PROMOTE_TREE_MUTATIONS = (
      '        review = self.review(tree, full)\n',
      '        review = ""\n',
      _V + "test_no_ledger_is_refused[sh]"),
-    ("promote-gate.ps1 skips the review evidence", PS1,
-     'foreach ($reason in ($reviewOut -split [char]0x1e)) {\n',
-     'foreach ($reason in @()) {\n',
-     _V + "test_no_ledger_is_refused[ps1]"),
     ("promote-gate.sh stands down again when no python resolves", SH,
      'PY=$(crew_py) || PY=""\n',
      'PY=$(crew_py) || exit 0\n',
      _V + "test_sh_without_python_blocks_a_declared_deploy[True]"),
-    ("promote-gate.ps1 allows a deploy when no python resolves", PS1,
-     '  Deny-ReviewUnknown "no usable python was found (python 3.8+ is required to read the review ledgers)."\n',
-     '  exit 0\n',
-     _V + "test_ps1_without_python_blocks_a_declared_deploy"),
     # --- L-0703 review round 1 ------------------------------------------------
     ("promote-gate.sh reads a newline-only jq hit as no match", SH,
      "($v | contains($c))) | tojson) // empty'",
@@ -471,14 +354,6 @@ PROMOTE_TREE_MUTATIONS = (
      'if [ -e .crew/verify.json ] && [ ! -f .crew/verify.json ] && [ ! -d .crew/verify.json ]; then\n',
      'if false; then\n',
      _V + "test_sh_refuses_a_map_that_is_not_a_regular_file[True]"),
-    ("promote-gate.ps1 opens a map that is not a regular file", PS1,
-     "if ($mapStat -and $mapStat.Value -and @('File', 'Directory') -notcontains",
-     "if ($false -and $mapStat.Value -and @('File', 'Directory') -notcontains",
-     _V + "test_ps1_refuses_a_map_that_is_not_a_regular_file[fifo]"),
-    ("promote-gate.ps1 follows no link before judging the map's type", PS1,
-     "if ($mapItem -and $mapItem.LinkTarget) {\n",
-     "if ($false) {\n",
-     _V + "test_a_map_reached_through_a_link_to_a_regular_file_is_read[ps1]"),
     # --- L-0703 Codex r1 -------------------------------------------------------
     ("promote-gate.sh's no-python fallback passes a map it cannot classify", SH,
      '    if [ "$shape" != "ok" ]; then\n',
@@ -488,10 +363,6 @@ PROMOTE_TREE_MUTATIONS = (
      '        if status != 0 and incident_active():\n',
      '        if False:\n',
      _V + "test_an_open_incident_records_a_failing_helper_as_a_skip[sh-exits-nonzero]"),
-    ("promote-gate.ps1 blocks a failed review helper during an incident", PS1,
-     '  if ($incident) {\n    $problems.Add("the review-evidence check',
-     '  if ($false) {\n    $problems.Add("the review-evidence check',
-     _V + "test_an_open_incident_records_a_failing_helper_as_a_skip[ps1-missing]"),
     # --- L-0703 Codex r2 -------------------------------------------------------
     ("promote-gate.sh's fallback compares leaf paths for repeated keys again", SH,
      '    dup=$(printf \'%s\' "$text" | np_jq -n --stream "$NP_DUP" 2>/dev/null)\n',
@@ -574,10 +445,6 @@ PROMOTE_TREE_MUTATIONS = (
      'names, tree, blob or None,\n',
      'names, None, None,\n',
      _P + "test_the_github_sha_rule_comes_from_the_deployed_map[sh]"),
-    ("promote-gate.ps1 reads the github sha rule from the project dir's map again", PS1,
-     ' --envs $envName @policyArgs -)',
-     ' --envs $envName -)',
-     _P + "test_the_github_sha_rule_comes_from_the_deployed_map[ps1]"),
     ("_promote_review.py follows a replace ref when it reads the deployed map", REVIEW,
      '"--no-replace-objects", "-C",\n                                tree, "cat-file"',
      '"-C",\n                                tree, "cat-file"',
@@ -586,10 +453,6 @@ PROMOTE_TREE_MUTATIONS = (
      '"--no-replace-objects", "-C", tree,\n                                    "cat-file", "blob", blob]',
      '"-C", tree,\n                                    "cat-file", "blob", blob]',
      _P + "test_a_replace_ref_cannot_drop_requires[sh]"),
-    ("promote-gate.ps1 follows a replace ref when it reads the deployed map", PS1,
-     "  $psi.Arguments = (@('--no-replace-objects') + $GitArgs |",
-     "  $psi.Arguments = ($GitArgs |",
-     _P + "test_a_replace_ref_cannot_drop_requires[ps1]"),
     ("_promote_github.py matches the environment by exact case again", GITHUB,
      '        cfg = get_ci(envs, env, None) if isinstance(envs, dict) else None\n',
      '        cfg = envs.get(env) if isinstance(envs, dict) else None\n',
@@ -598,36 +461,6 @@ PROMOTE_TREE_MUTATIONS = (
      '"--", MAP], timeout=left)',
      '"--", MAP])',
      _P + "test_a_stalled_map_read_blocks_inside_the_hook_timeout[sh-ls-tree --full-tree]"),
-    ("promote-gate.ps1 reads the deployed map with no deadline", PS1,
-     "    if (-not $proc.WaitForExit($waitMs) -or -not $outTask.Wait(2000)) {\n"
-     "      try { $proc.Kill($true) }",
-     "    $proc.WaitForExit()\n    if ($false) {\n"
-     "      try { $proc.Kill($true) }",
-     _P + "test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-cat-file blob]"),
-    ("promote-gate.ps1 reads requires from the project dir's map again", PS1,
-     '  $cfg = $policy.environments.$e\n',
-     '  $cfg = $vm.environments.$e\n',
-     _P + "test_requires_dropped_only_in_the_main_checkout_still_applies[ps1]"),
-    ("promote-gate.ps1 judges the project dir's dirty map for a worktree deploy again", PS1,
-     'if ($mapDirty -and $tree -eq $projectTop) {\n',
-     'if ($mapDirty) {\n',
-     _P + "test_a_dirty_main_checkout_map_does_not_block_a_clean_worktree_deploy[ps1]"),
-    ("promote-gate.ps1 stops judging a dirty map when the deploy runs from the project dir", PS1,
-     'if ($mapDirty -and $tree -eq $projectTop) {\n',
-     'if ($false) {\n',
-     _P + "test_a_dirty_map_still_blocks_a_deploy_from_the_project_dir[ps1]"),
-    ("promote-gate.ps1 lets the fallback read a dirty project dir map", PS1,
-     'if ($mapDirty -and $treeMap.Count -eq 0) {\n',
-     'if ($false) {\n',
-     _P + "test_the_fallback_refuses_a_dirty_project_dir_map[ps1]"),
-    ("promote-gate.ps1 reads an environment the deployed map lacks as no requirements", PS1,
-     "  if ($policySource -ceq 'sha' -and -not (",
-     "  if ($false -and -not (",
-     _P + "test_an_environment_the_deployed_map_does_not_declare_blocks[ps1]"),
-    ("promote-gate.ps1 reads a failed listing of the deployed map as no map", PS1,
-     "if ($listed[0] -ne 0) {\n",
-     "if ($false) {\n",
-     _P + "test_a_failed_listing_of_the_deployed_map_blocks[ps1]"),
     # --- CLDDEV-343: a leading byte order mark is not part of the command --
     ("_promote_dispatch.py reads a leading byte order mark as part of the first word", DISPATCH,
      'sys.stdin.read().removeprefix("\\ufeff")',
@@ -641,10 +474,6 @@ PROMOTE_TREE_MUTATIONS = (
      'sys.stdin.read().removeprefix("\\ufeff")',
      'sys.stdin.read().lstrip("\\ufeff")',
      "tests/test_promote_gate_github.py::test_a_mark_the_pipe_did_not_add_is_refused"),
-    ("promote-gate.ps1 pipes a command that starts with a byte order mark", PS1,
-     'if ([int]"$cmd"[0] -eq 0xFEFF) {\n',
-     'if ($false) {\n',
-     _D + "test_a_command_that_starts_with_a_mark_is_refused[ps1-undeclared-workflow]"),
     ("_promote_gate.py reads a PowerShell command that starts with a byte order mark", GATE,
      '        if self.cmd.startswith("\\ufeff"):',
      '        if False:',
@@ -667,20 +496,6 @@ PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_GATE_MUTATIONS
 from promote_false_block_mutations import PROMOTE_FALSE_BLOCK_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
 
 PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_FALSE_BLOCK_MUTATIONS
-
-# CLDDEV-334: moved here from sabotage.py so that deleting the .ps1 later touches no harness path.
-# D3, PowerShell. Without `-ErrorAction Stop` Get-Content's failure is non-terminating, the catch never
-# fires, $vm stays null, and an unreadable map reads as one that declares nothing.
-_UNREADABLE_PS1 = "promote-gate.ps1 reads an unreadable map as one that gates nothing"
-PROMOTE_TREE_MUTATIONS += (
-    (_UNREADABLE_PS1, PS1,
-     "Get-Content .crew/verify.json -Raw -ErrorAction Stop",
-     "Get-Content .crew/verify.json -Raw",
-     "tests/test_promote_gate_unreadable_map.py::test_ps1_blocks_when_the_map_is_not_a_file_at_all"),
-)
-# Its target test is skipped off Windows (the .ps1 exits 0 there), so it is not exercised there.
-sabotage_platform.PLATFORM_ONLY[_UNREADABLE_PS1] = (
-    frozenset({"win"}), "its target test is the native-Windows .ps1 flavour (skipif off Windows)")
 
 # CLDDEV-338: with no python that works, only the listed install commands are let through.
 _COMMON = os.path.join(_SCRIPTS, "_common.sh")
@@ -712,7 +527,7 @@ PROMOTE_TREE_MUTATIONS += (
      _INSTALL + "test_a_payload_that_is_not_plainly_an_install_is_refused[escaped-key]"),
 )
 
-# CLDDEV-334: the Python-route successors of the .ps1 rows.
+# CLDDEV-334: the rows for a PowerShell call.
 from promote_python_route_mutations import PROMOTE_PYTHON_ROUTE_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
 
 PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_PYTHON_ROUTE_MUTATIONS

@@ -1,32 +1,17 @@
-"""CLDDEV-333: `_promote_gate.py --language powershell` answers as promote-gate.ps1.
+"""CLDDEV-333: what `_promote_gate.py --language powershell` answers.
 
-Two readings of one table of cases (the decision corpus, plus PS_CASES below for
-what only a PowerShell command or promote-gate.ps1's own map reading can show):
+One table of cases: the decision corpus, plus PS_CASES below for what only a
+PowerShell command or a PowerShell call's map reading can show.
+`test_the_python_gate_decides` holds the gate to the recorded exit status and
+phrase of each. It needs no PowerShell, so it runs everywhere.
 
-1. `test_the_python_gate_decides` runs the python gate alone and holds it to the
-   recorded exit status and phrase. It needs no PowerShell, so it runs everywhere.
-2. `test_the_two_gates_agree` (slow) runs promote-gate.ps1 and the python gate
-   over the same repository, payload and environment, on PowerShell 7 and on
-   Windows PowerShell 5.1, and compares the exit status, the whole message, the
-   in-flight marker and the incident rows.
-
-DIFFERS is the list of accepted differences. In each the python gate blocks, and
-promote-gate.ps1 either blocks with other words or does not block. An entry holds
-what promote-gate.ps1 answers (its exit status and its own words, per PowerShell
-where the two versions differ) and the reason, so a change in either gate's answer
-is a failure, and so is a case that starts to agree. No entry may make the python
-gate the laxer one.
-
-promote-gate.ps1 has a fixed 16 s deadline counted from its own start (L-0703). A
-loaded host can spend it, and that gate then refuses for the deadline, which says
-nothing about the case: such a pair is run again, at most RUNS times, and still
-has to agree. A last run that hits the deadline is a failure, never a pass, whatever
-the two answered.
+The records were compared, case by case, with promote-gate.ps1 on PowerShell 7
+and on Windows PowerShell 5.1 until CLDDEV-334 deleted that gate. Wherever the
+two answered differently, this gate was the stricter one.
 
 Every gate gets a console of its own (CREATE_NO_WINDOW), so on Windows the code
-page is the system's and not the one the test runner happens to have. Windows
-PowerShell 5.1 on a UTF-8 console has its own case in test_promote_gate_dispatch.py
-(CLDDEV-343).
+page is the system's and not the one the test runner happens to have. A UTF-8
+console has its own cases in test_promote_gate_dispatch.py (CLDDEV-343).
 """
 import json
 import os
@@ -44,8 +29,6 @@ from promote_gate_corpus import GOOD, PROD, STAGING, case
 
 _SCRIPTS = pathlib.Path(context._ROOT) / "hooks" / "scripts"  # pylint: disable=protected-access
 _GATE = _SCRIPTS / "_promote_gate.py"
-_PS1 = _SCRIPTS / "promote-gate.ps1"
-_SHELLS = {"pwsh7": crew_fixtures.resolve_pwsh(), "ps51": crew_fixtures.resolve_windows_powershell()}
 
 OPEN = {"marker": False}
 UNREADABLE = "This is NOT a pass. Crew cannot tell whether this command deploys, so it"
@@ -236,50 +219,6 @@ PS_CASES = (
 
 CASES = tuple(dict(ps(c["name"], c["command"], c["code"], c["why"]), **c) for c in corpus.CASES) + PS_CASES
 
-_NOT_PARSED = ".crew/verify.json could not be read or parsed, so no pre-deploy check ran. "
-_PARSER = ("Same refusal, same three lines after it. Only the parser's own words inside the first line "
-           "differ: .NET's there, python's here, and the two PowerShells already differ from each other.")
-
-#: case name -> (promote-gate.ps1's exit status, its words, why the two differ).
-#: The words are one string, or one per PowerShell.
-DIFFERS = {
-    "a-committed-map-that-is-not-json": (2, _NOT_PARSED, _PARSER),
-    "a-malformed-map-blocks-any-command": (2, _NOT_PARSED, _PARSER),
-    "an-incident-does-not-skip-an-unreadable-map": (2, _NOT_PARSED, _PARSER),
-    "a-trailing-comma": (
-        2, {"ps51": _NOT_PARSED + "Invalid JSON primitive",
-            "pwsh7": "could not be read as a workflow dispatch (_promote_dispatch.py failed)"},
-        "PowerShell 7 parses the comma, so promote-gate.ps1 only refuses once the python dispatch "
-        "reader fails on the same map, with a traceback. The python gate refuses the map itself."),
-    "a-name-that-is-empty": (
-        2, _NOT_PARSED,
-        "ConvertFrom-Json cannot hold an empty key and throws, so promote-gate.ps1 never reaches its own "
-        "empty-name refusal. The python gate prints that refusal, which names the fault."),
-    "a-key-repeated-in-another-case": (
-        2, _NOT_PARSED,
-        "ConvertFrom-Json throws on the two keys, so promote-gate.ps1 never reaches its own scan. The "
-        "python gate prints that scan's refusal, which names both keys."),
-    "rollback-is-a-pattern": (
-        2, "'docs/x.tx?' has no 'last verified: YYYY-MM-DD' line",
-        "Test-Path reads the value as a wildcard, so promote-gate.ps1 judges whichever file it matches. "
-        "The python gate takes no pattern for a runbook."),
-    "rollback-is-true": (
-        0, "",
-        "promote-gate.ps1 compares true with 'none', which PowerShell finds equal to a true left side, "
-        "and with a rollbackReason beside it allows a deploy that names no plan. Refused here."),
-    "a-truncated-payload": (
-        0, "",
-        "promote-gate.ps1 allows any payload it cannot parse. One that names a tool input may hold a "
-        "deploy, so the python gate refuses it as could-not-tell."),
-    "a-command-that-is-a-list": (
-        2, "PROMOTION BLOCKED (prod, sha ",
-        "PowerShell calls Replace on each member of the list, so promote-gate.ps1 judges the members as "
-        "if they were a command. The python gate refuses a command that is not text."),
-}
-
-RUNS = 3
-_OUT_OF_TIME = re.compile("the gate's deadline (?:was left|passed)")
-
 
 def _link(at, target):
     if os.name == "nt":
@@ -330,8 +269,7 @@ def _build(tmp_path, spec):
 
 
 def _run_env(tmp_path, root):
-    """OS is set everywhere: promote-gate.ps1 stands down without it, and a gate
-    that stood down has not been compared."""
+    """OS is set everywhere, as Claude Code on Windows has it."""
     env = crew_fixtures.isolated_home_env(tmp_path / "home")
     linked = root.parent / "second" / ".work" / "project"
     env.update(CLAUDE_PROJECT_DIR=str(linked if linked.exists() else root), CREW_PYTHON=sys.executable,
@@ -377,37 +315,9 @@ def test_the_python_gate_decides(spec, tmp_path):
         assert message, "a block says why"
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("shell", [
-    pytest.param(name, marks=pytest.mark.skipif(path is None, reason=f"{name} not installed - NOT compared"))
-    for name, path in _SHELLS.items()])
-@pytest.mark.parametrize("spec", CASES, ids=[c["name"] for c in CASES])
-def test_the_two_gates_agree(spec, shell, tmp_path):
-    root, sent = _build(tmp_path, spec)
-    env = _run_env(tmp_path, root)
-    for _ in range(RUNS):
-        old = _run([_SHELLS[shell], "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                    str(_PS1)], root, env, sent)
-        new = _python_gate(root, env, sent)
-        if not _OUT_OF_TIME.search(old[1] + new[1]):
-            break
-    else:
-        pytest.fail(f"NOT compared: a gate ran out of time in each of {RUNS} runs.\n{old[1]}\n{new[1]}")
-    if spec["name"] not in DIFFERS:
-        assert new == old
-        return
-    code, words, _why = DIFFERS[spec["name"]]
-    words = words[shell] if isinstance(words, dict) else words
-    assert new != old, f"{spec['name']} agrees now: take it out of DIFFERS"
-    assert new[0] == 2 and new[2] is None, "an accepted difference may only be a refusal"
-    assert old[0] == code and (words in old[1] if words else old[1] == ""), old[1]
-    if isinstance(words, str) and words.startswith(_NOT_PARSED):
-        assert new[1].splitlines()[-3:] == old[1].splitlines()[-3:]
-
-
 @pytest.mark.parametrize("work", [EDITED, None], ids=["edited", "deleted"])
 def test_a_committed_map_without_environments_allows_an_ordinary_command(work, tmp_path):
-    """The bash gate's answer to the same state, which the two readings above must give."""
+    """The bash gate's answer to the same state, which the reading above must give."""
     spec = _was("bash", "git status", 0, work=work)
     root, sent = _build(tmp_path, spec)
     body = dict(json.loads(sent), tool_name="Bash")
@@ -416,13 +326,8 @@ def test_a_committed_map_without_environments_allows_an_ordinary_command(work, t
     assert code == 0, message
 
 
-def test_every_accepted_difference_names_a_case_and_a_reason():
-    names = {c["name"] for c in CASES}
-    assert len(names) == len(CASES)
-    assert set(DIFFERS) <= names
-    assert all(len(why) > 20 for _code, _words, why in DIFFERS.values())
-    refused = {c["name"] for c in CASES if c["code"] == 2}
-    assert set(DIFFERS) <= refused, "only a refusal may differ"
+def test_every_case_has_a_name_of_its_own():
+    assert len({c["name"] for c in CASES}) == len(CASES)
 
 
 # --- the language is stated, never guessed --------------------------------------

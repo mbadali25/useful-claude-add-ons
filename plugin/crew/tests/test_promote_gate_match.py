@@ -13,7 +13,7 @@ blocked as production).
 The declared command run verbatim, with arguments after it, or wrapped
 (`cd <dir> && <declared>`) is gated as before. The PowerShell flavour's two
 sites use one literal, case-insensitive containment test. Both flavours run
-every case (`ps1` slow, skipped without PowerShell 7).
+every case (`powershell` slow).
 """
 import json
 import os
