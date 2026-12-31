@@ -23,8 +23,9 @@ for the .sh, redirected streams or an override for the .ps1) and the answer is p
 The .sh is run from a copy whose terminal test is forced, as a pipe is not a terminal.
 
 Cursor menu: each installer draws its own, so the same keys are played to both and must
-leave the same ticks, but for one known difference (l and h). The keys are read, applied and drawn by the shipped code; only the
-terminal is a stand-in. A key's effect changed in a copy must turn a case red.
+leave the same ticks, but for one known difference (l and h). The keys are read, applied
+and drawn by the shipped code; only the terminal is a stand-in. A key's effect changed in
+a copy must turn a case red.
 A person typing at a real console is not covered.
 
 Sabotage: each defect in DEFECTS goes into a copy of the module, and must turn a parity
