@@ -903,8 +903,9 @@ def runs_only_tests(command):
 
 
 # A git date format of placeholders and punctuation alone: the `ci` in `%ci` is no `Copy-Item`. Not on a line that
-# names crew's folder or a patch: there the stray `ci` may be all that stops a write into that folder.
-_NO_DATE_MASK_RE = re.compile(r"\.claude|crew|\b(?:apply|patch|am)\b", re.I)
+# names crew's folder, a patch, or what `_NO_CI_BRANCH_RE` names: there the stray `ci` may be all that stops a write
+# into that folder.
+_NO_DATE_MASK_RE = re.compile(r"\.claude|crew|clone|checkout|submodule|\b(?:apply|patch|am)\b", re.I)
 # Linear: each word before the option starts at its own space and holds none, so there is one way to split them;
 # a match starts only where a `git` word starts and no later word is `git`, so no two starts read the same words.
 _DATE_FORMAT_RE = re.compile(
@@ -918,7 +919,11 @@ def without_date_formats(command):
     if len(command) > TEXT_ONLY_LIMIT or not _COMMIT_DATE_RE.search(command) \
             or _NO_DATE_MASK_RE.search(re.sub(r"[\"'\\]", "", command)):
         return command
-    return _DATE_FORMAT_RE.sub(lambda hit: f"{hit[1]}'{_COMMIT_DATE_RE.sub(r'\1_', hit[2])}'", command)
+    def masked(hit):
+        date = _COMMIT_DATE_RE.sub(r"\1_", hit[2])
+        return f"{hit[1]}'{date}'"
+
+    return _DATE_FORMAT_RE.sub(masked, command)
 
 
 # The same operand beside a program that is not inert (`python`, `git worktree add`, `while read`), which may

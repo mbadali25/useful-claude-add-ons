@@ -72,6 +72,9 @@ def test_a_long_line_is_read_in_time(command):
     f"{LOG}; git -C d apply p.diff",
     f"{LOG}; patch -d d -i p.diff",
     f"{LOG}; ls /g/cr'ew'",
+    f"{LOG}; git clone -q r /c/tmp/c",
+    f"{LOG}; git checkout -q b",
+    f"{LOG}; git submodule update",
 ])
 def test_nothing_else_is_rewritten(command):
     assert scope_data.without_date_formats(command) == command
