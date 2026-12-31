@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -68,23 +69,22 @@ def test_retired_callers_gone():
     calls = {path.name: [line for line in _read(path).splitlines()
                          if re.search(r"notify\.(sh|ps1)", line)] for path in _RETIRED}
 
-    assert (calls, "notify.sh deploy" in _read(COMMANDS / "promote.md")) == (
+    assert (calls, "crew_notify.py entry deploy" in _read(COMMANDS / "promote.md")) == (
         {path.name: [] for path in _RETIRED}, True)
 
 
 def test_promote_sends_deploy_for_every_result():
     """The deploy line carries --outcome and sits after both result branches,
-    not inside the all-green one. It goes through notify.sh, whose `crew_py`
-    resolver finds python3/python/py: Git Bash on Windows has no `python3`, so
-    a bare `python3` here fails there (CLAUDE.md, Landmines)."""
+    not inside the all-green one. It starts crew_notify.py with `python3`, as
+    every other step of the command starts its script (CLDDEV-338): no wrapper."""
     text = _read(COMMANDS / "promote.md")
-    line = next(line for line in text.splitlines() if "notify.sh deploy" in line)
+    line = next(line for line in text.splitlines() if "crew_notify.py entry deploy" in line)
     after_pass = text.index("**All gates green:**")
     after_fail = text.index("**Any gate failed:**")
 
     assert ("--outcome <pass|fail>" in line, text.index(line) > max(after_pass, after_fail),
-            "for every result" in text, re.search(r"\bpython3?\b", line)) == (
-                True, True, True, None)
+            "for every result" in text, "`python3 ${CLAUDE_PLUGIN_ROOT}/" in line, ".sh" in line) == (
+                True, True, True, True, False)
 
 
 # --- the wrappers against a fake Telegram ----------------------------------------------------
@@ -208,6 +208,23 @@ def test_direct_call_forwards_outcome(tmp_path, fake, flavour):
 
     assert (done.returncode, [text.split(" [")[0] for text in _Fake.texts]) == (
         0, ["Deploy FAILED"])
+
+
+@pytest.mark.parametrize("where", [".", "src/deep"])
+@pytest.mark.parametrize("result,subject", [("fail", "Deploy FAILED"), ("pass", "Promotion passed")])
+def test_promotes_own_command_sends_once_from_anywhere_in_the_project(tmp_path, fake, where, result, subject):
+    """CLDDEV-338: the command promote.md spells, run as written with its placeholders filled in."""
+    root = _repo(tmp_path, "promote")
+    (root / where).mkdir(parents=True, exist_ok=True)
+    line = next(line for line in _read(COMMANDS / "promote.md").splitlines() if "crew_notify.py entry" in line)
+    argv = shlex.split(line.split("`")[1].replace("${CLAUDE_PLUGIN_ROOT}", CREW.as_posix())
+                       .replace("<pass|fail>", result))
+    assert argv[0] == "python3"
+
+    done = subprocess.run([sys.executable, *argv[1:]], cwd=str(root / where), env=_env(root, fake, False),
+                          capture_output=True, stdin=subprocess.DEVNULL, check=False, timeout=120)
+
+    assert (done.returncode, [text.split(" [")[0] for text in _Fake.texts]) == (0, [subject]), done.stderr
 
 
 @pytest.mark.skipif(BASH is None, reason="needs bash")

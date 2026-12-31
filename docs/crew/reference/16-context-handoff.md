@@ -208,7 +208,7 @@ and read `.work/HANDOFF.md` before trusting the next session to resume from it.
 #### Try it without risking anything
 
 ```bash
-bash   ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/auto-clear.sh --dry-run --force
+python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_auto_clear.py --dry-run --force
 ```
 
 `--dry-run` prints the method, target, command and delay it *would* use and sends

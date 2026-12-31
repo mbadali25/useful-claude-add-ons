@@ -405,18 +405,14 @@ def test_the_two_gates_agree(spec, shell, tmp_path):
         assert new[1].splitlines()[-3:] == old[1].splitlines()[-3:]
 
 
-_BASH = crew_fixtures.resolve_bash()
-
-
-@pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash - promote-gate.sh NOT run")
 @pytest.mark.parametrize("work", [EDITED, None], ids=["edited", "deleted"])
 def test_a_committed_map_without_environments_allows_an_ordinary_command(work, tmp_path):
     """The bash gate's answer to the same state, which the two readings above must give."""
     spec = _was("bash", "git status", 0, work=work)
     root, sent = _build(tmp_path, spec)
     body = dict(json.loads(sent), tool_name="Bash")
-    code, message, _marker, _rows = _run([_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()], root,
-                                         _run_env(tmp_path, root), json.dumps(body).encode())
+    argv, env = crew_fixtures.bash_gate("sh", _SCRIPTS, _run_env(tmp_path, root))
+    code, message, _marker, _rows = _run(argv, root, env, json.dumps(body).encode())
     assert code == 0, message
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""crew's outbound notifier: one Python module behind notify.sh and notify.ps1.
+"""crew's outbound notifier: one Python module, started by the hook dispatcher and by commands.
 
 Outbound only. Nothing here reads from a chat, nothing carries a reply back into
 a session, and approvals stay a typed `/crew:approve`.
@@ -1083,14 +1083,21 @@ def entry(argv):
         hook                      the Notification hook, payload on stdin
         <event> <reason> [...]    a direct call; the rest goes to `send` as given
 
-    A direct call is not a hook event: it takes no claim and reads no stdin."""
+    A direct call is not a hook event: it takes no claim and reads no stdin. It is for the
+    project CLAUDE_PROJECT_DIR names, from any directory in it (promote.md starts it with no
+    wrapper in front, CLDDEV-338); a project it cannot open sends nothing, as notify.sh does."""
     if not argv or not argv[0]:
         return 0
     if argv[0] != "hook":
         with open(os.devnull, "rb") as null:
             os.dup2(null.fileno(), 0)
         reason = argv[1] if len(argv) > 1 else ""
-        return main(["send", "--root", ".", "--event", argv[0], "--reason", reason, *argv[2:]])
+        project = os.environ.get("CLAUDE_PROJECT_DIR", "")
+        # A relative one was notify.sh's to resolve, before its `cd`: this directory is the project then.
+        root = project if os.path.isabs(project) else "."
+        if not os.path.isdir(root):
+            return 0
+        return main(["send", "--root", root, "--event", argv[0], "--reason", reason, *argv[2:]])
     if sys.stdin is not None and sys.stdin.isatty():
         return 0
     raw = sys.stdin.buffer.read() if sys.stdin is not None else b""

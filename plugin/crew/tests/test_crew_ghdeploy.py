@@ -31,8 +31,6 @@ import crew_ghdeploy  # noqa: E402  pylint: disable=wrong-import-position
 _HOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       os.pardir, "hooks", "scripts")
 _SCRIPT = os.path.join(_HOOKS, "crew_ghdeploy.py")
-_GATE_SH = os.path.join(_HOOKS, "promote-gate.sh").replace("\\", "/")
-_BASH = crew_fixtures.resolve_bash()
 
 _ENTRY = {"workflow": "deploy.yml", "ref": "main",
           "inputs": {"target": "staging", "mode": "full"},
@@ -375,7 +373,6 @@ def test_check_calls_no_gh(tmp_path):
     assert not ran.exists(), "check ran gh"
 
 
-@pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
 def test_dispatch_matches_promote_gate(tmp_path):
     root = _repo(tmp_path, _doc(_ENTRY))
     proc = _check(root)
@@ -387,10 +384,8 @@ def test_dispatch_matches_promote_gate(tmp_path):
     assert command.startswith(_PREFIX), command
     payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
 
-    gate = subprocess.run(
-        [_BASH, _GATE_SH], input=payload, capture_output=True, text=True,
-        check=False, cwd=str(root),
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+    gate = crew_fixtures.run_guard(_HOOKS, "promote-gate", "module", input=payload, cwd=str(root),
+                                   env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
 
     marker = root / ".crew" / ".deploy-in-flight"
     if gate.returncode == 0:
@@ -629,10 +624,10 @@ _GATE_PS1 = os.path.join(_HOOKS, "promote-gate.ps1")
 def _gate(flavour, root, command):
     """What the real promote-gate.<flavour> decides for `command`: the names
     it gates it as (blocked or allowed), "map" for a refused map, or None."""
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
     if flavour == "sh":
-        if _BASH is None:
-            pytest.skip("no MSYS/POSIX bash - the .sh flavour was NOT run")
-        argv, tool, extra = [_BASH, _GATE_SH], "Bash", {}
+        argv, env = crew_fixtures.bash_gate(flavour, _HOOKS, env)
+        tool, extra = "Bash", {}
     elif flavour == "powershell":
         argv = crew_fixtures.python_gate_argv(_HOOKS)
         tool, extra = "PowerShell", {"OS": "Windows_NT"}
@@ -646,8 +641,7 @@ def _gate(flavour, root, command):
         marker.unlink()
     payload = json.dumps({"tool_name": tool, "tool_input": {"command": command}})
     proc = subprocess.run(argv, input=payload, capture_output=True, text=True,
-                          check=False, cwd=str(root), timeout=120,
-                          env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root), **extra))
+                          check=False, cwd=str(root), timeout=120, env=dict(env, **extra))
     if proc.returncode == 0:
         return marker.read_text(encoding="utf-8").split()[0] if marker.exists() else None
     assert proc.returncode == 2, f"{flavour} exited {proc.returncode}: {proc.stderr}"
