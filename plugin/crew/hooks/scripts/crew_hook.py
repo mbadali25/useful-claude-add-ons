@@ -739,10 +739,12 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None, windows=True)
         stdin = raw.split(b"\x00", 1)[0]
     if argv[0] == "approval-hook.sh" and not _approval_wanted(stdin):
         return _SKIP
-    if argv[0] == "completion-audit.sh" and _audit_scope_unknown(env):
-        return None  # the wrapper keeps the whole sequence (marker, crash handling) where its scope is unknowable
     if argv[0] == "completion-audit.sh" and _STOP_ACTIVE.search(_flat(raw)):
         return _SKIP  # a continuation is never audited or blocked again; `work` ends the blocked-once count
+    if argv[0] == "completion-audit.sh":
+        # Where the wrapper's marker cannot be named, no wrapper judges after the audit: its blocked-once count would
+        # not be the one a verdict here clears. A crash is then a fault, which blocks an armed Stop once.
+        last_word = _audit_scope_unknown(env)
     if argv[0] == "promote-gate.sh":
         got = _promote_plan(tool_name(payload), env)
         if got in (None, _SKIP) or isinstance(got, Passed):
@@ -916,7 +918,8 @@ def _audit_tmp(env):
 
 
 def _audit_scope_unknown(env):
-    """True when the wrapper's marker cannot be named from `env` alone, so the direct route must not guess:
+    """True when the wrapper's marker cannot be named from `env` alone, so the direct route must not guess it (the
+    audit then runs without the marker, and without the wrapper behind it):
     the wrapper hashes `${CLAUDE_PROJECT_DIR:-$PWD}` (a POSIX path python cannot reproduce from os.getcwd()), and
     its temp directory is one only `_audit_tmp` can name."""
     if not env.get("CLAUDE_PROJECT_DIR"):
@@ -939,7 +942,10 @@ def _audit_marker(raw, env):
 
 
 def _audit_marker_clear(raw, env):
-    """`rm -f "$(_marker)" 2>/dev/null`: a refusal to delete changes nothing, as in the wrapper."""
+    """`rm -f "$(_marker)" 2>/dev/null`: a refusal to delete changes nothing, as in the wrapper. A marker that cannot
+    be named is left alone: an empty project would name a file nobody wrote."""
+    if _audit_scope_unknown(env):
+        return
     try:
         os.remove(_audit_marker(raw, env))
     except (OSError, ValueError):
