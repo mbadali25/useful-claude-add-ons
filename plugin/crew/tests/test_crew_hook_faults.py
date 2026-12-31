@@ -255,7 +255,9 @@ def test_a_child_printing_malformed_json_is_passed_on_as_plain_text(flavour, tmp
     root, home = _repo(tmp_path, "own")
     data = json.dumps({"hook_event_name": "Notification", "message": "x"}).encode()
 
-    code, out, err = _run(flavour, scripts, "Notification", data, root, home)
+    # the fake is a wrapper, and notify goes direct on every system (CLDDEV-335)
+    code, out, err = _run(flavour, scripts, "Notification", data, root, home,
+                          env_extra={"CREW_HOOK_DIRECT": "0"})
 
     assert code == 0, err
     assert out.strip() == "{not json"

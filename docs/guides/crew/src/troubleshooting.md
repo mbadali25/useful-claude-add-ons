@@ -63,7 +63,7 @@ or behaves like an older release.
 Every hook crew runs, and the config key that turns its behaviour up or down. `plugin/crew/hooks/hooks.json`
 registers one bash launcher per event (`crew-hook.sh`);
 the launcher starts one dispatcher, `crew_hook.py <Event>`, which runs that event's scripts below at once and
-combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the `Stop` completion audit's, the notification hook's, platform sync's and the two handoff hooks' too (set `CREW_HOOK_DIRECT=0` to go back to their `.sh` wrappers), so no event fires twice. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory runs its wrapper from the start; so does one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
+combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the `Stop` completion audit's, the notification hook's, platform sync's, the two handoff hooks' and the context watcher's too, so no event fires twice. Those last five run that way on Linux and macOS as well. Set `CREW_HOOK_DIRECT=0` to go back to the `.sh` wrappers. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory runs its wrapper from the start; so does one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
 launcher or dispatcher itself fails in a repo crew governs, `PreToolUse`, `UserPromptSubmit` and `Stop` refuse
 with `crew-hook: ... failing closed (armed repo)` and the cause, rather than let the call through unjudged. One exception, on `UserPromptSubmit` only: when the prompt is wholly one harness `<task-notification>` and the failing guard is `approval-hook` (the only guard on that event), a fault (a timeout, the wrapper itself dying or exiting with no decision, or the dispatcher raising) lets the notification through with a note on stderr instead of replacing it with the hook error. A crash of `approval_hook.py` is a decision (exit 2), not a fault, and still blocks. A guard's decision (exit 2), any other event, any other guard row and any prompt that is not exactly one notification still fail closed, and the bare word `approve` now starts the approval hook only at the start of the prompt, so a notification that says "approved" never waits for Python. Only the four stateless PreToolUse judges (`role-write-guard`, `cloud-guard`, `env-guard`, `scope-guard`) are run
 once more after a timeout, and only when the dispatch deadline leaves room for a second timeout's cleanup; at the
@@ -1768,13 +1768,16 @@ runs but the visual rule never passes.
   block from it still blocks. With no direct route (`CREW_HOOK_DIRECT=0`, or `CLAUDE_PROJECT_DIR` unset),
   or an audit that reaches no verdict, the audit is a fault and the Stop blocks every time; the bound
   below never covers it. verify-gate's
-  checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
+  checks are reported as not run. context-watch needs no Git Bash to decide, so it still runs, and a
+  handoff it asks for still blocks once; it is reported as not run only when its own Python fails. A
+  fresh Stop is blocked at most 2 times per session
   and project, and the message counts the block (first, then second). After that the Stop is let
-  through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
-  request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
+  through with the UNKNOWN notice. Past that point verify-gate's checks are skipped on each fresh Stop
+  (and context-watch's handoff request, when it could not run), until a Stop where Git Bash answers
+  resets the count. A
   continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
-  spellings, `"stop_hook_active": true` or `"stop_hook_active":true`; on that turn only context-watch's
-  auto-clear is lost. Any other spelling counts as a fresh Stop. Each outcome writes a `gitbash-unknown`
+  spellings, `"stop_hook_active": true` or `"stop_hook_active":true`; on that turn context-watch's
+  auto-clear is lost only when context-watch could not run, or needs Git Bash to send. Any other spelling counts as a fresh Stop. Each outcome writes a `gitbash-unknown`
   row to `.crew/guard.log` (only when `.crew/` already exists). If the count file in the temp directory
   cannot be read or written, the Stop is blocked and the message says so. None of this applies to a
   missing or broken Git Bash, or to tool calls and prompts: those still block every time.
