@@ -46,8 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.291: re-bump only - a test fix from review came after this number was set, so it ships as 2.0.289, the next free number above main (CLDDEV-338)
-- crew 2.0.290: re-bump only - a test fix came after this number was set, so it ships as 2.0.289 (CLDDEV-338)
+- crew 2.0.289: re-bump only - main reached 2.0.293 after this number was set, so it ships as 2.0.294 (CLDDEV-338)
+- crew 2.0.291: re-bump only - a test fix from review came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
+- crew 2.0.290: re-bump only - a test fix came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
