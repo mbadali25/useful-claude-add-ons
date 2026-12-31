@@ -31,7 +31,7 @@ EXIT_MISSING = 77
 # real typo such as os.not_a_real_member still fails. Only passed on win32, so
 # Linux and macOS runs are unchanged.
 WIN32_POSIX_ONLY = (
-    "SIGKILL", "geteuid", "getegid", "getuid", "getpgid", "AF_UNIX", "killpg",
+    "SIGKILL", "SIGQUIT", "geteuid", "getegid", "getuid", "getpgid", "AF_UNIX", "killpg",
     "waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT", "O_DIRECTORY",
     "O_NONBLOCK", "chown", "fchown", "fork", "mkfifo", "posix_spawn", "tzset",
     "fchmod",  # on Windows only from python 3.13; the pinned gate venv is 3.12

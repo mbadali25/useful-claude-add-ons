@@ -474,7 +474,7 @@ def to_word(html_path, want_docx, want_pdf):
     # A viewer holding the target PDF (or Word holding the target DOCX) makes
     # SaveAs2 fail "read-only" from inside COM, after Word has already started.
     # Check first and name the file, so the operator knows what to close.
-    from preflight import locked  # pylint: disable=import-outside-toplevel
+    from preflight import locked  # pylint: disable=import-outside-toplevel,no-name-in-module
     base = os.path.splitext(os.path.abspath(html_path))[0]
     for target in ([base + ".docx"] if want_docx else []) + ([base + ".pdf"] if want_pdf else []):
         why = locked(target)
