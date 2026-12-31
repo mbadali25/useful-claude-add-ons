@@ -1506,6 +1506,13 @@ def run_menus(installer: str = "", old: str = "", new: str = "") -> list[str]:
     return problems
 
 
+def swapped_sources(array: str) -> tuple[str, str]:
+    """The first two sources of a group in the .sh, and the same two the other way round."""
+    start = CHECKER.read(CHECKER.SH).split(f"\n{array}=(\n", 1)[1]
+    first, second = start.split("\n", 2)[:2]
+    return f"{array}=(\n{first}\n{second}\n", f"{array}=(\n{second}\n{first}\n"
+
+
 def menu_results() -> list[tuple[str, bool, object]]:
     """[(case, passed, what was seen)] for CASES_MENUS and the shipped pair."""
     clean = run_menus()
@@ -1515,6 +1522,16 @@ def menu_results() -> list[tuple[str, bool, object]]:
         problems = run_menus(installer, old, new)
         results.append((f"menus: {name} differs", 0 < len(problems) < 99
                         and any(needle in p for p in problems), problems))
+    # Keys and sources pair by position, so the same sources in another order install the
+    # wrong plugin. SKILL_SPEC is built from the keys and cannot be reordered alone.
+    for menu_key, array in (("skill-sets", "SKILLSET_SPEC"), ("team", "TEAM_SPEC"),
+                            ("community", "COMMUNITY_SPEC"), ("repo-plugins", "PLUGIN_SPEC")):
+        old, new = swapped_sources(array)
+        moved = [line.split('"')[1] for line in old.split("\n")[1:3]]
+        problems = run_menus("sh", old, new)
+        results.append((f"menus: two {menu_key} sources swapped", len(problems) == 1
+                        and f"{menu_key}: the plugin sources" in problems[0]
+                        and all(source in problems[0] for source in moved), problems))
     return results
 
 

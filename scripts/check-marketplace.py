@@ -482,11 +482,11 @@ def check_group_parity(fail):
             fail(f"{menu_key}: the group is empty, so its sub-picker would show nothing")
 
         # The Spec strings (plugin, pinned source, marketplace name) must match too: a name
-        # that differs in one makes that platform re-add the marketplace on every run.
+        # that differs in one makes that platform re-add the marketplace on every run. In
+        # order: keys and sources pair by position, so a swap installs the wrong plugin.
         specs = group_specs(shell, pwsh, bash_var.removesuffix("_KEYS"), ps_var, fail)
-        if specs and specs[0] != specs[1]:
-            compare_text(f"{menu_key}: the plugin sources", str(sorted(set(specs[0]) - set(specs[1]))),
-                         str(sorted(set(specs[1]) - set(specs[0]))), fail)
+        if specs:
+            compare_text(f"{menu_key}: the plugin sources", str(specs[0]), str(specs[1]), fail)
         if specs and len(specs[0]) != len(sh_keys):
             fail(f"{menu_key}: {len(sh_keys)} items but {len(specs[0])} plugin sources")
 
