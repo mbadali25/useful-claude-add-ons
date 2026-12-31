@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suite: rust/crew-hook picks the same hooks as crew_hook.py (CLDDEV-357).
+"""Suite: plugin/crew/hooks/native/crew-hook picks the same hooks as crew_hook.py (CLDDEV-357).
 
     python3 scripts/_test/rust-hook-parity.py
 
@@ -7,8 +7,9 @@ The Rust crate is not wired to any hook. This holds its copy of the table and
 its reading of the payload to crew_hook.py, for every event, tool, system and
 harness, including payloads that cannot be read.
 
-CREW_HOOK_BIN names a built binary. Without it the crate is built with cargo;
-with neither, exit 77: the check DID NOT RUN, which is not a pass.
+CREW_HOOK_BIN names a built binary. Without it the crate is built with cargo, in
+CARGO_TARGET_DIR or else <repo>/target/crew-hook, which git ignores; with
+neither, exit 77: the check DID NOT RUN, which is not a pass.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS = os.path.join(REPO, "plugin", "crew", "hooks", "scripts")
-CRATE = os.path.join(REPO, "rust", "crew-hook")
+CRATE = os.path.join(REPO, "plugin", "crew", "hooks", "native", "crew-hook")
 sys.dont_write_bytecode = True
 sys.path.insert(0, SCRIPTS)
 import crew_hook  # noqa: E402  pylint: disable=wrong-import-position,import-error
@@ -173,8 +174,10 @@ def find_binary():
     if not cargo:
         return ""
     env = dict(os.environ, PATH=os.path.dirname(cargo) + os.pathsep + os.environ.get("PATH", ""))
+    # Not cargo's own default: a target/ inside the plugin is read by every test that copies the plugin tree.
+    env["CARGO_TARGET_DIR"] = env.get("CARGO_TARGET_DIR") or os.path.join(REPO, "target", "crew-hook")
     subprocess.run([cargo, "build", "--release", "--locked"], cwd=CRATE, env=env, check=True)
-    target = os.path.abspath(os.path.join(CRATE, env.get("CARGO_TARGET_DIR", "target")))
+    target = os.path.abspath(os.path.join(CRATE, env["CARGO_TARGET_DIR"]))
     return os.path.join(target, "release", "crew-hook.exe" if os.name == "nt" else "crew-hook")
 
 

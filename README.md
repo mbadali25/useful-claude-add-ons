@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.289**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
-- **crew 2.0.286**: The hooks start their Python file directly on Linux and macOS too. On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
+- **crew 2.0.288**: The Rust hook source ships inside the plugin. The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

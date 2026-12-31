@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
 - crew 2.0.282: re-bump only - a test fix came after this number was set (CLDDEV-338)
@@ -130,6 +131,12 @@ read entries under any `## [` heading.
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
 - Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
+
+### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
+
+- **Summary.** The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
+- The crate moved from `rust/crew-hook/` to `plugin/crew/hooks/native/crew-hook/`, with no change to its files. An installed crew carries about 20 KB more source and no binary.
+- **For work on this repository.** The crate, its workflow and its parity suite now land alone, like the rest of the review and gate harness. `scripts/_test/rust-hook-parity.py` builds in `target/crew-hook/` at the repo root unless `CARGO_TARGET_DIR` is set.
 
 ### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 

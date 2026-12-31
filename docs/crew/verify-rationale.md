@@ -54,7 +54,7 @@ CLDDEV-336 (2026-12-31): the same table now covers what an update did: every com
 
 ## installer-requirements
 
-CLDDEV-336 (2026-12-30): scripts/_test/installer-requirements.py cuts section 1b (Python and Rust are required) out of both shipped installers, its final stop included, and runs it with only stand-ins on PATH: what is present, missing, too old, or cannot be installed. It also holds the pair's versions, step titles and stop message equal, and the toolchain equal to rust/crew-hook/rust-toolchain.toml. 77s measured once on a Windows 11 host with Git Bash, pwsh 7 and PowerShell 5.1.
+CLDDEV-336 (2026-12-30): scripts/_test/installer-requirements.py cuts section 1b (Python and Rust are required) out of both shipped installers, its final stop included, and runs it with only stand-ins on PATH: what is present, missing, too old, or cannot be installed. It also holds the pair's versions, step titles and stop message equal, and the toolchain equal to plugin/crew/hooks/native/crew-hook/rust-toolchain.toml. 77s measured once on a Windows 11 host with Git Bash, pwsh 7 and PowerShell 5.1.
 
 ## scripts-checks
 
@@ -390,7 +390,7 @@ CLDDEV-403. `kimi_box.py` builds the temporary copy a Kimi role works in, and `c
 
 ## rust-hook
 
-CLDDEV-357. `rust/crew-hook` carries a second copy of `crew_hook.py`'s hook table and of its reading of the payload. `scripts/_test/rust-hook-parity.py` builds the crate, or takes `CREW_HOOK_BIN`, and compares the two, so an edit to either side runs it. The suite exits 77 on a machine with no `cargo`, which is SKIP and not a pass; `.github/workflows/rust-hook.yml` runs it on each GitHub-hosted target. `seconds` is 60: one Windows run of the suite took 18.5 s, and a cold build takes longer (not measured). No hook runs the binary yet; `docs/crew/rust-dispatcher.md` says what has to change before one does.
+CLDDEV-357. `plugin/crew/hooks/native/crew-hook` (`rust/crew-hook` before CLDDEV-404) carries a second copy of `crew_hook.py`'s hook table and of its reading of the payload. `scripts/_test/rust-hook-parity.py` builds the crate, or takes `CREW_HOOK_BIN`, and compares the two, so an edit to either side runs it. The suite exits 77 on a machine with no `cargo`, which is SKIP and not a pass; `.github/workflows/rust-hook.yml` runs it on each GitHub-hosted target. `seconds` is 60: one Windows run of the suite took 18.5 s, and a cold build takes longer (not measured). No hook runs the binary yet; `docs/crew/rust-dispatcher.md` says what has to change before one does.
 
 ## gate-venv
 

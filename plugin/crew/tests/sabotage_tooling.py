@@ -478,6 +478,49 @@ if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
             ' -q"]',
             _RULE_PATHS,
         ),
+        # CLDDEV-404: the Rust hook crate, its workflow and its parity suite are harness.
+        (
+            "tooling-pr: the crate's old place is not harness, so its move cannot land",
+            CHECKER,
+            '    "rust/crew-hook/**",\n',
+            "",
+            _CHECKER_SUITE,
+        ),
+        (
+            "tooling-pr: the crate is feature work",
+            CHECKER,
+            '    "plugin/crew/hooks/native/**",\n',
+            "",
+            _CHECKER_SUITE,
+        ),
+        (
+            "tooling-pr: any folder named like the crate's is harness",
+            CHECKER,
+            '    "plugin/crew/hooks/native/**",\n',
+            '    "plugin/crew/hooks/native*/**",\n',
+            _CHECKER_SUITE,
+        ),
+        (
+            "tooling-pr: the crate's workflow is feature work",
+            CHECKER,
+            '    ".github/workflows/rust-hook.yml",\n',
+            "",
+            _CHECKER_SUITE,
+        ),
+        (
+            "tooling-pr: the crate's parity suite is feature work",
+            CHECKER,
+            '    "scripts/_test/rust-hook-parity.py",\n',
+            "",
+            _CHECKER_SUITE,
+        ),
+        (
+            "the harness rule stops triggering on the crate",
+            VERIFY_JSON,
+            '                "plugin/crew/hooks/native/**", ".github/workflows/rust-hook.yml",\n',
+            '                ".github/workflows/rust-hook.yml",\n',
+            _RULE_PATHS,
+        ),
     )
 
 # The Stop gate's measured pricing and tree-pass cache.
