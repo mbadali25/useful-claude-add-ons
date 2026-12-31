@@ -209,102 +209,40 @@ stdin bytes as UTF-8 and catch a failing import of `obsidian_common`. Covered by
   (`:275`), so an invalid byte survives as a synthetic codepoint `check_ascii` still catches
   instead of raising and being swallowed by a bare `except`. The decode is explicit UTF-8, not
   `sys.stdin`'s own locale-dependent default - the comment at `:238-247` and `:249-264` notes
-  that this only matters when nothing more specific (`PYTHONIOENCODING`, or the wrapper's own
-  `PYTHONUTF8=1` backstop, below) already forced UTF-8. The MEASUREMENT is recorded elsewhere -
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:215-229` and
-  `plugin/obsidian-vault/hooks/scripts/_test/test_vault_guard_sh.sh:422-450` - where the guard's own
-  regression suite measured `PYTHONIOENCODING` as taking precedence OVER `PYTHONUTF8` when both are set - so the
-  wrapper backstop cannot rescue a decode an explicit `PYTHONIOENCODING` in the calling environment
-  has already corrupted. (DERIVED, and sabotage-tested: `_test/test_vault_guard_sh.sh`'s
-  non-ASCII round-trip section calls `vault_guard.py` directly under a forced
-  `PYTHONIOENCODING=cp1252`, then reverts the decode fix on a throwaway copy and confirms the case
-  goes red - see that file's own comments on why it sandboxes a copy rather than editing the
-  tracked file in place.)
-  The wrapper also exports `PYTHONUTF8=1` before invoking the interpreter -
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:230` - as a backstop for everything else
-  python does under the process's default encoding (stdout/stderr text, not the stdin decode
-  above, which never consults it). Its own comment states the narrower, measured scope rather than
-  the wider claim a first draft made. (DERIVED.)
-- **Every claim above is about `vault_guard.py`. Nothing runs it directly.** `hooks.json` invokes
-  the *wrapper* `plugin/obsidian-vault/hooks/scripts/vault-guard.sh` (`:9`) - and until 2026-09-22
-  this note documented the Python and never the script that decides whether the Python runs at
-  all. That gap is where the 0.3.13 defect
-  lived: a guard can be perfectly correct and still check nothing.
-  The resolver was `command -v python3 || command -v python || command -v py`
-  (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh` at the anchor), which answers "is there a
-  FILE named python on PATH", not "is there a working interpreter". A Windows WindowsApps App
-  Execution Alias is a real executable file, so `command -v python3` resolved it, the stand-down
-  branch was skipped, and `exec`-ing the stub **exited 49 with zero bytes on stderr** (the alias
-  prints its Store message to stdout and exits 9009; `9009 & 0xFF = 49`). PostToolUse treats any
-  status but 2 as non-blocking and surfaces only stderr, so the guard checked nothing, said
-  nothing, and was indistinguishable from a clean pass. CLAUDE.md's named recurring bug - an
-  unknown collapsing into the safe-looking value - in its purest form. (DERIVED, from the incident
-  comment the fix left behind at
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:19-38`.)
-  Fixed in 0.3.13, since reworked. `_vault_guard_resolve_python`
-  (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:72-198`) walks EVERY PATH match of
-  `python3`/`python`/`py` (`type -aP`, `:89` and `:197`), **runs** each candidate and requires it to
-  echo back a token this script chose (probe `:127-128`, prefix checked `:146`), rejects Python
-  below 3.8 (`:160`), an implementation other than cpython/pypy (`:165`) and an empty
-  `sys.executable` (`:170-173`), requires the resolved `sys.executable` to exist (`:189`), and uses
-  `sys.executable` rather than the PATH-found name (`:195`). **There is no WindowsApps path rule any
-  more** (the 0.3.13 version rejected the alias by pattern and re-checked `sys.executable` for it;
-  the crew 1.0 Windows burn-in showed that discarded three working aliases, so an alias is now
-  probed like any other candidate - comment `:89-95`, `:45`). Two distinct stand-down messages, not
-  one (`:204` and `:206`): "found nothing named python" and "found something named python that is
-  not an interpreter" send a reader to different places, and the second says in the message that
-  the write **was not checked**. (DERIVED, read in full 2026-10-26.)
-  Three further things about that fix that are easy to get backwards:
-  - **Its header comment about crew's copy is stale.** `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:41-46`
-    calls this a near-copy of crew's `_resolve_role_write_python` "(plugin/crew/hooks/scripts/role-write-guard.sh:32-57)"
-    - that function is now at `plugin/crew/hooks/scripts/role-write-guard.sh:43-239` (the cited
-    range was crew's pre-burn-in size). The vault-guard.sh comment at `:9` likewise says
-    `checkCanvas` defaults ON at "vault_guard.py:243"; the real line is `vault_guard.py:303`. Crew's
-    resolver now walks every match (`type -ap`, `:50` and `:238`), runs each candidate, requires an existing
-    executable `sys.executable` (`:232`) and normalises a native Windows path with `cygpath -u`
-    (`:213-214`), so it no longer merely accepts non-empty stdout. (DERIVED; stale comments in the
-    source are reported, not fixed - out of scope for a code-map note.)
-    **The two resolvers are not equivalent, though.** `vault-guard.sh` proves the candidate is
-    actually python by requiring the exact chosen token prefix
-    (`vault-guard-python:`, `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:127-128,146`) in the
-    probe's stdout; `role-write-guard.sh` has no such token (its probe prints a bare
-    `sys.executable`, `plugin/crew/hooks/scripts/role-write-guard.sh:122`) and would accept any program that, when
-    run with that `-c` program, happens to exit 0 and print a path to a real
-    executable file — a non-python interpreter that ignores or errors quietly on that flag and
-    prints something else executable would still pass. That remaining difference is DERIVED from
-    reading both files at `bdde58724` (2026-10-26). (DERIVED.)
-  - **It is copied, not imported** (`:41-58`): crew and obsidian-vault are separate marketplace
-    entries, `${CLAUDE_PLUGIN_ROOT}` points at one plugin, and a host with obsidian-vault and no
-    crew is the ordinary case, so there is no path this script could source. **The reason this note
-    previously gave for declining a shared copy no longer holds, and the source comment that gives
-    it is now stale.** As of PR #210, `bridge-status.sh` and `vault-capture.sh` no longer carry the naive `command -v python3 || ...` one-liner this comment describes
-    them as still carrying - each now has its own independently-copied proven-interpreter resolver
-    (`_bridge_status_resolve_python`, `_vault_capture_resolve_python`), so all three hooks this plugin registers get the WindowsApps-alias defence, not
-    just the one that can block. The comment at `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:47-58`
-    itself is unchanged text that still misstates why a
-    shared copy was declined; correcting the source is out of scope for this note - reported
-    separately as a decision for scribe. (DERIVED that the four other wrappers were upgraded; the
-    "why still not shared" question is now open rather than settled by the stale comment -
-    JUDGEMENT.)
-  - **`exec` was removed** (`:232-247`). `vault_guard.py` exits 0 or 2 and nothing else, so any
-    other status means it never reached a verdict; under `exec` that landed as a bare numeric exit,
-    which is the silent shape the whole script exists to avoid. It now runs the interpreter as a
-    child, and a status that is neither 0 nor 2 prints "this write was NOT checked" and stands down
-    at exit 0.
-  Pinned by `plugin/obsidian-vault/hooks/scripts/_test/test_vault_guard_sh.sh` (761 lines at
-  `bdde58724`), run from the main suite as one folded case at
-  `plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh:518`.
-  **The stub is MODELLED, not observed** - built on Linux from the alias's documented behaviour
-  (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:35-37` says so). The *shape* of the failure
-  is verified; the Windows fixture behind it is not, and nobody has reproduced this on a real
-  WindowsApps machine. (DERIVED, including the limitation - it is the script's own admission, not
-  an inference.)
+  that this only matters when nothing more specific already forced UTF-8. Pinned by
+  `encoding_rows` in `plugin/obsidian-vault/hooks/scripts/_test/test_vault_guard_entry.py`: it runs `vault_guard.py` directly under
+  `PYTHONIOENCODING=cp1252` with UTF-8 mode off, then reverts the decode on a throwaway copy and
+  requires the row to go red. (DERIVED.) The launcher also passes `-X utf8`, a backstop for the text
+  Python writes. (DERIVED.)
+- **Nothing runs `vault_guard.py` directly: every event goes through one launcher.** `hooks.json`
+  calls `plugin/obsidian-vault/hooks/scripts/vault-hook.sh <event>`, which runs `plugin/obsidian-vault/hooks/scripts/vault_hook.py`, which runs the guard, the
+  bridge status or the capture (CLDDEV-360; it replaced three wrappers with three copies of the
+  interpreter search). A guard can be correct and still check nothing if the launcher misreads its
+  outcome, so the two speak in exit codes no stand-in gives by accident: 90 finished, 91 violation,
+  92 not a supported Python. (DERIVED.)
+  - **Only 91, and only for `post-tool-use`, becomes exit 2.** Any other status is reported and never
+    blocks. A plain 0 is not success (a Windows Store alias can exit 0 having done nothing) and a
+    plain 2 is not a violation (Python exits 2 when it cannot open its script, which under
+    `MSYS_NO_PATHCONV=1` made every edit a violation and blocked compaction). (DERIVED.)
+  - **The script folder is taken in Windows form** (`pwd -W`, Git Bash's own option), so it does not
+    depend on MSYS rewriting arguments. (DERIVED.)
+  - **The first `python3` is tried unproven, except at session start.** Not 90 or 91 within 4 s, and
+    the full search runs once, 6 s at most, so the total stays inside the 15 s hook timeout. The first
+    try may have used up the input; the second then says "NOT checked", never clean. (DERIVED.)
+  - **An explicit `<&0` on the background command is load-bearing.** Without it bash hands a
+    background command `/dev/null`, and every payload reads as empty. (DERIVED, observed while
+    building it.)
+  - Crew has its own copy of the search (`plugin/crew/hooks/scripts/_common.sh`): the plugins are
+    installed separately, so neither can source the other. (DERIVED.)
+  Pinned by `plugin/obsidian-vault/hooks/scripts/_test/test_vault_hook_launcher.py`, which also undoes each rule in a copy and
+  requires red; `.github/workflows/vault-hooks.yml` runs it on Windows and macOS. **The Store stub is
+  MODELLED** from the alias's documented behaviour, not observed. (DERIVED.)
 - **There is no PowerShell flavour of these hooks** (removed, CLDDEV-192). A new hook registered
   here as `shell: "powershell"` would exit 127 on a macOS or Linux machine without PowerShell and
   double-fire on Windows, and no flavour-guard suite in this plugin would catch it. (JUDGEMENT.)
 - The regression suite is `plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh`, sabotage-tested
   per its own header (`:5-6`), with must-block and must-allow sections, five Python `py_suite` sub-suites
-  (`:479-483`), a sixth for the probe proof and two `sh_suite` sub-suites. A change to any rule above needs a must-block and a must-allow case here before it
+  and five more for the launcher, the two entry points and the probe. A change to any rule above needs a must-block and a must-allow case here before it
   ships - this repo's rule for a hook that can block. (DERIVED, re-read 2026-10-26.)
 - **Crew 1.0 retired two adjacent memory systems this note used to reference by name; both are
   gone from the marketplace.** `claude-memories-vault` and `claude-memories-canvas` no longer exist
@@ -334,34 +272,18 @@ stdin bytes as UTF-8 and catch a failing import of `obsidian_common`. Covered by
   both the new per-host file and the legacy shared one. (DERIVED; pinned in
   `plugin/obsidian-vault/hooks/scripts/_test/test_memory_ops.py`, sabotage-tested per its own header
   - not read in depth, see Unverified.)
-- **All three `.sh` wrappers share one resolver shape, not three
-  independently-drifting ones.** Each walks EVERY PATH match of `python3`/`python`/`py`
-  (`type -aP`, `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:89-97`) rather than the first
-  match per name - crew 1.0's Windows burn-in
-  found a path-rule-plus-first-match version discarded three WORKING WindowsApps aliases before
-  reaching the real `python.exe` behind them. Each candidate is run and must answer a probe of the
-  shape `vault-guard-python:<major>:<minor>:<impl>:<executable>`
-  (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:127-128`), checked for Python >= 3.8, `cpython` or
-  `pypy`, and a non-empty, existing `sys.executable` - a plain path with no version/impl check (the
-  previous anchor's shape) accepted a Python 2 or a fake printing a missing path. (DERIVED, and
-  pinned by the new `plugin/obsidian-vault/hooks/scripts/_test/test_python_probe_proof.py`, run
-  standalone with `python3 hooks/scripts/_test/test_python_probe_proof.py`; its own header names
-  three Codex-round-1 FAILs this closed.)
-  - **An overall deadline, not just a per-candidate timeout.** Each candidate probe is bounded at
-    3 seconds, but an 8-second OVERALL deadline (`_vault_guard_deadline=$((SECONDS + 8))`,
-    `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:86`) stops the PATH walk once spent, because several near-3s-but-under candidates
-    followed by one hung one could otherwise blow past the hook's own timeout even with every
-    single probe individually bounded. (DERIVED.)
-  - **The `.sh` probe uses `%`-formatting** (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:128`);
-    bash never routes a candidate through `cmd.exe`. `check_no_percent_reaches_cmd` in
-    `test_python_probe_proof.py` now reads only crew's `crew-hook.ps1`. (DERIVED.)
-  - **A timed-out probe is killed and reaped, whole tree, with its own bound.** The wrapper gives
-    the candidate its own process group (`set -m`) and a watchdog
-    subshell that tries `taskkill /F /T /PID` under MSYS (via `/proc/$pid/winpid`) before falling
-    back to `kill -9` on the group
-    (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:127-141`). **MODELLED, not observed on
-    Windows** - same caveat this note has carried for the WindowsApps stub since the previous
-    anchor. (DERIVED.)
+- **The interpreter search believes nothing it has not run** (`_vault_hook_resolve_python` in
+  `plugin/obsidian-vault/hooks/scripts/vault-hook.sh`). It walks EVERY PATH match of `python3`/`python`/`py` (`type -aP`), and each
+  must answer a token chosen here with Python >= 3.8, `cpython` or `pypy`, and an existing
+  `sys.executable`. There is no rule about where Python is installed: a rule against WindowsApps once
+  discarded three working aliases. (DERIVED, pinned by `plugin/obsidian-vault/hooks/scripts/_test/test_python_probe_proof.py`.)
+  - **An overall deadline, not just 3 s per candidate**: 8 s at session start, 6 s otherwise. The last
+    candidate gets only what is left. (DERIVED.)
+  - **A timed-out candidate is ended with its children**: `taskkill /F /T` through `/proc/$pid/winpid`
+    under MSYS, then `kill -9` on the process group. The watchdog waits in the builtin `read -t` and
+    stands down only on the word `done`, because bash 3.2 answers a timed-out read with 1. Nothing is
+    signalled after a normal finish: a `kill -9` there on every call could end the hook's own bash on
+    Windows (L-1512, L-1516). (DERIVED, pinned by the kill-spy rows of the launcher suite.)
 - **New this pass: vault roles (`primary`/`recall`/`ignore`) via `vault_setup.py adopt`, layered
   under three new CLI modules `vault_ops.py` now dispatches to.** `vault_setup.py`'s own docstring
   (`plugin/obsidian-vault/hooks/scripts/vault_setup.py:1-20`) states the contract: exactly one
@@ -379,18 +301,6 @@ stdin bytes as UTF-8 and catch a failing import of `obsidian_common`. Covered by
   (`plugin/obsidian-vault/hooks/scripts/vault_import.py:1-20`). Of these four modules only
   `vault_recall.py` has been read in full (T-0083, its `add_parsers` bullet above); the other three
   were not read past the module docstring and `add_parsers` signature - see Unverified. (DERIVED.)
-- **`bridge-status.sh` and `vault-capture.sh` now carry their own proven-interpreter
-  resolvers, closing the gap the previous version of this note flagged as open risk.** Each is an
-  independently-copied near-twin of `vault-guard.sh`'s `_vault_guard_resolve_python` - own name, own rejection-token
-  prefix (`bridge-status-python:`, `vault-capture-python:`), same walk-every-match and
-  probe-and-verify shape (and, like `vault-guard.sh`, no WindowsApps path rule). Both hooks still cannot block (SessionStart and SessionEnd/PreCompact
-  have no exit code that stops anything), so the fail-open behaviour is unchanged - what changed is
-  that a bad interpreter now says so on stderr instead of silently running a Store stub or a shim.
-  Pinned by the new `plugin/obsidian-vault/hooks/scripts/_test/test_bridge_capture_sh.sh`
-  (446 lines), whose own header states it is closing exactly the gap this note used to name: "the
-  two remaining naive wrappers ... still carry the naive one-liner". Run from the main suite at
-  `plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh:519-520`. (DERIVED.)
-
 - **The two retired `claude-memories-*` skills' conventions did not disappear - they moved into
   this plugin as portable "profiles".** New this pass:
   `plugin/obsidian-vault/skills/obsidian-memory-contract/profiles/memory-vault.md` (80 lines) states
@@ -1342,3 +1252,10 @@ Main moved four commits (`bb942e03d`, `9ea896157`, `237809449`, `c43ccae58`) whi
 `_verify/README.md`. `cite_check.py` against `c43ccae58` reports every full `path:line` cite in this note SAME (none moved).
 `237809449` (a mechanical competing refresh of five notes to `bdde587`, no ticket) was superseded for the notes this pass
 touched; its claims are not carried. Claims touched by the four files, if any, are listed in `verification-harness.md`'s body.
+
+## Partial refresh - CLDDEV-360 PR B, 2026-12-30
+
+The anchor is unchanged: only the claims about how a hook is started were rewritten (one launcher, `vault-hook.sh`, and
+one entry, `vault_hook.py`, in place of `vault-guard.sh`, `bridge-status.sh` and `vault-capture.sh`). Those are read from
+source and from the suites run on Windows and Linux. Nothing else in this note was re-checked. The sections above that
+name the removed wrappers are history.

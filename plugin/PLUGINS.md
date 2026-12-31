@@ -786,25 +786,27 @@ per vault, never one server juggling two.
 
 ### Hooks — the part that runs without being asked
 
-Three scripts across four events (`vault-capture` is registered twice, for
-`SessionEnd` and `PreCompact`), 4 hook entries. The hooks are `.sh` wrappers
-on every OS; the unregistered `.ps1` twins were removed (CLDDEV-192).
+Four events, 4 hook entries, all through one bash launcher:
+`vault-hook.sh <event>` finds a Python 3.8 or later and runs `vault_hook.py`, which runs
+the module below. Only the guard can block, and only for a violation it found; a hook that
+did not finish is reported and never blocks. With no usable Python, the session start says
+so once.
 
-| Script | Event | What it does |
+| Module | Event | What it does |
 |---|---|---|
-| `bridge-status.sh` | `SessionStart` | Probes **every configured vault's** Local REST API bridge (each on its own port) and states plainly whether each `mcp__obsidian-<name>__*` will work this session, with the specific fix for each failure mode (not running, wrong port enabled, rejected key). Never blocks - a `SessionStart` hook cannot, and "the bridge is down" is information, not a reason to refuse a turn. Claims the session once via a lock file so a second firing does not print the context twice. |
-| `vault-guard.sh` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII-only rule, and canvas well-formedness. **The frontmatter and ASCII rules ship OFF; the canvas shape check ships ON** in `~/.claude/obsidian/config.json` (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing) - a fresh install must not reject prose against a different vault's house rules. `/obsidian-vault:init` turns a toggle on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific violation and fix on stderr. A non-default vault (a generated code-graph vault, say) is never held to this contract. |
-| `vault-capture.sh` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the default vault's `inbox/pending-reflect.md` for the gardener to process later. Costs nothing, never raises - a capture miss must not break a session. |
+| `bridge_status.py` | `SessionStart` | Probes **every configured vault's** Local REST API bridge (each on its own port) and states plainly whether each `mcp__obsidian-<name>__*` will work this session, with the specific fix for each failure mode (not running, wrong port enabled, rejected key). Never blocks - a `SessionStart` hook cannot, and "the bridge is down" is information, not a reason to refuse a turn. Claims the session once via a lock file so a second firing does not print the context twice. |
+| `vault_guard.py` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII-only rule, and canvas well-formedness. **The frontmatter and ASCII rules ship OFF; the canvas shape check ships ON** in `~/.claude/obsidian/config.json` (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing) - a fresh install must not reject prose against a different vault's house rules. `/obsidian-vault:init` turns a toggle on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific violation and fix on stderr. A non-default vault (a generated code-graph vault, say) is never held to this contract. |
+| `vault_capture.py` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the default vault's `inbox/pending-reflect.md` for the gardener to process later. Costs nothing, never raises - a capture miss must not break a session. |
 
 **This is what "the moment the plugin is enabled" means in practice:**
-`bridge-status` fires on every session start once at least one vault resolves,
-and `vault-guard` fires on every edit to a file inside the default vault - but
+the bridge status fires on every session start once at least one vault resolves,
+and the guard fires on every edit to a file inside the default vault - but
 with the frontmatter and ASCII rules off by default, a fresh install changes
 nothing about the prose you can write until `/obsidian-vault:init` or you turn
 a toggle on deliberately. A `.canvas` file is the exception: `checkCanvas`
 defaults true, so a canvas that does not parse is rejected on a fresh install.
 
-**`vault-guard` is the one hook that can block**, and ships a committed,
+**The guard is the one hook that can block**, and ships a committed,
 sabotage-tested regression suite: `obsidian-vault/hooks/scripts/_test/run-tests.sh`
 (65 assertions, must-block and must-allow, including one proving the config
 toggles actually gate the checks, and three holding the three defaults above to
@@ -857,8 +859,9 @@ resource shared across every project's sessions, unlike crew's
 
 ### Testing
 
-`obsidian-vault/hooks/scripts/_test/run-tests.sh` covers `vault-guard.py` as
-described above. What it does not prove: whether the commands and agents
+`obsidian-vault/hooks/scripts/_test/run-tests.sh` covers `vault_guard.py` as
+described above, and the launcher (`test_vault_hook_launcher.py`, which CI also
+runs on Windows and macOS). What it does not prove: whether the commands and agents
 produce good gardening or good canvases, or whether multi-vault resolution
 behaves correctly against a second real vault (verified here only against the
 single real vault on the machine that built it) - those need a live session
