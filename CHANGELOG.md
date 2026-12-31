@@ -139,7 +139,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.299 - batch: CLDDEV-419
+### Fixed - crew 2.0.303 - batch: CLDDEV-419
 
 #### Fixed - crew: the scope guard compares files by identity (CLDDEV-419)
 
