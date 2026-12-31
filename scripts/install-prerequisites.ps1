@@ -366,8 +366,9 @@ function Find-SharedCore {
 
 function Invoke-SharedListing {
     # What claude printed, read by installer_state.py: a list of records, each an array
-    # of fields, or $null for the caller's own parsing.
-    param([string]$Listing, [string[]]$Text)
+    # of fields, or $null for the caller's own parsing. For 'plan' $Text is the
+    # request and $More the configuration folder and the flags.
+    param([string]$Listing, [string[]]$Text, [string[]]$More = @())
     $ErrorActionPreference = 'Continue'
     $exit = $global:LASTEXITCODE
     try {
@@ -380,7 +381,7 @@ function Invoke-SharedListing {
         try {
             [Console]::OutputEncoding = $OutputEncoding
             # On stdin, never as an argument: the MCP listing can hold keys.
-            $lines = @($Text | & $script:SharedPython -I $module ps1 $Listing 2>$null)
+            $lines = @($Text | & $script:SharedPython -I $module ps1 $Listing @More 2>$null)
             $status = $LASTEXITCODE
         } finally {
             [Console]::OutputEncoding = $console
@@ -390,6 +391,11 @@ function Invoke-SharedListing {
             'marketplaces' { '^marketplace\t[^\t]+\t[^\t]*\z' }
             'plugins' { '^plugin\t[^\t@][^\t]*\t[^\t]+\t[01](\t[^\t]+)*\z' }
             'mcp' { '^server\t[A-Za-z0-9_.-]+\z' }
+            'plan' {
+                '^verdict\t[^\t]+\t((install|alongside)\t[^\t]+|off|current|update' +
+                '|compare\t[^\t]+\t[^\t]+' +
+                '|blocked\t(powershell-installed|no-pwsh|not-windows|has-pwsh|pwsh-installed))\z'
+            }
         }
         # Read it all before using any of it.
         $records = New-Object System.Collections.ArrayList
@@ -508,6 +514,7 @@ function Get-ClaudePlugins {
     # name -> version, keyed on the bare plugin name (ids are 'name@marketplace').
     param([switch]$Refresh)
     if ($null -ne $script:PluginCache -and -not $Refresh) { return $script:PluginCache }
+    $script:PluginVerdicts = $null   # they were worked out from the old list
     $map = @{}
     if (Test-ClaudeAvailable) {
         try {
@@ -999,6 +1006,7 @@ function Add-PluginToCache {
     if ($cache.ContainsKey($name)) { $seen = @($cache[$name].Marketplaces) }
     if ($bits.Count -gt 1 -and ($seen -notcontains $bits[1])) { $seen += $bits[1] }
     $cache[$name] = [pscustomobject]@{ Id = $Spec; Version = $Version; Enabled = $true; Marketplaces = $seen }
+    $script:PluginVerdicts = $null
 }
 
 function Enable-ClaudePlugin {
@@ -1040,6 +1048,95 @@ function Enable-ClaudePlugin {
     Write-Warn2 "plugin '$name' may be installed but disabled - run '/plugin' and enable it by hand."
 }
 
+# --- What to do with a wanted plugin ------------------------------------------
+# One verdict per plugin, from installer_state.py or, without it, Get-OwnPluginVerdict:
+#   install, alongside   Arg is the version its marketplace declares
+#   off, current, update
+#   compare              Arg is the installed commit, Source its path in the marketplace
+#   blocked              Arg is the reason Get-LspPluginConflict spells out
+$script:PluginWanted = @()       # what Install-Group is installing, asked in one call
+$script:PluginVerdicts = $null   # the answers; $false after a refusal, until the list changes
+
+function Get-SharedPluginVerdict {
+    # The shared core's verdict, or $null for the installer's own.
+    param([string]$Spec)
+    $ErrorActionPreference = 'Continue'   # as in Install-ClaudePlugin: git may write to stderr
+    $PSNativeCommandUseErrorActionPreference = $false
+    $installed = Get-ClaudePlugins   # first: loading the list drops the answers
+    if ($script:PluginVerdicts -is [bool]) { return $null }
+    if ($script:PluginVerdicts -and $script:PluginVerdicts.ContainsKey($Spec)) {
+        return $script:PluginVerdicts[$Spec]
+    }
+    if (-not (Find-SharedCore 'installer_state.py')) { return $null }
+    $script:PluginVerdicts = $false
+    $specs = @(if ($script:PluginWanted -contains $Spec) { $script:PluginWanted } else { $Spec })
+    $request = @(foreach ($name in $installed.Keys) {
+        (@('held', $name) + @($installed[$name].Marketplaces | Where-Object { $_ })) -join "`t"
+    })
+    $seen = @()
+    foreach ($wanted in $specs) {
+        $request += "want`t$wanted"
+        $mkt = if ($wanted -match '@') { $wanted.Substring($wanted.IndexOf('@') + 1) } else { '' }
+        if (-not $mkt -or $seen -contains $mkt) { continue }
+        $seen += $mkt
+        $sha = Get-MarketplaceHeadSha $mkt
+        if ($sha) { $request += "head`t$mkt`t$sha" }
+    }
+    $flags = @((-not $NoUpdate), [bool](Get-Command pwsh -ErrorAction SilentlyContinue), (Test-IsWindowsHost))
+    $more = @("$(Get-ClaudeConfigRoot)".TrimEnd('\', '/')) + @($flags | ForEach-Object { "$([int][bool]$_)" })
+    $records = Invoke-SharedListing 'plan' ($request + 'end') $more
+    if ($null -eq $records) { return $null }
+    $answers = @{}
+    foreach ($r in $records) {
+        $answers[$r[1]] = [pscustomobject]@{ Code = $r[2]; Arg = $r[3]; Source = $r[4] }
+    }
+    if (-not $answers.ContainsKey($Spec)) { return $null }
+    $script:PluginVerdicts = $answers
+    return $answers[$Spec]
+}
+
+function Get-OwnPluginVerdict {
+    param([string]$Spec)
+    $name = $Spec.Split('@')[0]
+    $wantMkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
+    $verdict = [pscustomobject]@{ Code = 'update'; Arg = ''; Source = '' }
+    $existing = (Get-ClaudePlugins)[$name]
+    # A spec naming one marketplace used to be satisfied by a plugin installed from a
+    # different one - so adding 'github@claude-plugins-official' to a machine that
+    # already has this repo's own 'github' skill printed "plugin 'github' already
+    # installed" and installed nothing. An empty $wantMkt keeps the old bare-name
+    # behaviour, which is what every spec without an '@' relies on.
+    if ($existing -and $wantMkt -and (@($existing.Marketplaces) -notcontains $wantMkt)) {
+        $verdict.Code = 'alongside'
+    } elseif (-not $existing) {
+        $verdict.Code = 'install'
+    } elseif ($NoUpdate) {
+        $verdict.Code = 'off'
+    } elseif ($wantMkt) {
+        # Claude Code records the marketplace commit each installed copy came from, and
+        # Add-ClaudeMarketplace has just re-cloned that marketplace. Comparing the two
+        # SHAs answers "is there anything to update?" from two file reads instead of a
+        # CLI launch - the whole reason a re-run of the 25-skill item finishes in
+        # seconds rather than minutes. Anything unreadable leaves both empty, and the
+        # slow path runs exactly as it always did.
+        $headSha = Get-MarketplaceHeadSha $wantMkt
+        $oldSha = (Get-InstalledPluginShas)[$Spec]
+        if ($headSha -and $oldSha) {
+            if ($headSha -eq $oldSha) {
+                $verdict.Code = 'current'
+            } else {
+                $verdict.Code = 'compare'
+                $verdict.Arg = $oldSha
+                $verdict.Source = Get-MarketplacePluginSource $wantMkt $name
+            }
+        }
+    }
+    if ($verdict.Code -in 'install', 'alongside') {
+        $verdict.Arg = Get-MarketplacePluginVersion $wantMkt $name
+    }
+    return $verdict
+}
+
 function Install-ClaudePlugin {
     # $Spec is 'name@marketplace'. Detection is on the bare name, so a plugin already
     # installed from the SAME marketplace counts as present and is not duplicated -
@@ -1056,49 +1153,31 @@ function Install-ClaudePlugin {
     $name = $Spec.Split('@')[0]
     $wantMkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
     $existing = (Get-ClaudePlugins)[$name]
-    # A spec naming one marketplace used to be satisfied by a plugin installed from a
-    # different one - so adding 'github@claude-plugins-official' to a machine that
-    # already has this repo's own 'github' skill printed "plugin 'github' already
-    # installed" and installed nothing. An empty $wantMkt keeps the old bare-name
-    # behaviour, which is what every spec without an '@' relies on.
-    if ($existing -and $wantMkt -and (@($existing.Marketplaces) -notcontains $wantMkt)) {
+    $verdict = Get-SharedPluginVerdict $Spec
+    if (-not $verdict -or $verdict.Code -eq 'blocked') { $verdict = Get-OwnPluginVerdict $Spec }
+    if ($verdict.Code -eq 'alongside') {
         Write-Warn2 "plugin '$name' is installed from $((@($existing.Marketplaces) | Where-Object { $_ }) -join ', '), not from '$wantMkt' - two marketplaces publish different plugins under this one bare name. Installing '$Spec' alongside it."
         $existing = $null
     }
     if ($existing) {
-        if ($NoUpdate) {
+        if ($verdict.Code -eq 'off') {
             Write-Skip "plugin '$name' already installed ($($existing.Id), version $($existing.Version))"
             Enable-ClaudePlugin $Spec
             return
         }
         $before = $existing.Version
-        # Claude Code records the marketplace commit each installed copy came from, and
-        # Add-ClaudeMarketplace has just re-cloned that marketplace. Comparing the two
-        # SHAs answers "is there anything to update?" from two file reads instead of a
-        # CLI launch - the whole reason a re-run of the 25-skill item finishes in
-        # seconds rather than minutes. Anything unreadable leaves both empty, and the
-        # slow path below runs exactly as it always did.
-        $mkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
-        $headSha = ''; $oldSha = ''; $drift = 'unknown'
-        if ($mkt) {
-            $headSha = Get-MarketplaceHeadSha $mkt
-            $oldSha = (Get-InstalledPluginShas)[$Spec]
-        }
-        if ($headSha -and $oldSha) {
-            if ($headSha -eq $oldSha) {
-                Write-Skip "plugin '$name' already current (version $before)"
-                Enable-ClaudePlugin $Spec
-                return
-            }
+        $headSha = ''; $drift = 'unknown'
+        if ($verdict.Code -eq 'compare') {
             # The marketplace has moved, but that says nothing about *this* plugin: one
             # commit anywhere in the repo moves HEAD for every plugin it publishes. Ask
             # git whether this plugin's own files changed before paying for the CLI.
-            $drift = Test-PluginSourceChanged $mkt $oldSha $headSha (Get-MarketplacePluginSource $mkt $name)
-            if ($drift -eq 'same') {
-                Write-Skip "plugin '$name' already current (version $before)"
-                Enable-ClaudePlugin $Spec
-                return
-            }
+            $headSha = Get-MarketplaceHeadSha $wantMkt
+            $drift = Test-PluginSourceChanged $wantMkt $verdict.Arg $headSha $verdict.Source
+        }
+        if ($verdict.Code -eq 'current' -or $drift -eq 'same') {
+            Write-Skip "plugin '$name' already current (version $before)"
+            Enable-ClaudePlugin $Spec
+            return
         }
         # The fully qualified 'name@marketplace' is what 'claude plugin update' wants:
         # a bare name is rejected with 'Plugin "<name>" not found', which made every
@@ -1157,8 +1236,7 @@ function Install-ClaudePlugin {
     # Add the new plugin to the in-memory cache rather than reloading the whole list:
     # a fresh run installs 25+ plugins, and 'claude plugin list --json' after each one
     # was a second CLI spawn per plugin that nothing in this run reads differently.
-    $newMkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
-    Add-PluginToCache $Spec (Get-MarketplacePluginVersion $newMkt $name)
+    Add-PluginToCache $Spec $verdict.Arg
     $script:Summary.Installed++
     Write-Ok "installed plugin '$Spec'"
     # No Enable-ClaudePlugin here: 'claude plugin install' already enabled it. See the
@@ -1479,36 +1557,46 @@ function Get-LspPluginConflict {
     # serve the same extensions, so installing both is never right:
     #   pwsh-lsp        .ps1 .psm1 .psd1 PowerShell 7 (pwsh), any OS
     #   powershell-lsp  the same three   Windows PowerShell 5.1, Windows only
-    # $Name is a bare plugin name. Returns why it must not be installed on this
-    # machine, or $null when it may be. A plugin that is ALREADY installed is never
-    # blocked - the choice was made, and blocking it here would only stop its updates.
+    # $Name is a bare plugin name, $Reason the one the shared core gave, if it did.
+    # Returns why it must not be installed on this machine, or $null when it may be. A
+    # plugin that is ALREADY installed is never blocked - the choice was made, and
+    # blocking it here would only stop its updates.
     # Every install path asks this: Install-Group (the repo-plugins row, where
     # both are ticked by default) and the lsp-plugins row. That is what picks one
     # PowerShell plugin per machine: pwsh-lsp where pwsh resolves, powershell-lsp on
     # Windows where it does not.
-    param([string]$Name)
-    $installed = Get-ClaudePlugins
-    if ($installed[$Name]) { return $null }
-    $hasPwsh = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
-    switch ($Name) {
-        'pwsh-lsp' {
-            if ($installed['powershell-lsp']) {
-                return "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run."
+    param([string]$Name, [string]$Reason = '')
+    if (-not $Reason) {
+        $installed = Get-ClaudePlugins
+        if ($installed[$Name]) { return $null }
+        $hasPwsh = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
+        switch ($Name) {
+            'pwsh-lsp' {
+                if ($installed['powershell-lsp']) { $Reason = 'powershell-installed' }
+                elseif (-not $hasPwsh) { $Reason = 'no-pwsh' }
             }
-            if (-not $hasPwsh) {
-                return "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run."
+            'powershell-lsp' {
+                if (-not (Test-IsWindowsHost)) { $Reason = 'not-windows' }
+                elseif ($hasPwsh) { $Reason = 'has-pwsh' }
+                elseif ($installed['pwsh-lsp']) { $Reason = 'pwsh-installed' }
             }
         }
-        'powershell-lsp' {
-            if (-not (Test-IsWindowsHost)) {
-                return "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine."
-            }
-            if ($hasPwsh) {
-                return "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed."
-            }
-            if ($installed['pwsh-lsp']) {
-                return "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension."
-            }
+    }
+    switch ($Reason) {
+        'powershell-installed' {
+            return "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run."
+        }
+        'no-pwsh' {
+            return "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run."
+        }
+        'not-windows' {
+            return "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine."
+        }
+        'has-pwsh' {
+            return "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed."
+        }
+        'pwsh-installed' {
+            return "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension."
         }
     }
     return $null
@@ -1518,7 +1606,13 @@ function Install-ClaudePluginUnlessConflict {
     # $Spec is 'name@marketplace'. Not installing a plugin whose extensions another
     # plugin already serves is the correct outcome, not a failed step.
     param([string]$Spec)
-    $reason = Get-LspPluginConflict ($Spec.Split('@')[0])
+    $verdict = Get-SharedPluginVerdict $Spec
+    $reason = $null
+    if (-not $verdict) {
+        $reason = Get-LspPluginConflict ($Spec.Split('@')[0])
+    } elseif ($verdict.Code -eq 'blocked') {
+        $reason = Get-LspPluginConflict ($Spec.Split('@')[0]) $verdict.Arg
+    }
     if ($reason) {
         Write-Warn2 "not installing '$Spec': $reason"
         return
@@ -1552,12 +1646,16 @@ function Install-Group {
             Add-ClaudeMarketplace -Source $entrySource -Name $entryMarketplace
         }.GetNewClosure()
     }
+    $script:PluginWanted = @($entries | ForEach-Object { ($_.Spec -split '\|', 3)[0] })
+    $script:PluginVerdicts = $null
     foreach ($entry in $entries) {
         $entryPlugin = ($entry.Spec -split '\|', 3)[0]
         Invoke-Step "Plugin: $entryPlugin" {
             Install-ClaudePluginUnlessConflict $entryPlugin
         }.GetNewClosure()
     }
+    $script:PluginWanted = @()   # a later step may change what the verdicts rest on
+    $script:PluginVerdicts = $null
 }
 
 function Get-SelectedSkillCount { return (Get-GroupSelectedCount (Get-Group 'own-skills')) }

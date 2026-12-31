@@ -11,8 +11,12 @@ module. What they then hold must equal their own reading. A copy of the module t
 an entry to every listing proves the route is taken, and every way of not taking it must
 leave the installer's own reading.
 
+Decision: Install-Group and install_group install made-up groups against stand-ins for
+`claude` and `git`. For every case in decisions() the messages, the counts and the claude
+commands, in order, must be the same from the installer's own decision and the module's.
+
 Sabotage: each defect in DEFECTS goes into a copy of the module and must turn a case red,
-and each in ROUTE_DEFECTS must turn a routed one red.
+and each in ROUTE_DEFECTS and DECISION_DEFECTS must turn a routed one red.
 
 No real `claude` is started, nothing is installed and no real config is read. A shell that
 is missing is NOT RUN, which is not a pass.
@@ -83,8 +87,8 @@ MCP_NAMES = ("playwright", "Playwright", "aws.docs_1", "plugin", "claude.ai", "n
 
 # (what breaks, text in installer_state.py, its replacement)
 DEFECTS = [
-    ("the .sh ignores case", "return left == right if self.sh else",
-     "return left.lower() == right.lower() if self.sh else"),
+    ("the .sh ignores case", "return left == right if sh else",
+     "return left.lower() == right.lower() if sh else"),
     ("the .ps1 keeps case", "else left.lower() == right.lower()", "else left == right"),
     ("repo not matched", "or (repo and self._same(repo, ident))", ""),
     ("repo half not matched", 'or ("/" in ident and self._same(name, tail))', ""),
@@ -352,8 +356,9 @@ def ps1_answers(shell, here, routed=False, python="good", piped=False,
 
 
 def shells():
-    """label -> (style, a function of a scripts directory giving every listing's answers)."""
-    found, missing = {}, []
+    """label -> (style, a function of a scripts directory giving every listing's answers);
+    what is missing; and label -> a function giving what its installs print."""
+    found, missing, deciders = {}, [], {}
     if WINDOWS:
         bash = next((path for path in (r"C:\Program Files\Git\bin\bash.exe",
                                        r"C:\Program Files\Git\usr\bin\bash.exe")
@@ -363,9 +368,11 @@ def shells():
     if bash:
         found[".sh, python back end"] = (
             "sh", lambda here, **how: sh_answers(bash, "python", here, **how))
+        deciders[".sh, python back end"] = lambda *how: sh_decisions(bash, "python", *how)
         probe = subprocess.run([bash, "-c", "command -v jq"], capture_output=True, check=False)
         if probe.returncode == 0:
             found[".sh, jq"] = ("sh", lambda here, **how: sh_answers(bash, "jq", here, **how))
+            deciders[".sh, jq"] = lambda *how: sh_decisions(bash, "jq", *how)
         else:
             missing.append(".sh, jq")
     else:
@@ -377,13 +384,14 @@ def shells():
                          ("powershell 5.1", shutil.which("powershell") if WINDOWS else None)):
         if shell:
             found[label] = ("ps1", lambda here, shell=shell, **how: ps1_answers(shell, here, **how))
+            deciders[label] = lambda *how, shell=shell: ps1_decisions(shell, *how)
         elif label == "pwsh" or WINDOWS:
             missing.append(label)
-    return found, missing
+    return found, missing, deciders
 
 
 # A module that adds an entry to every listing, to show whose reading is in use.
-ROWS = "rows = records(style, listing, text)\n"
+ROWS = "rows = records(style, listing, text, args[2:])\n"
 MARK = "ROUTED"
 LIE = ROWS + f"""        rows.append({{"marketplaces": ("marketplace", "{MARK}", ""),
                      "plugins": ("plugin", "{MARK}", "1", "1", "x"),
@@ -465,9 +473,401 @@ def check_command_line(tmp, source, check):
         got = ask(text, *args)
         check(f"command line: refused: {args} {text!r}",
               got[:2] == (1, b"") and b"PRIVATE" not in got[2], got)
-    for args in ((), ("sh",), ("zsh", "mcp"), ("sh", "skills"), ("sh", "mcp", "x")):
+    for args in ((), ("sh",), ("zsh", "mcp"), ("sh", "skills"), ("sh", "mcp", "x"),
+                 ("sh", "plan"), ("sh", "plan", "c", "1", "1", "2")):
         got = ask(b"[]", *args)
         check(f"command line: usage: {args}", got[:2] == (2, b""), got)
+
+
+# --- the install decision -----------------------------------------------------
+OLD, NEW = "1111111aaaa", "2222222bbbb"
+A = plugin("a@m")
+DEFAULTS = {
+    "specs": ["a@m"], "held": [A], "old": OLD, "head": NEW,
+    "diff": 1,                    # what `git diff --quiet` exits with: 1 is "changed"
+    "known": 0,                   # what `git cat-file -e` exits with
+    "after": None,                # the listing once `claude plugin update` ran, if it moved
+    "enabled": None,              # the listing once `claude plugin enable` ran
+    "refreshed": False,           # the update records the new commit
+    "update": 0, "install": 0, "uninstall": 0, "force": False, "off": False,
+    "pwsh": True, "windows": True, "source": "./skills/a", "recorded": True, "files": {}}
+
+
+def decisions():
+    """name -> what differs from DEFAULTS."""
+    cases = {
+        "not installed": {"held": []},
+        "the install fails": {"held": [], "install": 1},
+        "not installed, no marketplace named": {"held": [], "specs": ["a"]},
+        "not in the catalogue": {"held": [], "specs": ["zz@m"]},
+        "updates off": {"off": True},
+        "updates off, disabled": {"off": True, "held": [plugin("a@m", "1.0.0", False)], "enabled": [A]},
+        "updates off, no version": {"off": True, "held": [plugin("a@m", None)]},
+        "from another marketplace": {"held": [plugin("a@x"), plugin("a@y")]},
+        "from another marketplace, updates off": {"held": [plugin("a@x")], "off": True},
+        "from both marketplaces": {"held": [plugin("a@x"), A], "old": NEW},
+        "the marketplace in capitals": {"held": [plugin("a@M")], "old": NEW},
+        "the name in capitals": {"held": [plugin("A@m")], "old": NEW},
+        "no marketplace named": {"specs": ["a"], "old": NEW},
+        "no marketplace recorded": {"held": [plugin("a")]},
+        "one commit": {"old": NEW},
+        "one commit in capitals": {"old": NEW.upper()},
+        "one commit, disabled": {"old": NEW, "held": [plugin("a@m", "1.0.0", False)], "enabled": [A]},
+        "enabling does not work": {"old": NEW, "held": [plugin("a@m", "1.0.0", False)]},
+        "the marketplace has no commit": {"head": ""},
+        "no commit recorded": {"old": ""},
+        "no commit recorded, version moved": {"old": "", "after": [plugin("a@m", "2.0.0")]},
+        "its files are the same": {"diff": 0},
+        "a commit git does not have": {"known": 1, "force": True},
+        "a source that is no path": {"source": {"url": "https://x.example"}, "force": True},
+        "no source": {"source": None, "force": True},
+        "the marketplace in its usual place": {"recorded": False, "old": NEW},
+        "the uninstall fails": {"force": True, "uninstall": 1},
+        "the reinstall fails": {"force": True, "install": 1},
+        "a non-English name": {"specs": ["caf\u00e9@m"], "held": [plugin("caf\u00e9@m")], "old": NEW},
+        "a group, all current": {"specs": ["a@m", "b@m", "c@m"], "old": NEW,
+                                 "held": [A, plugin("b@m"), plugin("c@m", "3.0.0")]},
+        "a group, one name twice": {"specs": ["a@x", "a@m", "b@m"], "held": []},
+        "a group, one updated": {"specs": ["a@m", "b@m"], "held": [A, plugin("b@m")],
+                                 "after": [plugin("a@m", "2.0.0"), plugin("b@m")]},
+    }
+    # What an update did is the installer's own reading: one case for each thing it can say.
+    cases.update({
+        "changed, nothing moved": {},
+        "changed, the version moved": {"after": [plugin("a@m", "2.0.0")]},
+        "changed, the commit moved": {"refreshed": True},
+        "changed, forced": {"force": True},
+        "changed, the update fails": {"update": 1},
+        "git cannot tell": {"diff": 128, "force": True},
+    })
+    pair = ["pwsh-lsp@m", "powershell-lsp@m"]
+    for bits in range(4):
+        pwsh, windows = bool(bits & 1), bool(bits & 2)
+        for held in ([], pair[:1], pair[1:]):
+            cases[f"PowerShell servers: pwsh {pwsh}, Windows {windows}, has {held}"] = {
+                "specs": pair, "held": [plugin(ident) for ident in held], "old": NEW,
+                "pwsh": pwsh, "windows": windows}
+    cases["PowerShell servers, the other order"] = {
+        "specs": pair[::-1], "held": [], "pwsh": False}
+    for file in ("installed", "known", "catalogue"):
+        for what, content in (("missing", None), ("cut off", "{"), ("a list", "[]")):
+            cases[f"{file} file: {what}"] = {"files": {file: content}, "force": True}
+    cases["installed file: another shape"] = {
+        "files": {"installed": '{"plugins": {"a@m": {"gitCommitSha": 5}}}'}}
+    cases["catalogue file: another shape"] = {"files": {"catalogue": '{"plugins": [{"name": 5}]}'}}
+    return {name: dict(DEFAULTS, **case) for name, case in cases.items()}
+
+
+# Every message of the pair must come up somewhere, or the table proves little.
+MESSAGES = ("already installed (", "already current (", "Installing 'a@m' alongside", "updated 1.0.0",
+            "refreshed (version", "reinstalled to pick up", "still declares version", "failed - keeping",
+            "could not uninstall", "was uninstalled but", "is enabled (", "may be installed but",
+            "powershell-lsp is already", "is not on PATH, and", "exists on Windows only",
+            "is on PATH, so pwsh-lsp", "pwsh-lsp is already", "installed plugin 'a@m'")
+
+# (what breaks, text in installer_state.py, its replacement, a case that shows it)
+DECISION_DEFECTS = [
+    ("another marketplace counts as installed", 'return ("alongside",', 'return ("off",) or (',
+     "from another marketplace"),
+    ("updates are never off", "if not self.updates:", "if False:", "updates off"),
+    ("an equal commit still updates", 'return ("current",)', 'return ("update",)', "one commit"),
+    ("a moved marketplace is current", "if self._same(head, commit):", "if True:",
+     "changed, nothing moved"),
+    ("no commit recorded is current", "if not (head and commit):\n            return (\"update\",)",
+     "if not (head and commit):\n            return (\"current\",)", "no commit recorded"),
+    ("the files are not compared", 'return ("compare", commit, source) if source else ("update",)',
+     'return ("update",)', "its files are the same"),
+    ("pwsh is not asked for", 'return "" if self.pwsh else "no-pwsh"', 'return ""',
+     "PowerShell servers: pwsh False, Windows False, has []"),
+    ("Windows is not asked for", "if not self.windows:", "if False:",
+     "PowerShell servers: pwsh False, Windows False, has []"),
+    ("PowerShell 7 does not win", "if self.pwsh:", "if False:",
+     "PowerShell servers, both"),
+    ("the installed pwsh-lsp is not seen", 'return "pwsh-installed" if self._held("pwsh-lsp") else ""',
+     'return ""', "PowerShell servers: pwsh False, Windows True, has ['pwsh-lsp@m']"),
+    ("the installed powershell-lsp is not seen", 'if self._held("powershell-lsp"):', "if False:",
+     "PowerShell servers: pwsh True, Windows True, has ['powershell-lsp@m']"),
+]
+
+SLICE = re.compile(r"^# --- Shared Python core.*?(?=^# --- Install catalog and menu)", re.M | re.S)
+
+SH_DECISION = r"""
+exec 3>&1
+have() { case "$1" in jq) [ "$BACKEND" = jq ] || return 1 ;; pwsh) [ "$PWSH" = 1 ]; return ;; esac
+  command -v "$1" >/dev/null 2>&1; }
+ok() { echo "OK $1" >&3; }
+warn() { echo "WARN $1" >&3; }
+skip() { echo "SKIP $1" >&3; COUNT_SKIPPED=$((COUNT_SKIPPED+1)); }
+is_windows_shell() { [ "$WINDOWS" = 1 ]; }
+add_marketplace() { :; }
+run_step() { shift; "$@"; echo "exit $?" >&3; }
+group_count() { echo "${#SPECS[@]}"; }
+group_state() { echo 1; }
+group_spec() { printf '%s|source|%s' "${SPECS[$2]}" "${SPECS[$2]#*@}"; }
+claude() {
+  [ "$*" = "plugin list --json" ] && { printf '%s' "$PLUGINS"; return 0; }
+  echo "claude $*" >&3
+  case "$*" in
+    "plugin update "*)
+      [ "$UPDATE" = 0 ] || return 1
+      [ -z "$AFTER" ] || PLUGINS="$AFTER"
+      [ -z "$REFRESHED" ] || cp "$REFRESHED" "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json" ;;
+    "plugin enable "*) [ -z "$ENABLED" ] || PLUGINS="$ENABLED" ;;
+    "plugin uninstall "*) return "$UNINSTALL" ;;
+    "plugin install "*) return "$INSTALL" ;;
+  esac
+  return 0
+}
+git() {
+  case "$*" in
+    *rev-parse*) [ -n "$HEAD" ] && echo "$HEAD" ;;
+    *cat-file*) return "$KNOWN" ;;
+    *diff*) shift 3; echo "git diff $*" >&3; return "$DIFF" ;;
+  esac
+}
+shared_core installer_state.py || true
+decide() {
+  load_plugins
+  install_group X
+  echo "counts $COUNT_INSTALLED $COUNT_UPDATED $COUNT_SKIPPED"
+}
+"""
+
+PS1_DECISION = r"""
+$ErrorActionPreference = 'Stop'
+$InstallScope = 'user'
+function Say { param($Line) $script:said.Add($Line) }
+function Write-Step { param($Message) }
+function Write-Ok { param($Message) Say "OK $Message" }
+function Write-Warn2 { param($Message) Say "WARN $Message" }
+function Write-Skip { param($Message) Say "SKIP $Message"; $script:Summary.Skipped++ }
+function Add-ClaudeMarketplace { param($Source, $Name) }
+function Test-IsWindowsHost { $script:case.windows }
+function pwsh { }
+function Get-Command {
+    if ($args[0] -eq 'pwsh' -and -not $script:case.pwsh) { return }
+    Microsoft.PowerShell.Core\Get-Command @args
+}
+function claude {
+    $line = $args -join ' '
+    $global:LASTEXITCODE = 0
+    if ($line -eq 'plugin list --json') { return $script:plugins }
+    Say "claude $line"
+    if ($line -like 'plugin update *') {
+        if ($script:case.update) { $global:LASTEXITCODE = 1; return }
+        if ($script:case.after) { $script:plugins = $script:case.after }
+        if ($script:case.refreshed) {
+            Copy-Item $script:case.refreshed (Join-Path $env:CLAUDE_CONFIG_DIR 'plugins/installed_plugins.json')
+        }
+    } elseif ($line -like 'plugin enable *') {
+        if ($script:case.enabled) { $script:plugins = $script:case.enabled }
+    } elseif ($line -like 'plugin uninstall *') { $global:LASTEXITCODE = $script:case.uninstall }
+    elseif ($line -like 'plugin install *') { $global:LASTEXITCODE = $script:case.install }
+}
+function git {
+    $line = $args -join ' '
+    $global:LASTEXITCODE = 0
+    if ($line -like '*rev-parse*') {
+        if ($script:case.head) { $script:case.head } else { $global:LASTEXITCODE = 128 }
+    } elseif ($line -like '*cat-file*') { $global:LASTEXITCODE = $script:case.known }
+    else { Say "git diff $(($line -split ' diff ')[1])"; $global:LASTEXITCODE = $script:case.diff }
+}
+$results = @{}
+foreach ($case in (ConvertFrom-Json ([IO.File]::ReadAllText($env:STATE_CASES))).cases) {
+    $script:case = $case
+    $script:said = [Collections.Generic.List[string]]::new()
+    $script:Summary = @{ Installed = 0; Updated = 0; Skipped = 0 }
+    $script:FailedSteps = @()
+    $NoUpdate = $case.off; $ForceRefresh = $case.force
+    $env:CLAUDE_CONFIG_DIR = $case.config
+    $script:plugins = $case.plugins
+    $script:PluginCache = $null; $script:InstalledShaCache = $null; $script:MarketplaceDirCache = $null
+    $script:MarketplaceShaCache = @{}; $script:MarketplaceCatalogCache = @{}
+    $script:PluginWanted = @(); $script:PluginVerdicts = $null
+    $entries = @($case.specs | ForEach-Object {
+        [pscustomobject]@{ Selected = $true; Spec = "$_|source|$($_.Split('@')[-1])" } })
+    Install-Group ([pscustomobject]@{ Catalog = { $entries } })
+    Say "failed $($script:FailedSteps -join ',')"
+    Say "counts $($Summary.Installed) $($Summary.Updated) $($Summary.Skipped)"
+    $results[$case.name] = $said.ToArray()
+}
+[IO.File]::WriteAllText($env:STATE_OUT, (ConvertTo-Json $results -Depth 4))
+"""
+
+
+def lay_out(base, case):
+    """The files Claude Code keeps, for one case; what the drivers need to know of it."""
+    config, clone_dir = (os.path.join(base, name).replace("\\", "/") for name in ("cfg", "market"))
+    if not case["recorded"]:
+        clone_dir = config + "/plugins/marketplaces/m"
+    os.makedirs(config + "/plugins", exist_ok=True)
+    os.makedirs(clone_dir + "/.git")
+    os.makedirs(clone_dir + "/.claude-plugin")
+
+    def installed(sha):
+        return json.dumps({"version": 2, "plugins": {
+            row["id"]: [{"scope": "user", "gitCommitSha": sha} if sha else {"scope": "user"}]
+            for row in case["held"]}})
+    names = [spec.split("@")[0] for spec in case["specs"] if not spec.startswith("zz")]
+    entries = [dict({"name": name, "version": "9.0.0"},
+                    **({} if case["source"] is None else {"source": case["source"]})) for name in names]
+    files = {
+        "installed": (config + "/plugins/installed_plugins.json", installed(case["old"])),
+        "known": (config + "/plugins/known_marketplaces.json", json.dumps(
+            {"m": {"installLocation": clone_dir}, "x": {}}) if case["recorded"] else None),
+        "catalogue": (clone_dir + "/.claude-plugin/marketplace.json", json.dumps({"plugins": entries}))}
+    for name, (path, content) in files.items():
+        content = case["files"].get(name, content)
+        if content is not None:
+            write(path, content)
+    later = base.replace("\\", "/") + "/later.json"
+    write(later, installed(case["head"]))
+
+    def listing(rows):
+        return json.dumps(rows, ensure_ascii=False) if rows is not None else ""
+    return {"config": config, "plugins": listing(case["held"]), "after": listing(case["after"]),
+            "enabled": listing(case["enabled"]), "refreshed": later if case["refreshed"] else ""}
+
+
+def sh_decisions(bash, backend, here, cases, routed):
+    text, code = shipped(SH, ("json_query", "claude_available", "claude_config_root",
+                              "lsp_plugin_conflict", "install_plugin_unless_conflict",
+                              "install_group"), r"{name}\(\)")
+    script = ["set -uo pipefail", 'SCRIPT_FILE="${BASH_SOURCE[0]}"', f"BACKEND={backend} PWSH=1",
+              "INSTALL_SCOPE=user COUNT_INSTALLED=0 COUNT_UPDATED=0 COUNT_SKIPPED=0",
+              code, SLICE.search(text).group(0),
+              SH_PYTHONS["good"].format(real=shlex.quote(sys.executable.replace("\\", "/"))), SH_DECISION]
+    for number, (name, case) in enumerate(cases.items()):
+        told = lay_out(os.path.join(here, f"case{number}"), case)
+        values = {"NO_UPDATE": int(case["off"]), "FORCE_REFRESH": int(case["force"]),
+                  "PWSH": int(case["pwsh"]), "WINDOWS": int(case["windows"]), "HEAD": case["head"],
+                  "KNOWN": case["known"], "DIFF": case["diff"], "UPDATE": case["update"],
+                  "INSTALL": case["install"], "UNINSTALL": case["uninstall"],
+                  "CLAUDE_CONFIG_DIR": told["config"], "PLUGINS": told["plugins"],
+                  "AFTER": told["after"], "ENABLED": told["enabled"], "REFRESHED": told["refreshed"]}
+        script += [f"echo {shlex.quote('== ' + name)}",
+                   "( " + " ".join(f"{key}={shlex.quote(str(value))}" for key, value in values.items()),
+                   f"  SPECS=({' '.join(map(shlex.quote, case['specs']))}); decide )"]
+    path = os.path.join(here, "install-prerequisites.sh")
+    write(path, "\n".join(script) + "\n")
+    done = subprocess.run([bash, path], stdin=subprocess.DEVNULL, cwd=here, capture_output=True,
+                          timeout=900, check=False, env=environment(routed))
+    if done.stderr:
+        raise RuntimeError(f"the .sh's decisions: {done.stderr.decode(errors='replace')}")
+    parts = re.split(r"^== (.*)\n", done.stdout.decode(errors="replace"), flags=re.M)[1:]
+    return {name: lines.split("\n")[:-1] for name, lines in zip(parts[::2], parts[1::2])}
+
+
+def ps1_decisions(shell, here, cases, routed):
+    text, code = shipped(PS1, ("Invoke-Step", "Get-GroupCatalog", "Get-LspPluginConflict",
+                               "Install-ClaudePluginUnlessConflict", "Install-Group"),
+                         "function {name}")
+    path, wanted, got = (os.path.join(here, file) for file in
+                         ("install-prerequisites.ps1", "in.json", "out.json"))
+    write(path, SLICE.search(text).group(0) + code + PS1_DECISION, "utf-8-sig")
+    write(wanted, json.dumps({"cases": [
+        dict(case, name=name, **lay_out(os.path.join(here, f"case{number}"), case))
+        for number, (name, case) in enumerate(cases.items())]}))
+    argv = [shell, "-NoProfile", "-NonInteractive"]
+    argv += ["-ExecutionPolicy", "Bypass"] if WINDOWS else []
+    paths = os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]
+    done = subprocess.run(argv + ["-File", path], stdin=subprocess.DEVNULL, cwd=here,
+                          capture_output=True, timeout=900, check=False,
+                          env=environment(routed, PATH=paths, STATE_CASES=wanted, STATE_OUT=got))
+    if done.returncode or done.stdout or done.stderr or not os.path.exists(got):
+        raise RuntimeError(f"the .ps1's decisions: exit {done.returncode}: "
+                           f"{(done.stdout + done.stderr).decode(errors='replace')}")
+    with open(got, encoding="utf-8-sig") as handle:
+        return json.load(handle)
+
+
+# The rest of a module that notes how it was started.
+NOTE = """
+    with open({path!r}, "a", encoding="utf-8") as note:
+        note.write(" ".join(args[1:2]) + "\\n")
+"""
+
+
+def check_decisions(source, label, decide, check):
+    """The same table from the installer's own decision and from the module's."""
+    cases = decisions()
+    cases["PowerShell servers, both"] = dict(DEFAULTS, specs=["powershell-lsp@m", "pwsh-lsp@m"], held=[])
+    verdicts = 'return [("verdict", spec, *rules.verdict(spec)) for spec in wanted]'
+    current, moved = "a group, all current", "a group, one updated"
+    few = {name: cases[name] for name in (current, moved, "from another marketplace")}
+    # what -> the module's replies made unusable
+    ways = {
+        "no last line": changed(source, '"end\\n"', '""'),
+        "a failure": changed(source, "return 0\n", "return 3\n"),
+        "no verdict for a plugin": changed(source, verdicts, "return []"),
+        "an unknown verdict": changed(source, verdicts, 'return [("verdict", s, "fine") for s in wanted]'),
+        "a comparison of nothing": changed(
+            source, verdicts, 'return [("verdict", s, "compare", "1") for s in wanted]'),
+        "an unknown reason": changed(
+            source, verdicts, 'return [("verdict", s, "blocked", "x") for s in wanted]'),
+    }
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
+        def start(name, module, table, routed=True):
+            return pool.submit(decide, clone(tmp, name, module), table, routed)
+        notes = os.path.join(tmp, "notes")
+        noting = changed(source, "    style, listing = args[:2]\n",
+                         "    style, listing = args[:2]\n" + NOTE.format(path=notes).lstrip("\n"))
+        jobs = {"own": start("own", source, cases, False), "routed": start("routed", source, cases),
+                "noted": start("noted", noting, {current: cases[current]})}
+        broken = [(what, case, start(f"defect{number}", changed(source, old, new), {case: cases[case]}))
+                  for number, (what, old, new, case) in enumerate(DECISION_DEFECTS)]
+        lost = [(what, start(f"way{number}", module, few))
+                for number, (what, module) in enumerate(ways.items())]
+        own, routed = jobs["own"].result(), jobs["routed"].result()
+        for name in cases:
+            check(f"{label}: decision: {name}", own[name] == routed[name],
+                  f"(own, routed) {own[name]} {routed[name]}")
+        said = "\n".join(line for lines in own.values() for line in lines)
+        for message in MESSAGES:
+            check(f"{label}: the table reaches: {message}", message in said, "never printed")
+        jobs["noted"].result()
+        with open(notes, encoding="utf-8") as handle:
+            starts = handle.read().split()
+        check(f"{label}: one start for a group's verdicts", starts == ["plugins", "plan"], starts)
+        for what, case, job in broken:
+            check(f"{label}: decision sabotage '{what}'", job.result()[case] != own[case], "not red")
+        for what, job in lost:
+            got = job.result()
+            check(f"{label}: decision not routed: {what}", got == {name: own[name] for name in few}, got)
+
+
+def check_decision_files(names, check):
+    """A file that cannot be read in full is refused. One that is not there is not."""
+    good = {"installed_plugins.json": '{"plugins": {"a@m": [{"gitCommitSha": "1"}]}}',
+            "known_marketplaces.json": '{"m": {"installLocation": "C:/m"}}',
+            "marketplace.json": '{"plugins": [{"name": "a", "source": "./s"}]}'}
+    request = "held\ta\tm\nhead\tm\t2\nwant\ta@m\nend\n"
+
+    def ask(style, text=request, **files):
+        texts = dict(good, **{key + ".json": value for key, value in files.items()})
+        try:
+            return names["plan"](style, text, "/c", (True, True, True),
+                                 lambda path: texts[re.split(r"[\\/]", path)[-1]])
+        except names["ListingError"]:
+            return "refused"
+
+    for style in ("sh", "ps1"):
+        check(f"files ({style}): good", ask(style) == [("verdict", "a@m", "compare", "1", "s")], ask(style))
+        for file in ("installed_plugins", "known_marketplaces", "marketplace"):
+            got = ask(style, **{file: None})
+            check(f"files ({style}): no {file}", got != "refused" and "current" not in got[0], got)
+            for bad in ("", "{", "[]", "3", '{"m": 1, "M": 1}', '{"plugins": 3, "m": 3}'):
+                check(f"files ({style}): refused: {file} {bad!r}", ask(style, **{file: bad}) == "refused",
+                      ask(style, **{file: bad}))
+        for file, bad in (("installed_plugins", '{"plugins": {"a@m": {"gitCommitSha": "2"}}}'),
+                          ("installed_plugins", '{"plugins": {"a@m": [{"gitCommitSha": 2}]}}'),
+                          ("known_marketplaces", '{"m": {"installLocation": 2}}'),
+                          ("marketplace", '{"plugins": [{"name": "a", "version": ""}]}'),
+                          ("marketplace", '{"plugins": [{"name": "a", "source": "a\\tb"}]}')):
+            check(f"files ({style}): refused: {file} {bad!r}", ask(style, **{file: bad}) == "refused",
+                  ask(style, **{file: bad}))
+        for text in ("", "want\ta@m\n", "want\t\nend\n", "head\tm\nend\n", "other\tx\nend\n"):
+            check(f"request ({style}): refused: {text!r}", ask(style, text) == "refused", ask(style, text))
 
 
 def check_defects(source, reference, routes, check):
@@ -514,7 +914,7 @@ def main():
     def check(name, good, detail=""):
         (passed if good else failed).append(name if good else f"{name}: {detail}")
 
-    found, missing = shells()
+    found, missing, deciders = shells()
     for label, (style, answers) in found.items():
         with tempfile.TemporaryDirectory() as tmp:
             own = answers(clone(tmp, "own", source))
@@ -525,10 +925,12 @@ def main():
                 check(f"{label}: {case}", mine == got, "(module, installer) "
                       f"{[pair for pair in zip(mine, got) if pair[0] != pair[1]] or (mine, got)}")
             check_routing(tmp, source, label, style, answers, own, check)
+        check_decisions(source, label, deciders[label], check)
     check_defects(source, reference, routes, check)
     with tempfile.TemporaryDirectory() as tmp:
         check_command_line(tmp, source, check)
     check_refusals(load(source), check)
+    check_decision_files(load(source), check)
 
     for line in failed:
         print("FAIL " + line)

@@ -621,19 +621,24 @@ shared_core() {
 }
 
 shared_listing() {
-  # shared_listing <marketplaces|plugins|mcp> <the text claude printed>: sets
-  # SHARED_RECORDS to one line per entry, as the caller's own parsing would.
-  local out line shape tab=$'\t' nl=$'\n' found=""
+  # shared_listing <marketplaces|plugins|mcp> <the text claude printed>, or
+  # shared_listing plan <request> <config> <updates> <pwsh> <windows>: sets SHARED_RECORDS to one
+  # line per entry, as the caller's own parsing would.
+  local what="$1" text="$2" out line shape tab=$'\t' nl=$'\n' found=""
+  shift 2
   SHARED_RECORDS=""
   shared_core installer_state.py || return 1
-  case "$1" in
+  case "$what" in
     marketplaces) shape="^marketplace${tab}[^${tab}]+${tab}[^${tab}]*\$" ;;
     plugins) shape="^plugin${tab}[^${tab}]+${tab}[^${tab}]+${tab}[01]${tab}[^${tab}]*\$" ;;
     mcp) shape="^server${tab}[A-Za-z0-9_.-]+\$" ;;
+    plan) shape="^verdict${tab}[^${tab}]+${tab}((install|alongside)${tab}[^${tab}]+|off|current|update"
+          shape="$shape|compare${tab}[^${tab}]+${tab}[^${tab}]+"
+          shape="$shape|blocked${tab}(powershell-installed|no-pwsh|not-windows|has-pwsh|pwsh-installed))\$" ;;
     *) return 1 ;;
   esac
   # On stdin, never as an argument: the MCP listing can hold keys.
-  out="$(printf '%s' "$2" | "$SHARED_PYTHON" -I "$SHARED_HERE/installer_state.py" sh "$1" \
+  out="$(printf '%s' "$text" | "$SHARED_PYTHON" -I "$SHARED_HERE/installer_state.py" sh "$what" "$@" \
     2>/dev/null)" || return 1
   [ "${out##*"$nl"}" = "end" ] || return 1
   out="${out%end}"; out="${out%"$nl"}"
@@ -681,6 +686,7 @@ marketplace_installed() {
 PLUGINS_CACHE=""
 load_plugins() {
   PLUGINS_CACHE=""
+  PLUGIN_VERDICTS=""   # they were worked out from the old list
   claude_available || return 0
   local raw
   raw="$(claude plugin list --json 2>/dev/null)" || return 0
@@ -974,6 +980,7 @@ plugin_cache_add() {
   # can still read as disabled in 'claude plugin list --json' (see ensure_plugin_enabled).
   local name="$1" ver="${2:-unknown}" mkt="${3:-}"
   PLUGINS_CACHE="${PLUGINS_CACHE}${PLUGINS_CACHE:+$'\n'}${name}"$'\t'"${ver}"$'\t1\t'"${mkt}"
+  PLUGIN_VERDICTS=""
 }
 
 ensure_plugin_enabled() {
@@ -1009,6 +1016,101 @@ ensure_plugin_enabled() {
   done
   warn "plugin '$name' may be installed but disabled - run '/plugin' and enable it by hand."
   return 0
+}
+
+# --- Detection: what to do with a wanted plugin ---
+# One of these per plugin, from installer_state.py or, without it, from own_verdict:
+#   install, alongside   VERDICT_ARG is the version its marketplace declares
+#   off, current, update
+#   compare              VERDICT_ARG is the installed commit, VERDICT_SOURCE its path
+#   blocked              VERDICT_ARG is the reason lsp_plugin_conflict spells out
+VERDICT=""
+VERDICT_ARG=""
+VERDICT_SOURCE=""
+PLUGIN_WANTED=""       # what install_group is installing, one a line, asked in one call
+PLUGIN_VERDICTS=""     # the answers; "-" after a refusal, until the plugin list changes
+
+stored_verdict() {
+  local spec code arg source
+  while IFS=$'\t' read -r spec code arg source; do
+    [ "$spec" = "$1" ] || continue
+    VERDICT="$code"; VERDICT_ARG="$arg"; VERDICT_SOURCE="$source"
+    return 0
+  done <<< "$PLUGIN_VERDICTS"
+  return 1
+}
+
+shared_verdict() {
+  # Not for $( ): a subshell would lose the stored answers.
+  local specs="$1" spec name ver enabled mkt sha request="" seen=" " tab=$'\t' nl=$'\n'
+  local updates=1 pwsh=0 windows=0
+  [ "$PLUGIN_VERDICTS" != "-" ] || return 1
+  stored_verdict "$1" && return 0
+  shared_core installer_state.py || return 1
+  PLUGIN_VERDICTS="-"
+  case "$nl$PLUGIN_WANTED$nl" in *"$nl$1$nl"*) specs="$PLUGIN_WANTED" ;; esac
+  while IFS=$'\t' read -r name ver enabled mkt; do
+    [ -z "$name" ] || request="${request}held$tab$name$tab$mkt$nl"
+  done <<< "$PLUGINS_CACHE"
+  [ "$MARKETPLACE_DIR_LOADED" -eq 1 ] || load_marketplace_dirs
+  while IFS= read -r spec; do
+    request="${request}want$tab$spec$nl"
+    case "$spec" in *@*) mkt="${spec#*@}" ;; *) continue ;; esac
+    case "$seen" in *" $mkt "*) continue ;; esac
+    seen="$seen$mkt "
+    marketplace_head_sha "$mkt" >/dev/null || continue   # bare: it fills the cache
+    sha="$(marketplace_head_sha "$mkt")"
+    request="${request}head$tab$mkt$tab$sha$nl"
+  done <<< "$specs"
+  [ "$NO_UPDATE" -eq 1 ] && updates=0
+  have pwsh && pwsh=1
+  is_windows_shell && windows=1
+  shared_listing plan "${request}end$nl" "$(claude_config_root)" "$updates" "$pwsh" "$windows" || return 1
+  PLUGIN_VERDICTS="$SHARED_RECORDS"
+  stored_verdict "$1" || { PLUGIN_VERDICTS="-"; return 1; }
+}
+
+own_verdict() {
+  local spec="$1" name mkt head_sha old_sha
+  name="${spec%%@*}"
+  case "$spec" in *@*) mkt="${spec#*@}" ;; *) mkt="" ;; esac
+  # Warmed here, before either branch: every reader below runs inside "$(...)", and an
+  # assignment in a subshell is discarded. Both paths need the marketplace catalog.
+  ensure_marketplace_caches "$mkt"
+  VERDICT="update"; VERDICT_ARG=""; VERDICT_SOURCE=""
+  # '&& plugin_installed_from' is the whole of the same-bare-name fix. Without it a
+  # spec naming one marketplace was satisfied by a plugin installed from a different
+  # one - so adding 'github@claude-plugins-official' to a machine that already has
+  # this repo's own 'github' skill printed "plugin 'github' already installed" and
+  # installed nothing. Nothing downstream could catch that: the SKIP line is the
+  # success path.
+  if [ -n "$mkt" ] && plugin_version "$name" >/dev/null && ! plugin_installed_from "$name" "$mkt"; then
+    VERDICT="alongside"
+  elif ! plugin_version "$name" >/dev/null; then
+    VERDICT="install"
+  elif [ "$NO_UPDATE" -eq 1 ]; then
+    VERDICT="off"
+  elif [ -n "$mkt" ]; then
+    # Claude Code records the marketplace commit each installed copy came from, and
+    # add_marketplace has just re-cloned that marketplace. Comparing the two SHAs
+    # answers "is there anything to update?" from two file reads instead of a CLI
+    # launch - the whole reason a re-run of the 25-skill item finishes in seconds
+    # rather than minutes. Anything unreadable leaves both empty, and the slow path
+    # runs exactly as it always did.
+    head_sha="$(marketplace_head_sha "$mkt")" || head_sha=""
+    old_sha="$(installed_plugin_sha "$spec")" || old_sha=""
+    if [ -n "$head_sha" ] && [ -n "$old_sha" ]; then
+      if [ "$head_sha" = "$old_sha" ]; then
+        VERDICT="current"
+      else
+        VERDICT="compare"; VERDICT_ARG="$old_sha"
+        VERDICT_SOURCE="$(marketplace_plugin_source "$mkt" "$name" || printf '')"
+      fi
+    fi
+  fi
+  case "$VERDICT" in
+    install|alongside) VERDICT_ARG="$(marketplace_plugin_version "$mkt" "$name" || printf 'unknown')" ;;
+  esac
 }
 
 # --- Detection: MCP servers ---------------------------------------------------
@@ -1214,55 +1316,32 @@ add_marketplace() {
 install_plugin() {
   # $1 is 'name@marketplace'. Detection is on the bare name, so a plugin already
   # installed from a *different* marketplace counts as present and is not duplicated.
-  local spec="$1" name mkt before after target head_sha old_sha drift
+  local spec="$1" name mkt before after target version head_sha="" drift=2
   name="${spec%%@*}"
   case "$spec" in *@*) mkt="${spec#*@}" ;; *) mkt="" ;; esac
-  # Warmed here, before either branch: every reader below runs inside "$(...)", and an
-  # assignment in a subshell is discarded. Both paths need the marketplace catalog.
-  ensure_marketplace_caches "$mkt"
-  # '&& plugin_installed_from' is the whole of the same-bare-name fix. Without it a
-  # spec naming one marketplace was satisfied by a plugin installed from a different
-  # one - so adding 'github@claude-plugins-official' to a machine that already has
-  # this repo's own 'github' skill printed "plugin 'github' already installed" and
-  # installed nothing. Nothing downstream could catch that: the SKIP line is the
-  # success path.
-  if [ -n "$mkt" ] && plugin_version "$name" >/dev/null && ! plugin_installed_from "$name" "$mkt"; then
+  if ! shared_verdict "$spec" || [ "$VERDICT" = "blocked" ]; then own_verdict "$spec"; fi
+  version="$VERDICT_ARG"
+  before="$(plugin_version "$name")" || before=""
+  if [ "$VERDICT" = "compare" ]; then
+    # The marketplace has moved, but that says nothing about *this* plugin: one
+    # commit anywhere in the repo moves HEAD for every plugin it publishes. Ask git
+    # whether this plugin's own files changed before paying for the CLI.
+    head_sha="$(marketplace_head_sha "$mkt")" || head_sha=""
+    plugin_source_changed "$mkt" "$VERDICT_ARG" "$head_sha" "$VERDICT_SOURCE"
+    drift=$?
+    if [ "$drift" -eq 1 ]; then VERDICT="current"; else VERDICT="update"; fi
+  fi
+  if [ "$VERDICT" = "alongside" ]; then
     warn "plugin '$name' is installed from $(plugin_marketplaces "$name"), not from '$mkt' - two marketplaces publish different plugins under this one bare name. Installing '$spec' alongside it."
-  elif before="$(plugin_version "$name")"; then
-    if [ "$NO_UPDATE" -eq 1 ]; then
-      skip "plugin '$name' already installed (version $before)"
-      ensure_plugin_enabled "$spec"
-      return 0
-    fi
-    # Claude Code records the marketplace commit each installed copy came from, and
-    # add_marketplace has just re-cloned that marketplace. Comparing the two SHAs
-    # answers "is there anything to update?" from two file reads instead of a CLI
-    # launch - the whole reason a re-run of the 25-skill item finishes in seconds
-    # rather than minutes. Anything unreadable leaves both empty, and the slow path
-    # below runs exactly as it always did.
-    head_sha=""; old_sha=""; drift=2
-    if [ -n "$mkt" ]; then
-      head_sha="$(marketplace_head_sha "$mkt")" || head_sha=""
-      old_sha="$(installed_plugin_sha "$spec")" || old_sha=""
-    fi
-    if [ -n "$head_sha" ] && [ -n "$old_sha" ]; then
-      if [ "$head_sha" = "$old_sha" ]; then
-        skip "plugin '$name' already current (version $before)"
-        ensure_plugin_enabled "$spec"
-        return 0
-      fi
-      # The marketplace has moved, but that says nothing about *this* plugin: one
-      # commit anywhere in the repo moves HEAD for every plugin it publishes. Ask git
-      # whether this plugin's own files changed before paying for the CLI.
-      plugin_source_changed "$mkt" "$old_sha" "$head_sha" \
-        "$(marketplace_plugin_source "$mkt" "$name" || printf '')"
-      drift=$?
-      if [ "$drift" -eq 1 ]; then
-        skip "plugin '$name' already current (version $before)"
-        ensure_plugin_enabled "$spec"
-        return 0
-      fi
-    fi
+  elif [ "$VERDICT" = "off" ]; then
+    skip "plugin '$name' already installed (version $before)"
+    ensure_plugin_enabled "$spec"
+    return 0
+  elif [ "$VERDICT" = "current" ]; then
+    skip "plugin '$name' already current (version $before)"
+    ensure_plugin_enabled "$spec"
+    return 0
+  elif [ "$VERDICT" = "update" ]; then
     # The fully qualified 'name@marketplace' is what 'claude plugin update' wants: a
     # bare name is rejected with 'Plugin "<name>" not found', which made every update
     # in a re-run fail and print a warning that read like a real problem.
@@ -1312,7 +1391,7 @@ install_plugin() {
   # Add the new plugin to the in-memory cache rather than reloading the whole list:
   # a fresh run installs 25+ plugins, and 'claude plugin list --json' after each one
   # was a second CLI spawn per plugin that nothing in this run reads differently.
-  plugin_cache_add "$name" "$(marketplace_plugin_version "$mkt" "$name" || printf 'unknown')" "$mkt"
+  plugin_cache_add "$name" "$version" "$mkt"
   COUNT_INSTALLED=$((COUNT_INSTALLED+1))
   ok "installed plugin '$spec'"
   # No ensure_plugin_enabled here: 'claude plugin install' already enabled it. See the
@@ -1863,48 +1942,52 @@ lsp_plugin_conflict() {
   # serve the same extensions, so installing both is never right:
   #   pwsh-lsp        .ps1 .psm1 .psd1 PowerShell 7 (pwsh), any OS
   #   powershell-lsp  the same three   Windows PowerShell 5.1, Windows only
-  # $1 is a bare plugin name. Prints why it must not be installed on this machine
-  # and returns 0; returns 1 (and prints nothing) when it may be. A plugin that is
-  # ALREADY installed is never blocked - the choice was made, and blocking it here
-  # would only stop its updates.
+  # $1 is a bare plugin name, $2 the reason where shared_verdict has given one. Prints
+  # why it must not be installed on this machine and returns 0; returns 1 (and prints
+  # nothing) when it may be. A plugin that is ALREADY installed is never blocked - the
+  # choice was made, and blocking it here would only stop its updates.
   # Every install path asks this: install_group (the repo-plugins row, where
   # both are ticked by default) and the lsp-plugins row. That is what picks one
   # PowerShell plugin per machine: pwsh-lsp where pwsh resolves, powershell-lsp on
   # Windows where it does not.
-  local name="$1"
-  plugin_version "$name" >/dev/null 2>&1 && return 1
-  case "$name" in
-    pwsh-lsp)
-      if plugin_version "powershell-lsp" >/dev/null 2>&1; then
-        printf '%s' "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run."
-        return 0
-      fi
-      if ! have pwsh; then
-        printf '%s' "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run."
-        return 0
-      fi ;;
-    powershell-lsp)
-      if ! is_windows_shell; then
-        printf '%s' "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine."
-        return 0
-      fi
-      if have pwsh; then
-        printf '%s' "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed."
-        return 0
-      fi
-      if plugin_version "pwsh-lsp" >/dev/null 2>&1; then
-        printf '%s' "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension."
-        return 0
-      fi ;;
+  local name="$1" reason="${2:-}"
+  if [ -z "$reason" ]; then
+    plugin_version "$name" >/dev/null 2>&1 && return 1
+    case "$name" in
+      pwsh-lsp)
+        if plugin_version "powershell-lsp" >/dev/null 2>&1; then reason="powershell-installed"
+        elif ! have pwsh; then reason="no-pwsh"; fi ;;
+      powershell-lsp)
+        if ! is_windows_shell; then reason="not-windows"
+        elif have pwsh; then reason="has-pwsh"
+        elif plugin_version "pwsh-lsp" >/dev/null 2>&1; then reason="pwsh-installed"; fi ;;
+    esac
+  fi
+  case "$reason" in
+    powershell-installed)
+      printf '%s' "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run." ;;
+    no-pwsh)
+      printf '%s' "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run." ;;
+    not-windows)
+      printf '%s' "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine." ;;
+    has-pwsh)
+      printf '%s' "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed." ;;
+    pwsh-installed)
+      printf '%s' "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension." ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
 install_plugin_unless_conflict() {
   # $1 is 'name@marketplace'. Not installing a plugin whose extensions another
   # plugin already serves is the correct outcome, not a failed step.
-  local spec="$1" reason
-  if reason="$(lsp_plugin_conflict "${spec%%@*}")"; then
+  local spec="$1" reason=""
+  if ! shared_verdict "$spec"; then
+    reason="$(lsp_plugin_conflict "${spec%%@*}")"
+  elif [ "$VERDICT" = "blocked" ]; then
+    reason="$(lsp_plugin_conflict "${spec%%@*}" "$VERDICT_ARG")"
+  fi
+  if [ -n "$reason" ]; then
     warn "not installing '$spec': $reason"
     return 0
   fi
@@ -1921,12 +2004,14 @@ install_group() {
   # community row alone - and a marketplace refresh re-clones the repo.
   #
   # $2, if given, is a marketplace the caller has already registered.
-  local prefix="$1" seen=" ${2:-} " i n spec plugin source mkt
+  local prefix="$1" seen=" ${2:-} " i n spec plugin source mkt rc
+  PLUGIN_WANTED=""; PLUGIN_VERDICTS=""
   n="$(group_count "$prefix")"
   for (( i=0; i<n; i++ )); do
     [ "$(group_state "$prefix" "$i")" -eq 1 ] || continue
     spec="$(group_spec "$prefix" "$i")"
     [ -n "$spec" ] || continue
+    PLUGIN_WANTED="$PLUGIN_WANTED${PLUGIN_WANTED:+$'\n'}${spec%%|*}"
     spec="${spec#*|}"
     source="${spec%%|*}"; mkt="${spec#*|}"
     case "$seen" in
@@ -1942,6 +2027,9 @@ install_group() {
     plugin="${spec%%|*}"
     run_step "Plugin: $plugin" install_plugin_unless_conflict "$plugin"
   done
+  rc=$?
+  PLUGIN_WANTED=""; PLUGIN_VERDICTS=""   # a later step may change what these rest on
+  return "$rc"
 }
 
 

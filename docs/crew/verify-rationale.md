@@ -48,6 +48,8 @@ CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same cho
 
 CLDDEV-336 (2026-12-29): scripts/_test/installer-state.py runs the detection functions cut out of both shipped installers and scripts/installer_state.py over the same made-up `claude plugin ... --json` and `claude mcp list` output. In a clone both installers take their listings from that module, so the suite also runs them that way: the result must equal their own reading, and every way out of the route (no Python, one downloaded file, bad output and so on) must leave that reading.
 
+CLDDEV-336 (2026-12-30): the suite also installs made-up plugin groups against stand-ins for `claude` and `git`, once by each installer's own decision and once by the module's, and compares the messages, the counts and the `claude` commands in order. 253s measured once on a Windows 11 host with Git Bash, pwsh 7 and PowerShell 5.1, over the 60s Stop budget; 78s in WSL.
+
 ## installer-requirements
 
 CLDDEV-336 (2026-12-30): scripts/_test/installer-requirements.py cuts section 1b (Python and Rust are required) out of both shipped installers, its final stop included, and runs it with only stand-ins on PATH: what is present, missing, too old, or cannot be installed. It also holds the pair's versions, step titles and stop message equal, and the toolchain equal to rust/crew-hook/rust-toolchain.toml. 77s measured once on a Windows 11 host with Git Bash, pwsh 7 and PowerShell 5.1.

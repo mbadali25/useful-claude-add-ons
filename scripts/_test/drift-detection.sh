@@ -82,6 +82,7 @@ eval "$(sed -n '/^json_query()/,/^}/p' "$SCRIPT")"
 SCRIPT_FILE="$SCRIPT"
 eval "$(awk '/^# --- Shared Python core/,/^# --- Detection: marketplaces/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^PLUGINS_CACHE=""$/,/^# --- Detection: MCP servers/' "$SCRIPT" | sed '$d')"
+eval "$(awk '/^is_windows_shell\(\) \{/,/^}/' "$SCRIPT")"   # shared_verdict passes it on
 eval "$(awk '/^install_plugin\(\) \{/,/^}/' "$SCRIPT")"
 
 reset_caches() {
