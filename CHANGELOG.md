@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.281 (CLDDEV-338)
 - crew 2.0.277: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
 - crew 2.0.276: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
 - crew 2.0.275: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
@@ -120,7 +121,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.280: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
+### Changed - crew 2.0.281: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 
 - **Summary.** On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
 - **The shell scripts stay as the fallback.** A direct run that gives no decision is judged by the hook's `.sh` file, as before. `CREW_HOOK_DIRECT=0` puts every hook back on its `.sh` file, on every system.
