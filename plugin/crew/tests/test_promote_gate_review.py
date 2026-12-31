@@ -53,7 +53,7 @@ _GIT = shutil.which("git")
 
 _NEEDS_PWSH = pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7 on this machine")
 FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
+    pytest.param("sh"),
     pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
@@ -182,7 +182,7 @@ class Repo:
 
 
 def run_gate(flavour, repo, command, env=None, scripts=None, path=None, timeout=60):
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(repo.root)}
     child = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.root))
     child.pop(_BUDGET, None)
@@ -190,8 +190,8 @@ def run_gate(flavour, repo, command, env=None, scripts=None, path=None, timeout=
     if path is not None:
         child["PATH"] = path
     where = pathlib.Path(scripts) if scripts else _SCRIPTS
-    if flavour == "sh":
-        argv = [_BASH, (where / "promote-gate.sh").as_posix()]
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, child = crew_fixtures.bash_gate(flavour, where, child, path=path)
     elif flavour == "powershell":
         child["OS"] = "Windows_NT"
         argv = crew_fixtures.python_gate_argv(where, path=path)
@@ -646,7 +646,7 @@ def test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout(flav
             f'if [ "$n" -lt {SLOW_STARTS} ]; then sleep 1.8; fi\n'
             f'exec "{real}" "$@"\n', encoding="utf-8")
         slow.chmod(0o755)
-    code, err, took = run_gate(flavour, repo, "deploy-dev",
+    code, err, took = run_gate("wrapper" if flavour == "sh" else flavour, repo, "deploy-dev",
                                path=f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
     assert code == 2, err
     assert took < 20, took
@@ -670,7 +670,7 @@ def test_a_slow_first_git_probe_counts_against_the_deadline(tmp_path):
         "#!/bin/sh\n"
         f'case "$*" in *HEAD:./.crew/verify.json*) [ -e "{once}" ] || {{ : > "{once}"; sleep 8; }} ;; esac\n'
         + shim.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
-    code, err, took = run_gate("sh", repo, "deploy-dev",
+    code, err, took = run_gate("wrapper", repo, "deploy-dev",
                                path=f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
     assert code == 2, err
     assert once.exists(), "the slow probe never ran: the case proves nothing"
@@ -700,7 +700,7 @@ def test_sh_without_python_blocks_a_declared_deploy(with_jq, tmp_path):
     if with_jq and shutil.which("jq") is None:
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
-    code, err, _ = run_gate("sh", repo, "deploy-dev --now",
+    code, err, _ = run_gate("wrapper", repo, "deploy-dev --now",
                             path=_path_without_python(tmp_path, with_jq))
     assert code == 2, err
     assert "no usable python" in err, err
@@ -711,7 +711,7 @@ def test_sh_without_python_passes_an_unrelated_command(tmp_path):
     if shutil.which("jq") is None:
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
-    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
@@ -727,7 +727,7 @@ def test_sh_without_python_refuses_a_map_with_a_repeated_key(tmp_path):
         '"rollback": "none", "rollbackReason": "x"}}}\n', encoding="utf-8")
     _git(repo.root, "add", "-A")
     _git(repo.root, "commit", "-q", "-m", "twin keys")
-    code, err, _ = run_gate("sh", repo, "ship-it", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ship-it", path=_path_without_python(tmp_path))
     assert code == 2, err
     assert "repeats a key" in err, err
 
@@ -740,7 +740,7 @@ def test_sh_without_python_sees_a_match_after_a_newline_only_value(tmp_path):
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, {"environments": {"development": {
         "note": "\n", "deploy": "deploy-dev", **_ROLLBACK, **_OPT_OUT}}})
-    code, err, _ = run_gate("sh", repo, "x\ndeploy-dev", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "x\ndeploy-dev", path=_path_without_python(tmp_path))
     assert code == 2, err
 
 
@@ -753,7 +753,7 @@ def test_sh_without_python_blocks_when_jq_stalls(tmp_path):
     (bin_dir / "jq").unlink()
     (bin_dir / "jq").write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
     (bin_dir / "jq").chmod(0o755)
-    code, err, took = run_gate("sh", repo, "deploy-dev", path=str(bin_dir))
+    code, err, took = run_gate("wrapper", repo, "deploy-dev", path=str(bin_dir))
     assert code == 2, err
     assert took < 20, took
 
@@ -927,7 +927,7 @@ def test_sh_refuses_a_map_that_is_not_a_regular_file(with_python, tmp_path):
     path = repo.root / ".crew" / "verify.json"
     path.unlink()
     os.mkfifo(path)
-    code, err, took = run_gate("sh", repo, "deploy-dev", timeout=30,
+    code, err, took = run_gate("wrapper", repo, "deploy-dev", timeout=30,
                                path=None if with_python else _path_without_python(tmp_path))
     assert code == 2, err
     assert took < 10, took
@@ -1008,7 +1008,7 @@ def test_sh_without_python_bounds_the_committed_map_read(tmp_path):
         f'#!/bin/sh\n[ "$1" = cat-file ] && exec sleep 60\nexec "{_GIT}" "$@"\n',
         encoding="utf-8")
     (bin_dir / "git").chmod(0o755)
-    code, err, took = run_gate("sh", repo, "ls -la", path=str(bin_dir), timeout=40)
+    code, err, took = run_gate("wrapper", repo, "ls -la", path=str(bin_dir), timeout=40)
     assert code == 2, err
     assert "committed .crew/verify.json could not be read" in err, err
     assert took < 19, took
@@ -1029,7 +1029,7 @@ def test_sh_without_python_scans_a_large_map_quickly(tmp_path):
                                         "rollbackReason": f"reason {i}", "smoke": [f"s{i}"] * 5}
                             for i in range(400)}}
     repo = Repo(tmp_path, big)
-    code, err, took = run_gate("sh", repo, "npm test", path=_path_without_python(tmp_path))
+    code, err, took = run_gate("wrapper", repo, "npm test", path=_path_without_python(tmp_path))
     assert code == 0, err
     assert took < 5, took
 
@@ -1086,7 +1086,8 @@ def test_without_python_a_map_it_cannot_classify_blocks(flavour, case, tmp_path)
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _MALFORMED_MAPS[case])
-    code, err, _ = run_gate(flavour, repo, "deploy-prod", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper" if flavour == "sh" else flavour, repo, "deploy-prod",
+                            path=_path_without_python(tmp_path))
     assert code == 2, err
     assert repo.in_flight() is None
     if flavour == "sh":
@@ -1108,7 +1109,7 @@ def test_without_python_a_well_formed_github_entry_is_classified(github, tmp_pat
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, json.dumps({"environments": {"prod": {
         "deploy": "deploy-prod", "github": github}}}))
-    code, err, _ = run_gate("sh", repo, "npm test", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "npm test", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
@@ -1144,7 +1145,7 @@ def test_sh_without_python_matches_as_the_matcher_folds_case(with_python, case, 
         pytest.skip("no jq on this machine")
     declared, command = _UNICODE_FOLDS[case]
     repo = Repo(tmp_path, {"environments": {"prod": {"deploy": declared, **_ROLLBACK}}})
-    code, err, _ = run_gate("sh", repo, command,
+    code, err, _ = run_gate("wrapper", repo, command,
                             path=None if with_python else _path_without_python(tmp_path))
     assert code == 2, err
     if not with_python:
@@ -1158,7 +1159,7 @@ def test_sh_without_python_passes_an_unrelated_command_on_a_unicode_map(tmp_path
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, {"environments": {"prod": {"deploy": "d\u00e9ploy-pr\u00f8d",
                                                      **_ROLLBACK}}})
-    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
@@ -1183,7 +1184,7 @@ def test_sh_without_python_passes_an_unrelated_command_on_a_valid_map(case, tmp_
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _WELL_FORMED_MAPS[case])
-    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 

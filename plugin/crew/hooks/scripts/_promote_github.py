@@ -55,7 +55,7 @@ _HEX40 = re.compile(r"[0-9a-f]{40}")
 
 
 def fold(text):
-    """promote-gate.sh's case fold."""
+    """The promote gate's case fold."""
     return "".join(c.upper() if len(c.upper()) == 1 else c for c in text)
 
 

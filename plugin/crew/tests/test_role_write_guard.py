@@ -271,31 +271,33 @@ def _write_payload(tool_name, file_path, agent_type, cwd):
     return json.dumps(payload)
 
 
-def _run_sh(root, tool_name, file_path, agent_type):
-    return subprocess.run(
-        [_BASH, _SH], input=_write_payload(tool_name, file_path, agent_type, str(root)),
-        capture_output=True, text=True, check=False,
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root),
-    )
+def _guard(**kwargs):
+    """The guard's module, as the dispatcher starts it (CLDDEV-338). The tests that name the wrapper
+    itself (no python, a broken install, its launch failure) run role-write-guard.sh."""
+    return crew_fixtures.run_guard(os.path.join(_ROOT, "hooks", "scripts"), "role-write-guard", "module",
+                                   **kwargs)
 
 
-@needs_bash
+def _run_guard(root, tool_name, file_path, agent_type):
+    return _guard(input=_write_payload(tool_name, file_path, agent_type, str(root)),
+                  env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root))
+
+
 def test_off_by_default_never_blocks_bash(tmp_path):
     """The must-allow case CLAUDE.md requires for a hook that defaults OFF."""
     root = crew_fixtures.make_repo(tmp_path, config={})
-    proc = _run_sh(root, "Write", str(root / "plugin/crew/agents/pm.md"), "pm")
+    proc = _run_guard(root, "Write", str(root / "plugin/crew/agents/pm.md"), "pm")
     assert proc.returncode == 0, proc.stderr
     assert not (root / ".crew" / "guard.log").exists(), (
         "off must not log either -- the hook does not run its check at all")
 
 
-@needs_bash
 def test_block_mode_pm_outside_scope_is_refused_bash(tmp_path):
     """Must-block: pm writing application code under guards.roleWrites: block."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
     target = str(root / "plugin/crew/agents/pm.md")
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 2, proc.stdout
     assert "pm" in proc.stderr and "may not write" in proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
@@ -303,7 +305,6 @@ def test_block_mode_pm_outside_scope_is_refused_bash(tmp_path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 @pytest.mark.parametrize("rel", _INCIDENT_PATHS)
 def test_the_incident_paths_are_refused_once_the_guard_is_armed_bash(
     tmp_path, rel
@@ -316,7 +317,7 @@ def test_the_incident_paths_are_refused_once_the_guard_is_armed_bash(
         tmp_path, config={"guards": {"roleWrites": "block"}})
     target = str(root / rel)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 2, (
         f"{rel} was NOT refused under guards.roleWrites: block. "
         f"stdout={proc.stdout!r} stderr={proc.stderr!r}")
@@ -324,7 +325,6 @@ def test_the_incident_paths_are_refused_once_the_guard_is_armed_bash(
 
 
 @crew_fixtures.SLOW
-@needs_bash
 @pytest.mark.parametrize("rel", _INCIDENT_PATHS)
 def test_the_incident_paths_are_the_off_default_gap_not_a_classify_bug_bash(
     tmp_path, rel
@@ -349,7 +349,7 @@ def test_the_incident_paths_are_the_off_default_gap_not_a_classify_bug_bash(
     root = crew_fixtures.make_repo(tmp_path, config={})
     target = str(root / rel)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 0, (
         f"{rel}: expected the documented off-by-default allow, got "
         f"stdout={proc.stdout!r} stderr={proc.stderr!r}")
@@ -357,80 +357,71 @@ def test_the_incident_paths_are_the_off_default_gap_not_a_classify_bug_bash(
         "off must not log either -- the hook does not run its check at all")
 
 
-@needs_bash
 def test_block_mode_pm_inside_scope_is_allowed_bash(tmp_path):
     """Must-allow twin of the case above: same role, in-scope path."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "TODO.md"), "pm")
+    proc = _run_guard(root, "Write", str(root / "TODO.md"), "pm")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "\tallow\tpm\t" in log
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_block_mode_deny_role_is_refused_bash(tmp_path):
     """Must-block: a role with no Write/Edit grant, any path."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Edit", str(root / "TODO.md"), "explorer")
+    proc = _run_guard(root, "Edit", str(root / "TODO.md"), "explorer")
     assert proc.returncode == 2, proc.stdout
     assert "explorer" in proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_block_mode_unrestricted_role_is_allowed_bash(tmp_path):
     """Must-allow: a developer-type role, any path."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "developer")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "developer")
     assert proc.returncode == 0, proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_block_mode_missing_agent_type_allows_and_logs_bash(tmp_path):
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), None)
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), None)
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "\t-\t" in log, log  # role column is "-" when agent_type is absent
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_block_mode_prefixed_agent_type_still_matches_bash(tmp_path):
     """`crew:explorer` must be judged exactly like `explorer`."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "crew:explorer")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "crew:explorer")
     assert proc.returncode == 2, proc.stdout
 
 
-@needs_bash
 def test_report_mode_never_blocks_but_logs_the_would_be_refusal_bash(tmp_path):
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "report"}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "explorer")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "explorer")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "\treport\treport\texplorer\t" in log, log
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_non_write_edit_tool_is_ignored_bash(tmp_path):
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = subprocess.run(
-        [_BASH, _SH],
+    proc = _guard(
         input=json.dumps({"tool_name": "Bash",
                           "tool_input": {"command": "ls"},
                           "agent_type": "explorer", "cwd": str(root)}),
-        capture_output=True, text=True, check=False,
         env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root),
     )
     assert proc.returncode == 0
@@ -438,7 +429,6 @@ def test_non_write_edit_tool_is_ignored_bash(tmp_path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_no_crew_directory_never_crashes_and_never_creates_one_bash(tmp_path):
     """An unmanaged repo (no `.crew/`) must not be silently adopted into crew.
 
@@ -448,7 +438,7 @@ def test_no_crew_directory_never_crashes_and_never_creates_one_bash(tmp_path):
     root = tmp_path / "plain"
     root.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    proc = _run_sh(root, "Write", str(root / "x.py"), "explorer")
+    proc = _run_guard(root, "Write", str(root / "x.py"), "explorer")
     assert proc.returncode == 0, proc.stderr  # off by default: no .crew/config.json at all
     assert not (root / ".crew").exists()
 
@@ -510,46 +500,42 @@ def test_windowsapps_python_stub_does_not_silence_bash_enforcement(tmp_path):
 # present but unreadable" (forced to `block`) and role_write_guard.py acts
 # on it.
 
-@needs_bash
 def test_corrupt_repo_config_forces_block_not_off_bash(tmp_path):
     """Must-block. `.crew/config.json` exists but is not valid JSON."""
     root = crew_fixtures.make_repo(tmp_path, config={"guards": {"roleWrites": "block"}})
     (root / ".crew" / "config.json").write_text("{not valid json", encoding="utf-8")
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
     assert "could not be read as guards.roleWrites needs" in proc.stderr, proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_non_object_guards_block_forces_block_not_off_bash(tmp_path):
     """Must-block, the second shape: valid JSON, `guards` is not an object."""
     root = crew_fixtures.make_repo(tmp_path, config={"guards": 42})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
     assert "could not be read as guards.roleWrites needs" in proc.stderr, proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_absent_config_file_is_not_corrupt_stays_off_bash(tmp_path):
     """Must-allow: the twin case. No `.crew/config.json` at all is every
     off-by-default repo that exists, not a corrupt one -- must stay `off`."""
     root = tmp_path / "plain"
     root.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 0, proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_valid_config_with_no_guards_key_is_not_corrupt_stays_off_bash(tmp_path):
     """Must-allow: a well-formed config that simply never set `guards` at
     all is not corrupt either -- `off` is the honest answer, not a forced
     `block`."""
     root = crew_fixtures.make_repo(tmp_path, config={"change": {"requireForProduction": False}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 0, proc.stderr
 
 
@@ -632,31 +618,25 @@ def _global_home(tmp_path, body_text=None, body_json=None):
     return str(home)
 
 
-def _run_sh_with_home(root, home, tool_name, file_path, agent_type):
-    return subprocess.run(
-        [_BASH, _SH],
-        input=_write_payload(tool_name, file_path, agent_type, str(root)),
-        capture_output=True, text=True, check=False, cwd=str(root),
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root),
-                  HOME=home, USERPROFILE=home),
-    )
+def _run_guard_with_home(root, home, tool_name, file_path, agent_type):
+    return _guard(input=_write_payload(tool_name, file_path, agent_type, str(root)), cwd=str(root),
+                  env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root),
+                           HOME=home, USERPROFILE=home))
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_directory_at_repo_config_path_forces_block_bash(tmp_path):
     """Must-block: BLOCK 1. `.crew/config.json` is a DIRECTORY -- present
     but unreadable -- with no global override at all."""
     root = crew_fixtures.make_repo(tmp_path, config=None)
     (root / ".crew" / "config.json").mkdir()
     home = _global_home(tmp_path)
-    proc = _run_sh_with_home(root, home, "Write",
-                              str(root / "src" / "app.py"), "pm")
+    proc = _run_guard_with_home(root, home, "Write",
+                                 str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_dangling_global_config_symlink_forces_block_bash(tmp_path):
     """Must-block: round-3 BLOCK 1's own repro. The GLOBAL config path is
     a symlink pointing at a target that does not exist; repo `roleWrites`
@@ -670,13 +650,12 @@ def test_dangling_global_config_symlink_forces_block_bash(tmp_path):
         pytest.skip("could not create a symlink on this platform/user")
     assert not missing_target.exists(), "the fixture must NOT create the target"
 
-    proc = _run_sh_with_home(root, str(home), "Write",
-                              str(root / "src" / "app.py"), "pm")
+    proc = _run_guard_with_home(root, str(home), "Write",
+                                 str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_explicit_guards_null_forces_block_bash(tmp_path):
     """Must-block: BLOCK 2. Explicit `{"guards": null}`, no global
     override -- distinct from an absent `guards` key, which stays `off`
@@ -685,25 +664,23 @@ def test_explicit_guards_null_forces_block_bash(tmp_path):
     (root / ".crew" / "config.json").write_text(
         json.dumps({"guards": None}), encoding="utf-8")
     home = _global_home(tmp_path)
-    proc = _run_sh_with_home(root, home, "Write",
-                              str(root / "src" / "app.py"), "pm")
+    proc = _run_guard_with_home(root, home, "Write",
+                                 str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_corrupt_global_config_forces_block_even_with_valid_repo_bash(tmp_path):
     """Must-block: BLOCK 5. Repo config is valid and empty (`{}`); the
     machine-global config is present but corrupt."""
     root = crew_fixtures.make_repo(tmp_path, config={})
     home = _global_home(tmp_path, body_text="{not valid json")
-    proc = _run_sh_with_home(root, home, "Write",
-                              str(root / "src" / "app.py"), "pm")
+    proc = _run_guard_with_home(root, home, "Write",
+                                 str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_corrupt_repo_config_forces_block_even_with_valid_global_report_bash(tmp_path):
     """Must-block: BLOCK 6, the gap the FIRST corruption fix could not
     see. Global policy is VALID at `report` (never blocks); repo config
@@ -715,13 +692,12 @@ def test_corrupt_repo_config_forces_block_even_with_valid_global_report_bash(tmp
     (root / ".crew" / "config.json").write_text(
         "{not valid json", encoding="utf-8")
     home = _global_home(tmp_path, body_json={"guards": {"roleWrites": "report"}})
-    proc = _run_sh_with_home(root, home, "Write",
-                              str(root / "src" / "app.py"), "pm")
+    proc = _run_guard_with_home(root, home, "Write",
+                                 str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 2, proc.stdout
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_valid_global_report_with_unset_repo_stays_report_bash(tmp_path):
     """Must-allow twin of BLOCK 6: BOTH layers VALID (repo unset -> off,
     global `report`) must resolve to `report` -- allowed, but logged --
@@ -729,8 +705,8 @@ def test_valid_global_report_with_unset_repo_stays_report_bash(tmp_path):
     is technically "not blocked"."""
     root = crew_fixtures.make_repo(tmp_path, config={})
     home = _global_home(tmp_path, body_json={"guards": {"roleWrites": "report"}})
-    proc = _run_sh_with_home(root, home, "Write",
-                              str(root / "src" / "app.py"), "pm")
+    proc = _run_guard_with_home(root, home, "Write",
+                                 str(root / "src" / "app.py"), "pm")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "\treport\treport\t" in log, log
@@ -739,7 +715,6 @@ def test_valid_global_report_with_unset_repo_stays_report_bash(tmp_path):
 # --- BLOCK 7: the exception handler must never crash itself ---------------
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_malformed_cwd_array_does_not_crash_the_exception_handler_bash(tmp_path):
     """Must-not-crash: `CLAUDE_PROJECT_DIR` unset, `cwd` is a JSON array.
     An earlier draft let `root` become `[1]` unsanitised, and the
@@ -756,9 +731,7 @@ def test_malformed_cwd_array_does_not_crash_the_exception_handler_bash(tmp_path)
         "tool_name": "Write", "agent_type": "pm", "cwd": [1],
         "tool_input": {"file_path": "app.py"},
     })
-    proc = subprocess.run(
-        [_BASH, _SH], input=payload, capture_output=True, text=True,
-        check=False, env=env, cwd=str(root))
+    proc = _guard(input=payload, env=env, cwd=str(root))
     assert "Traceback" not in proc.stderr, proc.stderr
     assert proc.returncode == 2, (
         "root='.' resolves via cwd to the fixture repo; pm writing 'app.py' "
@@ -786,7 +759,6 @@ def test_malformed_cwd_array_does_not_crash_the_exception_handler_bash(tmp_path)
 # emits this form for a `Write`/`Edit` call.
 
 @crew_fixtures.SLOW
-@needs_bash
 @pytest.mark.skipif(not sys.platform.startswith("win"),
                      reason="\\\\?\\ extended-length paths are a Windows concept")
 def test_extended_length_prefix_path_blocks_for_pm_bash(tmp_path):
@@ -797,7 +769,7 @@ def test_extended_length_prefix_path_blocks_for_pm_bash(tmp_path):
         tmp_path, config={"guards": {"roleWrites": "block"}})
     _make_dotted_dir(root / ".crew.")
     extended = "\\\\?\\" + str(root) + "\\.crew.\\app.py"
-    proc = _run_sh(root, "Write", extended, "pm")
+    proc = _run_guard(root, "Write", extended, "pm")
     assert proc.returncode == 2, (
         "a \\\\?\\ path must never be normalised and classified -- pm must "
         "be refused outright, not allowed via a stripped-and-renormalised "
@@ -805,7 +777,6 @@ def test_extended_length_prefix_path_blocks_for_pm_bash(tmp_path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 @pytest.mark.skipif(not sys.platform.startswith("win"),
                      reason="\\\\?\\ extended-length paths are a Windows concept")
 def test_extended_length_prefix_path_allows_for_unrestricted_role_bash(tmp_path):
@@ -817,12 +788,11 @@ def test_extended_length_prefix_path_allows_for_unrestricted_role_bash(tmp_path)
         tmp_path, config={"guards": {"roleWrites": "block"}})
     _make_dotted_dir(root / ".crew.")
     extended = "\\\\?\\" + str(root) + "\\.crew.\\app.py"
-    proc = _run_sh(root, "Write", extended, "developer")
+    proc = _run_guard(root, "Write", extended, "developer")
     assert proc.returncode == 0, proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 @pytest.mark.skipif(not sys.platform.startswith("win"),
                      reason="\\\\?\\ extended-length paths are a Windows concept")
 def test_extended_length_prefix_path_allows_with_no_agent_type_bash(tmp_path):
@@ -833,14 +803,13 @@ def test_extended_length_prefix_path_allows_with_no_agent_type_bash(tmp_path):
         tmp_path, config={"guards": {"roleWrites": "block"}})
     _make_dotted_dir(root / ".crew.")
     extended = "\\\\?\\" + str(root) + "\\.crew.\\app.py"
-    proc = _run_sh(root, "Write", extended, None)
+    proc = _run_guard(root, "Write", extended, None)
     assert proc.returncode == 0, proc.stderr
 
 
 # --- BLOCK 4: the BOM strip lives in Python, shared by both flavours ------
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_utf8_bom_on_stdin_does_not_bypass_bash_enforcement(tmp_path):
     """Must-block: a leading UTF-8 BOM plus an otherwise well-formed `pm`
     `Write` payload targeting an out-of-scope path must not read as
@@ -854,9 +823,8 @@ def test_utf8_bom_on_stdin_does_not_bypass_bash_enforcement(tmp_path):
                            "tool_input": {"file_path": str(root / "src" / "app.py")},
                            "agent_type": "pm", "cwd": str(root)})
     bom = b"\xef\xbb\xbf"
-    proc = subprocess.run(
-        [_BASH, _SH], input=bom + payload.encode("utf-8"),
-        capture_output=True, check=False,
+    proc = _guard(
+        input=bom + payload.encode("utf-8"), text=False,
         env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root))
     assert proc.returncode == 2, (
         "stdout: " + proc.stdout.decode("utf-8", "replace")
@@ -1075,7 +1043,7 @@ def _dirname_cat_only_path(tmp_path):
 
 
 def _run_sh_minimal_path(root, home, tool_name, file_path, agent_type, tmp_path):
-    """`_run_sh_with_home`, but on a PATH with no python and no `grep`/
+    """`_run_guard_with_home` through the wrapper, but on a PATH with no python and no `grep`/
     `head`/`sed`/`tr` -- the exact shape FIX 2's tests need, and the exact
     shape that fell through to an unjudged allow before the fix."""
     env = os.environ.copy()
@@ -1410,7 +1378,6 @@ def _make_dotted_dir(path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_symlink_escaping_the_repo_entirely_is_allowed_bash(tmp_path):
     """Must-allow: a symlink staged inside pm's own scope, whose target
     resolves OUTSIDE the repo root entirely, is not this guard's business --
@@ -1423,14 +1390,13 @@ def test_symlink_escaping_the_repo_entirely_is_allowed_bash(tmp_path):
     if not _make_symlink(outside, link):
         pytest.skip("could not create a symlink on this platform/user")
 
-    proc = _run_sh(root, "Write", str(link / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(link / "app.py"), "pm")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "outside-repo" in log, log
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_symlink_inside_scope_is_still_allowed_bash(tmp_path):
     """Must-allow twin: a link that stays INSIDE the permitted prefix must
     not become collateral damage of closing the in-repo escape."""
@@ -1442,12 +1408,11 @@ def test_symlink_inside_scope_is_still_allowed_bash(tmp_path):
     if not _make_symlink(inside_target, link):
         pytest.skip("could not create a symlink on this platform/user")
 
-    proc = _run_sh(root, "Write", str(link / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(link / "app.py"), "pm")
     assert proc.returncode == 0, proc.stderr
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_repo_internal_symlink_to_an_out_of_scope_prefix_is_still_refused_bash(tmp_path):
     """Must-block: the case the outside-repo exception must NOT catch. The
     resolved target (`src/`) is still INSIDE the repo root, just outside
@@ -1464,7 +1429,7 @@ def test_repo_internal_symlink_to_an_out_of_scope_prefix_is_still_refused_bash(t
         "the fixture must produce a REAL symlink, not a plain directory -- "
         "bash's `ln -s` silently falls back to one on this kind of host")
 
-    proc = _run_sh(root, "Write", str(link / "app.py"), "pm")
+    proc = _run_guard(root, "Write", str(link / "app.py"), "pm")
     assert proc.returncode == 2, (
         "a symlink staged INSIDE pm's own scope, pointing at another "
         "IN-REPO directory outside that scope, must still be refused -- "
@@ -1620,7 +1585,6 @@ def test_resolve_real_target_windows_splits_on_mixed_separators(tmp_path):
 
 @crew_fixtures.SLOW
 @needs_windows
-@needs_bash
 def test_windows_link_pointing_out_of_scope_with_dotdot_still_allows_bash(tmp_path):
     """Must-allow, end to end (corrects round 3's must-block expectation
     for this same repro). `.crew/link` is a symlink to `src/subdir`
@@ -1638,7 +1602,7 @@ def test_windows_link_pointing_out_of_scope_with_dotdot_still_allows_bash(tmp_pa
         pytest.skip("could not create a symlink on this platform/user")
 
     target = str(link / ".." / "app.py")
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 0, (
         "on Windows, `.crew/link/../app.py` really writes to .crew/app.py "
         "because .. collapses lexically before the link is followed -- "
@@ -1647,7 +1611,6 @@ def test_windows_link_pointing_out_of_scope_with_dotdot_still_allows_bash(tmp_pa
 
 @crew_fixtures.SLOW
 @needs_windows
-@needs_bash
 def test_windows_link_staged_out_of_scope_escapes_via_dotdot_blocks_bash(tmp_path):
     """Must-block, end to end: round 4 BLOCK 2's own repro. `src/link` is
     a symlink to `.crew/subdir` (in scope); the tool call names
@@ -1664,7 +1627,7 @@ def test_windows_link_staged_out_of_scope_escapes_via_dotdot_blocks_bash(tmp_pat
         pytest.skip("could not create a symlink on this platform/user")
 
     target = str(link / ".." / "new.py")
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 2, (
         "on Windows, src/link/../new.py really writes to src/new.py "
         "because .. collapses lexically before the link is followed -- "
@@ -1673,7 +1636,6 @@ def test_windows_link_staged_out_of_scope_escapes_via_dotdot_blocks_bash(tmp_pat
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_dotdot_without_a_symlink_still_resolves_normally_bash(tmp_path):
     """Must-allow: an ordinary `..` with NO symlink anywhere in the path
     must still resolve exactly as before -- the fix must not become
@@ -1682,7 +1644,7 @@ def test_dotdot_without_a_symlink_still_resolves_normally_bash(tmp_path):
         tmp_path, config={"guards": {"roleWrites": "block"}})
     (root / ".crew" / "subdir").mkdir(parents=True)
     target = str(root / ".crew" / "subdir" / ".." / "TODO.md")
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 0, proc.stderr
 
 
@@ -1695,7 +1657,6 @@ def test_dotdot_without_a_symlink_still_resolves_normally_bash(tmp_path):
            "never actually dispatched on this machine; this locks in "
            "the expectation for a real POSIX crew installation and is "
            "the direct-unit-test POSIX coverage's end-to-end twin")
-@needs_bash
 def test_posix_link_pointing_out_of_scope_with_dotdot_blocks_bash(tmp_path):
     """The POSIX twin of the two Windows end-to-end tests above. On a
     real POSIX host, `.crew/link/../app.py` (link -> src/subdir) resolves
@@ -1713,7 +1674,7 @@ def test_posix_link_pointing_out_of_scope_with_dotdot_blocks_bash(tmp_path):
         pytest.skip("could not create a symlink on this platform/user")
 
     target = str(link / ".." / "app.py")
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 2, (
         "on a real POSIX host this must still block: resolve-then-pop "
         "lands in src/app.py, out of scope. stdout: " + proc.stdout)
@@ -1737,7 +1698,6 @@ def test_real_repo_relative_different_drive_is_outside_repo():
 
 
 @crew_fixtures.SLOW
-@needs_bash
 @pytest.mark.skipif(not os.path.exists("D:\\"),
                      reason="no D: drive on this machine to prove against")
 def test_different_drive_target_is_allowed_as_outside_repo_bash(tmp_path):
@@ -1751,7 +1711,7 @@ def test_different_drive_target_is_allowed_as_outside_repo_bash(tmp_path):
         tmp_path, config={"guards": {"roleWrites": "block"}})
     target = "D:\\rwg_test_scratch_plan.md"
 
-    proc = _run_sh(root, "Write", target, "pm")
+    proc = _run_guard(root, "Write", target, "pm")
     assert proc.returncode == 0, (
         "a target on a different drive is provably outside the repo and "
         "must be allowed, not refused as unclassifiable. stdout: "
@@ -1761,7 +1721,6 @@ def test_different_drive_target_is_allowed_as_outside_repo_bash(tmp_path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_pm_write_outside_the_repo_entirely_is_allowed_bash(tmp_path):
     """Must-allow, no symlink involved: a scratchpad-style path with
     nothing under the repo at all in its ancestry -- the plain case the
@@ -1772,7 +1731,7 @@ def test_pm_write_outside_the_repo_entirely_is_allowed_bash(tmp_path):
     outside.mkdir()
     target = outside / "plan.md"
 
-    proc = _run_sh(root, "Write", str(target), "crew:pm")
+    proc = _run_guard(root, "Write", str(target), "crew:pm")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "outside-repo" in log, log
@@ -1819,28 +1778,26 @@ def test_classify_deny_role_is_not_given_the_outside_repo_exception():
 # --- Namespace collision: only `crew:` is a crew role (round-1 FIX) --------
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_other_plugin_namespaced_role_is_allowed_not_denied_bash(tmp_path):
     """Must-allow, the exact reported repro: `other-plugin:explorer` is not
     crew's own `explorer`, so it must be allowed (and logged unknown), never
     refused under crew's deny-list."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "TODO.md"), "other-plugin:explorer")
+    proc = _run_guard(root, "Write", str(root / "TODO.md"), "other-plugin:explorer")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "unknown-role:other-plugin:explorer" in log, log
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_crew_prefixed_deny_role_is_still_refused_bash(tmp_path):
     """Must-block twin: `crew:explorer` must still be judged as crew's own
     `explorer` -- narrowing the strip must not also stop matching the real
     prefix."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "TODO.md"), "crew:explorer")
+    proc = _run_guard(root, "Write", str(root / "TODO.md"), "crew:explorer")
     assert proc.returncode == 2, proc.stdout
 
 
@@ -1854,13 +1811,11 @@ def test_crew_prefixed_deny_role_is_still_refused_bash(tmp_path):
 # NON-BLOCKING failure: the write went through anyway, noisily, for a role
 # (`pm`) that block mode should have refused.
 
-@needs_bash
 def test_json_array_top_level_does_not_crash_bash(tmp_path):
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = subprocess.run(
-        [_BASH, _SH], input="[]", capture_output=True, text=True, check=False,
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root))
+    proc = _guard(
+        input="[]", env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root))
     assert proc.returncode == 0, (
         "a non-object JSON payload has no tool_name to read, so there is "
         "nothing to judge -- must allow cleanly, not crash. stderr: "
@@ -1869,18 +1824,15 @@ def test_json_array_top_level_does_not_crash_bash(tmp_path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_non_string_file_path_for_pm_fails_closed_not_crashed_bash(tmp_path):
     """Must-block: `pm` with a malformed `file_path` cannot be VERIFIED as
     in scope, so it must fail toward block, not toward a crash that exits
     1 (non-blocking) and lets the write through unjudged."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = subprocess.run(
-        [_BASH, _SH],
+    proc = _guard(
         input=json.dumps({"tool_name": "Write", "tool_input": {"file_path": 42},
                            "agent_type": "pm", "cwd": str(root)}),
-        capture_output=True, text=True, check=False,
         env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root))
     assert proc.returncode == 2, (
         "a malformed file_path for a scope-restricted role must fail "
@@ -1890,17 +1842,14 @@ def test_non_string_file_path_for_pm_fails_closed_not_crashed_bash(tmp_path):
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_non_string_file_path_for_unrestricted_role_still_allows_bash(tmp_path):
     """Must-allow twin: an unrestricted role's malformed file_path was
     always going to be allowed, so it must still exit 0, not crash."""
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = subprocess.run(
-        [_BASH, _SH],
+    proc = _guard(
         input=json.dumps({"tool_name": "Write", "tool_input": {"file_path": 42},
                            "agent_type": "developer", "cwd": str(root)}),
-        capture_output=True, text=True, check=False,
         env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root))
     assert proc.returncode == 0, proc.stderr
     assert "Traceback" not in proc.stderr, proc.stderr
@@ -1914,22 +1863,20 @@ def test_non_string_file_path_for_unrestricted_role_still_allows_bash(tmp_path):
 # but the row-building code computed `reason` and never wrote it anywhere.
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_guard_log_carries_no_agent_type_reason_bash(tmp_path):
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), None)
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), None)
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "no-agent-type" in log, log
 
 
 @crew_fixtures.SLOW
-@needs_bash
 def test_guard_log_carries_unknown_role_reason_bash(tmp_path):
     root = crew_fixtures.make_repo(
         tmp_path, config={"guards": {"roleWrites": "block"}})
-    proc = _run_sh(root, "Write", str(root / "src" / "app.py"), "Explore")
+    proc = _run_guard(root, "Write", str(root / "src" / "app.py"), "Explore")
     assert proc.returncode == 0, proc.stderr
     log = (root / ".crew" / "guard.log").read_text(encoding="utf-8")
     assert "unknown-role:explore" in log, log

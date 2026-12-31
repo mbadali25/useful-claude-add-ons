@@ -4,11 +4,13 @@ CLAUDE.md requires a hook that can block to carry a committed regression suite
 with must-block and must-allow cases, sabotage-tested. This is that suite for
 `hooks/scripts/env_guard.py` and its wrapper.
 
-Two drivers:
+Three drivers:
 
     python   `env_guard.main()` in-process for every case (fast), and
              `python3 env_guard.py` as a subprocess for a parity sample
-    bash     `bash env-guard.sh`, a parity sample
+    bash     the module as the dispatcher starts it for a Bash hook, with the
+             bash flavour named: a parity sample (CLDDEV-338)
+    wrapper  `bash env-guard.sh`, for what only the shell does: no python
 
 SAFETY. Nothing here runs a command the guard judges: every case is a
 synthetic hook-input JSON handed to the guard on stdin. Every subprocess gets
@@ -39,7 +41,6 @@ import env_guard  # noqa: E402  pylint: disable=wrong-import-position
 _ROOT = context._ROOT  # pylint: disable=protected-access
 _SCRIPTS = os.path.join(_ROOT, "hooks", "scripts")
 _PY = os.path.join(_SCRIPTS, "env_guard.py")
-_SH = os.path.join(_SCRIPTS, "env-guard.sh")
 
 _BASH = crew_fixtures.resolve_bash()
 needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
@@ -338,12 +339,12 @@ def run_main(monkeypatch, capsys, tmp_path, tool, command, raw=None,
     return _parse(capsys.readouterr().out)
 
 
-def _argv(driver):
+def _command(driver, env):
+    """(argv, env) of one driver."""
     if driver == "python":
-        return [sys.executable, _PY]
-    if driver == "bash":
-        return [_BASH, _SH]
-    raise AssertionError(driver)
+        return [sys.executable, _PY], env
+    return crew_fixtures.guard_command(
+        _SCRIPTS, "env-guard", {"bash": "module", "wrapper": "wrapper"}[driver], env=env)
 
 
 def run_hook(driver, tmp_path, tool, command, extra=None, raw=None):
@@ -351,8 +352,8 @@ def run_hook(driver, tmp_path, tool, command, extra=None, raw=None):
     body = raw if raw is not None else json.dumps(
         {"tool_name": tool, "tool_input": {"command": command},
          "cwd": str(tmp_path / "repo")}).encode("utf-8")
-    proc = subprocess.run(_argv(driver), input=body, capture_output=True,
-                          env=_scrubbed_env(tmp_path, extra),
+    argv, env = _command(driver, _scrubbed_env(tmp_path, extra))
+    proc = subprocess.run(argv, input=body, capture_output=True, env=env,
                           cwd=str(tmp_path), timeout=180, check=False)
     out = proc.stdout.decode("utf-8", "replace")
     err = proc.stderr.decode("utf-8", "replace")
@@ -1395,7 +1396,6 @@ def test_python_subprocess_parity(tmp_path, tool, command, want):
     assert (decision, code) == (want, 0)
 
 
-@needs_bash
 @pytest.mark.parametrize("tool,command,want", _PARITY)
 def test_bash_driver_parity(tmp_path, tool, command, want):
     _fixture(tmp_path, ARMED)
@@ -1436,7 +1436,6 @@ def test_bash_driver_stands_down_for_powershell_on_windows(tmp_path):
     assert (sh.returncode, _parse(sh.stdout.decode("utf-8"))[0]) == (0, "deny"), sh.stderr
 
 
-@needs_bash
 def test_bash_driver_judges_powershell_on_windows_with_no_twin(tmp_path):
     _fixture(tmp_path, ARMED)
     decision, _, code, out = run_hook("bash", tmp_path, "PowerShell", "gci env:",
@@ -1444,7 +1443,6 @@ def test_bash_driver_judges_powershell_on_windows_with_no_twin(tmp_path):
     assert (decision, code) == ("deny", 0), out
 
 
-@needs_bash
 def test_bash_driver_off_is_silent(tmp_path):
     _fixture(tmp_path, {"guards": {"envGuard": "off"}})
     assert run_hook("bash", tmp_path, "Bash", "env")[:3] == ("allow", "", 0)
@@ -1459,7 +1457,7 @@ def test_bash_wrapper_without_python(tmp_path, armed):
     """No usable python: armed fails closed (exit 2), unarmed stays out of the
     way."""
     _fixture(tmp_path, ARMED if armed else {"guards": {"envGuard": "off"}})
-    _, _, code, out = run_hook("bash", tmp_path, "Bash", "env", extra=_NO_PYTHON)
+    _, _, code, out = run_hook("wrapper", tmp_path, "Bash", "env", extra=_NO_PYTHON)
     assert code == (2 if armed else 0), out
     assert MARKER not in out
 
@@ -1526,7 +1524,7 @@ def _unsearchable_layer(tmp_path):
 def test_bash_wrapper_without_python_a_layer_it_cannot_look_at_is_armed(tmp_path):
     crew = _unsearchable_layer(tmp_path)
     try:
-        _, _, code, out = run_hook("bash", tmp_path, "Bash", "env",
+        _, _, code, out = run_hook("wrapper", tmp_path, "Bash", "env",
                                    extra=_NO_PYTHON)
     finally:
         crew.chmod(0o755)
@@ -1538,7 +1536,7 @@ def test_bash_wrapper_without_python_a_layer_it_cannot_look_at_is_armed(tmp_path
                          ids=[c[0] for c in _FALLBACK_LAYERS])
 def test_bash_wrapper_without_python_judges_the_layer(tmp_path, text, armed):
     _raw_fixture(tmp_path, text)
-    _, _, code, out = run_hook("bash", tmp_path, "Bash", "env", extra=_NO_PYTHON)
+    _, _, code, out = run_hook("wrapper", tmp_path, "Bash", "env", extra=_NO_PYTHON)
     assert code == (2 if armed else 0), out
 
 
@@ -1557,7 +1555,7 @@ def test_bash_wrapper_without_python_or_grep_is_armed(tmp_path):
         found = shutil.which(tool)
         if found:
             (bindir / tool).symlink_to(found)
-    _, _, code, out = run_hook("bash", tmp_path, "Bash", "env",
+    _, _, code, out = run_hook("wrapper", tmp_path, "Bash", "env",
                                extra={"PATH": str(bindir)})
     assert code == 2, out
 
@@ -1565,7 +1563,7 @@ def test_bash_wrapper_without_python_or_grep_is_armed(tmp_path):
 @needs_bash
 def test_bash_wrapper_without_python_a_directory_is_armed(tmp_path):
     (_fixture(tmp_path) / ".crew" / "config.json").mkdir()
-    _, _, code, out = run_hook("bash", tmp_path, "Bash", "env", extra=_NO_PYTHON)
+    _, _, code, out = run_hook("wrapper", tmp_path, "Bash", "env", extra=_NO_PYTHON)
     assert code == 2, out
 
 

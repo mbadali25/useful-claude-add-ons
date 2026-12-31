@@ -58,8 +58,7 @@ _PWSH = crew_fixtures.resolve_pwsh()
 _NEEDS_PWSH = pytest.mark.skipif(_PWSH is None,
                                  reason="no PowerShell 7 on this machine")
 FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(
-        _BASH is None, reason="no MSYS/POSIX bash")),
+    pytest.param("sh"),
     pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
@@ -172,13 +171,13 @@ def run_gate(flavour, repo, command, cwd=None):
     """Run one flavour as Claude Code would: the payload on stdin, the project
     dir in the environment. `cwd=None` leaves `cwd` out of the payload, which
     is what an older Claude Code sends."""
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}}
     if cwd is not None:
         payload["cwd"] = str(cwd)
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main))
-    if flavour == "sh":
-        argv = [_BASH, _SH.as_posix()]
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, env = crew_fixtures.bash_gate(flavour, _SH.parent, env)
     elif flavour == "powershell":
         env["OS"] = "Windows_NT"
         argv = crew_fixtures.python_gate_argv(_PS1.parent)
@@ -512,7 +511,7 @@ def test_an_uncommitted_deletion_of_the_map_is_not_an_opt_out(flavour, repo):
     """The deletion is matched against the committed map, so the deploy is
     still gated: the worktree's committed `requires` applies (L-0768)."""
     _git(repo.main, "rm", "-q", ".crew/verify.json")
-    code, err = run_gate(flavour, repo, "deploy-qa", cwd=repo.wt)
+    code, err = run_gate("wrapper" if flavour == "sh" else flavour, repo, "deploy-qa", cwd=repo.wt)
     assert code == 2, err
     assert "'development' has no all-pass row" in err, err
 

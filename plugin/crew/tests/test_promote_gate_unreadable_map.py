@@ -35,7 +35,6 @@ import crew_fixtures
 
 _HOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       os.pardir, "hooks", "scripts")
-_GATE_SH = os.path.join(_HOOKS, "promote-gate.sh").replace("\\", "/")
 _GATE_PS1 = os.path.join(_HOOKS, "promote-gate.ps1")
 
 _BASH = crew_fixtures.resolve_bash()
@@ -98,13 +97,12 @@ def _fixture(tmp_path, body, name="repo"):
     return root
 
 
-def _sh(root, command=_DEPLOY):
+def _sh(root, command=_DEPLOY, flavour="sh"):
     payload = json.dumps({"tool_name": "Bash",
                           "tool_input": {"command": command}})
-    return subprocess.run(
-        [_BASH, _GATE_SH], input=payload, capture_output=True, text=True,
-        check=False, cwd=str(root),
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+    argv, env = crew_fixtures.bash_gate(flavour, _HOOKS, dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+    return subprocess.run(argv, input=payload, capture_output=True, text=True,
+                          check=False, cwd=str(root), env=env)
 
 
 def _ps1(root, command=_DEPLOY):
@@ -137,7 +135,7 @@ def _marker(root):
 def test_sh_blocks_on_a_map_it_cannot_read(tmp_path, label):
     root = _fixture(tmp_path, _UNREADABLE[label])
 
-    proc = _sh(root)
+    proc = _sh(root, flavour="wrapper")
 
     assert proc.returncode == 2, f"{label}: exit {proc.returncode}"
     assert "PROMOTION BLOCKED" in proc.stderr
@@ -145,7 +143,6 @@ def test_sh_blocks_on_a_map_it_cannot_read(tmp_path, label):
     assert not _marker(root), "a blocked deploy must leave no in-flight marker"
 
 
-@needs_bash
 def test_sh_blocks_on_the_stray_comma_that_started_this(tmp_path):
     """The exact trigger from the ticket: one comma, in a file that otherwise
     declares a complete and valid environment. Asserted for bash only -- see
@@ -160,7 +157,6 @@ def test_sh_blocks_on_the_stray_comma_that_started_this(tmp_path):
     assert not _marker(root)
 
 
-@needs_bash
 def test_sh_blocks_when_the_map_is_not_a_file_at_all(tmp_path):
     """A directory named `.crew/verify.json`. The test for the map's presence
     was `-f`, which answers false for a directory, so this exited 0 as though
@@ -213,7 +209,6 @@ def test_ps1_blocks_when_the_map_is_not_a_file_at_all(tmp_path):
 # --- must allow ------------------------------------------------------------
 
 
-@needs_bash
 def test_sh_an_absent_map_is_still_an_opt_out(tmp_path):
     """The distinction the fix rests on. A repo that never wrote a verify.json
     is not gated, and turning that into a refusal would make every deploy in
@@ -223,7 +218,6 @@ def test_sh_an_absent_map_is_still_an_opt_out(tmp_path):
     assert _sh(root).returncode == 0
 
 
-@needs_bash
 def test_sh_a_readable_map_still_gates_and_still_allows(tmp_path):
     """The control that stops "block everything" passing as a fix: the gate
     must still run the real checks and still allow when they are met, and it
@@ -236,7 +230,6 @@ def test_sh_a_readable_map_still_gates_and_still_allows(tmp_path):
     assert _marker(root), "an allowed deploy must record itself"
 
 
-@needs_bash
 def test_sh_an_unrelated_command_passes_straight_through(tmp_path):
     root = _fixture(tmp_path, json.dumps(_GOOD))
 
@@ -244,7 +237,6 @@ def test_sh_an_unrelated_command_passes_straight_through(tmp_path):
     assert not _marker(root)
 
 
-@needs_bash
 def test_sh_a_string_deploy_matches_the_whole_string_not_its_letters(tmp_path):
     """`deploy: "deploy-prod"` -- a string where the schema shows a list -- was
     iterated CHARACTER BY CHARACTER, so `"d" in cmd` matched any command with a

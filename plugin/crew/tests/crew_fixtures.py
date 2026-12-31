@@ -622,26 +622,45 @@ def run_gate(cmd, *, timeout=GATE_SUBPROCESS_TIMEOUT_S, input=None,  # pylint: d
     return result
 
 
-def run_guard(scripts, guard, route, *args, **kwargs):
-    """One guard, started either way (CLDDEV-338, for P4): `route` "wrapper" runs `<guard>.sh`, "module"
-    runs the python file that holds its decision, with the flags, arguments and environment the
+def guard_command(scripts, guard, route, *args, env=None, path=None):
+    """(argv, env) for one guard, started either way (CLDDEV-338): `route` "wrapper" runs `<guard>.sh`,
+    "module" runs the python file that holds its decision, with the flags, arguments and environment the
     dispatcher's own table gives a direct run. promote-gate's module needs `--as-wrapper` to answer for
-    its wrapper's shell checks too. `kwargs` are `run_gate`'s; output is captured as text by default."""
+    its wrapper's shell checks too. `path`, a case's own PATH, picks the module's interpreter, so a
+    `python3` shim on it is what starts."""
     import crew_hook  # pylint: disable=import-outside-toplevel
     scripts = pathlib.Path(scripts)
-    env = dict(kwargs.pop("env", None) or os.environ)
+    env = dict(env or os.environ)
     if route == "wrapper":
         bash = resolve_bash()
         if bash is None:
             raise RuntimeError("no usable bash: the wrapper route cannot run here")
-        command = [bash, (scripts / f"{guard}.sh").as_posix(), *args]
-    elif route == "module":
-        spec = crew_hook.DIRECT[f"{guard}.sh"]
-        extra = ("--as-wrapper",) if guard == "promote-gate" else ()
-        command = [sys.executable, *spec.flags, str(scripts / spec.module), *spec.args, *extra, *args]
-        env.update(spec.env)
-    else:
+        return [bash, (scripts / f"{guard}.sh").as_posix(), *args], env
+    if route != "module":
         raise ValueError(f"route is 'wrapper' or 'module', not {route!r}")
+    spec = crew_hook.DIRECT[f"{guard}.sh"]
+    extra = ("--as-wrapper",) if guard == "promote-gate" else ()
+    python = shutil.which("python3", path=path) if path and os.name != "nt" else None
+    env.update(spec.env)
+    return [python or sys.executable, *spec.flags, str(scripts / spec.module), *spec.args, *extra, *args], env
+
+
+# A promote suite's flavours for a Bash call: "sh" is the gate's module, as the dispatcher starts it, and
+# "wrapper" is promote-gate.sh, for what only the shell does (no python, its own deadline and messages).
+BASH_GATES = ("sh", "wrapper")
+
+
+def bash_gate(flavour, scripts, env, path=None):
+    """(argv, env) of the promote gate for one of BASH_GATES."""
+    if flavour == "wrapper" and resolve_bash() is None:
+        pytest.skip("no MSYS/POSIX bash")
+    return guard_command(scripts, "promote-gate", "wrapper" if flavour == "wrapper" else "module",
+                         env=env, path=path)
+
+
+def run_guard(scripts, guard, route, *args, **kwargs):
+    """`guard_command`, run. `kwargs` are `run_gate`'s; output is captured as text by default."""
+    command, env = guard_command(scripts, guard, route, *args, env=kwargs.pop("env", None))
     kwargs.setdefault("capture_output", True)
     kwargs.setdefault("text", True)
     return run_gate(command, env=env, **kwargs)

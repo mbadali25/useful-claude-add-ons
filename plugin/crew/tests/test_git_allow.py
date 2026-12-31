@@ -35,7 +35,6 @@ from scope_fixtures import make_repo
 
 KEY = crew_gitallow.KEY
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
-_BASH = crew_fixtures.resolve_bash()
 _PWSH = crew_fixtures.resolve_pwsh()
 
 
@@ -806,12 +805,12 @@ def _gate_repo(tmp_path):
 
 
 def run_gate(flavour, root, home, command):
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(root)}
     env = crew_fixtures.isolated_home_env(home)
     env["CLAUDE_PROJECT_DIR"] = str(root)
-    if flavour == "sh":
-        argv = [_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()]
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, env = crew_fixtures.bash_gate(flavour, _SCRIPTS, env)
     elif flavour == "powershell":
         env["OS"] = "Windows_NT"
         argv = crew_fixtures.python_gate_argv(_SCRIPTS)
@@ -825,7 +824,7 @@ def run_gate(flavour, root, home, command):
 
 
 FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
+    "sh",
     pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7"),
                                pytest.mark.slow]),
     pytest.param("powershell", marks=pytest.mark.slow),
@@ -885,8 +884,6 @@ def test_gate_still_gates_a_heredoc_message_with_all(tmp_path, machine, flavour)
 
 
 def test_gate_honours_the_allowlist(tmp_path, machine):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     _arm(machine, ["status"])
     code, err = run_gate("sh", root, tmp_path / "home", _HEREDOC["sh"])
@@ -1163,8 +1160,6 @@ _GATE_EXPANDS = [
 
 @pytest.mark.parametrize("command", _GATE_EXPANDS)
 def test_gate_still_gates_an_expanded_or_plumbing_program_with_all(tmp_path, machine, command):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     code, err = run_gate("sh", root, tmp_path / "home", command)
     assert code == 2, err
@@ -1480,8 +1475,6 @@ def test_round4_config_write_is_not_promote_exempt(tmp_path, machine, monkeypatc
 
 @pytest.mark.parametrize("command", CONFIG_WRITES[:2])
 def test_round4_gate_still_gates_a_config_write_with_all(tmp_path, machine, command):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     _arm(machine, "all")
     code, err = run_gate("sh", root, tmp_path / "home", command)
@@ -1661,8 +1654,6 @@ def test_round5_force_push_with_a_closed_descriptor_stays_refused_with_all(tmp_p
     "git push >&---receive-pack=deploy-prod origin main",
     "git 2>&1 push --receive-pack=deploy-prod o m"])
 def test_round5_gate_still_gates_a_redirection_repro_with_all(tmp_path, machine, command):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     code, err = run_gate("sh", root, tmp_path / "home", command)
     assert code == 2, err

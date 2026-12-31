@@ -25,7 +25,7 @@ ignored copy is never read. A listing that fails is could-not-tell, never
 "no map". Every read of the sha's map passes `--no-replace-objects`: a
 `refs/replace/` entry would otherwise swap the map's bytes (or the commit's
 tree) with nothing committed and the sha and tree hashes unchanged.
-promote-gate.sh's VERDICT step imports `policy_map_text`, and
+The gate's VERDICT step imports `policy_map_text`, and
 promote-gate.ps1 makes the same two git calls (`ls-tree --full-tree`, then
 `cat-file blob`), so requires / rollback / requireHuman come from the same
 map as requireReview. stdout carries only the unmet preconditions, joined by U+001E
@@ -158,7 +158,7 @@ class CouldNotTell(Exception):
 
 def fold(text):
     """The gates' key folding: per-character simple upper case (the
-    matcher's `fold` in promote-gate.sh)."""
+    matcher's `fold` in _promote_match.py)."""
     return "".join(c.upper() if len(c.upper()) == 1 else c for c in text)
 
 

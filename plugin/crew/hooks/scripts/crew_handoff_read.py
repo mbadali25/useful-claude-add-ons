@@ -2,8 +2,8 @@
 once-per-session markers, and nobody else's (CLDDEV-335, ported from
 handoff-read.sh). The handoff note itself is printed by crew_context.py.
 
-On Windows the dispatcher runs this file directly. Elsewhere, and there when
-this exits non-zero, handoff-read.sh runs it with the hook payload on stdin, and
+The dispatcher runs this file directly. When this exits non-zero,
+handoff-read.sh runs it with the hook payload on stdin, and
 does the same reset itself when no python can run it.
 
 Always exit 0 when the reset ran. Standard library only; the shell starts it
