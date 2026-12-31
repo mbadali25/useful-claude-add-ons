@@ -21,6 +21,7 @@ import io
 import itertools
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -283,6 +284,20 @@ class Runs(Case):
         self.assertEqual(code, 2)
         self.assertIn("nothing", out)
 
+    def test_a_shallow_source_is_refused(self):
+        """The throwaway checkout borrows objects, not .git/shallow, so history checks skip."""
+        shallow = self.repo.work + "-shallow"
+        git(os.path.dirname(shallow), "clone", "-q", "--depth", "1",
+            pathlib.Path(self.repo.origin).as_uri(), shallow)
+        self.repo.work = shallow
+        git(shallow, "checkout", "-q", "-b", "feat")
+        write(shallow, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        code, out, result = self.run_it()
+        self.assertEqual(code, 2, out)
+        self.assertIn("shallow", out)
+        self.assertIsNone(result)
+
     def test_build_stage_defers_only_the_version_bump(self):
         write(self.repo.work, "scripts/tool.py", "x = 1\n")
         self.repo.commit("tool")
@@ -450,6 +465,9 @@ class EveryInput(Case):
         "one case skipped": ("print('SKIP: no pwsh')\nprint('2 passed, 0 failed')\n", "INCOMPLETE", "INCOMPLETE"),
         "one case counted as not run": ("print('2 passed, 0 failed, 1 not run')\n", "INCOMPLETE", "INCOMPLETE"),
         "one case skipped, unittest": (UNIT.format("pass", SKIPPED), "INCOMPLETE", "INCOMPLETE"),
+        "a check skipped for missing history": (
+            "print('  note: no history for marketplace.json - skipping the version-drift check')\n"
+            "print('2 passed, 0 failed')\n", "NOT RUN", "NOT RUN"),
         "everything skipped": ("print('\\x1b[90mSKIPPED: needs Windows\\x1b[0m')\n", "NOT RUN", "NOT RUN"),
         "everything skipped, unittest": (UNIT.format(SKIPPED, SKIPPED), "NOT RUN", "NOT RUN"),
         "0 ran": ("print('0 passed, 0 failed')\n", "NOT RUN", "NOT RUN"),

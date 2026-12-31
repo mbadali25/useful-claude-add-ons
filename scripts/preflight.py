@@ -31,7 +31,7 @@ is not available is NOT RUN with its reason, never a pass, and nothing is instal
 So is a platform on which no selected test ran.
 
 Exit 0: every step on both platforms is a PASS: PASS with --full, else QUICK PASS. Exit 1:
-something failed. Exit 2: refused, nothing ran. Exit 3: nothing failed, but something
+something failed. Exit 2: refused, nothing ran (a shallow clone is refused). Exit 3: nothing failed, but something
 selected did not run. Results: .work/preflight/<head sha>.json, with
 the logs in a directory beside it.
 """
@@ -81,6 +81,8 @@ BY_HAND = ("scripts/_test/drift-detection.sh",)
 PYTEST_STEPS = ("pytest-crew", "pytest-components")
 NO_TESTS = "exit 5"  # gate-runner.py's reason when pytest or unittest had nothing to run
 SUITE_COMMAND = re.compile(r"^(?:python3|bash) (\S*_test/\S+\.(?:py|sh))$")
+# A check that says it left itself out for want of history, and then exits 0.
+NO_HISTORY = re.compile(r"\s*(?:note: )?(?:no history|not a git checkout)\b.*\bskipping\b")
 
 
 class Refused(Exception):
@@ -485,9 +487,10 @@ def seen(ran, failed: int = 0, listed: int = 0, unlisted=(), gaps=()) -> dict:
     return {"ran": ran, "failed": failed, "listed": listed, "unlisted": list(unlisted), "gaps": list(gaps)}
 
 
-def judge(step: dict, tests) -> tuple:
+def judge(step: dict, tests, unchecked: str = "") -> tuple:
     """(state, reason) of a step gate-runner.py finished, the only place either is decided.
-    `tests` is seen() for a test step and None for a check, whose exit code is its whole answer."""
+    `tests` is seen() for a test step and None for a check, whose exit code is its whole answer,
+    unless `unchecked`, its own line saying it skipped for missing history, says otherwise."""
     state, reason = step["state"], step["reason"]
     if state == FAIL and reason == NO_TESTS and tests is not None and tests["ran"] == 0:
         return NOT_RUN, f"no tests selected ({NO_TESTS})" + "".join(f"; {gap}" for gap in tests["gaps"])
@@ -495,6 +498,8 @@ def judge(step: dict, tests) -> tuple:
         return FAIL, reason
     if state != PASS:
         return NOT_RUN, reason or f"unknown result {state}"
+    if unchecked:
+        return NOT_RUN, unchecked
     if tests is None:
         return PASS, reason
     if tests["failed"]:
@@ -593,11 +598,11 @@ def account(root: str, out: str, steps: list, test_names: set) -> list:
         if name.startswith("collect-"):
             continue
         tests = None
+        lines = tail(os.path.join(out, step["log"]), None) if step.get("log") else []
         if name in test_names:
             collect = by_name.get("collect-" + name)
-            tests = pytest_seen(root, out, step, collect) if collect else suite_seen(
-                tail(os.path.join(out, step["log"]), None) if step.get("log") else [])
-        state, reason = judge(step, tests)
+            tests = pytest_seen(root, out, step, collect) if collect else suite_seen(lines)
+        state, reason = judge(step, tests, next((line.strip() for line in lines if NO_HISTORY.match(line)), ""))
         step = {**step, "state": state, "reason": reason}
         if tests is not None:
             skipped = tests["listed"] + len(tests["unlisted"])
@@ -763,6 +768,9 @@ def make_job(args) -> tuple:
     """(job, fetch step, uncommitted paths), or Refused."""
     try:
         root = os.path.normpath(git_out(args.root, "rev-parse", "--show-toplevel"))
+        if git_out(root, "rev-parse", "--is-shallow-repository") != "false":
+            raise Refused("this is a shallow clone, so the history checks would skip; "
+                          "run git fetch --unshallow first")
         fetch = step_result("fetch", NOT_RUN, "--no-fetch: origin/main may be old") if args.no_fetch \
             else fetch_main(root)
         job = {"source": git_out(root, "rev-parse", "--path-format=absolute", "--git-common-dir"),
