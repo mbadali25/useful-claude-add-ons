@@ -94,6 +94,6 @@ Append one row to `.work/PROMOTIONS.md` with the real result of every gate, fail
 
 **Report every deploy with three facts:** the merged sha, the deployed sha (read back from the target, not from the pipeline log), and the health-check result (gate 3). If any of the three is missing, the deploy is reported `unverified`, whatever the pipeline said. Merged is not deployed, and deployed is not verified.
 
-Then, for every result (a pass silent, a failure loud), send `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_notify.py entry deploy "<env> <sha> - <pass|FAILED at gate N>" --outcome <pass|fail>`.
+Then, for every result (a pass silent, a failure loud), run `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_notify.py entry deploy "<env> <sha> - <pass|FAILED at gate N>" --outcome <pass|fail>`.
 
 Do not report a promotion complete on gate 2, accept a green pipeline as a deploy, rebuild between environments, or promote to production on a week-old qa pass: `.work/PROMOTIONS.md` is the evidence, not this session's memory.
