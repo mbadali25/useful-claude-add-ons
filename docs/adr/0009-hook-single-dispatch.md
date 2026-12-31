@@ -310,8 +310,11 @@ it by mistake are gone. `verify-gate.sh` is not in `DIRECT` and keeps its wrappe
   wrapper's own answer for the role guard. A gate whose wrapper gives no answer either is refused as well.
 - **Maps the gate could not read before.** A map that is a link, a folder or deleted but committed goes to
   `--as-wrapper` for a Bash call and to `--language powershell` for a PowerShell call.
-- **Looser, on purpose.** With no map in the checkout and an error from git, the call passes with a note. The wrapper
-  refused it, which stopped every shell call in a checkout git cannot read, the repair included.
+- **Looser, on purpose.** Because of that, a PowerShell call with a map that is a link or deleted but committed is read
+  as PowerShell only. On a system with no PowerShell on `PATH` the wrapper read it as Bash too, so a command that only
+  the Bash reading refused now passes. A declared deploy is still refused, and a regular map was already read this way.
+- **An error from git.** With no map in the checkout and an error from git, the call passes as before; only the note that
+  it was not checked is new. A git that is missing or too slow still goes to the wrapper.
 - **The audit's marker.** Where it cannot be named the audit runs without it and without the wrapper behind it.
 
 `test_crew_hook_direct_table.py` holds the route of every row and every way a run can end; `test_crew_hook_direct_states.py`
