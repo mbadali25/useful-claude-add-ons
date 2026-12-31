@@ -50,7 +50,10 @@ Exit 0 means graphify will read no secrets-denylisted file. On exit 1, stop:
 name the paths it printed and offer `--write`, which adds the missing
 patterns to `.graphifyignore`. On exit 2, stop and report its reason. Never
 build around either, and never build first and check after — a graph built
-over a secret already holds it (**Tainted graph** below). Then:
+over a secret already holds it (**Tainted graph** below). To add any other
+exclusion to `.graphifyignore`, or a path to `.claude/secrets-denylist`, use the
+file editor (Read, then Edit or Write), never a shell redirect, heredoc or
+`sed`: the scope guard can refuse the shell form. Then:
 
 ```
 graphify . --no-viz --code-only

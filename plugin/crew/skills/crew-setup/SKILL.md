@@ -538,15 +538,15 @@ vault resolution and the Kanban board template.
 
 ## 3a. Record the platform
 
-Write the `platform` block from step 1 into `.crew/config.json`. Detect once at
+Write the `platform` block from step 1 into `.crew/config.json` with Read, then Edit or Write. Detect once at
 setup, not on every run — re-detect only when something that used to work breaks.
 
 Act on what it found, and say why:
 
 - `repoFilesystem: windows-mount` — recommend re-cloning inside WSL. This is
   usually the largest single speed win available and costs one `git clone`.
-- `crlfDetected: true` — offer to add `.gitattributes` with `* text=auto eol=lf`
-  and run `git add --renormalize .` now, before anyone writes a script.
+- `crlfDetected: true` — offer to add `.gitattributes` (file editor, not the shell) with
+  `* text=auto eol=lf` and run `git add --renormalize .` now, before anyone writes a script.
 - Native Windows with WSL available — mention WSL is the simpler path (one shell,
   matches CI) and ask which they want. Do not decide for them; some applications
   genuinely need Windows.
@@ -559,7 +559,8 @@ Act on what it found, and say why:
      check_crew_ignore_policy asserts its un-ignore list matches this repo's own
      .gitignore, so the template cannot drift from the policy it teaches. -->
 
-Append this block to `.gitignore` during setup, in this order. Doing it before
+Append this block to `.gitignore` during setup, in this order, with the file editor
+(Read, then Edit or Write), never a shell redirect, heredoc or `sed`. Doing it before
 the first secret exists is the only time it is free.
 
 ```gitignore
@@ -631,7 +632,9 @@ marked block and changes nothing else. Report what it printed: the patterns
 it added, or that none were needed. On exit 1 (a path still uncovered, or a
 `!` line kept open) or 2 (the reason), report it and do not build a graph.
 Repo-specific secret paths (`config/`, `/init.php`) go in
-`.claude/secrets-denylist`, one gitignore pattern per line. Commit both files. The crew-graph skill's **Secrets denylist** section lists every
+`.claude/secrets-denylist`, one gitignore pattern per line. Other exclusions (vendored or
+generated code) go in `.graphifyignore`, outside the marked block. Make both edits with Read, then
+Edit or Write, never a shell redirect, heredoc or `sed`. Commit both files. The crew-graph skill's **Secrets denylist** section lists every
 source.
 
 ## 4. Write the repo CLAUDE.md

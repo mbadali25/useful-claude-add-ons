@@ -643,10 +643,11 @@ def setup(args, runner, meta):
         # What crew_instructions writes into Codex's hooks: commandWindows, else command.
         meta["carrier"] = "Codex registration"
         if WIN:
-            shell = shutil.which("powershell")
+            shell = shutil.which("pwsh") or shutil.which("powershell")  # the order Codex looks in
             if not shell:
-                raise RuntimeError("Could not resolve powershell")
-            cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(scripts / "crew-hook.ps1")]
+                raise RuntimeError("Could not resolve PowerShell")
+            quoted = ["'" + str(p).replace("'", "''") + "'" for p in (sys.executable, scripts / "crew_hook.py")]
+            cmd = [shell, "-NoProfile", "-Command", "& " + " ".join(quoted)]  # -Command joins the event and flags on
         else:
             cmd = [bash, (scripts / "crew-hook.sh").as_posix()]
     elif args.launcher == "direct":

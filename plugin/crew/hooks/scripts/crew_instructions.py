@@ -24,13 +24,28 @@ without `--force`. It holds this machine's absolute plugin paths -- no Codex
 variable for a plugin root was found in the 0.155.1 strings -- so it is
 MACHINE-LOCAL: regenerate it per machine and do not commit it.
 
+Its `commandWindows` starts the Python that generated the file, by absolute path
+(CLDDEV-338 P7; before that, `crew-hook.ps1`). A Python that later moves takes the
+Codex hooks with it: Codex reports the hook as failed and the prompt goes on
+without crew's context, until the file is regenerated. `--check` and
+`/crew:status` name such a path.
+
+**MEASURED on Windows with codex-cli 0.179.0 on 2026-12-30, against a local stand-in
+for the model:** Codex runs `commandWindows` through PowerShell, so a quoted program
+path needs the call operator (`& '...'`; the plain quoted form did not start). From
+paths with a space, an apostrophe and a `$`, the hook got its JSON on stdin and its
+`additionalContext` was in the request to the model, for SessionStart and
+UserPromptSubmit. A missing Python was a failed hook and the prompt still went out.
+READ in Codex's source, not measured: with no PowerShell it falls back to cmd.exe,
+where this command does not start.
+
 **Codex claims are labelled by how they were established.** The hook schema
 keys used below (`matcher`, `hooks`, `type`, `command`, `commandWindows`,
 `timeout`) and the event names were read out of the codex 0.155.1 binary's
 strings on 2026-09-23 -- DERIVED from the binary, not from documentation.
 `codex features list` on that build reports `hooks stable true`. Whether a
-generated hook's `additionalContext` actually reaches the Codex model has NOT
-been measured, which is why `codex-probe` reports "configured, not proven"
+generated hook's `additionalContext` reaches the Codex model on this machine is
+not something the probe measures, which is why `codex-probe` reports "configured, not proven"
 until the context log records a Codex invocation, and even then only claims
 the hook was invoked.
 
@@ -409,7 +424,7 @@ def claude_hooks():
     dispatcher's `.sh` rows run, so one bash registration serves every platform. The
     `shell: powershell` registration that used to sit beside it cost about 0.4 s of
     PowerShell start-up and a python probe on every hook event and ran every guard a
-    second time (crew 1.3.60); `crew-hook.ps1` is still what Codex's `commandWindows` runs."""
+    second time (crew 1.3.60). Codex's `commandWindows` starts Python itself (`_windows_command`)."""
     out = {}
     for event in crew_hook.EVENTS:
         hook = {"type": "command",
@@ -426,16 +441,61 @@ def default_plugin_root():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
-def codex_hooks(plugin_root):
+# PowerShell ends a single-quoted string on any of these, and reads a doubled one as itself.
+_PS_QUOTES = "'\u2018\u2019\u201a\u201b"
+_RECORDED_PYTHON = re.compile(f"& '((?:[^{_PS_QUOTES}]|([{_PS_QUOTES}])\\2)+)' ")
+
+
+def _ps_quote(text):
+    return "'" + re.sub(f"([{_PS_QUOTES}])", r"\1\1", text) + "'"
+
+
+def _windows_command(python, script, event):
+    """What Codex runs on Windows, through PowerShell: this Python on the dispatcher, no launcher between."""
+    return f"& {_ps_quote(python)} {_ps_quote(script)} {event} --harness codex"
+
+
+def _placeholder(python):
+    """True for no path, and for the alias Windows puts in WindowsApps, which opens the Store instead of running
+    Python. A Python installed from the Store runs from a folder of its own below that one."""
+    return not python or re.search(r"[\\/]microsoft[\\/]windowsapps[\\/][^\\/]+$", python, re.IGNORECASE) is not None
+
+
+def _recorded_python(text):
+    """The Python a generated hooks.json starts on Windows, or "" (an older crew's file names none)."""
+    if not _codex_hooks_generated(text):
+        return ""
+    for entries in json.loads(text)["hooks"].values():
+        for entry in entries:
+            for hook in entry["hooks"]:
+                found = _RECORDED_PYTHON.match(str(hook.get("commandWindows", "")))
+                if found:
+                    return re.sub(f"([{_PS_QUOTES}])\\1", r"\1", found.group(1))
+    return ""
+
+
+def codex_missing_python(root):
+    """The Python `.codex/hooks.json` starts, when it is not there; "" when it is, or there is no such file of
+    crew's; None when the file cannot be read."""
+    path = os.path.join(root, ".codex", "hooks.json")
+    if not os.path.lexists(path):
+        return ""
+    text = read_text(path)
+    if text is None:
+        return None
+    python = _recorded_python(text)
+    return python if python and not os.path.isfile(python) else ""
+
+
+def codex_hooks(plugin_root, python=None):
     scripts = os.path.join(plugin_root, "hooks", "scripts")
     sh = os.path.join(scripts, LAUNCHER + ".sh").replace("\\", "/")
-    ps = os.path.join(scripts, LAUNCHER + ".ps1").replace("/", "\\")
+    script = os.path.normpath(os.path.join(scripts, "crew_hook.py"))
     out = {}
     for row in HOOK_TABLE:
         event = row["event"]
         hook = {"type": "command", "command": f'bash "{sh}" {event} --harness codex',
-                "commandWindows": (f'powershell -NoProfile -ExecutionPolicy Bypass -File "{ps}" '
-                                   f'{event} -Harness codex'),
+                "commandWindows": _windows_command(python or sys.executable, script, event),
                 "timeout": crew_hook.event_timeout(event)}
         entry = {"hooks": [hook]}
         matcher = row["codex"] if row["matcher"] else None
@@ -490,10 +550,18 @@ def _codex_hooks_generated(text):
 
 
 def codex(root, plugin_root, check=False, force=False):
-    targets = {os.path.join(root, ".codex", "hooks.json"):
-               json.dumps(codex_hooks(plugin_root), indent=2) + "\n",
-               os.path.join(root, ".codex", "config.toml"): CODEX_CONFIG}
+    hooks = os.path.join(root, ".codex", "hooks.json")
+    targets = {os.path.join(root, ".codex", "config.toml"): CODEX_CONFIG}
     problems, written = [], []
+    recorded = _recorded_python(read_text(hooks)) if check else ""
+    if recorded and not os.path.isfile(recorded):
+        problems.append(f"python gone: {os.path.relpath(hooks, root)} starts {recorded}, which is not there - "
+                        "run crew_instructions.py codex")
+    elif not recorded and _placeholder(sys.executable):
+        problems.append(f"refused: {os.path.relpath(hooks, root)} would start {sys.executable or 'no Python at all'}, "
+                        "which is not a real Python - run this with an installed Python 3.8 or later")
+    else:  # a check holds the file to the Python it names, so another working one running it is not drift
+        targets = {hooks: json.dumps(codex_hooks(plugin_root, recorded), indent=2) + "\n", **targets}
     for path, text in targets.items():
         rel = os.path.relpath(path, root)
         current = read_text(path)
