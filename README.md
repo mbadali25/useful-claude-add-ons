@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.282**: The hooks start their Python file directly on Linux and macOS too. On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
+- **crew 2.0.283**: The hooks start their Python file directly on Linux and macOS too. On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
 - **crew 2.0.279**: Hook tests also run on macOS.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

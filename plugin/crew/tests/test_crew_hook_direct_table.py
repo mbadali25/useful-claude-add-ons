@@ -398,10 +398,11 @@ FAILS = {"crash": "raise RuntimeError('boom')\n", "124": "import sys\nsys.exit(1
          "hangs": "import time\ntime.sleep(60)\n", "missing": None}
 
 
-def _launch(scripts, event, raw, root, home, **env_extra):
+def _launch(scripts, event, raw, root, home, launcher=True, **env_extra):
     env = dict(rgh.env_for(root, home), CLAUDE_PLUGIN_ROOT=str(scripts.parent.parent), **env_extra)
-    done = subprocess.run([h.BASH, (scripts / "crew-hook.sh").as_posix(), event], input=raw, capture_output=True,
-                          env=env, cwd=root, timeout=180, check=False)
+    start = [h.BASH, (scripts / "crew-hook.sh").as_posix()] if launcher else [sys.executable, "-X", "utf8",
+                                                                              str(scripts / "crew_hook.py")]
+    done = subprocess.run([*start, event], input=raw, capture_output=True, env=env, cwd=root, timeout=180, check=False)
     return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
 
@@ -417,7 +418,9 @@ def _failing_cases():
 @pytest.mark.parametrize("script,fails", _failing_cases())
 @both_arms
 def test_a_guard_that_fails_is_never_looser_than_its_wrapper(script, fails, armed, tmp_path):
-    """The launcher, the dispatcher and the wrappers are the real ones; one module fails. Both routes run it."""
+    """The launcher, the dispatcher and the wrappers are the real ones; one module fails. Both routes run it.
+    A module that hangs is given to the dispatcher itself: the launcher's watchdog ends the dispatcher 2 s after the
+    deadline and answers in its place, on either route, if the hung processes took longer than that to end."""
     event, tool, _ = GUARDS[script]
     scripts = _plugin(tmp_path / "crew")
     module = scripts / crew_hook.DIRECT[script].module
@@ -426,17 +429,17 @@ def test_a_guard_that_fails_is_never_looser_than_its_wrapper(script, fails, arme
     else:
         module.write_text(FAILS[fails], encoding="utf-8")
     raw = _payload(event, tool, **({"agent_type": "reviewer"} if script == "role-write-guard.sh" else {}))
-    codes = {}
+    codes, said = {}, {}
     for route in ("0", "1"):
         root, home = rgh.build_repo(str(tmp_path / route), armed)
         extra = {"CREW_HOOK_DIRECT": route}
         if fails == "hangs":
             extra["CREW_HOOK_DEADLINE"] = str(crew_hook.now_ms() + 12000)
-        codes[route], _, err = _launch(scripts, event, raw, root, home, **extra)
+        codes[route], _, said[route] = _launch(scripts, event, raw, root, home, launcher=fails != "hangs", **extra)
 
-    assert codes["1"] >= codes["0"], (codes, err)
+    assert codes["1"] >= codes["0"], (codes, said)
     if armed:
-        assert codes["1"] == 2, err
+        assert codes["1"] == 2, said["1"]
 
 
 # --- a plugin folder whose name needs quoting -------------------------------------------------------------
