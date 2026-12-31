@@ -298,7 +298,8 @@ TABLE = (
                 ci_cmd="./scripts/_test/menu-groups.sh"),
     # CLDDEV-336: the real installers beside the Python selection; 250 s on Windows.
     _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=600),
-    _py_suite("installer-state", "scripts/_test/installer-state.py"),
+    # CLDDEV-336: Windows, three shells; 1444 s on a fully loaded host (2026-12-31).
+    _py_suite("installer-state", "scripts/_test/installer-state.py", timeout=1800),
     _py_suite("installer-requirements", "scripts/_test/installer-requirements.py"),
     _py_suite("installer-python-isolated", "scripts/_test/installer-python-isolated.py"),
     _py_suite("bootstrap-port", "scripts/_test/bootstrap-port.py", timeout=900),

@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.273: re-bump only - tests changed after this number was set, so the scope guard entry ships as 2.0.274.
 - crew 2.0.270: re-bump only - main moved before this landed, so it ships as 2.0.272.
 - crew 2.0.267: re-bump only - main moved before this landed, so it ships as 2.0.269.
 - crew 2.0.266: re-bump only - main was merged after this number was set, so this ships as 2.0.267 (CLDDEV-338)
@@ -73,6 +74,8 @@ read entries under any `## [` heading.
 - crew 2.0.246: re-bump only - 2.0.247 adds the fix to the no-map answer of `--as-wrapper` (CLDDEV-338)
 - crew 2.0.245: re-bump only - 2.0.246 adds the re-measured Markdown line count (CLDDEV-338)
 - obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
+- install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).
+- install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also decides whether each ticked plugin is installed, updated or left alone. One known difference, in both scripts with Python: once an update has rewritten `installed_plugins.json`, the module sees the new commit and skips a redundant `claude plugin update`. Without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script decides itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, both now read the installed marketplaces, plugins and MCP servers through `scripts/installer_state.py`. Output is unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, each script reads them itself as before (CLDDEV-336).
 - install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
 - scripts/preflight.py (no version): a failing test step is run again on origin/main, and the report notes `main also fails here` when it fails there too. The step stays `FAIL` and the exit code 1. A Linux run that is stopped after a step failed is a `FAIL`, not `NOT RUN`. Suite time limits follow the measured times in `.crew/verify.json`. On Windows, processes a timed-out suite left behind are stopped, and the checkout of a killed run is removed by the next one (CLDDEV-413).
@@ -108,6 +111,12 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - crew 2.0.274: the scope guard protects the root folder in Git Bash from any drive
+
+- **Summary.** In Git Bash on Windows, the scope guard refuses a copy or an unpack into the root folder from any drive.
+- **Behaviour change.** Some harmless commands that name the root beside a copy, such as `cp a b; ls /`, are refused from any drive too. Run the two separately.
+- Nothing that was refused is allowed now. PowerShell's own commands, Linux and macOS are judged as before. No config key (CLDDEV-414).
 
 ### Changed - crew 2.0.272: the session hooks start without a shell script on every system
 

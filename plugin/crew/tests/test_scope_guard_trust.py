@@ -950,7 +950,7 @@ def _account_shell(machine_shell, tmp_path, monkeypatch):
     monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(config))
     repo = tmp_path / "repo"
     repo.mkdir()
-    return lambda command, tool="Bash": machine_shell(command, tool, cwd=repo)
+    return lambda command, tool="Bash", cwd=repo: machine_shell(command, tool, cwd=cwd)
 
 
 @pytest.mark.parametrize("tool,command", [
@@ -1136,14 +1136,21 @@ def test_machine_msys_home(account_shell, tmp_path):
 @pytest.fixture(name="drive_shell")
 def _drive_shell(account_shell, tmp_path):
     """Judges a command after `@R` becomes the config's drive as Git Bash writes it, `@U` the same in
-    upper case, `@L` the letter alone and `@O` another drive."""
+    upper case, `@L` the letter alone and `@O` another drive, `@Q` that one's letter, `@F` the first folder on
+    the way to the config. `cwd` is read the same way; a folder on `@Q:` is only text and is never made."""
     letter = tmp_path.as_posix()[0].lower()
-    names = {"@R": "/" + letter, "@U": "/" + letter.upper(), "@L": letter, "@O": "/q" if letter != "q" else "/r"}
+    other = "q" if letter != "q" else "r"
+    names = {"@R": "/" + letter, "@U": "/" + letter.upper(), "@L": letter, "@O": "/" + other, "@Q": other,
+             "@F": tmp_path.as_posix().split("/")[1]}
 
-    def refusal(command, tool="Bash"):
+    def named(text):
         for name, value in names.items():
-            command = command.replace(name, value)
-        return account_shell(command, tool)
+            text = text.replace(name, value)
+        return text
+
+    def refusal(command, tool="Bash", cwd=None):
+        return account_shell(named(command), tool, **({"cwd": named(cwd)} if cwd else {}))
+    refusal.named = named
     return refusal
 
 
@@ -1230,6 +1237,248 @@ def test_a_drive_path_ends_in_a_slash():
 ])
 def test_machine_drive_powershell_switch_allowed(drive_shell, command):
     assert drive_shell(command, "PowerShell") is None
+
+
+# --- the root that Git Bash on Windows shows, from a folder on any drive (CLDDEV-414) ---
+
+def _rows(cases):
+    return pytest.mark.parametrize("command", cases.values(), ids=cases)
+
+
+_ROOT_WRITES = {
+    "copy": "cp -r x /", "copy-inside": "cp -r x/. /", "quoted": "cp -r x '/'", "escaped": r"cp -r x \/",
+    "option-first": "cp -rt / x", "move": "mv x /", "rsync": "rsync -a x/ /", "scp": "scp -r h:x/. /",
+    "link": "ln -s x /",
+    "install": "install -D a /", "tar": "tar -xf a.tar -C /", "tar-attached": "tar -xf a.tar -C/",
+    "tar-long": "tar -xf a.tar --directory=/", "tar-bundle": "tar xfC a.tar /", "tar-first": "tar -C / -xf a.tar",
+    "tar-top": "tar --one-top-level=/ -xf a.tar", "unzip": "unzip -o a.zip -d /", "7z": "7z x a.7z -o/",
+    "cpio": "cpio -id -D / < a.cpio", "archive": "git archive HEAD | tar -x -C /",
+    "dot": "cp -r x /.", "dot-slash": "cp -r x /./", "up": "cp -r x /..", "tmp-up": "cp -r x /tmp/..",
+    "drive-up": "cp -r x @O/..", "empty-quotes": 'cp -r x /""', "dollar-quoted": "cp -r x $'/'",
+    "escaped-dot": r"cp -r x /\.", "destdir": "cp a b; make install DESTDIR=/",
+    "shell-text": "bash -c 'cp -r x /'", "shell-stdin": "bash <<'EOF'\ncp -r x /\nEOF",
+    "argument-list": "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['cp','-r','x','/'])\nEOF",
+    "find": r"find x -exec cp -r {} / \;", "xargs": "echo x | xargs -I{} cp -r {} /",
+    "continued-before": "cp -r x \\\n  /", "continued-after": "cp -r x / \\\n  -v",
+    "variable": "D=/; cp -r x $D", "variable-quoted": 'D=/; cp -r x "$D"', "loop": "for d in / ; do cp -r x $d; done",
+    "function": 'f() { cp -r x "$1"; }; f /',
+    "cd": "cd / && tar -xf @O/a.tar", "cd-unzip": "cd /; unzip @O/a.zip", "pushd": "pushd / && tar -xf @O/a.tar",
+    "cd-dot": "cd /. && tar -xf @O/a.tar", "cd-tmp-up": "cd /tmp/.. && tar -xf @O/a.tar",
+    "cd-copy": "cd / && cp -r @O/x/. .",
+    "cd-option": "cd -P / && tar -xf @O/a.tar", "cd-dashes": "cd -- / && tar -xf @O/a.tar",
+    "cd-shell-option": "cd -e / && tar -xf @O/a.tar", "cd-group": "(cd / && tar -xf @O/a.tar)",
+    "cd-then-up": "cd /tmp && cd .. && tar -xf @O/a.tar",
+    # a file named `t` is no listing
+    "cd-named-like-a-list": "cd / && tar -ft -x", "cd-list-then-unpack": "cd / && tar tf @O/a.tar && tar xf @O/a.tar",
+    # a relative path that climbs off its drive
+    "climb": "cp -r x ../..", "climb-tar": "tar -xf a.tar -C ../..", "climb-pwd": 'cp -r x "$PWD/../.."',
+    "climb-pwd-quoted": 'cp -r x "$PWD"/../..', "climb-pwd-braces": "cp -r x ${PWD}/../..",
+    "climb-cd": "cd ../.. && tar -xf @O/a.tar", "climb-cd-copy": "cd .. && cp -r x ..",
+    "climb-drive": "cd @O && cp -r x ..", "climb-windows-drive": "cd @Q:/work && cp -r x ../..",
+    "climb-home": "cp -r x ~/" + "../" * 60,
+    # a verb of PowerShell or cmd that the text gives another meaning
+    "ci-function": 'ci() { "$C" -r "$@"; }; ci x /', "copy-alias": "alias copy='rsync -a'; copy x /",
+    "mi-function": 'function mi { rsync -a "$@"; }; mi x /',
+}
+_ROOT_WRITES_TO_THE_DRIVE = {
+    "drive-up": "cp -r x @O/..", "climb": "cp -r x ../../@L", "climb-folder": "cp -r x ../../@L/@F",
+    "climb-pwd": "cp -r x $PWD/../../@L",
+    "cd-relative": "cd / && cp -r @O/x/. @L", "cd-dot-relative": "cd / && cp -r @O/x/. ./@L",
+    "cd-folder": "cd / && cp -r @O/x/. @L/@F", "cd-twice": "cd / && cd @L && tar -xf @O/a.tar",
+    "cd-destination": "cd / && tar -xf @O/a.tar -C @L", "cd-option-first": "cd / && cp -rt @L @O/x",
+    "cd-beside": "cd /usr && cp -r x ../@L", "cd-climb": "cd ../../@L && unzip @O/a.zip",
+    "proc": "cp -r x /proc", "proc-dot": "cp -r x/. /proc/.", "proc-drives": "cp -r x /proc/cygdrive",
+    "proc-drives-up": "cp -r x /proc/cygdrive/@Q/..", "proc-cd": "cd /proc && tar -xf @O/a.tar",
+    "proc-drives-cd": "cd /proc/cygdrive && cp -r @O/x @L",
+    "proc-self": "cp -r x /proc/self", "proc-root": "cp -r x /proc/self/root",
+    "proc-root-drive": "cp -r x /proc/self/root/@L",
+    "proc-shell-root": "cp -r x /proc/$$/root", "proc-number-root": "cp -r x /proc/123/root/@L",
+    "proc-variable-root": "cp -r x /proc/${BASHPID}/root/@L",
+    "proc-root-twice": "cp -r x /proc/self/root/proc/self/root/@L",
+    "proc-self-cd": "cd /proc/self && cp -r @O/x root/@L",
+    "proc-sys": "cp -r x /proc/sys", "proc-sys-below": "cp -r x /proc/sys/a/b",
+    "proc-sys-devices": "cp -r x /proc/sys/DosDevices/@L:/", "proc-sys-global": "cp -r x '/proc/sys/GLOBAL??/@L:/@F'",
+    # refused from any drive before as well
+    "own": "cp -r x @R", "own-slash": "cp -r x @R/", "own-windows": "cp -r x @L:/", "home": "cp -r x ~",
+    "proc-sys-deep-cd": "cd /proc/sys/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p && cp -r @O/x y",
+    "proc-cwd": "cp -r x /proc/self/cwd/../../@L", "proc-shell-cwd": "cp -r x /proc/$$/cwd/../../@L",
+    "substituted-cd": "$(cd a/b && pwd); cp -r x ../../@L",
+}
+# A `cd` that may not last: a relative word may still start at the folder the command itself starts in.
+_ROOT_AFTER_A_CD_THAT_DOES_NOT_LAST = {
+    "group": "(cd a/b && make) && cp -r x ../..", "group-tar": "(cd a/b); tar -xf a.tar -C ../..",
+    "or": "cd a/b || cp -r x ../..", "background": "cd a/b & cp -r x ../..", "missing": "cd nosuch; cp -r x ../..",
+    "printed": "echo cd a/b; cp -r x ../..", "unknown": 'cd "$X"; cp -r x ../..', "back": "cd a/b; cd -; cp -r x ../..",
+    "popd": "pushd a/b; make; popd; cp -r x ../..",
+}
+
+
+@_DRIVES
+@_rows({**_ROOT_WRITES, **{f"drive-{name}": row for name, row in _ROOT_WRITES_TO_THE_DRIVE.items()},
+        **{f"cd-lost-{name}": row for name, row in _ROOT_AFTER_A_CD_THAT_DOES_NOT_LAST.items()}})
+def test_the_git_bash_root_is_above_the_config_from_another_drive(drive_shell, command):
+    assert "verifyTrust.autoOwners" in (drive_shell(command, cwd="@Q:/work") or "")
+
+
+@_DRIVES
+@_rows({**_ROOT_WRITES, **_ROOT_WRITES_TO_THE_DRIVE,
+        # What the older reading alone refuses: there `cd /` is the root of the drive.
+        "stay-cd-folder": "cd / && cd @F && tar -xf a.tar", "stay-cd-folder-copy": "cd / && cd @F && cp -r @O/x/. .",
+        "stay-copy-folder": "cd / && cp -r @O/x/. @F", "stay-copy-dot-folder": "cd / && cp -r @O/x/. ./@F",
+        "stay-tar-folder": "cd / && tar -xf a.tar -C @F", "stay-list-root": "npm ci; df -h /",
+        "stay-ci": "ci x / -Recurse"})
+def test_the_git_bash_root_is_above_the_config_from_its_own_drive(drive_shell, command):
+    assert "verifyTrust.autoOwners" in (drive_shell(command, cwd="@L:/work") or "")
+
+
+@_DRIVES
+@pytest.mark.parametrize("command,cwd", [
+    pytest.param("cp -r x ..", "@Q:/", id="drive-root"),
+    pytest.param("cp -r x ../..", "@Q:/a/..", id="folder-with-dots"),
+    pytest.param("cp -r x /", "//srv/share", id="network"), pytest.param("cp -r x ..", "@Q:/t", id="temp"),
+    pytest.param("cp -r x ../@L", "@Q:/t", id="temp-drive"),
+    pytest.param("tar -xf a.tar -C ../..", "@Q:/t/a", id="below-temp"),
+])
+def test_the_git_bash_root_is_found_from_each_kind_of_folder(drive_shell, monkeypatch, command, cwd):
+    for name in ("TMP", "TEMP"):
+        monkeypatch.setenv(name, drive_shell.named("@Q:\\t"))
+    assert "verifyTrust.autoOwners" in (drive_shell(command, cwd=cwd) or "")
+
+
+@_DRIVES
+@_rows({
+    "copy": "bash -c 'cp -r x/. /'", "git-bash": r"& 'C:\Program Files\Git\bin\bash.exe' -c 'tar -xf a.tar -C /'",
+    "cd": "bash -c 'cd / && tar -xf @O/a.tar'", "climb": "bash -c 'cp -r x ../..'", "sh-climb": "sh -c 'cp -r x ../..'",
+    "cd-climb": r"cd @Q:\work; bash -c 'cp -r x ../..'", "proc": "bash -c 'cp -r x /proc/self/root/@L'",
+})
+def test_the_git_bash_root_is_above_the_config_for_a_shell_in_powershell(drive_shell, command):
+    assert "verifyTrust.autoOwners" in (drive_shell(command, "PowerShell", "@Q:/work") or "")
+
+
+@_DRIVES
+@_rows({
+    "cd-folder": "cd /; cd @F; tar -xf a.tar; bash build.sh",
+    "copy": r"cd /; Copy-Item @Q:\x @F -Recurse; bash build.sh",
+    "cd": "cd /; tar -xf a.tar; bash build.sh", "copy-item": "Copy-Item x / -Recurse",
+    "copy-item-shell": "Copy-Item x / -Recurse; bash build.sh", "program": "cp.exe -r x /", "rsync": "rsync -a x/ /",
+    "ci": "ci x / -Recurse", "npm-ci": "npm ci; df -h /",
+})
+def test_powershell_stays_refused_at_the_root_of_the_configs_drive(drive_shell, command):
+    assert "verifyTrust.autoOwners" in (drive_shell(command, "PowerShell", "@L:/work") or "")
+
+
+@_DRIVES
+@pytest.mark.parametrize("drive", ["@L", "@Q"])
+@_rows({"drive": "Copy-Item x @L:\\ -Recurse", "home": "Copy-Item x $HOME -Recurse"})
+def test_powershell_stays_refused_above_the_config_from_any_drive(drive_shell, command, drive):
+    assert "verifyTrust.autoOwners" in (drive_shell(command, "PowerShell", drive + ":/work") or "")
+
+
+@_DRIVES
+@_rows({
+    "drive": "cp -r x @O", "drive-windows": "cp -r x @Q:/", "drive-folder": "cp -r x @O/out", "tmp": "cp -r x /tmp",
+    "tmp-folder": "cp -r x /tmp/out", "tar": "tar -xf a.tar -C out", "tar-create": "tar -czf a.tgz x", "file": "cp a b",
+    "continued": "cp a \\\n  b", "continued-twice": "cp -r a \\\n  out \\\n  -v",
+    "find": r"find a -name x -exec cp {} out \;",
+    "find-root": r"find / -name a -exec cp {} out \;", "cd-list": "cd / && ls", "list-first": "ls / && cp a b",
+    "cd-drive": "cd / && cp -r @O/x @O/out", "cd-tar": "cd / && tar -xf @O/a.tar -C @O/out",
+    "message": 'git commit -m "copy / move handling"', "cmd": r'cmd //c "xcopy x \ /E"',
+    "npm-ci": "npm ci; df -h /", "npm-ci-list": "npm ci && ls /", "prose": "echo copy; ls /",
+    "up": "cp -r x ..", "up-folder": "cp -r x ../out", "pwd-up": 'cp -r x "$PWD/../out"',
+    "proc-file": "cp /proc/cpuinfo out", "proc-self-file": "cp /proc/self/status out",
+    "proc-root-drive": "cp -r x /proc/self/root@O/out", "proc-cwd": "cp -r x /proc/self/cwd/out",
+    "scp-host": "scp -r x host:/", "container": "docker cp x box:/", "rsync-host": "rsync -a x/ host:/srv",
+    "cd-relative": "cd / && cp -r @O/x @Q/out", "cd-twice": "cd / && cd @Q/work && tar -xf a.tar",
+    "home-file": "cp notes.txt ~/", "cd-tar-list": "cd / && tar tf @O/a.tar",
+    "cd-unzip-list": "cd / && unzip -l @O/a.zip", "cd-tmp": "cd /tmp && tar -xf @O/a.tar",
+    "cd-usr": "cd /usr && cp a b", "cd-lost": "(cd a && make) && cp -r x ..",
+})
+def test_ordinary_use_from_another_drive_is_allowed(drive_shell, command):
+    assert drive_shell(command, cwd="@Q:/work") is None
+
+
+@_DRIVES
+@pytest.mark.parametrize("command,cwd", [
+    pytest.param("cp -r x ../..", "@Q:/a/b/c", id="deep"), pytest.param("cp -r x ../out", "@Q:/t/a", id="below-temp"),
+    pytest.param("cp -r x ../..", "//srv/share", id="network"),
+])
+def test_a_climb_that_stays_below_the_root_is_allowed(drive_shell, monkeypatch, command, cwd):
+    for name in ("TMP", "TEMP"):
+        monkeypatch.setenv(name, drive_shell.named("@Q:\\t"))
+    assert drive_shell(command, cwd=cwd) is None
+
+
+@_DRIVES
+@_rows({
+    "copy-item": "Copy-Item x / -Recurse", "ci": "ci x / -Recurse", "tar": "tar -xf a.tar -C /",
+    "xcopy": r"xcopy x \ /E",
+    "climb": "Copy-Item x ../.. -Recurse", "copy-item-shell": "Copy-Item x / -Recurse; bash build.sh",
+})
+def test_powershell_at_the_root_of_another_drive_is_allowed(drive_shell, command):
+    assert drive_shell(command, "PowerShell", "@Q:/work") is None
+
+
+@_DRIVES
+@pytest.mark.parametrize("home,refused,allowed", [
+    pytest.param("Z:/d/.claude", ("cp -r x /", "cp -r x ../../z", "cp -r x /z/d", "cp -r x /proc/self/root/z",
+                                  "cp -r x ~/" + "../" * 60), ("cp -r x @R", "cp -r x out"), id="third-drive"),
+    pytest.param("//srv/share/.claude", ("cp -r x /", "tar -xf a.tar -C /"),
+                 ("cp -r x @R", "cp -r x out"), id="network"),
+])
+def test_the_git_bash_root_is_above_a_config_kept_elsewhere(drive_shell, monkeypatch, home, refused, allowed):
+    monkeypatch.setattr(scope_guard, "_resolved_machine_config",
+                        lambda: os.path.normcase(os.path.normpath(home + "/crew/config.json")))
+    assert [command for command in refused if drive_shell(command, cwd="@Q:/work") is None] == []
+    assert [command for command in allowed if drive_shell(command, cwd="@Q:/work")] == []
+
+
+@_DRIVES
+def test_no_known_config_leaves_the_git_bash_reading_unasked(drive_shell, monkeypatch):
+    monkeypatch.setattr(scope_guard, "_resolved_machine_config", lambda: None)
+    assert drive_shell("cp -r x /", cwd="@Q:/work") is None
+
+
+@_DRIVES
+def test_the_git_bash_reading_judges_each_place_of_a_word(drive_shell):
+    """Asked directly: the guard also judges the text without its backslashes, which hides a hole here."""
+    text, cwd = r"find x -exec cp -r {} / \;", drive_shell.named("@Q:/work")
+    assert scope_guard.scope_data.git_bash_transfer(text, cwd, False, vars(scope_guard))
+    assert not scope_guard.scope_data.git_bash_transfer(text.replace("{} /", "{} out"), cwd, False, vars(scope_guard))
+
+
+def test_which_git_bash_paths_are_above_the_config():
+    config = "c:\\users\\a\\.claude\\crew\\config.json"
+
+    def above(word):
+        data = scope_guard.scope_data
+        return any(data._holds(data._place(word, start), data._windows_place(config))
+                   for start in data._start_places("G:/work"))
+
+    for word in ("/", "/.", "/tmp/..", "/g/..", "/proc", "/proc/cygdrive", "/proc/self", "/proc/self/root",
+                 "/proc/sys/DosDevices/x", "/c", "/C/Users", "/c/users/a/.claude/crew", "C:/", "../..", "../../c"):
+        assert above(word), word
+    for word in ("//", "//srv/c", "/tmp", "/g", "/proc/cpuinfo", "/proc/self/status", "/PROC/cygdrive", "/c/other",
+                 "/c/users/a/.claude/crew/x/y", "..", "out", "$X", "host:/"):
+        assert not above(word), word
+
+
+@pytest.mark.parametrize("command", ["cp -r x /", "tar -xf a.tar -C /", "cd / && tar -xf a.tar"],
+                         ids=["copy", "tar", "cd"])
+def test_the_root_is_above_the_config_on_every_system(account_shell, command):
+    assert "verifyTrust.autoOwners" in (account_shell(command) or "")
+
+
+# 0.5 to 7.4 units on a busy Windows machine. A search that starts again at each verb takes far more than the limit.
+@_DRIVES
+@_rows({
+    "many-slashes": "cp a b\n" + "1 / 2 " * 8000, "many-divisions": "ci a b\n" + "x = 1 / 2\n" * 8000,
+    "many-cd-up": "cp a b\n" + "cd ..\n" * 8000, "many-cd-down": "cp a b\n" + "cd deep; cp q r\n" * 6000,
+    "many-verbs": "ci copy move " * 2000, "many-aliases": "ci a b\n" + "alias x " * 12000,
+    "many-hashes": "ci a b\n" + "hash x " * 12000, "many-links": "cp a /proc/self" + "/root/proc/self" * 4000 + "/x",
+})
+def test_a_long_command_from_another_drive_is_judged_in_time(drive_shell, command):
+    units = cpu_units(lambda: drive_shell(command, cwd="@Q:/work"), 20)[1]
+    assert units < 20, units
 
 
 @pytest.mark.parametrize("command", [

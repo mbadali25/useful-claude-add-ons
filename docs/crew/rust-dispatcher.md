@@ -31,6 +31,10 @@ No binary is shipped: the owner decided that the toolchain is installed and the 
 replaces the 2026-12-27 decision to commit CI-built binaries. Both installers now require Rust and install it
 (CLDDEV-336); they do not build the crate yet.
 
+The crate will move to `plugin/crew/hooks/native/crew-hook/`, so an installed plugin carries the source that matches its
+version (CLDDEV-404). `scripts/_test/installer-requirements.py` already reads `rust-toolchain.toml` from either place,
+and fails if it is in neither or both. Built binaries will go in `plugin/crew/hooks/native/bin/`, which git ignores.
+
 Before any hook runs the binary, `rust/crew-hook/**`, `plugin/crew/hooks/native/**` and the workflow have to be added
 to `HARNESS` in `scripts/check-tooling-pr.py`, in a tooling-only PR. `src/table.rs` is there already (CLDDEV-334):
 it mirrors `crew_hook.TABLE`, so a table change could not land without it.
