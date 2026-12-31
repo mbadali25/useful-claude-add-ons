@@ -46,7 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.259: re-bump only - main took 2.0.256 to 2.0.258; this branch's `test_render_port.py` change ships as 2.0.259.
+- crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
+- crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
 - crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
 - crew 2.0.256: re-bump only - 2.0.257 keeps the crew-providers skill within its line limit and an existing mutation row working (CLDDEV-403)
 - crew 2.0.254: re-bump only - 2.0.255 adds the merge of main (2.0.253).
@@ -92,6 +93,11 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - crew 2.0.260: the crew README is trimmed below its line ceiling
+
+- **Summary.** The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
+- The text moved verbatim into `docs/crew/reference/25a-guards-gates-and-hooks.md` and `docs/crew/reference/25b-codex-and-kimi-developers.md`; the README keeps short pointers and its Codex and Kimi headings. No behaviour change.
 
 ### Fixed - crew 2.0.258: the Kimi probe, roles and version check use the review's program lookup (CLDDEV-403)
 
