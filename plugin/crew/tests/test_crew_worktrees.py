@@ -473,8 +473,9 @@ def test_the_snippet_names_both_events_and_this_script():
     block = json.loads(crew_worktrees.hook_snippet(python="py", script="/p/crew_worktrees.py"))["hooks"]
 
     assert set(block) == {"WorktreeCreate", "WorktreeRemove"}
-    assert "hook-create" in block["WorktreeCreate"][0]["hooks"][0]["command"]
-    assert "hook-remove" in block["WorktreeRemove"][0]["hooks"][0]["command"]
+    start = '"py" -E -s -X utf8 "/p/crew_worktrees.py" '
+    assert block["WorktreeCreate"][0]["hooks"][0]["command"] == start + "hook-create"
+    assert block["WorktreeRemove"][0]["hooks"][0]["command"] == start + "hook-remove"
 
 
 def test_hook_state_reads_the_user_settings_and_says_when_the_path_is_gone(_home, tmp_path):

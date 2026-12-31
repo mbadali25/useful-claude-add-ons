@@ -136,6 +136,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.298: the opt-in worktree hook starts Python the way crew's other hooks do (CLDDEV-417)
+
+- **Summary.** If you registered crew's worktree hook, print its settings block again and replace the old one; the new block starts Python with the same flags as crew's other hooks.
+- **`/crew:worktrees hook`** prints the new block. crew does not change your settings, so an older block keeps working as before until you replace it.
+- **Docs.** The promote command and the verification skill now say that an `externalReview` command does not get your `PYTHONPATH`, as it has been since 2.0.297.
+- No config key.
+
 ### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
 
 - **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
