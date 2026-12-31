@@ -1,6 +1,6 @@
-"""CLDDEV-402. Three ordinary commands the machine-config check refused, each beside the neighbours that must stay
-refused: a `robocopy` that only lists, an XML tag in the script of a `sed -i` beside a copy, and a bundle unpacked in a
-folder that the same command has just made on another machine. Commands are judged in process and never run."""
+"""CLDDEV-402. Two ordinary commands the machine-config check refused, each beside the neighbours that must stay
+refused: a `robocopy` that only lists, and a bundle unpacked in a folder that the same command has just made on another
+machine. A `sed -i` with an XML tag beside a copy stays refused. Commands are judged in process and never run."""
 import os
 import re
 
@@ -92,22 +92,21 @@ def test_any_other_robocopy_blocked(command):
     assert refusal(command, "PowerShell") == AUTO
 
 
-# -- a tag in the script of `sed -i` ----------------------------------------------------------
+# -- a tag in the script of `sed -i`: refused, since what the edit writes may be run by what follows it --
 D = 'D="/c/Users/account402/AppData/Local/Temp/x/base/Web"; '
 COPY = 'cp "$D/Web.csproj" "$D/orig.txt"; '
 SED = ("sed -i 's|<PackageReference Include=\"A.Mail\" Version=\"4.0.100\" />|&\\n    "
        "<PackageReference Include=\"A.Secrets\" Version=\"4.0.4.10\" />|' \"$D/Web.csproj\"")
 RESTORE = '; timeout 160 dotnet restore "$D/Web.csproj" -v q 2>&1 | tail -5; echo rc=$?; '
 GREP = "grep -oE '\"A\\.[A-Za-z0-9.]+/[0-9.]+\"' \"$D/obj/project.assets.json\" | sort -u"
-TAGS = {
+EDITS = {
     "as-reported": D + COPY + SED + RESTORE + GREP,
     "copy-and-edit": D + COPY + SED,
-    "edit-then-copy": D + SED + '; cp "$D/Web.csproj" "$D/new.txt"',
     "status-in-the-script": "cp a.xml b.xml; sed -i 's#x$?#<b />#' a.xml; echo $?",
     "literal-path": "cp a.xml b.xml && sed -i 's#<a />#<b />#g' a.xml && git diff --stat",
 }
 WRITES = {
-    # The copy beside it is still judged by its own words.
+    # The copy beside it, by its own words.
     "copy-to-home": SED.replace("$D", "x") + "; cp -r a ~",
     "copy-to-root": "sed -i 's|<a />|<b />|' f; cp -r a /",
     "copy-of-the-config": "sed -i 's|<a />|<b />|' f; cp config.json ~/.claude/crew/",
@@ -136,23 +135,50 @@ WRITES = {
 }
 
 
+def project(element):
+    """A copy, an edit that adds `element` to a project file, and a program that reads the file."""
+    added = f'<Target Name="x" BeforeTargets="Restore">{element}</Target></Project>'
+    return f"cp a.csproj b.csproj; sed -i 's|</Project>|{added}|' a.csproj; dotnet restore a.csproj"
+
+
+PROJECTS = {
+    "message": project('<Message Text="hi" />'),
+    "program": project('<Exec Command="python3 tool.py" />'),
+    "copy": project('<Copy SourceFiles="c.txt" DestinationFolder="$(X)" />'),
+    "lines": project('<WriteLinesToFile File="$(X)/a.json" Lines="@(L)" />'),
+    "lines-to-the-config": project('<WriteLinesToFile File="$(X)/.claude/crew/config' + '.json" Lines="x" />'),
+    "lines-to-the-trust-store": project('<WriteLinesToFile File="$(X)/.claude/crew/verify-trust.json" Lines="x" />'),
+    "import": project('<Import Project="b.targets" />'),
+    "download": project('<DownloadFile SourceUrl="http://h/x" DestinationFolder="$(X)" />'),
+    "unzip": project('<Unzip SourceFiles="x.zip" DestinationFolder="$(X)" />'),
+    "git-settings": "cp a b; sed -i 's|<a />|b=x|' .git/config; git status -s",
+    "the-config": f"cp a b; sed -i 's|<a />|x|' {HOME}/.claude/crew/config" + ".json",
+    "the-settings": "cp a b; sed -i 's|<a />|x|' ~/.claude/settings.json",
+    "link-to-the-config": "cp -s ~/.claude/crew/config" + ".json x; sed -i 's|<a />|x|' y; cp y x",
+    "link-to-the-folder": "cp -rs ~/.claude x; sed -i 's|<a />|x|' y; cp y x/crew/config" + ".json",
+    "from-home": "cd ~; sed -i 's|<a />|x|' y; cp -r a .",
+    "to-root": "sed -i 's|<a />|x|' y; cp -r a /",
+    "to-root-by-a-variable": "D=/; sed -i 's|<a />|x|' y; cp -r a $D",
+    "to-home-by-a-variable": "D=$HOME; sed -i 's|<a />|x|' y; cp -r a \"$D\"",
+}
+
+
 @pytest.mark.usefixtures("near")
-@rows(TAGS)
-def test_a_tag_in_an_edit_script_is_no_folder(command):
-    assert refusal(command) is None
+@rows(EDITS)
+def test_an_edit_script_with_a_tag_beside_a_copy_blocked(command):
+    assert refusal(command)
+
+
+@pytest.mark.usefixtures("near")
+@rows(PROJECTS)
+def test_an_edit_of_a_file_that_a_program_then_reads_blocked(command):
+    assert refusal(command)
 
 
 @pytest.mark.usefixtures("near")
 @rows(WRITES)
 def test_what_an_edit_script_or_its_neighbour_writes_blocked(command):
     assert refusal(command)
-
-
-@pytest.mark.usefixtures("near")
-def test_the_tag_reading_is_for_bash_as_written():
-    command = TAGS["copy-and-edit"]
-    assert scope_data.without_sed_tags(command, scope_guard._TRANSFER) != command  # pylint: disable=protected-access
-    assert refusal(TAGS["literal-path"].replace("&&", ";"), "PowerShell")
 
 
 # -- a bundle unpacked in a new folder of another machine -------------------------------------
@@ -217,6 +243,8 @@ UNPACKS = {
     "a-default": bundle("param($d)", "param($d=$HOME)"),
     "another-session": bundle("Invoke-Command -Session $s -Arg", "Invoke-Command -Session $t -Arg"),
     "this-machine": bundle("Invoke-Command -Session $s -Arg", "Invoke-Command -Arg"),
+    "a-session-from-elsewhere": bundle("$s=New-PSSession -ComputerName h1\n", ""),
+    "a-session-that-is-text": bundle("New-PSSession -ComputerName h1", "'h1'"),
     "a-loop-around-it": "foreach($i in 1,2){" + MAKE + UNPACK + "; $dir=$HOME }",
     "a-function-before-it": "function Join-Path { $HOME }\n" + MAKE + UNPACK,
     "a-command-in-a-string": bundle("\nInvoke", "\n\"$(Set-Variable dir $HOME)\"\nInvoke"),
@@ -225,6 +253,43 @@ UNPACKS = {
     "a-second-folder": MAKE + UNPACK + "\nExpand-Archive c.zip $HOME",
     "copy-to-the-config": MAKE + UNPACK + "\nCopy-Item config.json \"$HOME\\.claude\\crew\\\"",
 }
+
+
+# A session back to this machine is not another machine, and an address may be this one's.
+HERE = {
+    "localhost": "localhost", "capitals": "LocalHost", "long-localhost": "localhost.localdomain",
+    "below-localhost": "a.localhost", "loopback-name": "ip6-loopback", "loopback": "127.0.0.1",
+    "short-loopback": "127.1", "loopback-as-a-number": "2130706433", "loopback-in-hex": "0x7f000001",
+    "loopback-v6": "::1", "loopback-v6-in-brackets": "[::1]", "dot": ".", "any-address": "0.0.0.0",
+    "an-address": "192.0.2.7", "computer-name": "PC402", "computer-name-in-small-letters": "pc402",
+    "computer-name-with-a-domain": "pc402.example", "host-name": "longer-name-402",
+    "host-name-with-a-domain": "Longer-Name-402.example", "variable": "$env:COMPUTERNAME",
+    "quoted": "'localhost'", "with-another": "h1,localhost",
+}
+
+
+@pytest.fixture(name="named")
+def _named(monkeypatch):
+    monkeypatch.setenv("COMPUTERNAME", "PC402")
+    monkeypatch.setattr(scope_data.socket, "gethostname", lambda: "longer-name-402.example")
+
+
+@pytest.mark.usefixtures("named")
+@pytest.mark.parametrize("host", HERE.values(), ids=HERE)
+def test_an_unpack_in_a_session_back_to_this_machine_blocked(host):
+    assert refusal(bundle("h1", host), "PowerShell")
+
+
+@pytest.mark.usefixtures("named")
+@pytest.mark.parametrize("target", ["", " -SessionOption $o", " h1", " -Cn h1"])
+def test_an_unpack_in_a_session_without_a_computer_name_blocked(target):
+    assert refusal(bundle(" -ComputerName h1", target), "PowerShell")
+
+
+@pytest.mark.usefixtures("named")
+@pytest.mark.parametrize("host", ["h1", "pc4021", "HOST.example", "web-01.pc402.example"])
+def test_an_unpack_in_a_session_to_another_machine_is_allowed(host):
+    assert refusal(bundle("h1", host), "PowerShell") is None
 
 
 @rows(BUNDLES)
@@ -251,12 +316,3 @@ def test_a_long_powershell_command_is_read_in_time(head, unit):
     text = head + unit * (48_000 // len(unit)) + "\n-Session Expand-Archive"
     units = cpu_units(lambda: scope_data.with_new_folder(text, "PowerShell"), 10)[1]
     assert units < 10, units
-
-
-@pytest.mark.parametrize("unit", ["x ", "\\.", " />", "|", "\\n", "' '"])
-def test_a_long_edit_script_is_read_in_time(unit):
-    text = "cp a b; sed -i 's|<a />|" + unit * (48_000 // len(unit))
-    for ending in ("", "|' f"):
-        units = cpu_units(lambda end=ending: scope_data.without_sed_tags(
-            text + end, scope_guard._TRANSFER), 10)[1]  # pylint: disable=protected-access
-        assert units < 10, units

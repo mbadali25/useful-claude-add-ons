@@ -1381,7 +1381,7 @@ TRUST_MUTATIONS = (
      'path = scope_data.drive_path(path) or path', 'pass',
      _MOVED_ + "test_a_drive_is_known_however_it_is_written[folder]"),
     ("scope guard: a cmd switch is read as a drive (CLDDEV-328)", GUARD,
-     'scope_data.without_cmd_switches(scope_data.without_sed_tags(command, _TRANSFER))', 'command',
+     'command = scope_data.without_cmd_switches(command)', 'pass',
      _S_ + "test_machine_drive_ordinary_use_allowed[cmd]"),
     ("scope guard: cmd is a command wherever it stands (CLDDEV-328)", DATA,
      'hit = _CMD_SWITCHES_RE.match(text, stage.start)', 'hit = _CMD_SWITCHES_RE.search(text, stage.start)',

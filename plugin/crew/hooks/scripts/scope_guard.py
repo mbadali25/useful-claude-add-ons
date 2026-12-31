@@ -2925,7 +2925,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and scope_data.variable_destination(command.replace("\\", "/"), _TRANSFER)
     if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
-        command = scope_data.without_cmd_switches(scope_data.without_sed_tags(command, _TRANSFER))
+        command = scope_data.without_cmd_switches(command)
     msys = scope_data.reads_msys_paths((written or "", command, bare := _QUOTE_RE.sub("", command)), tool)
     given = (scope_data.without_find_groups(command, written if tool == "Bash" else None, _as_written), bare)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):

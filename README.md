@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.262**: The scope guard allows three more ordinary commands. The scope guard no longer says that a listing `robocopy /L`, a `sed -i` on XML beside a `cp`, or an unpack in a new temporary folder of another machine changes `verifyTrust.autoOwners`.
+- **crew 2.0.262**: The scope guard allows two more ordinary commands. The scope guard no longer says that a listing `robocopy /L`, or an unpack in a new temporary folder of another machine, changes `verifyTrust.autoOwners`.
 - **crew 2.0.260**: The crew README is trimmed below its line ceiling. The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
