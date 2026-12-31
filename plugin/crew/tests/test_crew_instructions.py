@@ -137,7 +137,7 @@ def test_every_codex_hook_has_a_windows_command_and_passes_the_codex_harness():
             hook = entry["hooks"][0]
             assert hook["command"] == f'bash "/opt/crew/hooks/scripts/crew-hook.sh" {event} --harness codex'
             assert hook["commandWindows"].endswith(f"crew_hook.py' {event} --harness codex")
-            assert hook["commandWindows"].startswith(f"& '{sys.executable}' ")
+            assert hook["commandWindows"].startswith(f"& '{sys.executable}' -E -s -X utf8 '")
 
 
 @pytest.mark.parametrize("path,quoted", [
@@ -151,7 +151,7 @@ def test_the_windows_command_quotes_the_python_path_and_reads_it_back(tmp_path, 
     target.parent.mkdir()
     target.write_text(json.dumps(hooks), encoding="utf-8")
 
-    assert hooks["hooks"]["SessionStart"][0]["hooks"][0]["commandWindows"].startswith(f"& {quoted} '")
+    assert hooks["hooks"]["SessionStart"][0]["hooks"][0]["commandWindows"].startswith(f"& {quoted} -E -s -X utf8 '")
     assert ci.codex_missing_python(str(tmp_path)) == path
 
 
@@ -1049,6 +1049,31 @@ def test_codex_check_reports_a_recorded_python_that_is_gone_and_a_write_repairs_
     assert f"python gone: {_HOOKS} starts {gone}, which is not there" in capsys.readouterr().out
     assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
     assert ci.codex(str(root), "/opt/crew", check=True) == ([], [])
+
+
+@pytest.mark.parametrize("there", [True, False], ids=["python-there", "python-gone"])
+def test_a_file_from_before_the_launch_flags_is_stale_and_its_python_is_still_found(there, tmp_path, monkeypatch):
+    """CLDDEV-417: the check still reads the old file's Python, so it says "gone" where that is the trouble and "stale"
+    where only the flags are missing. A write brings them in."""
+    root = _big_repo(tmp_path)
+    old = tmp_path / "old python" / "python.exe"
+    old.parent.mkdir()
+    if there:
+        old.write_bytes(b"")
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "executable", str(old))
+        ci.codex(str(root), "/opt/crew")
+    path = root / ".codex" / "hooks.json"
+    now = path.read_text(encoding="utf-8")
+    assert " -E -s -X utf8 " in now
+    path.write_text(now.replace(" -E -s -X utf8 ", " "), encoding="utf-8")
+
+    problems, _ = ci.codex(str(root), "/opt/crew", check=True)
+
+    assert problems == ["stale: " + _HOOKS] if there else (
+        len(problems) == 1 and problems[0].startswith(f"python gone: {_HOOKS} starts {old}, which is not there"))
+    assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
+    assert " -E -s -X utf8 " in path.read_text(encoding="utf-8")
 
 
 def test_codex_check_by_another_python_does_not_call_the_file_stale(tmp_path, monkeypatch):

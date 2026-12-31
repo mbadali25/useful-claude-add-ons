@@ -201,7 +201,8 @@ def after(data):
     else:
         try:
             child = subprocess.run(
-                [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scope_fold.py")],
+                [sys.executable, "-E", "-s", "-X", "utf8", *(["-B"] if sys.dont_write_bytecode else []),
+                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "scope_fold.py")],
                 input=json.dumps(data).encode("utf-8"), capture_output=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             why = f"the names it builds were still being read after {seconds:.1f} s"

@@ -61,10 +61,10 @@ class Spy:
         return self.decide(list(argv))
 
     def wrappers(self):
-        return [c for c in self.calls if str(c["argv"][1]).endswith(".sh")]
+        return [c for c in self.calls if h.script_of(c["argv"]).endswith(".sh")]
 
     def direct(self):
-        return [c for c in self.calls if not str(c["argv"][1]).endswith(".sh")]
+        return [c for c in self.calls if not h.script_of(c["argv"]).endswith(".sh")]
 
 
 @pytest.fixture(name="audit_only")
@@ -95,7 +95,7 @@ def _dispatch(project, payload, tmp, armed=True, windows=True, direct=None, scri
 def _is_the_last_word(env):
     """The audit runs directly, and no wrapper judges after it."""
     plan = crew_hook.direct_plan([AUDIT], {}, _stop("/x"), env, SCRIPTS)
-    return os.path.basename(plan.command[1]) == "completion_audit.py" and plan.last_word
+    return h.script_of(plan.command) == "completion_audit.py" and plan.last_word
 
 
 def _marker(project, tmp, payload):
@@ -111,7 +111,7 @@ def test_a_windows_stop_runs_the_audit_in_python_and_starts_no_wrapper(audit_onl
     code, _, _ = _dispatch(tmp_path, payload, tmp_path)
 
     assert code == 0 and spy.wrappers() == []
-    assert [os.path.basename(c["argv"][1]) for c in spy.direct()] == ["completion_audit.py"]
+    assert [h.script_of(c["argv"]) for c in spy.direct()] == ["completion_audit.py"]
     call = spy.direct()[0]
     assert call["argv"][0] == sys.executable and call["raw"] == payload
     assert call["env"]["PYTHONUTF8"] == "1" and call["env"]["PYTHONIOENCODING"] == "utf-8"
@@ -123,7 +123,7 @@ def test_off_windows_the_audit_starts_no_wrapper(audit_only, monkeypatch, tmp_pa
 
     _dispatch(tmp_path, _stop(tmp_path), tmp_path, windows=False)
 
-    assert [os.path.basename(c["argv"][1]) for c in spy.direct()] == ["completion_audit.py"] and spy.wrappers() == []
+    assert [h.script_of(c["argv"]) for c in spy.direct()] == ["completion_audit.py"] and spy.wrappers() == []
 
 
 def test_the_audit_direct_route_takes_exactly_the_exits_its_wrapper_passes_through():
@@ -149,7 +149,7 @@ def test_a_python_exit_the_wrapper_would_not_pass_through_is_judged_by_the_wrapp
     got, _, err = _dispatch(tmp_path, _stop(tmp_path), tmp_path)
 
     assert got == 2 and "wrapper verdict" in err and "STALE-DIRECT-OUTPUT" not in err
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == [AUDIT]
+    assert [h.script_of(c["argv"]) for c in spy.wrappers()] == [AUDIT]
 
 
 def test_a_python_that_failed_to_launch_is_judged_by_the_wrapper(audit_only, monkeypatch, tmp_path):
@@ -330,7 +330,7 @@ def test_with_tmpdir_unset_the_audit_runs_natively_where_the_launcher_named_tmp(
                                     resolve_pwsh=lambda: (None, ""), armed_fn=lambda _root: True)
 
     assert code == 0 and spy.wrappers() == [], spy.calls
-    assert [os.path.basename(c["argv"][1]) for c in spy.direct()] == ["completion_audit.py"]
+    assert [h.script_of(c["argv"]) for c in spy.direct()] == ["completion_audit.py"]
     assert not os.path.exists(marker)
 
 
@@ -437,7 +437,8 @@ def test_the_sh_launcher_hands_the_dispatcher_its_own_slash_tmp():
     wrapper's `${TMPDIR:-/tmp}` falls back to), so no hook's environment changes but through the dispatcher."""
     text = h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
     assert text.count(crew_hook.POSIX_TMP + "=") == 1
-    assert 'PYTHONIOENCODING=utf-8 ' + crew_hook.POSIX_TMP + '=/tmp "$1" "$DIR/crew_hook.py"' in text
+    assert 'PYTHONIOENCODING=utf-8 ' + crew_hook.POSIX_TMP + '=/tmp "$1" -E -s -X utf8 ' \
+        '${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/crew_hook.py"' in text
 
 
 STAND_IN = """\

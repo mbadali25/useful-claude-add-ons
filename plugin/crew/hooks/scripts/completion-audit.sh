@@ -76,7 +76,7 @@ PY=$(crew_py_strict) || {
   _block_once "no usable python - the tree was not audited against the ticket's scope."
 }
 
-printf '%s' "$INPUT" | PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" "$DIR/completion_audit.py"
+printf '%s' "$INPUT" | PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/completion_audit.py"
 status=$?
 
 if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then

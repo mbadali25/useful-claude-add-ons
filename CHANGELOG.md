@@ -46,6 +46,12 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.292: re-bump only - test fixes came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.289: re-bump only - main reached 2.0.293 after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.291: re-bump only - a test fix from review came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.290: re-bump only - a test fix came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
@@ -129,6 +135,14 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
+
+- **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
+- **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.
+- **`PYTHONHOME`.** A Python that works only with it set is no longer used. `PYTHONDONTWRITEBYTECODE` still works.
+- **Codex on Windows.** Run `crew_instructions.py codex` again (`codex --check` calls the older file stale), trust the hooks again in Codex, and confirm that one ran.
+- No config key.
 
 - crew 2.0.289: re-bump only - released as 2.0.293 after main was merged
 

@@ -88,7 +88,7 @@ def test_a_notification_starts_python_only_and_needs_no_git_bash(windows, monkey
 
     assert code == 0 and asked == [] and len(calls) == 1
     assert calls[0]["argv"][0] == sys.executable
-    assert [os.path.basename(calls[0]["argv"][1])] + calls[0]["argv"][2:] == ["crew_notify.py", "entry", "hook"]
+    assert [h.script_of(calls[0]["argv"])] + calls[0]["argv"][-2:] == ["crew_notify.py", "entry", "hook"]
     assert calls[0]["cwd"] == str(tmp_path / "project")
     assert calls[0]["raw"] == _payload("Notification")
 
@@ -124,7 +124,7 @@ def test_a_launch_that_fails_runs_the_wrapper(event, windows, monkeypatch, tmp_p
     script = ROWS[event]
 
     def decide(argv):
-        if argv[0] == sys.executable and os.path.basename(argv[1]) == MODULES[script]:
+        if argv[0] == sys.executable and h.script_of(argv) == MODULES[script]:
             return _result(error="could not start python: [WinError 5]")
         return _result()
 

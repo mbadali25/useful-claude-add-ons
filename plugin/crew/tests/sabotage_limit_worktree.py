@@ -155,16 +155,16 @@ L0681_MUTATIONS = (
      _S + "test_cloud_guard_without_python_is_armed_when_git_cannot_tell[sh]"),
     ("scope-guard.sh reads unknown as provably off", SCOPE_SH,
      _UNKNOWN_IS_PROOF, '  local cfg="$CREW_CFG_DIR/config.json"\n',
-     _S + "test_scope_wrapper_without_python_blocks_when_git_cannot_tell[scope-guard.sh]"),
+     _S + "test_scope_wrapper_without_python_blocks_when_git_cannot_tell[scope-guard.sh-fails]"),
     ("completion-audit.sh reads unknown as provably off", AUDIT_SH,
      _UNKNOWN_IS_PROOF, '  local cfg="$CREW_CFG_DIR/config.json"\n',
      _S + "test_scope_wrapper_without_python_blocks_when_git_cannot_tell"
-     "[completion-audit.sh]"),
+     "[completion-audit.sh-fails]"),
     ("scope-guard.sh proves off from the own file again", SCOPE_SH,
      '  crew_repo_config_dir "${CLAUDE_PROJECT_DIR:-$PWD}"\n',
      '  CREW_CFG_DIR="${CLAUDE_PROJECT_DIR:-$PWD}/.crew" CREW_CFG_SOURCE=own\n',
      _S + "test_scope_wrapper_without_python_blocks_in_a_lane_whose_main_checkout_has_a"
-     "_config[scope-guard.sh]"),
+     "_config[scope-guard.sh-fails]"),
     # The pair split: review_gate.py routed, verify-gate.sh back on its own file.
     ("verify-gate.sh reads its own stand-down while review_gate.py is routed", GATE_SH,
      'CREW_REPO_CONFIG="$CREW_CFG_DIR/config.json"\n',
