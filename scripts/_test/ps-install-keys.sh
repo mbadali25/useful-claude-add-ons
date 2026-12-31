@@ -194,7 +194,7 @@ echo "9. 'claude ... list --json' is read entry by entry, on PowerShell 7 and 5.
 cat > "$TMP/listing.ps1" <<'DRIVER'
 param([string]$Script, [string]$Case)
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
-$want = 'Get-ClaudeMarketplaces', 'Test-MarketplaceInstalled', 'Get-ClaudePlugins', 'Add-ClaudeMarketplace'
+$want = 'Find-SharedCore', 'Invoke-SharedListing', 'Get-ClaudeMarketplaces', 'Test-MarketplaceInstalled', 'Get-ClaudePlugins', 'Add-ClaudeMarketplace'
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($want -contains $f.Name) { Invoke-Expression $f.Extent.Text }
 }

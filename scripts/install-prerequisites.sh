@@ -52,8 +52,9 @@
 #                         installing anything
 #                         (in a clone with Python, a flag-driven selection, and an
 #                         answer typed at the numbered menu, are worked out by
-#                         installer_selection.py; INSTALL_SHELL_SELECTION=1
-#                         keeps them in this script)
+#                         installer_selection.py, and what is already installed is
+#                         read by installer_state.py; INSTALL_SHELL_SELECTION=1
+#                         keeps all of it in this script)
 #   --skip-bootstrap      narrow the selection to prerequisites + the Claude Code CLI
 #   --scope <scope>       scope for marketplace/plugin installs: user|project|local (default: user)
 #   --obsidian-repo-root <dir>
@@ -589,6 +590,62 @@ persist_path_entry() {
   done
 }
 
+# --- Shared Python core -------------------------------------------------------
+# CLDDEV-336: in a clone of this repository, installer_selection.py and
+# installer_state.py beside this file work things out for both installers. They are not
+# reached from one downloaded file or without Python, and any doubt returns 1 before
+# anything changes, so each caller keeps its own code.
+SHARED_HERE=""
+SHARED_PYTHON=""
+SHARED_RECORDS=""
+
+shared_core() {
+  # shared_core <module>: sets SHARED_HERE and SHARED_PYTHON. A Python that works is
+  # remembered; its absence is not, because this run may install one.
+  local self="$SCRIPT_FILE" candidate
+  self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
+  # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
+  # and nothing in the current directory is to be used.
+  [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
+  [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
+  SHARED_HERE="$(cd "$(dirname "$self")" && pwd)" || return 1
+  [ -f "$SHARED_HERE/$1" ] && [ -f "$SHARED_HERE/../.claude-plugin/marketplace.json" ] \
+    || return 1
+  [ -n "$SHARED_PYTHON" ] && return 0
+  for candidate in python3 python py; do
+    have "$candidate" \
+      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
+      && { SHARED_PYTHON="$candidate"; return 0; }
+  done
+  return 1
+}
+
+shared_listing() {
+  # shared_listing <marketplaces|plugins|mcp> <the text claude printed>: sets
+  # SHARED_RECORDS to one line per entry, as the caller's own parsing would.
+  local out line shape tab=$'\t' nl=$'\n' found=""
+  SHARED_RECORDS=""
+  shared_core installer_state.py || return 1
+  case "$1" in
+    marketplaces) shape="^marketplace${tab}[^${tab}]+${tab}[^${tab}]*\$" ;;
+    plugins) shape="^plugin${tab}[^${tab}]+${tab}[^${tab}]+${tab}[01]${tab}[^${tab}]*\$" ;;
+    mcp) shape="^server${tab}[A-Za-z0-9_.-]+\$" ;;
+    *) return 1 ;;
+  esac
+  # On stdin, never as an argument: the MCP listing can hold keys.
+  out="$(printf '%s' "$2" | "$SHARED_PYTHON" -I "$SHARED_HERE/installer_state.py" sh "$1" \
+    2>/dev/null)" || return 1
+  [ "${out##*"$nl"}" = "end" ] || return 1
+  out="${out%end}"; out="${out%"$nl"}"
+  [ -n "$out" ] || return 0
+  # Read it all before using any of it.
+  while IFS= read -r line; do
+    [[ "$line" =~ $shape ]] || return 1
+    found="$found${found:+$nl}${line#*"$tab"}"
+  done <<< "$out"
+  SHARED_RECORDS="$found"
+}
+
 # --- Detection: marketplaces --------------------------------------------------
 MARKETPLACES_CACHE=""
 load_marketplaces() {
@@ -597,6 +654,7 @@ load_marketplaces() {
   local raw
   raw="$(claude plugin marketplace list --json 2>/dev/null)" || return 0
   [ -z "$raw" ] && return 0
+  shared_listing marketplaces "$raw" && { MARKETPLACES_CACHE="$SHARED_RECORDS"; return 0; }
   # Emit one "name<TAB>repo" line per marketplace.
   MARKETPLACES_CACHE="$(printf '%s' "$raw" | json_query \
     '.[] | "\(.name)\t\(.repo // "")"' \
@@ -640,6 +698,7 @@ load_plugins() {
   # 'name@marketplace' and holds both at once, and this cache used to throw the
   # marketplace away - so install_plugin read one as proof the other was present and
   # skipped it while printing "already installed". See plugin_installed_from.
+  shared_listing plugins "$raw" && { PLUGINS_CACHE="$SHARED_RECORDS"; return 0; }
   PLUGINS_CACHE="$(printf '%s' "$raw" | json_query \
     '.[] | "\(.id | split("@")[0])\t\(.version // "unknown")\t\(if .enabled then "1" else "0" end)\t\(.id | split("@")[1] // "")"' \
     'import json,sys
@@ -959,7 +1018,10 @@ load_mcp_servers() {
   # --json flag for it, so the name is taken off the front of each line.
   MCP_CACHE=""
   claude_available || return 0
-  MCP_CACHE="$(claude mcp list 2>/dev/null | sed -n 's/^[[:space:]]*\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)[[:space:]]*:.*/\1/p')"
+  local raw
+  raw="$(claude mcp list 2>/dev/null)"
+  shared_listing mcp "$raw" && { MCP_CACHE="$SHARED_RECORDS"; return 0; }
+  MCP_CACHE="$(printf '%s\n' "$raw" | sed -n 's/^[[:space:]]*\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)[[:space:]]*:.*/\1/p')"
   return 0
 }
 
@@ -2199,22 +2261,13 @@ show_menu() {
   printf '\033[90m  --plugins (names, numbers, all, none)\033[0m\n'
 }
 
-# CLDDEV-336: in a clone of this repository, installer_selection.py settles a
-# flag-driven selection and, given it as $1, the answer typed at the numbered menu.
-# It is not reached from one downloaded file or without Python, and any doubt returns 1
-# before anything changes, so the code below stays.
+# CLDDEV-336: where shared_core allows it, installer_selection.py settles a flag-driven
+# selection and, given it as $1, the answer typed at the numbered menu. Any doubt returns
+# 1 before anything changes, so the code below stays.
 shared_selection() {
-  local self="$SCRIPT_FILE" here py="" candidate plan tag name bits gi i n prefix
+  local plan tag name bits gi i n prefix
   local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
   local typed="$SELECT_SPEC" prefixes=("${GROUP_PREFIXES[@]}")
-  self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
-  # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
-  # and nothing in the current directory is to be used.
-  [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
-  [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
-  here="$(cd "$(dirname "$self")" && pwd)" || return 1
-  [ -f "$here/installer_selection.py" ] && [ -f "$here/../.claude-plugin/marketplace.json" ] \
-    || return 1
   # A typed answer says nothing about the groups: their ticks are already in this shell.
   if [ $# -gt 0 ]; then args+=("--answer=$1"); typed="$1"; prefixes=()
   elif [ "$SELECT_ALL" -eq 1 ]; then args+=(--all)
@@ -2234,14 +2287,9 @@ shared_selection() {
   [[ "$typed $specs" =~ $differs ]] && return 1
   # Anything else (quotes, '*') reaches the two differently, so it stays here.
   ( LC_ALL=C; case "$typed$specs" in *[!A-Za-z0-9\ ,._-]*) exit 1 ;; esac ) || return 1
-  for candidate in python3 python py; do
-    have "$candidate" \
-      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
-      && { py="$candidate"; break; }
-  done
-  [ -n "$py" ] || return 1
-  plan="$("$py" -I "$here/installer_selection.py" "$here/${self##*/}" --plan "${args[@]}" \
-    </dev/null 2>/dev/null)" || return 1
+  shared_core installer_selection.py || return 1
+  plan="$("$SHARED_PYTHON" -I "$SHARED_HERE/installer_selection.py" \
+    "$SHARED_HERE/install-prerequisites.sh" --plan "${args[@]}" </dev/null 2>/dev/null)" || return 1
   plan="${plan//$'\r'/}"
   [ "${plan##*$'\n'}" = "end" ] || return 1
   # Read it all before applying any of it: each record must fit this script's catalogue.
