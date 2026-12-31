@@ -507,3 +507,6 @@ plugin/crew/evals/results/
 # Crew guide binaries are built for GitHub releases.
 /docs/guides/crew/crew-*.docx
 /docs/guides/crew/crew-*.pdf
+
+# The hook dispatcher each machine builds for itself (CLDDEV-404). None is shipped.
+/plugin/crew/hooks/native/bin/

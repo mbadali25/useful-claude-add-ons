@@ -25,7 +25,8 @@ import tempfile
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTALLER = {"sh": os.path.join(SCRIPTS, "install-prerequisites.sh"),
              "ps1": os.path.join(SCRIPTS, "install-prerequisites.ps1")}
-TOOLCHAIN = os.path.join(os.path.dirname(SCRIPTS), "rust", "crew-hook", "rust-toolchain.toml")
+# Where the crate is, and where CLDDEV-404 moves it to. The move may not change this file.
+TOOLCHAIN_PLACES = (("rust", "crew-hook"), ("plugin", "crew", "hooks", "native", "crew-hook"))
 WINDOWS = os.name == "nt"
 
 # argv: world directory, tool name, its arguments. world.json is {"says", "gives"}, both
@@ -461,6 +462,15 @@ def shells():
     return found, missing
 
 
+def toolchain_file(root):
+    """The one rust-toolchain.toml under root; two would leave it open which one is built with."""
+    found = [path for path in (os.path.join(root, *parts, "rust-toolchain.toml") for parts in TOOLCHAIN_PLACES)
+             if os.path.exists(path)]
+    if len(found) != 1:
+        raise RuntimeError(f"expected one rust-toolchain.toml, found {found}")
+    return found[0]
+
+
 def pair_problems():
     """What has to be equal in the two scripts, read from their text."""
     unread = []
@@ -493,16 +503,38 @@ def pair_problems():
                              section("sh") + section("ps1"), re.M))
     if pinned != PINS or f"/{values['sh'][3]}/" not in ARCHIVE:
         problems.append(f"the rustup pins are not the ones this suite expects: {values['sh'][3]} {pinned}")
-    with open(TOOLCHAIN, encoding="utf-8") as handle:
+    with open(toolchain_file(os.path.dirname(SCRIPTS)), encoding="utf-8") as handle:
         channel = find(r'^channel = "([^"]+)"', handle.read(), "the channel in rust-toolchain.toml")
     if values["sh"][2] != channel:
         problems.append(f"the toolchain is {values['sh'][2]} but rust-toolchain.toml pins {channel}")
     return unread + problems
 
 
+def place_problems():
+    """The toolchain file is read from the one place that has it; none or both is an error."""
+    old, new = (os.path.join(*parts, "rust-toolchain.toml") for parts in TOOLCHAIN_PLACES)
+    wrong = []
+    for present, wanted in (((old,), old), ((new,), new), ((), None), ((old, new), None)):
+        with tempfile.TemporaryDirectory() as root:
+            for name in present:
+                os.makedirs(os.path.dirname(os.path.join(root, name)))
+                with open(os.path.join(root, name), "w", encoding="utf-8") as handle:
+                    handle.write("[toolchain]\n")
+            try:
+                got = os.path.relpath(toolchain_file(root), root)
+            except RuntimeError:
+                got = None
+        if got != wanted:
+            wrong.append(f"toolchain file with {list(present)} present: got {got}, wanted {wanted}")
+    return wrong
+
+
 def main():
-    failed = pair_problems()
+    failed = place_problems()
     passed = 0 if failed else 1
+    pair = pair_problems()
+    passed += 0 if pair else 1
+    failed += pair
     found, missing = shells()
     jobs = []
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
