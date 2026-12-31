@@ -852,6 +852,7 @@ is the root folder. Write the folder out: `cp -r a /g/out/`.
 
 In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
 every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too. Run the two separately.
+A copy to `"$d"/` is refused as well, because the `/` after the quotes is read as the root folder: write the folder out.
 
 A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
 `ci/speed` is not either when `git fetch`, `log`, `diff`, `ls-tree` or `rev-parse` names it, every program in the
