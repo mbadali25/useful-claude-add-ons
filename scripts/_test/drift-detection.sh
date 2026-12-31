@@ -78,6 +78,9 @@ have() { command -v "$1" >/dev/null 2>&1; }
 claude_available() { have claude; }
 claude_config_root() { printf '%s' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
 eval "$(sed -n '/^json_query()/,/^}/p' "$SCRIPT")"
+# The real script's path, so load_plugins reads the listing through the shared core.
+SCRIPT_FILE="$SCRIPT"
+eval "$(awk '/^# --- Shared Python core/,/^# --- Detection: marketplaces/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^PLUGINS_CACHE=""$/,/^# --- Detection: MCP servers/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^install_plugin\(\) \{/,/^}/' "$SCRIPT")"
 

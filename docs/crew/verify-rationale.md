@@ -46,7 +46,7 @@ CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same cho
 
 ## installer-state
 
-CLDDEV-336 (2026-12-29): scripts/_test/installer-state.py runs the detection functions cut out of both shipped installers and scripts/installer_state.py over the same made-up `claude plugin ... --json` listings. Neither installer calls the module yet.
+CLDDEV-336 (2026-12-29): scripts/_test/installer-state.py runs the detection functions cut out of both shipped installers and scripts/installer_state.py over the same made-up `claude plugin ... --json` and `claude mcp list` output. In a clone both installers take their listings from that module, so the suite also runs them that way: the result must equal their own reading, and every way out of the route (no Python, one downloaded file, bad output and so on) must leave that reading.
 
 ## installer-requirements
 

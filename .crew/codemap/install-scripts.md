@@ -397,6 +397,14 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   cursor picker is not routed. `ShStyle` and `Ps1Style` hold the differences between the two
   scripts. DERIVED, run.
 
+- **`scripts/installer_state.py` reads the installed marketplaces, plugins and MCP servers in a clone, and only there**
+  (CLDDEV-336, added after this note's anchor). `shared_core` / `Find-SharedCore` answer "is this a clone,
+  and which Python" for this route and the selection one. `shared_listing` / `Invoke-SharedListing` pass what
+  `claude` printed to the module on stdin and check every record before the caches are filled. Any doubt, a
+  listing the module refuses included, leaves the script's own parsing, so a change to how a listing is read
+  goes into both scripts and the module; `scripts/_test/installer-state.py` turns red otherwise. A suite that
+  lifts `load_plugins`, `load_mcp_servers` or the `Get-Claude*` functions must lift these helpers too. DERIVED, run.
+
 ## Unverified
 
 - Neither install script was executed, in whole or in part. Every claim above

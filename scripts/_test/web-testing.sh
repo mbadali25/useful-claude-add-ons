@@ -105,6 +105,10 @@ check "ps1: web-testing Default = \$true" 1 \
 
 # --- Lift the real functions out of install-prerequisites.sh -----------------
 eval "$(awk '/^step\(\)/,/^have\(\) \{/' "$SCRIPT")"
+# No script file, as under the one-liner: the script's own reading of the MCP listing
+# runs here. installer-state.py covers the shared one.
+SCRIPT_FILE=""
+eval "$(awk '/^# --- Shared Python core/,/^# --- Detection: marketplaces/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^load_mcp_servers\(\) \{/,/^# --- Detection: user-level skills/' "$SCRIPT" | sed '$d')"
 is_selected() { return 1; }
 eval "$(awk '/^install_web_testing\(\) \{/,/^\}/' "$SCRIPT")"
@@ -638,6 +642,8 @@ $script:McpCache = $null
 $InstallScope = 'user'
 Invoke-Expression (Get-Block '^function Invoke-Step' '^\}')
 Invoke-Expression (Get-Block '^function Test-ClaudeAvailable' '^\}')
+Invoke-Expression (Get-Block '^function Find-SharedCore' '^\}')
+Invoke-Expression (Get-Block '^function Invoke-SharedListing' '^\}')
 Invoke-Expression (Get-Block '^function Get-ClaudeMcpServers' '^\}')
 Invoke-Expression (Get-Block '^function Test-McpServerRegistered' '^\}')
 Invoke-Expression (Get-Block '^function Add-McpServer' '^\}')

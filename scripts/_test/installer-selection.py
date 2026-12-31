@@ -178,12 +178,12 @@ $ErrorActionPreference = 'Stop'
 $text = [IO.File]::ReadAllText($Installer)
 $errors = $null; $tokens = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
-$warn = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and
-                    $n.Name -eq 'Write-Warn2' }, $true)
+$used = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                         $n.Name -in 'Write-Warn2', 'Find-SharedCore' }, $true))
 $from = $text.IndexOf('# --- Install catalog and menu')
 $to = $text.IndexOf('function Select-SkillUIGuide')
-if (-not $warn -or $from -lt 0 -or $to -le $from) { throw 'the selection code was not found' }
-$code = [scriptblock]::Create($warn.Extent.Text + "`n" + $text.Substring($from, $to - $from))
+if ($used.Count -ne 2 -or $from -lt 0 -or $to -le $from) { throw 'the selection code was not found' }
+$code = [scriptblock]::Create(($used.Extent.Text -join "`n") + "`n" +$text.Substring($from, $to - $from))
 $results = @{}
 foreach ($case in (ConvertFrom-Json ([IO.File]::ReadAllText($CasesFile)))) {
     $Select = $case.select; $All = $case.all; $SkipBootstrap = $case.narrow
