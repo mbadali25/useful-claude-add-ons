@@ -1112,6 +1112,12 @@ writers note grants through `_note_grant`, which never changes an exit code.
 (`plugin/crew/hooks/scripts/verify-gate.sh`) passes that line on from the check's
 output, on stderr and as a `systemMessage`. JUDGEMENT: it detects a grant made by
 another route and prevents nothing.
+**The file tools' trust check (CLDDEV-419).** DERIVED: `scope_guard.trust_refusal` hands Write, Edit,
+MultiEdit and NotebookEdit to `scope_files.refusal` (`plugin/crew/hooks/scripts/scope_files.py`, harness),
+with its own `globals()`. `_named_config` and `_names_store` judge names, `_names_record` any file directly in
+`verify_trust.record_dir()`, and `_linked` compares device and file number (`same_file`) for a target with two
+or more names. `machine_edit_changes` replays a config or settings edit. The target is joined to the call's
+`cwd`. `plugin/crew/tests/test_scope_guard_file_identity.py` and `sabotage_files.py` hold it.
 
 JUDGEMENT: default off and not usable from a prompt yet. The keys are read
 raw from the machine file and are not in `crew_keys`; no `commands/allow-run.md`

@@ -603,8 +603,9 @@ TRUST_MUTATIONS = (
      "        failure = None\n        for _attempt in range(3):\n",
      "        except OSError:\n            pass\n        failure = None\n        for _attempt in range(3):\n",
      _T + "test_lock_an_owner_token_that_cannot_be_written_gives_up_and_leaves_no_lock"),
-    ("scope guard: an unreadable store location crashes the trust refusal (L-0888)", GUARD,
-     "    except verify_trust.TrustError:\n", "    except ZeroDivisionError:\n",
+    ("scope guard: an unreadable store location crashes the trust refusal (L-0888)", FILES,
+     "        return os.path.abspath(verify_trust.store_path())\n    except verify_trust.TrustError:\n",
+     "        return os.path.abspath(verify_trust.store_path())\n    except ZeroDivisionError:\n",
      _S_ + "test_a_write_of_the_store_is_refused_when_the_store_location_env_is_relative[verify-trust.json]"),
     ("trust store: a userinfo URL parses as the owner's (L-0888)", TRUST,
      '_HTTPS = re.compile(r"https://([^/@:\\s]+)/',
@@ -1300,10 +1301,10 @@ TRUST_MUTATIONS = (
      'return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), '
      '"crew", "config.json")',
      _AUTO + "test_planted_config"),
-    ("auto trust: alternate crew config allowed", GUARD,
+    ("auto trust: alternate crew config allowed", FILES,
      'any(p.endswith("/crew/config.json") for p in names)', 'False',
      _S_ + "test_relocation_write"),
-    ("auto trust: settings redirect allowed", GUARD,
+    ("auto trust: settings redirect allowed", FILES,
      'if settings:\n            env = after.get("env", {})',
      'if settings:\n            env = {}',
      _S_ + "test_relocation_write"),
@@ -3392,7 +3393,7 @@ TRUST_MUTATIONS = (
      'any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for',
      _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
 )
-TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS + __import__("sabotage_files").FILE_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_plain").PLAIN_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_documents").DOCUMENT_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_shapes").SHAPE_MUTATIONS
