@@ -861,8 +861,10 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   <code>ls</code>, <code>wc</code>, <code>cat</code>, <code>head</code> or <code>tail</code>, <code>true</code>, <code>LC_ALL=</code> or <code>timeout</code> in front of a reader, and comment lines.
   These listing commands may stand beside the read as well: <code>git branch</code> with <code>--show-current</code>, <code>--list</code>, <code>--all</code>,
   <code>--remotes</code>, <code>--no-color</code>, <code>-a</code>, <code>-r</code>, <code>-v</code> or <code>-vv</code> and no name, <code>git remote</code> with <code>-v</code>, <code>git worktree list</code>,
-  and <code>git rev-list --count</code> with revisions alone. So may <code>printf</code> with a single-quoted format that uses only
-  <code>%s</code>, <code>%d</code> and <code>%%</code> and has no <code>$</code> outside single quotes. <code>git fetch</code> and <code>git -c</code> are judged as before.
+  and <code>git rev-list --count</code> with revisions alone. So may <code>printf</code> with a single-quoted format whose only
+  directives are <code>%s</code> and <code>%%</code> and whose only escapes are <code>\n</code> and <code>\t</code>, with no <code>$</code> outside single quotes. A number
+  directive such as <code>%d</code> is judged as before: some shells run a command written in its argument. <code>git fetch</code> and
+  <code>git -c</code> are judged as before.
   A quoted word that starts with <code>-</code> is an option all the same. In PowerShell the reading cmdlets
   (<code>Select-String</code>, <code>Get-Content</code>, <code>Get-ChildItem</code>, <code>Select-Object</code> and the like), <code>git</code> readers and <code>rg</code> are
   allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no <code>$</code>,

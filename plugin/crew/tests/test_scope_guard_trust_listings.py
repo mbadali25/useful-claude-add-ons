@@ -54,6 +54,20 @@ def test_reading_beside_a_listing_is_allowed(command):
     pytest.param(f"printf 'x%5n' PATH; cat {CFG}", id="format-sets-with-a-width"),
     pytest.param(f"printf '-v' PATH x; cat {CFG}", id="quoted-option"),
     pytest.param(f"printf \"$F\" PATH; cat {CFG}", id="format-from-a-variable"),
+    # An argument a shell may evaluate (zsh reads a number's argument as arithmetic).
+    pytest.param(f"printf '%d' 'a[$(cp x.json {CFG})]'", id="number-runs-a-substitution"),
+    pytest.param(f"printf '%d\\n' 'a[$(cp x.json {CFG})]'; cat a.md", id="number-beside-a-reader"),
+    pytest.param(f"printf '%s %i' x 'a[$(cp x.json {CFG})]'", id="second-directive"),
+    pytest.param(f"printf '%*s' 'a[$(cp x.json {CFG})]' x", id="width-from-an-argument"),
+    pytest.param(f"printf '%.*s' 'a[$(cp x.json {CFG})]' x", id="precision-from-an-argument"),
+    pytest.param(f"printf '%f' 'a[$(cp x.json {CFG})]'", id="float"),
+    pytest.param(f"printf '\\045d' 'a[$(cp x.json {CFG})]'", id="octal-percent"),
+    pytest.param(f"printf '\\x25d' 'a[$(cp x.json {CFG})]'", id="hex-percent"),
+    pytest.param(f"printf -v 'a[$(cp x.json {CFG})]' x", id="v-subscript"),
+    pytest.param(f"test -v 'a[$(cp x.json {CFG})]'", id="test-v-subscript"),
+    pytest.param(f"[ 'a[$(cp x.json {CFG})]' -eq 0 ]", id="numeric-test"),
+    pytest.param(f"test 1 -lt 'a[$(cp x.json {CFG})]'", id="numeric-comparison"),
+    pytest.param(f"git rev-list --count 'a[$(cp x.json {CFG})]'", id="count-operand"),
 ])
 def test_a_write_beside_a_listing_stays_refused(command):
     assert refusal(command)

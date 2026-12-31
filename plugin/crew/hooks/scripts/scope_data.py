@@ -467,8 +467,10 @@ _GIT_LISTS = {
     ("worktree", "list"): frozenset(("--porcelain", "-v", "--verbose")),
 }
 _REV_RANGE_RE = re.compile(r"[A-Za-z0-9_][\w./~^]*", re.ASCII)
-# A format with `%s`, `%d` or `%%` alone. `%n` sets a variable, so it could repoint PATH before a later reader.
-_PRINTF_FORMAT_RE = re.compile(r"'(?:[^'%-]|%[sd%])(?:[^'%]|%[sd%])*'")
+# A format with `%s` or `%%` alone. `%n` sets a variable, and zsh reads a number's argument as arithmetic, where a
+# subscript runs a command even from single quotes: `%d` 'a[$(cmd)]'. The one escapes are `\n` and `\t`: any other
+# may spell a `%` that a shell reads as a directive.
+_PRINTF_FORMAT_RE = re.compile(r"'(?:[^'%\\-]|\\[nt]|%[s%])(?:[^'%\\]|\\[nt]|%[s%])*'")
 
 
 def _git_lists(args):

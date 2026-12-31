@@ -125,6 +125,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.289: the scope guard reads a git listing or a printed header beside a config read
+
+- **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
+- `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
+- Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
+
 ### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 
 - **Summary.** On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.

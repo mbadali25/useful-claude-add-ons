@@ -675,8 +675,10 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   `ls`, `wc`, `cat`, `head` or `tail`, `true`, `LC_ALL=` or `timeout` in front of a reader, and comment lines.
   These listing commands may stand beside the read as well: `git branch` with `--show-current`, `--list`, `--all`,
   `--remotes`, `--no-color`, `-a`, `-r`, `-v` or `-vv` and no name, `git remote` with `-v`, `git worktree list`,
-  and `git rev-list --count` with revisions alone. So may `printf` with a single-quoted format that uses only
-  `%s`, `%d` and `%%` and has no `$` outside single quotes. `git fetch` and `git -c` are judged as before.
+  and `git rev-list --count` with revisions alone. So may `printf` with a single-quoted format whose only
+  directives are `%s` and `%%` and whose only escapes are `\n` and `\t`, with no `$` outside single quotes. A number
+  directive such as `%d` is judged as before: some shells run a command written in its argument. `git fetch` and
+  `git -c` are judged as before.
   A quoted word that starts with `-` is an option all the same. In PowerShell the reading cmdlets
   (`Select-String`, `Get-Content`, `Get-ChildItem`, `Select-Object` and the like), `git` readers and `rg` are
   allowed when each word is bare or in one pair of quotes holding no other quote, and the command has no `$`,
