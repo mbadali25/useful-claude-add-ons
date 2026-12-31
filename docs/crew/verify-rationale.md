@@ -50,7 +50,7 @@ CLDDEV-336 (2026-12-29): scripts/_test/installer-state.py runs the detection fun
 
 CLDDEV-336 (2026-12-30): the suite also installs made-up plugin groups against stand-ins for `claude` and `git`, once by each installer's own decision and once by the module's, and compares the messages, the counts and the `claude` commands in order. 253s measured once on a Windows 11 host with Git Bash, pwsh 7 and PowerShell 5.1, over the 60s Stop budget; 78s in WSL.
 
-CLDDEV-336 (2026-12-31): the same table now covers what an update did: every combination of files changed or not known, version moved, commit moved, forced refresh and a failed update, and an `installed_plugins.json` that cannot be read afterwards.
+CLDDEV-336 (2026-12-31): the same table now covers what an update did: every combination of files changed or not known, version moved, commit moved, forced refresh and a failed update, and an `installed_plugins.json` that cannot be read afterwards. With all three shells it took 1444s on a Windows host at full load, so the gate runner allows 1800s; the idle time was not measured again.
 
 ## installer-requirements
 
