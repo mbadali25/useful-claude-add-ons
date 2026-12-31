@@ -126,7 +126,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.287 - batch: CLDDEV-338
+### Changed - crew 2.0.290 - batch: CLDDEV-338
 
 #### Changed - crew: promote and the auto-clear dry run start Python without a shell script (CLDDEV-338)
 
