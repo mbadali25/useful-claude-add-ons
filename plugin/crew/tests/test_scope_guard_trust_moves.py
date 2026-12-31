@@ -920,6 +920,12 @@ def test_an_ordinary_list_is_allowed(command):
     assert refusal(command) is None
 
 
+@pytest.mark.parametrize("drive", ["C", "Q"])
+def test_a_list_that_names_the_root_is_judged_from_any_drive(drive):  # CLDDEV-414
+    data = {"tool_name": "Bash", "tool_input": {"command": "cp -r x /{,}"}, "cwd": f"{drive}:/work"}
+    assert scope_guard.trust_refusal(data) == AUTO
+
+
 def test_the_hook_itself_judges_a_list(tmp_path, capsys):
     data = {"tool_name": "Bash", "tool_input": {"command": LISTED["last"]}, "cwd": str(tmp_path)}
 

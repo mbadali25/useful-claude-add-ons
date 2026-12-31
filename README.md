@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.273**: The scope guard protects the root folder in Git Bash from any drive. In Git Bash on Windows, the scope guard refuses a copy or an unpack into the root folder from any drive.
 - **crew 2.0.272**: The session hooks start without a shell script on every system. The handoff, platform, notification and context-watch hooks now start their Python file directly on Linux and macOS as well as Windows, so each starts one shell fewer.
-- **crew 2.0.271**: Codex hooks on Windows start Python directly. On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

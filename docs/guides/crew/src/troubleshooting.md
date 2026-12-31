@@ -850,6 +850,9 @@ guard. Save the program with the Write tool, and run the copy in a separate comm
 A copy of a folder, or an unpack, into `"$S/"` is refused when `S` is not set or is set to nothing: what is left
 is the root folder. Write the folder out: `cp -r a /g/out/`.
 
+In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
+every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too. Run the two separately.
+
 A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
 `ci/speed` is not either when `git fetch`, `log`, `diff`, `ls-tree` or `rev-parse` names it, every program in the
 command is on the short list above, and the command does not mention `.claude` or `crew`.

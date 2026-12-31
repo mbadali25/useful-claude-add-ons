@@ -34,6 +34,7 @@ import xml.etree.ElementTree as ET
 
 import sabotage_bound
 import sabotage_encoding
+import sabotage_root
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +97,8 @@ PLATFORM_ONLY = {
         "scope guard: a command that gives cmd another meaning is not seen (CLDDEV-328)",
         "scope guard: a PowerShell switch is read as a drive (CLDDEV-328)",
     ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
+    **dict.fromkeys((entry[0] for entry in sabotage_root.ROOT_MUTATIONS),
+                    (_WIN, "only Git Bash on Windows shows the drives in `/`")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.WINDOWS_ENTRIES),
                     (_WIN, "a UTF-8 locale already reads and writes these names, and opens them all")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.LINUX_ENTRIES),
