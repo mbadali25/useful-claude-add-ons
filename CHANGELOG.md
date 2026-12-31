@@ -125,10 +125,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.288: the scope guard allows notes and commit messages that only name the auto-owner key
+- crew 2.0.288: re-bump only - released as 2.0.289 with re-aimed sabotage anchors
+
+### Fixed - crew 2.0.289: the scope guard allows notes and commit messages that only name the auto-owner key
 
 - A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
-- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.288 because another open PR holds 2.0.287.
+- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.289 because other open PRs hold 2.0.287 and 2.0.288.
 
 ### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 
