@@ -213,7 +213,8 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
    run and the warning is added (a `systemMessage`, a stderr note).
    (CLDDEV-335 added `notify` and `platform-sync`, which decide nothing: they are rerun through the wrapper only
    when the launch itself fails, so a ping is not sent twice. It then added `handoff-read` and `handoff-write`,
-   believed only on exit 0, so their wrappers' no-Python route stays reachable.)
+   believed only on exit 0, so their wrappers' no-Python route stays reachable. See the last amendment for
+   Linux and macOS, and for `context-watch`.)
 
 The golden corpus is still the oracle; `test_crew_hook_direct.py` holds zero `.sh` starts on the hot path,
 the fallback, the one-registration shape, and the same exit, stdout and stderr by either route.
@@ -232,7 +233,8 @@ Fail-closed is unchanged: any other exit, a failed launch or a missing file runs
 rerun and stays `UNKNOWN`, and Linux and macOS keep the wrapper. `test_crew_hook_stop_native.py` holds the
 must-block and must-allow cases through the native route, the marker name against the real `cksum` and the real
 wrapper, the timing, and a hung child; its mutations are in `sabotage_crew_hook.py`. `verify-gate.sh` and
-`context-watch.sh` are the Stop rows that still start Git Bash, and are not changed here.
+`context-watch.sh` are the Stop rows that still start Git Bash, and are not changed here. (`context-watch.sh`
+no longer does: see the amendment on the session hooks below.)
 
 ### Correction, 2026-11-17 (crew 1.3.147): `TMPDIR` is unset on the ordinary path
 
@@ -253,3 +255,20 @@ Rejected: setting `TMPDIR` in the launcher (it would change every hook's temp di
 `cygpath` (a fork per Stop, the cost this amendment removes). Not distinguished: a wrapper run by a second MSYS
 install whose `/tmp` differs from the launcher's. The variable reaches every hook the dispatcher starts; none
 but the dispatcher reads it.
+
+## Amendment, 2026-12-30 (CLDDEV-335): the session hooks go direct on every system
+
+`handoff-read`, `platform-sync`, `handoff-write`, `notify` and `context-watch` start their Python file without the shell
+wrapper on Linux and macOS as well as on Windows (`SESSION_DIRECT` in `crew_hook.py`). None of them is a guard, and the
+dispatcher checks that at run time: a guard put in the set by mistake keeps its own rule. Guards and `crew-context` still
+go direct on Windows only. `CREW_HOOK_DIRECT=0` turns all of it off, and a dispatcher running on a Python older than 3.8
+leaves the five to their wrappers.
+
+`context-watch` is new to the route on Windows too. Its module's exit 0 and exit 2 are believed; anything else, a failed
+launch, or a module that cannot be opened runs the wrapper. Exit 2 asks for a handoff and blocks a fresh Stop once. It
+never blocks a Stop that is already continuing: a direct exit 2 goes to the wrapper there, and an exit 2 from the wrapper
+is a note. The `Stop` event still resolves Git Bash first on Windows, because `verify-gate.sh` needs it.
+
+Known gap, recorded and not fixed here: when `context-watch`'s Python fails or is killed after it wrote its "already
+asked" marker, that handoff request is lost, because the wrapper finds the marker and does not ask again. It is not new
+(the wrapper's own run of the module could fail at the same place), and the fix belongs in the module (CLDDEV-338).
