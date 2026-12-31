@@ -20,6 +20,7 @@ GUARD = os.path.join(_S, "scope_guard.py")
 DATA = os.path.join(_S, "scope_data.py")
 SPELL = os.path.join(_S, "scope_spelled.py")
 MOVED = os.path.join(_S, "scope_moves.py")
+FILES = os.path.join(_S, "scope_files.py")
 CHECKER = os.path.join(os.path.dirname(os.path.dirname(CREW)), "scripts", "check-tooling-pr.py")
 
 _AUTO = "tests/test_verify_trust_auto.py::"
@@ -223,8 +224,8 @@ TRUST_MUTATIONS = (
     ("scope guard: a short store name is ignored (CLDDEV-215)", GUARD,
      'return "~" in text and any(', 'return False and any(',
      _GAPS_ + "test_short_store"),
-    ("scope guard: a short target must already exist (CLDDEV-215)", GUARD,
-     "or _short_store(os.path.basename(path))", "or False",
+    ("scope guard: a short target must already exist (CLDDEV-215)", FILES,
+     'or guard["_short_store"](name)', "or False",
      _GAPS_ + "test_short_target"),
     ("scope guard: short config directories need a live alias (CLDDEV-215)", GUARD,
      r'|(?<![\w.-])claude~[0-9]+/+', '',
@@ -674,8 +675,8 @@ TRUST_MUTATIONS = (
      "        if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):\n",
      "        if False:\n",
      _S_ + "test_a_spelled_out_trust_change_is_refused[verb-before-import-module]"),
-    ("scope guard: a Write of the trust store is allowed (L-0888)", GUARD,
-     "    for target in targets(data):\n        absolute = os.path.abspath(target)\n",
+    ("scope guard: a Write of the trust store is allowed (L-0888)", FILES,
+     "    for target in guard[\"targets\"](data):\n        absolute = os.path.abspath(target)\n",
      "    for target in []:\n        absolute = os.path.abspath(target)\n",
      _S_ + "test_a_write_or_edit_of_the_store_is_refused[Write-module]"),
     ("trust gate: the second check does not hold verify.json to the bytes the matcher parsed "
@@ -1318,8 +1319,8 @@ TRUST_MUTATIONS = (
     ("auto trust: merge base omitted", TRUST,
      'dict.fromkeys((tip.strip(), base.strip()))', '(tip.strip(),)',
      _AUTO + "test_stale"),
-    ("auto trust: machine config edit allowed", GUARD,
-     'and _machine_edit_changes(tool, tool_input, candidate)', 'and False',
+    ("auto trust: machine config edit allowed", FILES,
+     'and machine_edit_changes(tool, payload, candidate)):', 'and False):',
      _S_ + "test_machine_edit"),
     ("auto trust: shell checks config only for known write verbs", GUARD,
      'if _machine_config_named(text, cwd, message, msys=msys, note=note) and not',
