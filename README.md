@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/7d69fdab98e3aecde05071d0889671b16b6be6ef/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/7d69fdab98e3aecde05071d0889671b16b6be6ef/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.293**: Crew starts its Python files the same way everywhere. Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
-- **crew 2.0.288**: The Rust hook source ships inside the plugin. The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
+- **crew 2.0.295**: Crew starts its Python files the same way everywhere. Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
+- **crew 2.0.293**: The scope guard allows notes and commit messages that only name the auto-owner key. A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -46,9 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.292: re-bump only - test fixes came after this number was set, so this ships as 2.0.293 (CLDDEV-417)
-- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.293 (CLDDEV-417)
-- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.293 (CLDDEV-417)
+- crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.295 (CLDDEV-417)
+- crew 2.0.292: re-bump only - test fixes came after this number was set, so this ships as 2.0.295 (CLDDEV-417)
+- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.295 (CLDDEV-417)
+- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.295 (CLDDEV-417)
 - crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
@@ -90,6 +91,7 @@ read entries under any `## [` heading.
 - install-prerequisites.ps1 (no version): `l` and `h` now work in the install menu as Right and Left, as they already did in the `.sh` (CLDDEV-336).
 - Install links (no version): the one-line install commands in README.md and the mailbox guide now fetch the installers as merged in #1134 (CLDDEV-336).
 - Install links (no version): they now fetch the installers as merged in #1138, with the menu key fixes (CLDDEV-336).
+- Install links (no version): they now fetch the installers as merged in #1144, whose only installer change is a comment (CLDDEV-336).
 - scripts/check-marketplace.py (no version): the two installers' menus are now also compared on every label, every plugin source and every item that is off by default. A note, never a failure, says when the one-line install would fetch a different script from the one here (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also decides whether each ticked plugin is installed, updated or left alone. One known difference, in both scripts with Python: once an update has rewritten `installed_plugins.json`, the module sees the new commit and skips a redundant `claude plugin update`. Without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script decides itself as before (CLDDEV-336).
@@ -129,13 +131,20 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.293: crew starts its Python files the same way everywhere (CLDDEV-417)
+### Fixed - crew 2.0.295: crew starts its Python files the same way everywhere (CLDDEV-417)
 
 - **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
 - **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.
 - **`PYTHONHOME`.** A Python that works only with it set is no longer used. `PYTHONDONTWRITEBYTECODE` still works.
 - **Codex on Windows.** Run `crew_instructions.py codex` again (`codex --check` calls the older file stale), trust the hooks again in Codex, and confirm that one ran.
 - No config key.
+
+- crew 2.0.289: re-bump only - released as 2.0.293 after main was merged
+
+### Fixed - crew 2.0.293: the scope guard allows notes and commit messages that only name the auto-owner key
+
+- A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
+- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.293 because 2.0.288 shipped from main and open PRs hold 2.0.290 to 2.0.292.
 
 ### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
 

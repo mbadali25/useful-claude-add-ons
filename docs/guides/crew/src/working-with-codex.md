@@ -43,7 +43,7 @@ python3 "$S/crew_instructions.py" codex --check
   is fixed when the file is written. When it is gone, Codex reports the hook as failed and the prompt goes on
   without crew's context; `codex --check` and `/crew:status` name the missing path. The generator refuses the
   Windows Store placeholder (`...\Microsoft\WindowsApps\python.exe`).
-- **On Windows, run `codex` once more after updating to crew 2.0.293.** The Windows command now carries the flags crew
+- **On Windows, run `codex` once more after updating to crew 2.0.295.** The Windows command now carries the flags crew
   starts its Python files with everywhere, so `codex --check` calls an older file stale. Codex runs a hook only while
   its text is the text you trusted: trust the hooks again in Codex, then confirm that one ran.
 - `.codex/config.toml` sets `project_doc_fallback_filenames = ["CLAUDE.md"]` only. **No
