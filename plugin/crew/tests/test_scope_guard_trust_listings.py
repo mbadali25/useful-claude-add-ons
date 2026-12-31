@@ -1,0 +1,59 @@
+"""Reading the machine config beside a git listing or a printed header is not changing it (#931).
+
+Every command is judged as text and never run."""
+import pytest
+
+import context  # noqa: F401  pylint: disable=unused-import
+import scope_guard
+
+CFG = "~/.claude/crew/" + "config.json"
+KEY = "auto" + "Owners"
+
+
+def refusal(command):
+    return scope_guard.trust_refusal({"tool_name": "Bash", "tool_input": {"command": command}})
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cat {CFG}; git branch --show-current", id="current-branch"),
+    pytest.param(f"cat {CFG}; git branch -a -vv", id="all-branches"),
+    pytest.param(f"cat {CFG} && git worktree list", id="worktrees"),
+    pytest.param(f"cat {CFG}; git -C /g/repo worktree list --porcelain", id="worktrees-elsewhere"),
+    pytest.param(f"cat {CFG}; git remote -v", id="remotes"),
+    pytest.param(f"cat {CFG}; git rev-list --count origin/main..HEAD", id="count"),
+    pytest.param(f"printf '== machine\\n'; cat {CFG}; git status", id="header"),
+    pytest.param(f"printf '%s\\n' one two; cat {CFG}", id="header-with-words"),
+    pytest.param(f"cat {CFG} .crew/config.json 2>/dev/null; git status --short; git branch --show-current",
+                 id="config-files-and-git-checks"),
+])
+def test_reading_beside_a_listing_is_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    # A write after, before or inside the listing.
+    pytest.param(f"git remote -v > {CFG}", id="listing-redirected-to-it"),
+    pytest.param(f"printf '{{}}' > {CFG}", id="printed-to-it"),
+    pytest.param(f"printf '{{\"verifyTrust\":{{\"{KEY}\":[]}}}}' > {CFG}", id="key-printed-to-it"),
+    pytest.param(f"printf '%s' x | tee {CFG}", id="printed-into-tee"),
+    pytest.param(f"git branch --show-current | tee {CFG}", id="listing-into-tee"),
+    pytest.param(f"cat {CFG}; git branch --show-current; echo x > {CFG}", id="write-after"),
+    pytest.param(f"cat {CFG}; git remote -v; tee $_", id="last-word-taken"),
+    pytest.param(f"git worktree list; cp a.json {CFG}", id="copy-onto-it"),
+    pytest.param(f"cat {CFG}; git worktree list; bash x.sh", id="beside-a-script"),
+    # Forms that write, or are not understood in full.
+    pytest.param(f"cat {CFG}; git branch new-name", id="makes-a-branch"),
+    pytest.param(f"cat {CFG}; git branch -D old", id="deletes-a-branch"),
+    pytest.param(f"cat {CFG}; git remote add o url", id="adds-a-remote"),
+    pytest.param(f"cat {CFG}; git worktree add /g/x", id="adds-a-worktree"),
+    pytest.param(f"cat {CFG}; git fetch -q origin", id="fetches"),
+    pytest.param(f"cat {CFG}; git -c core.pager=sh branch -v", id="git-setting"),
+    pytest.param(f"cat {CFG}; git rev-list --count HEAD --output=x", id="count-with-an-option"),
+    pytest.param(f"printf -v PATH /tmp/a; cat {CFG}", id="printf-sets-a-variable"),
+    pytest.param(f"printf '%n' PATH; cat {CFG}", id="format-sets-a-variable"),
+    pytest.param(f"printf 'x%5n' PATH; cat {CFG}", id="format-sets-with-a-width"),
+    pytest.param(f"printf '-v' PATH x; cat {CFG}", id="quoted-option"),
+    pytest.param(f"printf \"$F\" PATH; cat {CFG}", id="format-from-a-variable"),
+])
+def test_a_write_beside_a_listing_stays_refused(command):
+    assert refusal(command)

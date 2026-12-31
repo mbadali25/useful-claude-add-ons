@@ -458,7 +458,35 @@ def _column_reads(args):
         and _no_bare_wildcard(args)
 
 
+# git commands that only list, each with every word it may take after the subcommand. A word is matched as
+# written, so a quoted, joined or unlisted one leaves the command judged as before. No operand: `git branch x`
+# makes a branch. `fetch` is not here: it writes, and may run hooks and helpers.
+_GIT_LISTS = {
+    ("branch",): frozenset(("--show-current", "--list", "--all", "--remotes", "--no-color", "-a", "-r", "-v", "-vv")),
+    ("remote",): frozenset(("-v", "--verbose")),
+    ("worktree", "list"): frozenset(("--porcelain", "-v", "--verbose")),
+}
+_REV_RANGE_RE = re.compile(r"[A-Za-z0-9_][\w./~^]*", re.ASCII)
+# A format with `%s`, `%d` or `%%` alone. `%n` sets a variable, so it could repoint PATH before a later reader.
+_PRINTF_FORMAT_RE = re.compile(r"'(?:[^'%-]|%[sd%])(?:[^'%]|%[sd%])*'")
+
+
+def _git_lists(args):
+    if len(args) > 2 and args[0] == "-C" and _WHOLE_RE.fullmatch(args[1]) and _operands(args[1:2]):
+        args = args[2:]
+    if args[:2] == ["rev-list", "--count"]:
+        return len(args) > 2 and all(map(_REV_RANGE_RE.fullmatch, args[2:]))
+    return any(tuple(args[:len(head)]) == head and words.issuperset(args[len(head):])
+               for head, words in _GIT_LISTS.items())
+
+
+def _printf_prints(args):
+    """`printf FORMAT WORD...`: never `-v`, which sets a variable."""
+    return bool(args) and bool(_PRINTF_FORMAT_RE.fullmatch(args[0])) and not _bare_variable(args)
+
+
 _CONFIG_CHECKS = {
+    "git": _git_lists, "printf": _printf_prints,
     "awk": _awk_reads, "sed": _sed_reads, "find": _find_reads, "sort": _sort_reads, "column": _column_reads,
     "nl": lambda args: all(re.fullmatch(r"-b[atn]", arg) for arg in args),
     "tr": lambda args: not _bare_variable(args),  # reads stdin, writes stdout, takes no file
