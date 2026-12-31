@@ -394,6 +394,8 @@ TABLE = (
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
                       "pr-tests.yml", "pylint.yml", "pytest-crew.yml", "shell-suites.yml")
 EXCLUDED_WORKFLOWS = (
+    ("crew-hooks-macos.yml", "runs crew's hook dispatcher tests on hosted macOS (CLDDEV-338); a lane runs the "
+                             "same files through pytest-combined"),
     ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
                      "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
     ("plugin-evals.yml", "real, billed model calls behind a repository secret"),
