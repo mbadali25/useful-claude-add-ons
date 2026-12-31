@@ -628,6 +628,10 @@ _CI_BRANCH_RE = re.compile(
     r"""((?:\A|[\n;|&(])[ \t]*(?:do[ \t]+)?git[ \t]+(?:diff|fetch|log|ls-tree|rev-parse)[ \t][^\n;|&()"'\\]*?"""
     r"(?<![\w.-])ci)/(?=[A-Za-z0-9])", re.ASCII)
 _NO_CI_BRANCH_RE = re.compile(r"\.claude|crew|clone|checkout|submodule", re.I)
+# `ci.yml` is a file, not the `ci` copy command (ANEWINF-3331). Not in a command that names the config's folders or a
+# patch: there the stray `ci` may be all that refuses a write into them.
+_CI_FILE_RE = re.compile(r"(?<![\w.-])(c)i(?=\.ya?ml(?![\w-]))", re.IGNORECASE)
+_NO_CI_FILE_RE = re.compile(r"\.claude|crew|\b(?:apply|patch|am)\b", re.IGNORECASE)
 _PRINTED = "\1"  # stands in a word for what a substitution prints; `\0b` stands for `$b`
 _VARIABLE = r"\$(?:(?P<name>[A-Za-z])(?!\w)|\{(?P<braced>[A-Za-z])\})"
 _PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so only `echo` takes it
@@ -663,6 +667,15 @@ _HEAD_NAME_RE = re.compile(
     rf"(?:[0-9]+|\$([A-Za-z])){_GH_REPO} --json (headRefName|headRefOid){_GH_REPO} "
     r"(?:--jq|-q) (?:\.\3|'\.\3')\)(?=[ \t]*(?:[;\n]|&&|\Z))", re.ASCII)
 _FILTER_OPTION_RE = re.compile(r"-[A-Za-z0-9][A-Za-z0-9,-]*", re.ASCII)
+
+
+def without_ci_files(text):
+    """`text` with the name of a `ci.yml` made unlike a copy command. Its length stays, so offsets hold."""
+    if "ci.y" not in text.lower():  # a plain look first: a long text is not read by one more pattern
+        return text
+    if not _CI_FILE_RE.search(text) or _NO_CI_FILE_RE.search(re.sub(r"[\"'\\]", "", text)):
+        return text
+    return _CI_FILE_RE.sub(r"\1_", text)
 
 
 def _inert_words(command, pos=0, depth=0):
