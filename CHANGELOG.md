@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.264: re-bump only - main moved before this landed, so it ships as 2.0.265.
 - crew 2.0.263: re-bump only - main was merged after this number was set, so this ships as 2.0.264 (CLDDEV-402)
 - crew 2.0.262: re-bump only - review fixes came after this number was set, so this ships as 2.0.264 (CLDDEV-402)
 - crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
@@ -96,7 +97,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.264: the scope guard allows a listing robocopy
+### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
 
 - **Summary.** The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
 - The command is read only when every word of it is on a list; anything else is judged as before (CLDDEV-402).
