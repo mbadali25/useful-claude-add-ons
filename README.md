@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.270**: The session hooks start without a shell script on every system. The handoff, platform, notification and context-watch hooks now start their Python file directly on Linux and macOS as well as Windows, so each starts one shell fewer.
 - **crew 2.0.265**: The scope guard allows a listing robocopy. The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
-- **crew 2.0.262**: The process reaper knows the vault hook launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
