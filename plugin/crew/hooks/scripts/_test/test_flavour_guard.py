@@ -479,34 +479,6 @@ def main():
                           + "\n".join(ANSI.sub("", proc.stderr + proc.stdout)
                                       .splitlines()[:20]))
 
-    # --- the blocking hooks still block ------------------------------------
-    # CLAUDE.md: a hook that can BLOCK needs must-block and must-allow cases.
-    # For THIS change those are: under Windows the block is still reached, and
-    # off Windows the hook stands down rather than blocking. The second half is
-    # case 4 above (exit 0 for every script). This is the first half, for the
-    # one blocker whose block is reachable without a real interpreter:
-    # promote-gate refuses a deploy it cannot attribute to a commit.
-    blockers = [(p, a) for p, a in hooks if p.name == "promote-gate.ps1"]
-    if blockers:
-        print("\n-- must-block: a blocker still blocks under OS=Windows_NT --")
-        for path, args in blockers:
-            with tempfile.TemporaryDirectory(prefix="flavour-guard-") as tmp:
-                fixture = build_fixture(tmp)
-                proc = run_hook(path, args, "Windows_NT", False, fixture)
-                check(proc.returncode == 2,
-                      f"{path.name}: blocks a gated deploy (exit 2)",
-                      f"rc={proc.returncode}\n{non_debug(proc.stderr)}")
-                check("PROMOTION BLOCKED" in non_debug(proc.stderr),
-                      f"{path.name}: says why it blocked",
-                      non_debug(proc.stderr))
-            with tempfile.TemporaryDirectory(prefix="flavour-guard-") as tmp:
-                fixture = build_fixture(tmp)
-                proc = run_hook(path, args, None, False, fixture)
-                check(proc.returncode == 0,
-                      f"{path.name}: the SAME deploy is not blocked off Windows "
-                      "(the bash flavour owns it there)",
-                      f"rc={proc.returncode}\n{non_debug(proc.stderr)}")
-
     print(f"\nRESULT: {PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0
 

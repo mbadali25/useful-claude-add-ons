@@ -1273,12 +1273,6 @@
     ]
    },
    {
-    "reason": "needs unprivileged symlinks",
-    "tests": [
-     "plugin.crew.tests.test_worktree_config_shell::test_powershell_resolver_never_reads_main_through_a_symlinked_common_dir"
-    ]
-   },
-   {
     "reason": "no /c mount on this host (expected off Windows/WSL)",
     "tests": [
      "plugin.crew.tests.test_context_watch_python_resolver::test_resolver_accepts_a_native_windows_path_to_a_real_target_under_c[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\_common.sh-crew_py_strict() {-crew_py_strict]",
@@ -2166,10 +2160,8 @@
     "reason": "PATH shims are POSIX scripts",
     "tests": [
      "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[powershell]",
-     "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[ps1]",
      "plugin.crew.tests.test_promote_gate_review::test_a_slow_first_git_probe_counts_against_the_deadline",
      "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[powershell]",
-     "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[ps1]",
      "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[sh]"
     ]
    },
@@ -2337,38 +2329,11 @@
    {
     "reason": "PATH shims are POSIX scripts",
     "tests": [
-     "plugin.crew.tests.test_promote_gate_review::test_a_map_reached_through_a_link_to_a_regular_file_is_read[ps1]",
-     "plugin.crew.tests.test_promote_gate_review::test_ps1_refuses_a_map_that_is_not_a_regular_file[fifo]",
-     "plugin.crew.tests.test_promote_gate_review::test_ps1_refuses_a_map_that_is_not_a_regular_file[link-to-fifo]",
-     "plugin.crew.tests.test_promote_gate_review::test_ps1_without_python_blocks_a_declared_deploy",
      "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_scans_a_large_map_quickly",
      "plugin.crew.tests.test_promote_gate_review::test_the_python_route_refuses_a_map_that_is_not_a_regular_file[fifo]",
      "plugin.crew.tests.test_promote_gate_review::test_the_python_route_refuses_a_map_that_is_not_a_regular_file[link-to-fifo]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-case-twin-envs]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-case-twin-keys]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-case-key]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-list-of-bool]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-null]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-number]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-object]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-true]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-doc-list]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-dup-key-container-then-leaf]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-dup-key-other-children]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-env-name-comma]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-env-name-control]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-env-not-object]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-environments-list]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-environments-null]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-empty-list]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-list-of-number]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-string]",
-     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-require-human-list]",
-     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_failed_listing_of_the_deployed_map_blocks[ps1]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[powershell-cat-file blob]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[powershell-ls-tree --full-tree]",
-     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-cat-file blob]",
-     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-ls-tree --full-tree]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[sh-cat-file blob]",
      "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[sh-ls-tree --full-tree]"
     ]

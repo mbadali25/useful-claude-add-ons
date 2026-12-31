@@ -35,7 +35,6 @@ from scope_fixtures import make_repo
 
 KEY = crew_gitallow.KEY
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
-_PWSH = crew_fixtures.resolve_pwsh()
 
 
 # --- fixtures ------------------------------------------------------------------------
@@ -811,13 +810,9 @@ def run_gate(flavour, root, home, command):
     env["CLAUDE_PROJECT_DIR"] = str(root)
     if flavour in crew_fixtures.BASH_GATES:
         argv, env = crew_fixtures.bash_gate(flavour, _SCRIPTS, env)
-    elif flavour == "powershell":
-        env["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(_SCRIPTS)
     else:
         env["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File",
-                str(_SCRIPTS / "promote-gate.ps1")]
+        argv = crew_fixtures.python_gate_argv(_SCRIPTS)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
                           check=False, env=env, cwd=str(root), timeout=180)
     return proc.returncode, proc.stderr
@@ -825,18 +820,14 @@ def run_gate(flavour, root, home, command):
 
 FLAVOURS = [
     "sh",
-    pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7"),
-                               pytest.mark.slow]),
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
 _HEREDOC = {"sh": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'",
-            "ps1": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'"}
-_HEREDOC["powershell"] = _HEREDOC["ps1"]
+            "powershell": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'"}
 # Round 6: the heredoc / here-string spellings are no longer read, so they stay gated.
 _HEREDOC_BODY = {
     "sh": "git commit --allow-empty -F - <<'EOF'\nnotes: run deploy-prod after cd x\nEOF\n",
-    "ps1": "git commit --allow-empty -m @'\nnotes: run deploy-prod after cd x\n'@"}
-_HEREDOC_BODY["powershell"] = _HEREDOC_BODY["ps1"]
+    "powershell": "git commit --allow-empty -m @'\nnotes: run deploy-prod after cd x\n'@"}
 
 
 @pytest.mark.parametrize("flavour", FLAVOURS)
@@ -901,22 +892,22 @@ def test_gate_python_exemption_in_process(tmp_path, machine, monkeypatch):
     _arm(machine, "all")
     assert crew_gitallow.promote_exempt(command, "bash", str(root)) is True
     assert crew_gitallow.promote_exempt("git push prod-remote main", "bash", str(root)) is False
-    assert crew_gitallow.promote_exempt(_HEREDOC["ps1"], "powershell", str(root)) is True
+    assert crew_gitallow.promote_exempt(_HEREDOC["powershell"], "powershell", str(root)) is True
     assert crew_gitallow.promote_exempt(_HEREDOC_BODY["sh"], "bash", str(root)) is False
-    assert crew_gitallow.promote_exempt(_HEREDOC_BODY["ps1"], "powershell", str(root)) is False
+    assert crew_gitallow.promote_exempt(_HEREDOC_BODY["powershell"], "powershell", str(root)) is False
 
 
 def test_dispatch_prints_the_allow_record_for_powershell(tmp_path, machine, monkeypatch, capsys):
-    """promote-gate.ps1's one python call carries the answer (`allow<TAB>...`)."""
+    """one `_promote_dispatch.py` call carries the answer (`allow<TAB>...`)."""
     import _promote_dispatch  # pylint: disable=import-outside-toplevel
     root = _gate_repo(tmp_path)
     monkeypatch.chdir(root)
     monkeypatch.setenv("CREW_HEAD_MAP", "")
     monkeypatch.setenv("CREW_MAP_DIRTY", "")
-    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["ps1"]])
+    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["powershell"]])
     assert "allow\t" not in capsys.readouterr().out
     _arm(machine, "all")
-    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["ps1"]])
+    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["powershell"]])
     assert capsys.readouterr().out == "allow\tguards.git.allow\n"
     _promote_dispatch.main(["x", "--shell", "bash", "git commit --allow-empty -m 'deploy-prod'"])
     assert "allow\t" not in capsys.readouterr().out, "the bash gate asks crew_gitallow itself"

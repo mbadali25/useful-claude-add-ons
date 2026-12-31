@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """What the promotion gate reads differently when the command is PowerShell (CLDDEV-333).
 
-`_promote_gate.py --language powershell` uses this module where promote-gate.ps1
+`_promote_gate.py --language powershell` uses this module where the PowerShell
 and the bash reading differ: the directory a command runs from, the wording of
 an unreadable map, and PowerShell's own notion of a path. Everything the two
 languages share (the dispatch reader, the github rule, the verdict, the review
 search) stays in the modules both already call.
 
-Nothing here is reached by a live PowerShell call yet: promote-gate.ps1 is still
-the hook for the PowerShell tool. Until it is retired, a rule changed in one of
-the two is changed in the other, and test_promote_gate_powershell_parity.py
-compares them.
+It is the only PowerShell reading there is: promote-gate.ps1, "the old PowerShell gate" in the
+comments here, was deleted by CLDDEV-334, and test_promote_gate_powershell_parity.py
+keeps what it answered.
 
-    records(command)                          the directory records, in promote-gate.ps1's order
+    records(command)                          the directory records, in the order they are acted on
     environments(command, head_map, dirty)    [name, ...], or None when the map gates nothing
 """
 import json
@@ -100,7 +99,7 @@ def executed(command):
 
 def _git_records(command, match):
     """git's global options after one `git` word. A `bad` token is the whole
-    subject of the refusal, as promote-gate.ps1 words it."""
+    subject of the refusal."""
     pos, dirs = match.end(), []
     while True:
         arg = _ARG.match(command, pos)
@@ -133,7 +132,7 @@ def _git_records(command, match):
 
 
 def records(command):
-    """Every record for a PowerShell `command`, in the order promote-gate.ps1
+    """Every record for a PowerShell `command`, in the order the gate
     acts on them (the first refusal is the one printed). The kinds are
     _promote_tree.records's, and `expanded`: a directory of the leading chain
     the shell would expand."""
@@ -176,7 +175,7 @@ def resolve_dir(base, target):
         target = os.path.join(home, target[2:])
     if os.name == "nt" and re.match(r"[\\/](?![\\/])", target):
         # Rooted, with no drive: the command's current drive, which is `base`'s.
-        # promote-gate.ps1 reads it on the project's; where the two differ the
+        # the old PowerShell gate read it on the project's; where the two differ the
         # directory is could-not-tell.
         if os.path.splitdrive(base)[0].lower() != os.path.splitdrive(os.getcwd())[0].lower():
             return ""
@@ -187,8 +186,8 @@ def resolve_dir(base, target):
 
 
 def is_pattern(path):
-    """Test-Path without -LiteralPath, which promote-gate.ps1 uses for the runbook
-    and the approval marker, reads these as a wildcard: never the file so named."""
+    """Test-Path without -LiteralPath, which the old PowerShell gate used for the runbook
+    and the approval marker, read these as a wildcard: never the file so named."""
     return re.search(r"[*?\[`]", path) is not None
 
 
@@ -198,7 +197,7 @@ def is_pattern(path):
 def fold(text):
     """_promote_match.fold, plus the characters .NET's OrdinalIgnoreCase folds
     and it keeps (the Greek letters with iota subscript, onto their title case),
-    so this never matches less than promote-gate.ps1 does."""
+    so this never matches less than the old PowerShell gate did."""
     return "".join(c.upper() if len(c.upper()) == 1 else c.title() if len(c.title()) == 1 else c
                    for c in text)
 
@@ -233,7 +232,7 @@ def _check_names(envs, where):
 
 def _committed_deploys(cfg):
     """Every command a committed entry declares, read as leniently as
-    promote-gate.ps1 reads it: each string counts, whatever sits beside it."""
+    the old PowerShell gate read it: each string counts, whatever sits beside it."""
     found = []
     for entry in cfg if isinstance(cfg, list) else [cfg]:
         declared = _promote_match.deploy_of(entry) if isinstance(entry, dict) else []
@@ -304,7 +303,7 @@ def _committed_map(blob):
 def environments(command, head_map="", map_dirty=""):
     """Every environment `command` deploys to, in map order; None when the map
     declares no `environments` at all and is clean, so nothing is gated. Raises
-    _promote_match.Unreadable with promote-gate.ps1's wording."""
+    _promote_match.Unreadable with the old PowerShell gate's wording."""
     text = command.replace("\r", "").rstrip("\n") if isinstance(command, str) else command
     hits = []
     if map_dirty and head_map:

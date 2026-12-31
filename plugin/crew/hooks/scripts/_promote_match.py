@@ -4,7 +4,7 @@
 This is the heredoc that promote-gate.sh used to run as `python - "$CMD"`, moved
 here VERBATIM in its rules and messages so the one gate process (_promote_gate.py)
 can call it without starting another python. The sh flavour with no python at all
-never ran it, and promote-gate.ps1 has its own copy of the rule (L-1503).
+never ran it, and _promote_ps.py applies the same rule to a PowerShell command (L-1503).
 
     names(command, head_map, map_dirty) -> [environment, ...]   (cwd: the project dir)
 
@@ -20,8 +20,8 @@ import unicodedata
 
 MAP = ".crew/verify.json"
 
-# THE RULE (L-1503), shared word for word with promote-gate.ps1 so both
-# flavours choose the same environment for the same command:
+# THE RULE (L-1503), the same in _promote_ps.py so both
+# languages choose the same environment for the same command:
 #   - normalise the command: drop every CR, then trailing newlines; a command
 #     that is then empty or whitespace deploys nothing;
 #   - a declared command matches when the command CONTAINS it (L-0689: a
@@ -122,7 +122,7 @@ def bad_name(name):
     character (Unicode Cc, what .NET's Char.IsControl tests), or holding `,`,
     the union's join character. Matched names travel one per line to the
     shell, so `"a\nb"` became the lax environments `a` and `b`.
-    promote-gate.ps1's Assert-EnvironmentName applies the same test."""
+    _promote_ps.py applies the same test."""
     return (not name or "," in name
             or any(unicodedata.category(c) == "Cc" for c in name))
 

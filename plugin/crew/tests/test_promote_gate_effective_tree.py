@@ -21,10 +21,9 @@ inside the worktree admits nothing.
 Every repository here is built under `tmp_path`. `CLAUDE_PROJECT_DIR` points
 at the fixture, never at this repo, and no real config is read or written.
 
-The pwsh flavour runs wherever PowerShell 7 resolves, with `OS=Windows_NT` in
-the child environment only: the `.ps1` stands down unless it can prove it is on
-Windows, and the logic under test is git plumbing that behaves the same on
-Linux. A machine with no pwsh skips those cases rather than failing them.
+The `powershell` flavour is the Python gate reading a PowerShell call
+(`_promote_gate.py --language powershell`), with `OS=Windows_NT` in the child
+environment only. It needs no PowerShell, so it runs on every machine.
 """
 import json
 import os
@@ -40,33 +39,18 @@ from _train_base import TRAIN_BASE, train_base_repo
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 _SH = _SCRIPTS / "promote-gate.sh"
-_PS1 = _SCRIPTS / "promote-gate.ps1"
 
 _BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 
-# Rule time (L-1503): every .ps1 case is `slow` - deselected from the
+# Rule time (L-1503): every `powershell` case is `slow` - deselected from the
 # promote/verify rule's default run, run by CI's `-m slow` jobs
 # (crew-shell-matrix (ubuntu-latest), crew-windows-slow) - except the one
 # parity case on FLAVOURS_DEFAULT. Every .sh case runs by default.
-# That .ps1 case is marked `wallclock` for CI's serial step. The gate's 16s
-# deadline starts at process start (L-0703). Under CI's `-n 16`, PowerShell
-# start-up alone can spend it. The case reported "the gate's deadline passed"
-# in run 50625350147 test (3.12) (CLDDEV-241). The deadline and assertions
-# are unchanged. It failed there once more (CLDDEV-349), for another reason:
-# see `_warm_ps1`.
-_NEEDS_PWSH = pytest.mark.skipif(_PWSH is None,
-                                 reason="no PowerShell 7 on this machine")
 FLAVOURS = [
     pytest.param("sh"),
-    pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
-FLAVOURS_DEFAULT = [
-    FLAVOURS[0],
-    pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock]),
-    "powershell",
-]
+FLAVOURS_DEFAULT = [FLAVOURS[0], "powershell"]
 
 _WT_NAME = "deploy-worktree-t0505"
 
@@ -178,29 +162,13 @@ def run_gate(flavour, repo, command, cwd=None):
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main))
     if flavour in crew_fixtures.BASH_GATES:
         argv, env = crew_fixtures.bash_gate(flavour, _SH.parent, env)
-    elif flavour == "powershell":
-        env["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(_PS1.parent)
     else:
         env["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(_PS1)]
+        argv = crew_fixtures.python_gate_argv(_SH.parent)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True,
                           text=True, check=False, env=env, cwd=str(repo.main),
                           timeout=120)
     return proc.returncode, proc.stderr
-
-
-def _warm_ps1(repo):
-    """One whole `.ps1` gate run whose time no test looks at: refused, for want
-    of a development row, only after the review check has run.
-
-    The first PowerShell gate on a fresh CI runner starts from a cold disk. In
-    9 serial CI jobs on 2026-12-26 it took 1.9 to 17.6 s; every later one took
-    1.0 to 1.8 s. The gate counts its 16 s from its own process start, so the
-    17.6 s one was refused. The run a test judges is still held to the 16 s."""
-    code, err = run_gate("ps1", repo, "deploy-qa", cwd=repo.wt)
-    assert code == 2, err
-    assert repo.in_flight() is None
 
 
 def _cd(flavour, path):
@@ -213,8 +181,6 @@ def _cd(flavour, path):
 @pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT)
 def test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty(flavour, repo):
     """The TSS repro: payload cwd = a clean worktree, main checkout dirty."""
-    if flavour == "ps1":
-        _warm_ps1(repo)
     repo.dirty_main()
     code, err = run_gate(flavour, repo, "deploy-dev", cwd=repo.wt)
     assert code == 0, err
@@ -576,16 +542,6 @@ def test_a_policy_block_names_the_tree_it_judged(flavour, repo):
     code, err = run_gate(flavour, repo, "deploy-qa", cwd=repo.wt)
     assert code == 2, err
     assert _WT_NAME in err and repo.wt_sha in err, err
-
-
-@_NEEDS_PWSH
-@pytest.mark.slow
-def test_powershell_directory_changes_are_case_insensitive(repo):
-    repo.dirty_main()
-    code, err = run_gate("ps1", repo, f"SET-LOCATION {repo.wt}; deploy-dev",
-                         cwd=repo.main)
-    assert code == 0, err
-    assert repo.in_flight() == f"development {repo.wt_sha}"
 
 
 @pytest.mark.slow
