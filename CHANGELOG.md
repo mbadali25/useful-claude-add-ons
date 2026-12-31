@@ -87,6 +87,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.259: the crew README is trimmed below its line ceiling
+
+- **Summary.** The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
+- The text moved verbatim into `docs/crew/reference/25a-guards-gates-and-hooks.md` and `docs/crew/reference/25b-codex-and-kimi-developers.md`; the README keeps short pointers and its Codex and Kimi headings. No behaviour change.
+
 ### Fixed - crew 2.0.258: the Kimi probe, roles and version check use the review's program lookup (CLDDEV-403)
 
 - **Summary.** The Kimi probe run by itself, a crew role on Kimi started from another folder, and the Kimi version check in `providers.sh` now look programs up the way the review round does.
