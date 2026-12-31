@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.303**: The scope guard compares files by identity.
 - **crew 2.0.302**: The old PowerShell promote gate, `promote-gate.ps1`. The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
-- **crew 2.0.298**: The opt-in worktree hook starts Python the way crew's other hooks do. If you registered crew's worktree hook, print its settings block again and replace the old one; the new block starts Python with the same flags as crew's other hooks.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

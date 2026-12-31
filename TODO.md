@@ -436,9 +436,7 @@ was checked against source when it was written; anchor `fe538879`.
 - **Scope guard bare-key lift: two Low findings (PR #1145 comment 8262197526, at b995de8f).**
   `plugin/crew/hooks/scripts/scope_data.py` `_writes_note_stage`/`only_writes_text`: (a)
   `printf 'x%n' PATH` sets PATH despite the `-v` block (exploiting it needs a pre-planted
-  `./<n>/grep`); refuse `%n` in the printf format. (b) `echo '{...}' > hard.md`, where `hard.md` is
-  an existing hard link to the machine config, writes the config and `realpath` cannot see it;
-  refuse targets with `st_nlink > 1`.
+  `./<n>/grep`); refuse `%n` in the printf format. (b) tracked on CLDDEV-419.
 
 ## Blast radius — act on these first
 
