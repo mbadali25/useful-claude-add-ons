@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.270: re-bump only - main moved before this landed, so it ships as 2.0.272.
 - crew 2.0.267: re-bump only - main moved before this landed, so it ships as 2.0.269.
 - crew 2.0.266: re-bump only - main was merged after this number was set, so this ships as 2.0.267 (CLDDEV-338)
 - crew 2.0.268: re-bump only - main was merged after this number was set, so the scope guard entry ships as 2.0.269.
@@ -106,7 +107,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.270: the session hooks start without a shell script on every system
+### Changed - crew 2.0.272: the session hooks start without a shell script on every system
 
 - **Summary.** The handoff, platform, notification and context-watch hooks now start their Python file directly on Linux and macOS as well as Windows, so each starts one shell fewer.
 - `handoff-read`, `platform-sync`, `handoff-write` and `notify` already did this on Windows; `context-watch` now does it on every system. Guards and gates are not changed.
