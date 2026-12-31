@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
 - crew 2.0.282: re-bump only - a test fix came after this number was set (CLDDEV-338)
@@ -125,7 +126,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.287: the Rust hook source ships inside the plugin (CLDDEV-404)
+### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
 
 - **Summary.** The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
 - The crate moved from `rust/crew-hook/` to `plugin/crew/hooks/native/crew-hook/`, with no change to its files. An installed crew carries about 20 KB more source and no binary.

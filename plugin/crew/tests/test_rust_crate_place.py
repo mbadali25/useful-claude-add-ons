@@ -122,8 +122,8 @@ def test_the_parity_build_stays_out_of_the_plugin_unless_told(parity, monkeypatc
     binary = parity.find_binary()
 
     assert os.path.dirname(binary) == os.path.join(want, "release")
-    (argv, kw), = ran
-    assert argv[1:] == ["build", "--release", "--locked"]
+    assert [argv[1:] for argv, _ in ran] == [["build", "--release", "--locked"]]
+    kw = ran[0][1]
     # What cargo itself does with the value it is handed: relative means under its working folder.
     assert os.path.abspath(os.path.join(kw["cwd"], kw["env"]["CARGO_TARGET_DIR"])) == want
 
