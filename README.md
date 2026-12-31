@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.275**: With no Python that works the hook launcher answers by itself. When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and the command that installs Python always gets through.
 - **crew 2.0.274**: The scope guard protects the root folder in Git Bash from any drive. In Git Bash on Windows, the scope guard refuses a copy or an unpack into the root folder from any drive.
-- **crew 2.0.272**: The session hooks start without a shell script on every system. The handoff, platform, notification and context-watch hooks now start their Python file directly on Linux and macOS as well as Windows, so each starts one shell fewer.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

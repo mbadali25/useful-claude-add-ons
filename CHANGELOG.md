@@ -112,6 +112,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.275: with no Python that works the hook launcher answers by itself (CLDDEV-338)
+
+- **Summary.** When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and the command that installs Python always gets through.
+- **Installing is always possible.** The listed install commands now also pass with no temporary folder, with no `head`, and when the search for a Python used the whole time limit.
+- **Refused more often without Python.** In a repo crew governs every other tool call is refused, even with `scope.mode` or a guard set to `off`. In any other repo a call that cannot be read (cut off, over 8 MiB, input that never ends) is refused, a very large Write included, and so is every Bash or PowerShell call where a deployment map is committed.
+- **Refused less often without Python.** A `python3` that exits 2 or 3 without reading its input counts as no Python, so it no longer refuses a prompt, a `Stop` that continues a refused one, or a `Stop` in a repo crew does not govern. A tool call it exits 2 on is still refused. A continuing `Stop` is let through however its JSON is spaced.
+- **Not done without Python any more.** Before a compaction no transcript is copied and no skeleton handoff is written; the old resume record is still removed. Session markers are not cleared.
+- **Known gap, as before.** A `python3` that exits 0 without running anything still counts as an allow.
+- With a Python that works nothing changes. The `.sh` hooks keep their own fallbacks for a run by hand. No config key.
+
 ### Fixed - crew 2.0.274: the scope guard protects the root folder in Git Bash from any drive
 
 - **Summary.** In Git Bash on Windows, the scope guard refuses a copy or an unpack into the root folder from any drive.
