@@ -114,7 +114,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.275: with no Python that works the hook launcher answers by itself (CLDDEV-338)
+### Changed - crew 2.0.276: with no Python that works the hook launcher answers by itself (CLDDEV-338)
 
 - **Summary.** When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and the command that installs Python always gets through.
 - **Installing is always possible.** The listed install commands now also pass with no temporary folder, with no `head`, and when the search for a Python used the whole time limit.

@@ -241,12 +241,12 @@ payload="" START="" TMP="" FAULT=""
 # The start of stdin into `payload`, waiting at most $1 s: one character over what crew_py_install_call takes, so
 # a long payload costs no more than a short one. START is read's status: 1 = stdin ended, 0 = there is more, or
 # a NUL byte (which no JSON holds) when `payload` is shorter than that, above 128 = it did not close in time.
-# bash 3.2 (macOS) says 1 for that too, and leaves `payload` empty; there the time taken tells the two apart.
+# bash 3.2 (macOS) says 1 for that too, and leaves `payload` empty: so nothing read in the whole time is that.
 _read_start() {
   local from=$SECONDS
   IFS= read -r -t "$1" -d '' -n 16385 payload <&3
   START=$?
-  if [ "$START" = 1 ] && [ "${BASH_VERSINFO[0]}" -lt 4 ] && [ "$((SECONDS - from))" -ge "$1" ]; then
+  if [ "$START" = 1 ] && [ -z "$payload" ] && [ "$((SECONDS - from))" -ge "$1" ]; then
     START=142
   fi
 }
