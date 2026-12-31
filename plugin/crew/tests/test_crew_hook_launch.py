@@ -2,7 +2,7 @@
 
 `Seen` keeps two logs. `loaded` is written by a module the environment names: a line there is a Python process that
 took the environment's word. `started` is written by the test virtualenv for every Python whatever its flags, so an
-empty `loaded` can be told from a hook that never ran. verify-gate.sh has its own file, test_python_launch_gate.py.
+empty `loaded` can be told from a hook that never ran. verify-gate.sh has its own file, test_crew_hook_launch_gate.py.
 """
 import ast
 import json
@@ -21,7 +21,7 @@ import crew_instructions
 import record_golden_hooks as rgh
 import test_promote_gate_review as receipts
 import test_promote_review_external as external
-from test_python_launch_gate import _LOG
+from test_crew_hook_launch_gate import _LOG
 
 SCRIPTS = pathlib.Path(h.SCRIPTS)
 needs_bash = pytest.mark.skipif(h.BASH is None, reason="no bash - crew-hook.sh was NOT run")
@@ -294,7 +294,8 @@ def test_the_generated_codex_command_starts_alone(bad, tmp_path, seam_python):
 
     done = subprocess.run([h.PWSH, "-NoProfile", "-Command", command + "; exit $LASTEXITCODE"], capture_output=True,
                           input=rgh._encode(CASES["startup"][1], "", root),  # pylint: disable=protected-access
-                          env=dict(rgh.env_for(root, home), **seen.env, **bad), cwd=root, timeout=180, check=False)
+                          env=dict(rgh.env_for(root, home), XDG_CACHE_HOME=os.environ["XDG_CACHE_HOME"], **seen.env,
+                                   **bad), cwd=root, timeout=180, check=False)
 
     assert done.returncode == 0, done.stderr
     assert {"crew_hook.py", "crew_context.py"} <= seen.started and seen.loaded == []

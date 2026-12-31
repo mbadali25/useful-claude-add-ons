@@ -337,5 +337,5 @@ Some starts passed `-I` and some passed nothing, so what a hook did could depend
 - **No switch.** A repository's settings could set it.
 - **Rust.** A native dispatcher has to pass the same flags and environment.
 
-`test_python_launch.py` and `test_python_launch_gate.py` hold this, with a list of the starts that are left as they are and
+`test_crew_hook_launch.py` and `test_crew_hook_launch_gate.py` hold this, with a list of the starts that are left as they are and
 why; the mutations are in `sabotage_python_launch.py`.

@@ -119,7 +119,7 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   files and `sabotage_crew_hook.py`, and runs its pytest files through `pytest_rule.py`; `test_crew_hook_no_python.py` (CLDDEV-338
   P2) is among them.
 - `python-launch` (after `crew-hook-dispatcher`, 90 s, `coveredBy` `crew-suite`, CLDDEV-417): maps every file that starts one of crew's Python
-  files for a hook, and runs `test_python_launch.py` and `test_python_launch_gate.py`.
+  files for a hook, and runs `test_crew_hook_launch.py` and `test_crew_hook_launch_gate.py`.
 - `tooling-pr-harness` (`:639`, 254 s): its `paths` carry the `HARNESS` globs of `scripts/check-tooling-pr.py` (`HARNESS`
   `:58`, `SEAM` `:97`, `ALONGSIDE` `:109`); it runs `python3 scripts/check-tooling-pr.py` and
   `python3 scripts/_test/tooling-pr.py` plus pytest files. `HARNESS` still names `verify-gate.ps1`

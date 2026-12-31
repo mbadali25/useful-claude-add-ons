@@ -33,6 +33,7 @@ import crew_common
 import crew_config
 import crew_fixtures
 import crew_guards
+import record_golden_hooks
 from review_fixtures import git, init_repo
 from scope_fixtures import make_repo
 
@@ -893,10 +894,24 @@ _WRAPPERS = {
 WRAPPER_DRIVERS = [pytest.param(w, marks=needs_bash) for w in _WRAPPERS]
 
 
-def _run_wrapper(tmp_path, root, wrapper):
+# Not NO_PYTHON: these wrappers start Python with -E, which ignores PYTHONHOME. How Python is unusable -> what is said.
+NO_USABLE_PYTHON = pytest.mark.parametrize("python,said", [
+    ("fails", b" did not run to a "), ("missing", b"no usable python")], ids=["fails", "missing"])
+
+
+def _env_without_python(tmp_path, root, python):
+    env = _guard_env(tmp_path, root, "sh")
+    for name in ("PYTHONHOME", "CREW_PYTHON"):
+        env.pop(name, None)
+    if python == "fails":
+        return dict(env, **crew_fixtures.no_working_python(tmp_path / "nopy"))
+    return dict(env, PATH=record_golden_hooks.no_python_path(str(tmp_path)))
+
+
+def _run_wrapper(tmp_path, root, wrapper, python):
     script = os.path.join(SCRIPTS, wrapper)
     argv = [_BASH, script]
-    env = _guard_env(tmp_path, root, "sh")
+    env = _env_without_python(tmp_path, root, python)
     tmp = str(tmp_path)
     env = dict(env, TMPDIR=tmp, TEMP=tmp, TMP=tmp)
     with crew_fixtures.msys_tmp_pinned(_BASH, env):
@@ -904,28 +919,34 @@ def _run_wrapper(tmp_path, root, wrapper):
                               cwd=str(root), timeout=120, check=False)
 
 
+@NO_USABLE_PYTHON
 @pytest.mark.parametrize("wrapper", WRAPPER_DRIVERS)
 def test_scope_wrapper_without_python_blocks_in_a_lane_whose_main_checkout_has_a_config(
-        tmp_path, wrapper):
+        tmp_path, wrapper, python, said):
     _main, wt = _lane(tmp_path, {"scope": {"mode": "block"}})
-    proc = _run_wrapper(tmp_path, wt, wrapper)
+    proc = _run_wrapper(tmp_path, wt, wrapper, python)
     assert proc.returncode == 2, proc.stderr
+    assert said in proc.stderr
 
 
+@NO_USABLE_PYTHON
 @pytest.mark.parametrize("wrapper", WRAPPER_DRIVERS)
-def test_scope_wrapper_without_python_blocks_when_git_cannot_tell(tmp_path, wrapper):
+def test_scope_wrapper_without_python_blocks_when_git_cannot_tell(tmp_path, wrapper, python, said):
     root = _case_git_file_naming_a_missing_dir(tmp_path)
-    proc = _run_wrapper(tmp_path, root, wrapper)
+    proc = _run_wrapper(tmp_path, root, wrapper, python)
     assert proc.returncode == 2, proc.stderr
+    assert said in proc.stderr
 
 
+@NO_USABLE_PYTHON
 @pytest.mark.parametrize("wrapper", WRAPPER_DRIVERS)
 @pytest.mark.parametrize("where", ["lane", "plain-repo"])
 def test_scope_wrapper_without_python_allows_when_no_checkout_has_a_config(
-        tmp_path, wrapper, where):
+        tmp_path, wrapper, where, python, said):
     main, wt = _lane(tmp_path, None)
-    proc = _run_wrapper(tmp_path, wt if where == "lane" else main, wrapper)
+    proc = _run_wrapper(tmp_path, wt if where == "lane" else main, wrapper, python)
     assert proc.returncode == 0, proc.stderr
+    assert said in proc.stderr
 
 
 # There used to be a `..._ps1_without_python_allows_an_inherited_strict_off`
