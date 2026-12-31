@@ -134,12 +134,6 @@ and the two splitter fixes for BLOCK 2 and 3). Shadowed belts with no mutation:
 `_bash_raw_words`' refusal of `;&|<>()#` and a newline outside quotes (each is
 refused again by `_bash_plain_word`'s character list, so only the character-list
 mutation above can go red) and its unclosed-quote returns. The total is 92.
-
-HOST-SPECIFIC, and therefore not in this table: promote-gate.ps1's
-`allow<TAB>guards.git.allow` -> `exit 0` line. Its cases
-(`test_gate_*[ps1]`) need PowerShell 7 and skip without it, and a skipped case
-is not a red. The python half of that path (`_promote_dispatch._git_allowed`)
-is here and runs on every host.
 """
 import os
 
@@ -345,11 +339,11 @@ GITALLOW_MUTATIONS = (
      "        if self.git_allowed():\n            return 0\n",
      "        if False:\n            return 0\n",
      _T + "test_gate_passes_a_commit_naming_a_deploy_with_all"),
-    ("promote gate (ps1's python): the switch is not asked", PD,
+    ("promote gate (PowerShell command): the switch is not asked", PD,
      "    if shell == \"powershell\" and command.strip() and _git_allowed(as_sent):\n",
      "    if False:\n",
      _T + "test_dispatch_prints_the_allow_record_for_powershell"),
-    ("promote gate (ps1's python): the allow record is printed for bash too", PD,
+    ("promote gate (PowerShell command): the allow record is printed for bash too", PD,
      "    if shell == \"powershell\" and command.strip() and _git_allowed(as_sent):\n",
      "    if command.strip() and _git_allowed(command):\n",
      _T + "test_dispatch_prints_the_allow_record_for_powershell"),

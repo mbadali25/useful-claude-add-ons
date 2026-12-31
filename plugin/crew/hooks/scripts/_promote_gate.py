@@ -21,10 +21,10 @@ cannot be entered or the map is not a regular file (crew_hook._promote_plan).
 THE LANGUAGE is how the command is read, stated by the caller and never guessed
 from the payload or the OS; `bash` when it is not given, and a value that is
 neither blocks. `powershell` (CLDDEV-333) is PowerShellGate below: it answers as
-promote-gate.ps1 does, writes every message whole and decides with 0 or 2. The one
-other status is 124, crew_selflimit's: no decision, which the dispatcher reads as
-fail-closed. promote-gate.sh passes it for a PowerShell call that promote-gate.ps1
-would not judge (CLDDEV-334: OS is not Windows_NT, or no PowerShell can run it).
+the old PowerShell gate did (deleted by CLDDEV-334), writes every message whole and
+decides with 0 or 2. The one other status is 124, crew_selflimit's: no decision,
+which the dispatcher reads as fail-closed. The dispatcher and promote-gate.sh pass it for every PowerShell call,
+on every system (CLDDEV-334).
 
 Why. On Git Bash every process start is an MSYS fork (0.3-0.5 s here when the
 host is quiet, 1-3 s under load), and the gate used to run about forty-five of
@@ -875,10 +875,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
 
 
 class PowerShellGate(Gate):
-    """The gate for a PowerShell command (CLDDEV-333): promote-gate.ps1's order,
-    reading and wording over the same checks. Where the two would differ the
+    """The gate for a PowerShell command (CLDDEV-333): the old PowerShell gate's order,
+    reading and wording over the same checks. Where the two differed the
     stricter answer is the one given; test_promote_gate_powershell_parity.py
-    lists each such difference with its reason.
+    holds each such case.
 
     It is started directly, with no shell in front, so it enters the project dir
     itself, takes nothing a parent left in CREW_HEAD_MAP / CREW_MAP_DIRTY, and
@@ -978,7 +978,7 @@ class PowerShellGate(Gate):
                       "JSON, so crew cannot tell whether this command deploys. This is not a pass.")
         self.hash_dirt()
         # The map is read and validated before the git-only switch is asked: a
-        # malformed map blocks every command, as promote-gate.ps1 has it.
+        # malformed map blocks every command.
         names = self.match_environments()
         if names is None or self.git_allowed():
             return 0
@@ -1006,7 +1006,7 @@ class PowerShellGate(Gate):
 
     def add_dispatched(self, names):
         self.envname = ",".join(names) if names else "workflow dispatch"
-        if self.cmd.startswith("\ufeff"):  # CLDDEV-343, as promote-gate.ps1
+        if self.cmd.startswith("\ufeff"):  # CLDDEV-343
             self.block("the command starts with a byte order mark, so the gate cannot tell which "
                        "program it runs. This is not a pass. Send it without the mark.")
         _promote_dispatch = self.require(
@@ -1073,7 +1073,7 @@ class PowerShellGate(Gate):
 
     def settle_tree(self, base, trees, rundirs):
         """(tree, run_top) of the directories the command named. Two of git's names
-        that differ by case alone are one tree on Windows, as in promote-gate.ps1,
+        that differ by case alone are one tree on Windows,
         and the checks after this one compare the names returned here."""
         known = [Tree(self.project).top]
 
@@ -1107,7 +1107,7 @@ class PowerShellGate(Gate):
 
     def same_repository(self, tree, run_top, project_top):
         """judge() compares the common dirs with their links resolved;
-        promote-gate.ps1 compares them as git names them, so a pair that is equal
+        the old PowerShell gate compared them as git names them, so a pair that is equal
         only once resolved is refused here. One git could not name is judge()'s."""
         told, project = Tree(tree).common_as_told, Tree(project_top).common_as_told
         if not told or not project:

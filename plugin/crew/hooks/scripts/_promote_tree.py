@@ -27,7 +27,7 @@ Kinds:
   gitdir `--git-dir`/`--work-tree`/`GIT_DIR=`/`GIT_WORK_TREE=`: git pointed at
         a repository by a route the gate does not follow
 
-promote-gate.ps1 carries the same rules natively for the PowerShell tool; the
+_promote_ps.py carries the same rules for a PowerShell command; the
 branch between the two is which TOOL ran the command, never the OS.
 """
 import re

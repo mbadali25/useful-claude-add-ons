@@ -663,23 +663,6 @@
     ]
    },
    {
-    "reason": "promote-gate.ps1 is the native-Windows flavour; needs Windows + pwsh",
-    "tests": [
-     "test_promote_gate_unreadable_map::test_ps1_a_readable_map_still_gates_and_still_allows",
-     "test_promote_gate_unreadable_map::test_ps1_a_string_deploy_is_one_command",
-     "test_promote_gate_unreadable_map::test_ps1_an_absent_map_is_still_an_opt_out",
-     "test_promote_gate_unreadable_map::test_ps1_an_unrelated_command_passes_straight_through",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[an environment is a number]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[deploy is a number]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[environments is a list]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[environments is a string]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[not json at all]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[top level list]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[truncated]",
-     "test_promote_gate_unreadable_map::test_ps1_blocks_when_the_map_is_not_a_file_at_all"
-    ]
-   },
-   {
     "reason": "read-only files block os.replace on Windows only",
     "tests": [
      "test_config_fix::test_atomic_write_leaves_no_temp_file_when_the_target_is_read_only"
@@ -693,17 +676,6 @@
      "test_review_checks::test_real_ruff_catches_blind_except",
      "test_review_checks::test_real_ruff_moved_redefinition_is_not_new",
      "test_review_checks::test_real_ruff_unreadable_file_is_could_not_check"
-    ]
-   },
-   {
-    "reason": "the .ps1 gates are the native-Windows flavour; needs Windows + pwsh",
-    "tests": [
-     "test_gates_powershell::test_git_helper_never_inherits_the_parent_stdin",
-     "test_gates_powershell::test_promote_gate_blocks_again_once_the_incident_expires",
-     "test_gates_powershell::test_promote_gate_blocks_when_stand_down_is_false",
-     "test_gates_powershell::test_promote_gate_blocks_with_no_incident",
-     "test_gates_powershell::test_promote_gate_fails_closed_on_an_unparseable_incident",
-     "test_gates_powershell::test_promote_gate_stands_down_and_records_during_an_incident"
     ]
    },
    {

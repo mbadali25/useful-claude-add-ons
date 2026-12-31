@@ -65,7 +65,7 @@ When the "pattern" is data (a command line, a filter entry, a path), compare lit
 `[WildcardPattern]::Escape()` or `[regex]::Escape()`. A comparison that can throw (an invalid
 wildcard range) fails closed and never skips.
 
-- L-1503 (crew 1.0.342), found reviewing #407: `promote-gate.ps1` picked the environment with
+- L-1503 (crew 1.0.342), found reviewing #407: `promote-gate.ps1` (since deleted) picked the environment with
   `$cmd -like "*$dep*"`, and `-like` reads `*`, `?` and `[set]`.
 - #407 round 4 FIX (crew 1.0.348): a `[!-[]` deploy string, a range that `-like` threw on, is
   now literal text.

@@ -5,8 +5,8 @@ environment and the sha prefix, so a failure followed by a fixed re-run stayed
 blocked forever, and a pass followed by a later failure still admitted the
 deploy. Rows are appended, so file order is time order: the newest row
 decides. This is a guard that can block, so the table holds both directions,
-run through both real gates (`ps1` cases are `slow` and skip without
-PowerShell 7, as in test_promote_gate_effective_tree.py).
+run through both real gates (`powershell` cases are `slow`, as in
+test_promote_gate_effective_tree.py).
 """
 import pytest
 

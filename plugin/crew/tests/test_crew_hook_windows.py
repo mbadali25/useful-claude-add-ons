@@ -134,7 +134,7 @@ SH_ROWS = [["promote-gate.sh"], ["cloud-guard.sh"], ["env-guard.sh"], ["scope-gu
 
 
 def test_a_power_shell_call_on_windows_goes_to_the_promote_gate_and_the_sh_rows():
-    assert _argvs("PowerShell", True, exists=lambda path: os.path.basename(path) == "promote-gate.ps1") == SH_ROWS
+    assert _argvs("PowerShell", True, exists=lambda _path: True) == SH_ROWS
 
 
 def test_a_power_shell_call_on_windows_uses_the_sh_when_no_twin_file_exists():

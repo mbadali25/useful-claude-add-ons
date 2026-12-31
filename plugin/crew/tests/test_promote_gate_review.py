@@ -24,9 +24,8 @@ record / accept / reject with bundle hashes from `review_patch.compute`, so a
 must-allow case is a receipt crew itself would mint. Every repository is
 built under tmp_path; `CLAUDE_PROJECT_DIR` names it, never this repo.
 
-The pwsh flavour runs wherever PowerShell 7 resolves, with `OS=Windows_NT` in
-the child only (see test_promote_gate_effective_tree.py). Native Windows is
-not exercised here.
+The `powershell` flavour is the Python gate reading a PowerShell call, with
+`OS=Windows_NT` in the child only (see test_promote_gate_effective_tree.py).
 """
 import json
 import os
@@ -46,28 +45,14 @@ import review_patch  # pylint: disable=wrong-import-order
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 _SH = _SCRIPTS / "promote-gate.sh"
-_PS1 = _SCRIPTS / "promote-gate.ps1"
 _BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 _GIT = shutil.which("git")
 
-_NEEDS_PWSH = pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7 on this machine")
 FLAVOURS = [
     pytest.param("sh"),
-    pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
-# Every default-set ps1 case is `wallclock`, and so are the two ps1-only tests
-# below (test_ps1_refuses_a_map_that_is_not_a_regular_file,
-# test_ps1_without_python_blocks_a_declared_deploy): promote-gate.ps1 holds a
-# 16s deadline from process start (it has to fit the 20s hook timeout, L-0703),
-# and under CI's `-n 16` on a 4-vCPU hosted runner PowerShell start-up alone
-# spent it, so admit cases read "the gate's deadline passed" (run 38033960181,
-# test (3.11) and test (3.13)). They run in the serial wallclock step instead.
-# FLAVOURS' ps1 is `slow`, which `-m wallclock` never selects (conftest), so
-# it stays in the slow job.
-FLAVOURS_DEFAULT = [FLAVOURS[0], pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock]),
-                    "powershell"]
+FLAVOURS_DEFAULT = [FLAVOURS[0], "powershell"]
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="PATH shims are POSIX scripts")
 
 _ROLLBACK = {"rollback": "none", "rollbackReason": "fixture"}
@@ -192,12 +177,9 @@ def run_gate(flavour, repo, command, env=None, scripts=None, path=None, timeout=
     where = pathlib.Path(scripts) if scripts else _SCRIPTS
     if flavour in crew_fixtures.BASH_GATES:
         argv, child = crew_fixtures.bash_gate(flavour, where, child, path=path)
-    elif flavour == "powershell":
-        child["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(where, path=path)
     else:
         child["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(where / "promote-gate.ps1")]
+        argv = crew_fixtures.python_gate_argv(where, path=path)
     start = time.monotonic()
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
                           check=False, env=child, cwd=str(repo.root), timeout=timeout)
@@ -348,9 +330,9 @@ def test_a_receipt_superseded_by_a_new_round_is_refused(flavour, tmp_path):
 
 
 # CLDDEV-400: sh is `wallclock` too: on a slow runner beside xdist workers the
-# gate spent its own deadline before it reached the review. ps1 stays `slow`.
+# gate spent its own deadline before it reached the review. powershell stays `slow`.
 @pytest.mark.parametrize("flavour", [
-    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1], FLAVOURS[2]])
+    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1]])
 def test_a_receipt_whose_bundle_no_longer_matches_is_refused(flavour, tmp_path):
     repo = Repo(tmp_path, REVIEW_MAP)
     repo.clean_receipt()
@@ -934,27 +916,6 @@ def test_sh_refuses_a_map_that_is_not_a_regular_file(with_python, tmp_path):
 
 
 @_POSIX_ONLY
-@_NEEDS_PWSH
-@pytest.mark.wallclock
-@pytest.mark.parametrize("kind", ["fifo", "link-to-fifo"])
-def test_ps1_refuses_a_map_that_is_not_a_regular_file(kind, tmp_path):
-    """The .ps1 runs for the PowerShell tool on any OS; a FIFO map held it past
-    the hook timeout just as it held the .sh (L-0703 review r2)."""
-    repo = Repo(tmp_path, SHA_MAP)
-    path = repo.root / ".crew" / "verify.json"
-    path.unlink()
-    if kind == "fifo":
-        os.mkfifo(path)
-    else:
-        os.mkfifo(repo.root / ".crew" / "pipe")
-        path.symlink_to("pipe")
-    code, err, took = run_gate("ps1", repo, "deploy-dev", timeout=30)
-    assert code == 2, err
-    assert "not a regular file" in err, err
-    assert took < 10, took
-
-
-@_POSIX_ONLY
 @pytest.mark.wallclock
 @pytest.mark.parametrize("kind", ["fifo", "link-to-fifo"])
 def test_the_python_route_refuses_a_map_that_is_not_a_regular_file(kind, tmp_path):
@@ -1034,8 +995,7 @@ def test_sh_without_python_scans_a_large_map_quickly(tmp_path):
     assert took < 5, took
 
 
-# Maps python's strict reading refuses (status 4 in promote-gate.sh, a
-# Deny-UnreadableMap in the .ps1), none of which holds a string the deploy
+# Maps python's strict reading refuses (status 4 in promote-gate.sh), none of which holds a string the deploy
 # command contains: the jq fallback found no string to match, so it let
 # `deploy-prod` through (L-0703 Codex r1 BLOCK 1).
 _MALFORMED_MAPS = {
@@ -1076,13 +1036,12 @@ def _commit_raw_map(repo, text, message="malformed map"):
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("case", sorted(_MALFORMED_MAPS))
-# No Python-route successor: replaced by the owner's no-Python decision (CLDDEV-334).
-@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT[:2])
+# The wrapper only: with no python the Python route does not run (CLDDEV-334).
+@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT[:1])
 def test_without_python_a_map_it_cannot_classify_blocks(flavour, case, tmp_path):
     """Must-block: with no python, a map the gate cannot classify is unknown,
-    never "no environment matched" (L-0703 Codex r1 BLOCK 1). The .ps1 reads
-    the map natively, so its case holds the parity: both refuse."""
-    if flavour == "sh" and shutil.which("jq") is None:
+    never "no environment matched" (L-0703 Codex r1 BLOCK 1)."""
+    if shutil.which("jq") is None:
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _MALFORMED_MAPS[case])
@@ -1186,16 +1145,6 @@ def test_sh_without_python_passes_an_unrelated_command_on_a_valid_map(case, tmp_
     _commit_raw_map(repo, _WELL_FORMED_MAPS[case])
     code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
-
-
-@_POSIX_ONLY
-@_NEEDS_PWSH
-@pytest.mark.wallclock
-def test_ps1_without_python_blocks_a_declared_deploy(tmp_path):
-    repo = Repo(tmp_path, REVIEW_MAP)
-    code, err, _ = run_gate("ps1", repo, "deploy-dev", path=_path_without_python(tmp_path))
-    assert code == 2, err
-    assert "python" in err, err
 
 
 # =============================================================================

@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
+- crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
@@ -136,14 +138,34 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.298: the scope guard reads a git listing or a printed header beside a config read
+### Fixed - crew 2.0.304: the scope guard reads a git listing or a printed header beside a config read
 
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
 - Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
-- A quoted `%ci` or `%cI` in a `git log` or `git show` format made of placeholders and punctuation alone is a date, no longer read as the `ci` copy command, unless the line names crew's folder or a patch. The format is matched in one pass, so a long line cannot stall the guard.
+- A quoted `%ci` or `%cI` in a `git log` or `git show` format made of placeholders and punctuation alone is a date, no longer read as the `ci` copy command, unless the line names crew's folder, a patch, `clone`, `checkout` or `submodule`. The format is matched in one pass, so a long line cannot stall the guard.
 - crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it was set to 2.0.297
-- crew 2.0.297: re-bump only - #1148 landed as 2.0.297, so this ships as 2.0.298
+- crew 2.0.297: re-bump only - #1148 landed as 2.0.297, so it was set to 2.0.298
+- crew 2.0.298: re-bump only - main reached 2.0.302 and #1151 claims 2.0.303, so this ships as 2.0.304
+
+### Removed - crew 2.0.302: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
+
+- **Summary.** The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
+- `plugin/crew/hooks/scripts/promote-gate.ps1` is deleted. A normal PowerShell call already went straight to
+  `_promote_gate.py --language powershell`. The fallback, `promote-gate.sh`, now passes that option on Windows too
+  instead of handing the call to the old script, also with `CREW_HOOK_DIRECT=0`.
+- On Windows the fallback therefore refuses the few calls that only the Python gate refused, such as a payload cut short
+  or a map with `rollback: true`. A project folder that cannot be entered is still no way past the gate.
+- `crew_ghdeploy.py check` still refuses every map that the old gate refused.
+- The `crew_tool_dispatch` helper in `_common.sh`, which nothing else used, is removed.
+- If a script or `.codex/hooks.json` of your own names `promote-gate.ps1`, name `promote-gate.sh` instead.
+
+### Fixed - crew 2.0.298: the opt-in worktree hook starts Python the way crew's other hooks do (CLDDEV-417)
+
+- **Summary.** If you registered crew's worktree hook, print its settings block again and replace the old one; the new block starts Python with the same flags as crew's other hooks.
+- **`/crew:worktrees hook`** prints the new block. crew does not change your settings, so an older block keeps working as before until you replace it.
+- **Docs.** The promote command and the verification skill now say that an `externalReview` command does not get your `PYTHONPATH`, as it has been since 2.0.297.
+- No config key.
 
 ### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
 
