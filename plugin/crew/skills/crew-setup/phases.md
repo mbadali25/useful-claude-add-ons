@@ -22,6 +22,16 @@ With `--status`: print the phase table and stop.
 With `--phase N`: run that phase only, even if earlier ones are incomplete —
 and warn me about what is missing.
 
+**Change config and ignore files with the file editor, never the shell.** In every
+phase, when you add to or change `.gitignore`, `.graphifyignore`, `.gitattributes`,
+`.claude/secrets-denylist`, `CLAUDE.md` or anything under `.crew/` yourself, use
+Read, then Edit (Write for a new file). Never use a redirect (`>`, `>>`), a
+heredoc, `sed -i`, `tee`, or an inline script. The scope guard judges a shell
+command by its text and can refuse a harmless one as a change to its trust
+settings. A crew script a step names (`crew_gitignore.py apply`,
+`crew_graph_ignore.py --write`) still runs as written.
+If a guard refuses the editor too, report that and stop; do not try the shell.
+
 After every phase, rewrite `.crew/STATUS.md`:
 
 ```
@@ -70,7 +80,7 @@ enforcement durable across that boundary; only the plugin being active does.
 Write the gitignore block from `SKILL.md` §3c — `.crew/*` ignored, the named
 un-ignore list `!.crew/codemap/`, `!.crew/endpoints.json`, `!.crew/verify.json`,
 `!.crew/standards.md`, then `.crew/.approved-*` and the rest. Add it to
-`.gitignore` (create the file if absent), keeping the lines already there. Copy §3c's order for readability; only one
+`.gitignore` with Read then Edit (Write if the file is absent), keeping the lines already there. Copy §3c's order for readability; only one
 ordering is load-bearing, and it is that `.crew/*` comes BEFORE the negations —
 written after them it suppresses all four. `.crew/transcripts/` is inside that
 block and is the one nobody may drop: raw transcripts contain everything the
@@ -149,9 +159,9 @@ menu and `global-config.md` the walkthrough it cites.
 Create
 `.crew/`, `.work/`, `docs/adr/`, `_verify/` from template (README.md, smoke.sh,
 run-all.sh, cases/), gitignore
-entries for secrets, and a `CLAUDE.md` if absent. Write `.crew/config.json` by
-copying `${CLAUDE_PLUGIN_ROOT}/templates/config.template.json` and filling in
-the answers above — do not hand-write the JSON; that file (and the heal path
+entries for secrets, and a `CLAUDE.md` if absent. Write `.crew/config.json` from
+`${CLAUDE_PLUGIN_ROOT}/templates/config.template.json`: Read the template, then
+Write its content with the answers above filled in — do not hand-write the JSON; that file (and the heal path
 that recreates it if it ever goes missing) both come from the same
 `crew_config.py`, and a hand-typed copy is a fourth place for it to drift.
 
