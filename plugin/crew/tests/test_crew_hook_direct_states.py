@@ -326,7 +326,7 @@ class _Git:
         self.calls.append(kwargs.get("timeout"))
         if len(self.calls) == self.at:
             raise self.how
-        return self.real(argv, **kwargs)
+        return self.real(argv, check=kwargs.pop("check", False), **kwargs)
 
 
 @needs_both

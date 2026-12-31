@@ -6,7 +6,8 @@ notify and platform sync are not rerun once their python has started, that
 context-watch's exit 2 blocks a fresh Stop and never a continuing one, that
 anything else it says reaches its wrapper, that the exit code is the one the
 wrapper would have given, and that both routes leave the same output, files and
-messages. They also hold which rows are routed and what turns the route off. Another system is asked for with `windows=`, never by a skip.
+messages. They also hold which rows are routed and what turns the route off. Another
+system is asked for with `windows=`, never by a skip.
 test_crew_hook_direct_handoff.py covers the two handoff hooks.
 """
 import json

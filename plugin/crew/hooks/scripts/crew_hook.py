@@ -723,7 +723,8 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None, windows=True)
     """How to run one `.sh` row without its wrapper: None (use the wrapper), `_SKIP` (the wrapper would have
     exited 0 without python), a `Passed` (nothing runs, and a note says what was not checked) or a `Plan`.
     `last_word` is True where no wrapper may judge after a run that started and gave no decision. `windows` is the
-    system `dispatch` runs the rows for. Pure but for promote-gate's git probe and context-watch's look at its module."""
+    system `dispatch` runs the rows for. Pure but for promote-gate's git probe and context-watch's look at its
+    module."""
     spec = DIRECT.get(argv[0])
     executable = sys.executable if executable is None else executable
     if spec is None or not executable:

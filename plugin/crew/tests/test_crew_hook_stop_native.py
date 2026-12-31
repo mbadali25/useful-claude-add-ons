@@ -11,8 +11,8 @@ What these tests hold:
   * UNKNOWN stays UNKNOWN: a timeout is exit 2 labelled `UNKNOWN (guard timeout` in an armed repo, a crash or a
     failed launch is handed to the wrapper (never believed as a pass), and no fault is ever exit 0 when armed;
   * the wrapper's marker bookkeeping is reproduced: the same file name (a real `cksum` and the wrapper itself are
-    the oracle), cleared on `stop_hook_active` and on a verdict, left alone on a timeout. Where it cannot be named, no file
-    is touched, a verdict is believed and a crash is a fault;
+    the oracle), cleared on `stop_hook_active` and on a verdict, left alone on a timeout. Where it cannot be named,
+    no file is touched, a verdict is believed and a crash is a fault;
   * must-block and must-allow verdicts through the native route, and the same verdict from the wrapper;
   * speed: the native row is far below the wrapper's wall time on a trivially small input, and a hung child
     still settles as UNKNOWN well inside the limit.

@@ -1019,7 +1019,8 @@ CREW_HOOK_MUTATIONS = (
     ("P3: a role that cannot be read passes", HOOK,
      "    if not readable:\n        code, line = 2,",
      "    if not readable:\n        code, line = 0,",
-     _ST + "test_a_role_guard_that_ends_with_its_own_time_limit_gives_the_wrappers_answer[unreadable-role-armed-direct]"),
+     _ST + "test_a_role_guard_that_ends_with_its_own_time_limit_gives_the_wrappers_answer["
+     "unreadable-role-armed-direct]"),
     ("P3: a restricted role with the crew: prefix passes", HOOK,
      '    if role[:5].lower() == "crew:":\n',
      "    if False:\n",
