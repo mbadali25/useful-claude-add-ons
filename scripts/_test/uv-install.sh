@@ -997,6 +997,36 @@ if [ -n "$canary_target" ]; then
   check "every HOST tool mkrealbin copies is untouched" yes "$(host_tools_intact)"
 fi
 
+echo "=== bash 3.2 (stock macOS): no bash 4 construct, and the digest check without one ==="
+# CLDDEV-336: ${PSES_SHA256,,} stopped install_pses with "bad substitution". A scan of
+# the text, because no runner here has bash 3.2. Comment lines are left out. It does not
+# see an empty "${array[@]}" under 'set -u', which bash before 4.4 also rejects.
+BASH4_ONLY='\$\{[A-Za-z0-9_]+(\[[^]]*\])?(,|\^|@[A-Za-z]\})'
+BASH4_ONLY="$BASH4_ONLY"'|(^|[;&|({[:space:]])(mapfile|readarray|coproc)([[:space:]]|$)'
+BASH4_ONLY="$BASH4_ONLY"'|(declare|local|typeset|readonly)[[:space:]]+-[A-Za-z]*[Agnlu]'
+BASH4_ONLY="$BASH4_ONLY"'|;;&|;&[[:space:]]*$|&>>|\|&|\[\[?[[:space:]]+(![[:space:]]+)?-v[[:space:]]|wait[[:space:]]+-n'
+BASH4_ONLY="$BASH4_ONLY"'|\$\{[A-Za-z_]+\[-[0-9]|BASHPID|EPOCHSECONDS|EPOCHREALTIME|globstar|lastpipe'
+bash4_lines() { grep -vE '^[[:space:]]*#' "$1" | grep -E -e "$BASH4_ONLY"; }
+PLANTED="$TMP/bash4-planted"
+for line in 'x="${A,,}"' 'x="${A^^}"' 'x="${A[0],}"' 'x="${A@Q}"' 'mapfile -t a' 'readarray a' \
+            'declare -A m' 'local -n r=a' '[[ -v X ]]' 'cmd &>> log' 'cmd |& cat' 'wait -n'; do
+  printf '%s\n' "$line" > "$PLANTED"
+  check "the scan catches: $line" yes "$([ -n "$(bash4_lines "$PLANTED")" ] && echo yes || echo no)"
+done
+printf '%s\n' '# ${A,,}' 'x="${A//a/A}"; y="${B:-}"; z="${C[@]}"; local -a d=()' > "$PLANTED"
+check "the scan passes 3.2 code and comments" "" "$(bash4_lines "$PLANTED")"
+check "install-prerequisites.sh has no bash 4 construct" "" "$(bash4_lines "$SCRIPT")"
+
+printf 'payload\n' > "$TMP/digest-me"
+digest="$(sha256sum "$TMP/digest-me")"; digest="${digest%% *}"
+upper="$digest"
+for pair in aA bB cC dD eE fF; do upper="${upper//${pair:0:1}/${pair:1:1}}"; done
+for row in "upper-case pin|$upper|0" "lower-case pin|$digest|0" "wrong pin|${digest//[0-9a-f]/0}|1" "empty pin||1"; do
+  IFS='|' read -r label pin want <<< "$row"
+  ( UV_INSTALLER_SHA256="$pin"; uv_installer_verified "$TMP/digest-me" ) >/dev/null 2>&1
+  check "digest check, $label" "$want" "$?"
+done
+
 echo
 if [ "$FAIL" -ne 0 ]; then
   red "$PASS passed, $FAIL FAILED"

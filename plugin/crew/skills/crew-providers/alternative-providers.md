@@ -238,4 +238,6 @@ A `dev.roles.explorer` or `dev.roles.researcher` pin to kimi `k3`, or a
 fingerprint, and answers `KIMI OK`, `KIMI UNAVAILABLE: <state>` (the agent falls
 back to Claude and says so) or `KIMI CHANGED THE TREE` (it stops). `security` is
 family-guarded like a QA pin, and also answers `model-unconfirmed` when the session log does not show
-the requested model (the server's own model cannot be detected). See crew's README, "Agents on Kimi".
+the requested model (the server's own model cannot be detected). Kimi works in a filtered temporary
+copy of the repository, never in it; `withheld`, `unverified-version` and `escaped` are the states that
+adds (CLDDEV-403). See crew's README, "Agents on Kimi".

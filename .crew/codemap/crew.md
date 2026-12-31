@@ -206,6 +206,7 @@ list equal. Decision record: `docs/adr/0009-hook-single-dispatch.md`.
 `TABLE` (`:65`) is 18 rows (`Row`: event, matcher, script, extra, timeout, guard, twin, codex) over
 **14** distinct `.sh` scripts. No row names a `.ps1` twin (`promote-gate.ps1` is reached only through `promote-gate.sh`, CLDDEV-334); the other twins were deleted in L-0867 and L-0869, so `select` (`plugin/crew/hooks/scripts/crew_hook.py:140`) takes a twin only when `exists()` finds it and a `PowerShell` call otherwise runs the `.sh`, which Windows runs under Git Bash. No row in `TABLE` carries a `twin=` value (CLDDEV-334, crew 2.0.107); the field and that branch of `select` stay.
 DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 382 lines) decides nothing itself any more, but for one case: with no python that works it allows a call that `crew_py_install_call` (`_common.sh`) reads as exactly one of the listed Python install commands (CLDDEV-338). After the PowerShell hand-off, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once for a Bash call (`:188`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:199-219`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
+DERIVED (CLDDEV-338): `_promote_gate.py --as-wrapper` (`wrapper_entry` and `wrapper_checks` in `plugin/crew/hooks/scripts/_promote_gate.py`) does `promote-gate.sh`'s shell checks and status framing in python for a Bash call. No hook row or script calls it yet.
 DERIVED (CLDDEV-333): `_promote_gate.py --language powershell` runs `PowerShellGate`, a subclass of `Gate` in the same file that takes its directory records and its map reading from `plugin/crew/hooks/scripts/_promote_ps.py`. It decides with 0 or 2; the only other status is `crew_selflimit`'s 124, no decision. It keeps a link's own name, as PowerShell does (`..` leaves the link, not its target). `promote-gate.ps1` is the Windows fallback behind it (CLDDEV-334, below), and `plugin/crew/tests/test_promote_gate_powershell_parity.py` compares the two.
 DERIVED (CLDDEV-334): `promote-gate.sh` passes the option for any other `PowerShell` call (`plugin/crew/hooks/scripts/promote-gate.sh:101-114`, `judge_powershell` at `:177`), because `promote-gate.ps1` exits 0 unless `OS` is `Windows_NT`. With no PowerShell on PATH, or no `.ps1` beside it, the Bash reading runs first as before and both must pass. The promote row in `crew_hook.TABLE` matches `Bash|PowerShell` with no twin: `_promote_plan` runs `_promote_gate.py` directly, passing `--language powershell` for that tool (`_GATE_LANGUAGE`): on Windows for both tools, elsewhere for `PowerShell` only (`power_gate` in `dispatch`), since the wrapper with no PowerShell on PATH would read it as Bash too.
 Row counts per event, with the registration timeout `event_timeout` gives (largest row + `EVENT_SLACK`
@@ -3060,7 +3061,13 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   (`plugin/crew/hooks/scripts/review_run.py`), which is what makes the launch gate admit it.
   `run` takes the "before" `tree_fingerprint` and resolves `graph_out` first, then `_probe_kimi`
   (`kimi_probe.probe` with `_probe_runner`, which stops survivors), all before `preflight` and
-  `reserve`; a probe that changed the tree is `EXIT_PROBE_CHANGED` (8). `_run_kimi` launches with
+  `reserve`; a probe that changed the tree is `EXIT_PROBE_CHANGED` (8). CLDDEV-403 (read on its own
+  branch): `_kimi_sent` asks `review_kimi.sent` before the probe, `_probe_kimi` asks
+  `kimi_box.version_problem` first, `_box_kimi` builds the copy just before `reserve`, `run` wraps `_run`
+  and removes it, and `_run_kimi` starts Kimi in the copy, audits its calls and turns the paths back
+  (`plugin/crew/hooks/scripts/review_kimi.py`; cases `test_review_run_kimi_box.py`). `launch`, which every
+  provider and the crew roles on Kimi start from, asks `settle` in `plugin/crew/hooks/scripts/review_launch.py`
+  where programs may come from (cases `test_review_launch.py`). `_run_kimi` launches with
   `kimi_probe.read_only_flags` and `kimi_env`, `stop_survivors`, fingerprints again, and
   `reviewer_changes` splits the changed paths from those set aside (graph.out, and ignored
   IDE_DIRS / CREW_LOGS / CREW_MARKERS); the stream is read by `kimi_probe.final_message`, the one
@@ -3103,13 +3110,24 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:121`). The Kimi
   prompt is the agent file's text after `MARKER` (`:89`, `role_instructions`, `:140`) plus the task, capped
   at `TASK_CAP` (`:74`); stdin is read to `STDIN_LIMIT` bytes.
+- **DERIVED** (CLDDEV-403, read on its own branch, not at this map's `anchor:`): Kimi's working directory is a
+  temporary copy, never the root. `plugin/crew/hooks/scripts/kimi_box.py`: `build` fills `<box>/tree` from
+  `git ls-files` (tracked plus unignored) less `denied_name`, `_denylisted` (`crew_graph_ignore.denylist`'s file
+  and settings groups), links (`_not_itself`), `_filtered` files, binary files, `secret_rule` matches and
+  `kimi_probe.KIMI_PROJECT_FILES`, writes `.kimi-code/local.toml` (`rules_text`) and `files.txt`, and raises
+  `Refused` (state `failed`) on anything it cannot do in full. `withheld` checks the prompt and the change's
+  paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool
+  calls (`escaped`). `ROLE_TOOLS` is `Read`, plus `WebSearch` for `researcher`. `kimi_probe.kimi_env` gives a
+  child `CHILD_ENV` and proxies without user info only; the review round gets that too. Both launches pass
+  `repo=_repository(root)` to `review_launch.settle`; `kimi_probe.probe` with no `runner` calls `settle` itself, and so does `providers_report.py` for its `kimi --version`.
+  Cases: `plugin/crew/tests/test_kimi_box.py`; mutations: `kimi_box_mutations.py` (registered in `sabotage.py`).
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
-  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py:73`); `explorer` and `researcher`
+  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
   with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
-  (`plugin/crew/hooks/scripts/kimi_probe.py:742`) must find the asked-for alias and model in the run's session
+  (`plugin/crew/hooks/scripts/kimi_probe.py:782`) must find the asked-for alias and model in the run's session
   log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client
   requested, not what the server used, so a server-side substitution cannot be detected.
-- **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:218`) takes
+- **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:251`) takes
   `tools`, `disallowed`, `name`, `filename`, `description` and `body`; its defaults are the review
   round's file byte for byte, the `tools:` line kept literal for `sabotage_kimi.py`'s anchor.
   `read_only_flags` (`:254`) passes them through.

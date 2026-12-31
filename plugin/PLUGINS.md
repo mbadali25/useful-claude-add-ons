@@ -107,7 +107,7 @@ measured.
 |---|---|
 | **Source** | [`crew/`](crew) |
 | **Operating mode** | `/crew:init` offers to save `guided` when the machine has no `mode`. Only the machine owner may opt in to `directive`. The setting has no effect on decisions yet. |
-| **Version** | 2.0.244<!-- claim: plugin-version:crew --> |
+| **Version** | 2.0.261<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |
 | **Registers** | 4 agents plus the `session-relay` transport agent, 39 commands, 33 skills<!-- claim: plugin-skills:crew -->, 8 hook entries<!-- claim: plugin-hooks:crew --> (a bash launcher per event, running 14 scripts) across 8 events, and the `wave` workflow (`/crew:wave`, in `workflows/`) |
@@ -307,7 +307,10 @@ run. Nothing ships pinned. `security` is family-guarded: a Kimi pin is barred
 on Kimi-authored work. With no model set it requests `k3.1-pro` (the others keep
 the Kimi CLI's default), and it falls back as `model-unconfirmed` when the Kimi
 session log does not show that request; what the server ran cannot be detected.
-A Kimi run sends the task and the diff to Moonshot.
+A Kimi run sends the task and the diff to Moonshot. It works in a filtered
+temporary copy of the repository (CLDDEV-403), on a Kimi Code version crew has
+checked, and falls back to Claude otherwise. A Kimi round of `/crew:review`
+works in the same kind of copy, and falls to the next provider.
 
 ### Bundled skills — 29
 
@@ -761,7 +764,7 @@ Nothing keeps running afterwards — there were no hooks. Ollama, the models it 
 | | |
 |---|---|
 | **Source** | [`obsidian-vault/`](obsidian-vault) |
-| **Version** | 0.5.16<!-- claim: plugin-version:obsidian-vault --> |
+| **Version** | 0.5.19<!-- claim: plugin-version:obsidian-vault --> |
 | **Install** | `claude plugin install obsidian-vault@useful-claude-add-ons` |
 | **Registers** | 2 agents, 11 commands, 3 skills, 4 hook entries (3 `.sh` scripts) across 4 events |
 | **Upstream guide** | [`obsidian-vault/README.md`](obsidian-vault/README.md) |

@@ -17,7 +17,7 @@ import yaml
 
 import context  # noqa: F401  pylint: disable=unused-import
 import kimi_probe
-from kimi_fixtures import fake_kimi_bin, kimi_home
+from kimi_fixtures import carry_knobs, fake_kimi_bin, kimi_home, pass_knobs
 
 _PROBE = os.path.join(context._ROOT, "hooks", "scripts",  # pylint: disable=protected-access
                       "kimi_probe.py")
@@ -29,8 +29,11 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture(name="fake")
-def _fake(tmp_path):
-    return str(fake_kimi_bin(tmp_path / "bin") / "kimi")
+def _fake(tmp_path, monkeypatch):
+    pass_knobs(monkeypatch)
+    folder = str(fake_kimi_bin(tmp_path / "bin"))
+    monkeypatch.setenv("PATH", folder + os.pathsep + os.environ.get("PATH", ""))
+    return os.path.join(folder, "kimi")
 
 
 @pytest.fixture(name="home")
@@ -272,6 +275,7 @@ def test_cli_exit_status_is_zero_only_for_ok(tmp_path, answer, code):
     home = kimi_home(tmp_path / "home")
     env = dict(os.environ, PATH=str(fakes) + os.pathsep + os.environ.get("PATH", ""),
                KIMI_CODE_HOME=str(home), FAKE_KIMI_PROBE=answer)
+    carry_knobs(fakes, env)
 
     result = subprocess.run([sys.executable, _PROBE, "--model", "k3"], env=env,
                             capture_output=True, text=True, check=False,
@@ -356,6 +360,8 @@ def test_resolve_alias_a_string_provider_of_type_kimi_still_resolves():
 @pytest.mark.skipif(os.name == "nt", reason="the POSIX fake kimi is run by its shebang")
 def test_probe_through_a_relative_path_entry_launches_the_absolute_exe(tmp_path, home,
                                                                        monkeypatch):
+    """CLDDEV-403: as review_run.launch answers; `exe` is still the absolute path."""
+    pass_knobs(monkeypatch)
     fake_kimi_bin(tmp_path / "bin")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", "bin" + os.pathsep + os.environ.get("PATH", ""))
@@ -363,7 +369,8 @@ def test_probe_through_a_relative_path_entry_launches_the_absolute_exe(tmp_path,
 
     result = kimi_probe.probe("k3", home=home)
 
-    assert (result["state"], result["exe"]) == ("ok", str(tmp_path / "bin" / "kimi"))
+    assert (result["state"], result["exe"]) == ("unknown", str(tmp_path / "bin" / "kimi"))
+    assert "kimi was not started" in result["reason"]
 
 
 def test_probe_an_absolute_path_entry_is_unchanged(fake, home, monkeypatch):

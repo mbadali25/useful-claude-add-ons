@@ -48,9 +48,15 @@ definition of that agent, for the review launch to reuse.
 SECRETS. The static stage reads config.toml for STRUCTURE only: whether a key
 is present, never its value, and nothing under `credentials/` is opened --
 the provider's own credential file is only checked to exist. Anything echoed from the CLI's stderr goes through `redact`
-first. The child environment drops `KIMI_CODE_INFINITE_RETRY` (a failed request
-would retry forever) and every `KIMI_MODEL_*` override, and sets
-`KIMI_CODE_NO_AUTO_UPDATE=1`.
+first. The child environment is a short list of named variables (`CHILD_ENV`,
+CLDDEV-403), never a copy of the caller's; it holds no
+`KIMI_CODE_INFINITE_RETRY` (a failed request would retry forever) and no
+`KIMI_MODEL_*` override, and sets `KIMI_CODE_NO_AUTO_UPDATE=1`.
+
+WHERE PROGRAMS COME FROM (CLDDEV-403). With no `runner`, as when this file is run
+by itself or by `providers.sh --probe-kimi`, `review_launch.settle` decides what
+may start and the `PATH` it gets, as `review_run.launch` has it do for a review.
+"No" is `unknown`, and nothing is started.
 """
 import argparse
 import glob
@@ -69,6 +75,11 @@ try:
     import tomllib as _tomllib  # Python 3.11+, stdlib
 except ImportError:  # pragma: no cover - exercised only on 3.8-3.10
     _tomllib = None
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:  # `python -I`, as providers_report.py starts this file
+    sys.path.append(_HERE)
+import review_launch  # noqa: E402  pylint: disable=wrong-import-position
 
 # The bound on reading a killed probe's pipes (PYTHON-07); a descendant that
 # escaped the kill may still hold one open.
@@ -202,10 +213,32 @@ def redact(text):
     return _SECRETS.sub("[redacted]", text or "")
 
 
+# The only variables a `kimi` child is given (CLDDEV-403), compared in upper case.
+CHILD_ENV = frozenset((
+    "PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR", "TERM", "LANG",
+    "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "LC_COLLATE", "LC_NUMERIC", "LC_TIME", "LC_MONETARY",
+    "KIMI_CODE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"))
+CHILD_PROXY = frozenset(("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"))
+# Kimi's own switches, which `kimi_env` drops by name after this filter.
+CHILD_ENV_PREFIXES = ("KIMI_MODEL_", "KIMI_CODE_INFINITE_RETRY")
+
+
+def _child_may_have(name, value):
+    """A listed name; a proxy only when its value carries no user info."""
+    upper = name.upper()
+    if upper in CHILD_PROXY:
+        return "@" not in value
+    return upper in CHILD_ENV or upper.startswith(CHILD_ENV_PREFIXES)
+
+
 def kimi_env(base=None):
-    """The environment a `kimi` child gets: the caller's, minus the infinite
-    retry switch and every `KIMI_MODEL_*` override, plus no auto-update."""
-    env = {k: v for k, v in (os.environ if base is None else base).items()
+    """The environment a `kimi` child gets: the caller's variables
+    `_child_may_have` allows, minus the infinite retry switch and every
+    `KIMI_MODEL_*` override, plus no auto-update."""
+    given = {k: v for k, v in (os.environ if base is None else base).items()
+             if _child_may_have(k, v)}
+    env = {k: v for k, v in given.items()
            if k != "KIMI_CODE_INFINITE_RETRY" and not k.startswith("KIMI_MODEL_")}
     env["KIMI_CODE_NO_AUTO_UPDATE"] = "1"
     return env
@@ -677,6 +710,13 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
         return _result("not-authenticated", "the provider has no api_key and no stored "
                                             "OAuth credential - run `kimi login`",
                        alias=alias, exe=exe)
+    if runner is None:  # a caller's runner is `review_run.launch`, which asks this itself
+        settled, why = review_launch.settle([exe], kimi_env())
+        if why:
+            return _result("unknown", f"kimi was not started: {why}", alias=alias, exe=exe)
+
+        def runner(asked, _env, limit, cwd):
+            return _run(asked, settled, limit, cwd)
     base = tempfile.gettempdir()
     if _inside_a_repository(base):
         # Round 6 of T-0028: under a repository the CLI can discover that
@@ -690,7 +730,7 @@ def probe(model_id=None, which=shutil.which, home=None, runner=None,
     try:
         cmd = [exe, "-p", PROBE_PROMPT, "-m", alias, "--output-format", "stream-json",
                *read_only_flags(workdir)]
-        stdout, stderr, code, timed_out = (runner or _run)(cmd, kimi_env(), timeout, workdir)
+        stdout, stderr, code, timed_out = runner(cmd, kimi_env(), timeout, workdir)
     except Exception as exc:  # pylint: disable=broad-except  # any launch failure is `unknown`
         return _result("unknown", f"the probe could not run: {type(exc).__name__}",
                        alias=alias, exe=exe)

@@ -290,6 +290,7 @@ TABLE = (
     # CLDDEV-166: local-only until marketplace.yml runs it (no ci= pin, so --check-ci
     # does not demand a workflow line; table steps CI does not run are allowed).
     Step("next-free-version-suite", "cheap", (PY, "scripts/_test/next-free-version.py")),
+    _py_suite("land-prep-suite", "scripts/_test/land-prep.py", timeout=600),
     Step("install-prerequisites-syntax", "cheap", ("bash", "-n", "scripts/install-prerequisites.sh"),
          needs=("bash",), ci=(("marketplace.yml", "bash -n scripts/install-prerequisites.sh"),)),
     _bash_suite("menu-groups", "scripts/_test/menu-groups.sh", "marketplace.yml",
@@ -343,6 +344,11 @@ TABLE = (
               + " ".join(COMBINED_CONFIG) + ' -n "$WORKERS" --dist worksteal -m "not wallclock" -v'
               + CI_SPLIT),
              ("pytest-crew.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
+              + " ".join(COMBINED_CONFIG) + ' -m "not wallclock" --collect-only > crew-ci/collected.txt'),
+             ("pr-tests.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
+              + " ".join(COMBINED_CONFIG) + ' -n "$WORKERS" --dist worksteal -m "not wallclock" -v'
+              + CI_SPLIT),
+             ("pr-tests.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
               + " ".join(COMBINED_CONFIG) + ' -m "not wallclock" --collect-only > crew-ci/collected.txt'))),
     # crew-shell-matrix's ubuntu leg: the full bash/pwsh hook matrix, which
     # plugin/crew/tests/conftest.py deselects from every run not naming `slow`.
@@ -364,11 +370,13 @@ TABLE = (
     Step("pytest-cisco-meraki", "heavy",
          (PY, "-m", "pytest", "skills/cisco-meraki/tests/", "-n", "4", *NO_CACHE),
          group="B", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest skills/cisco-meraki/tests/ -v" + CI_HANG + " 2>&1"),)),
+         ci=tuple((wf, "pytest skills/cisco-meraki/tests/ -v" + CI_HANG + " 2>&1")
+                  for wf in ("pytest-crew.yml", "pr-tests.yml"))),
     Step("pytest-wazuh-onprem", "heavy",
          (PY, "-m", "pytest", "skills/wazuh-onprem/scripts/_test/", "-n", "4", *NO_CACHE),
          group="B", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest skills/wazuh-onprem/scripts/_test/ -v" + CI_HANG + " 2>&1"),)),
+         ci=tuple((wf, "pytest skills/wazuh-onprem/scripts/_test/ -v" + CI_HANG + " 2>&1")
+                  for wf in ("pytest-crew.yml", "pr-tests.yml"))),
     Step("mcp-servers-npm-test", "heavy", ("npm", "test"), group="B", cwd="mcp-servers", timeout=900,
          needs=("npm", "path:mcp-servers/node_modules"), ci=(("mcp-servers.yml", "npm test"),)),
 
@@ -382,7 +390,7 @@ TABLE = (
 )
 
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
-                      "pylint.yml", "pytest-crew.yml", "shell-suites.yml")
+                      "pr-tests.yml", "pylint.yml", "pytest-crew.yml", "shell-suites.yml")
 EXCLUDED_WORKFLOWS = (
     ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
                      "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
@@ -418,7 +426,8 @@ EXCLUDED_CI = (
     ("pytest-crew.yml", "python -m pip install *", INSTALL),
     ("pytest-crew.yml", "pip install *", INSTALL),
     ("pytest-crew.yml",
-     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml)",
+     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml "
+     "scripts/baselines/windows-durations.json scripts/build-windows-durations.py)",
      "crew-windows-decide: whether the Windows jobs run on a PR (T-0110, L-0577); checks nothing"),
     ("pytest-crew.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
     ("pytest-crew.yml", "tee crew-ci/*", "keeps a pytest step's log in the artifact"),
@@ -429,12 +438,25 @@ EXCLUDED_CI = (
     ("pytest-crew.yml", "python3 scripts/check-windows-shards.py *",
      "the Windows fan-in (L-0577): reads CI job results and artifacts, which a lane does not "
      "have; its suite scripts/_test/windows-shards.py is the windows-shards step"),
+    ("pr-tests.yml", "python -m pip install *", INSTALL),
+    ("pr-tests.yml", "pip install *", INSTALL),
+    ("pr-tests.yml",
+     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pr-tests.yml "
+     "scripts/baselines/windows-durations.json scripts/build-windows-durations.py)",
+     "crew-windows-decide: whether the Windows jobs run on a PR; checks nothing"),
+    ("pr-tests.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
+    ("pr-tests.yml", "tee crew-ci/*", "keeps a pytest step's log in the artifact"),
+    ("pr-tests.yml", "tail -n 40 crew-ci/collected.txt", "prints a failed collection's end"),
+    ("pr-tests.yml", "python3 scripts/check-linux-shards.py *",
+     "the Linux fan-in, as in pytest-crew.yml; its suite is the linux-shards step"),
+    ("pr-tests.yml", "python3 scripts/check-windows-shards.py *",
+     "the Windows fan-in, as in pytest-crew.yml; its suite is the windows-shards step"),
     ("mcp-servers.yml", "npm ci", INSTALL + "; the npm test step SKIPs without node_modules"),
 ) + tuple(
     (wf, "python3 scripts/ci-select.py *",
      "C-0001: which suites a PR selects, from its diff; checks nothing. A lane runs every "
      "suite; its suite scripts/_test/ci-select.py is the ci-select step")
-    for wf in ("pytest-crew.yml", "pylint.yml", "shell-suites.yml", "mcp-servers.yml"))
+    for wf in ("pytest-crew.yml", "pr-tests.yml", "pylint.yml", "shell-suites.yml", "mcp-servers.yml"))
 
 
 class Refusal(Exception):

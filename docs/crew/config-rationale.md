@@ -512,7 +512,8 @@ family that wrote the change is BARRED, as a `qa` pin is. A Kimi `security`
 pin with no model (none on the pin or in `dev.kimi.model`) requests `k3.1-pro`;
 `explorer` and `researcher` keep the CLI's default. A `security` run whose
 session log shows another requested model, or none, is `model-unconfirmed` and
-Claude reviews; the server's own substitution cannot be detected. See the crew
+Claude reviews; the server's own substitution cannot be detected. Kimi works in
+a filtered temporary copy (`kimi_box.py`, CLDDEV-403); no key turns that off. See the crew
 README, "Agents on Kimi".
 
 ### `qa.fallback` / `dev.fallback` run on their own family's provider (L-0712)

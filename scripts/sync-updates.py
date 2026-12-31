@@ -36,13 +36,14 @@ directory's own file, and they stay although each source now has one host:
   correct in at most one host depth, and a second host can come back. Keep links in the preamble, which is
   never mirrored, and write paths in the sections as inline code.
 
-**The generated crew files (CLDDEV-217).** Two more files are derived from the
+**The generated crew files (CLDDEV-217, CLDDEV-212).** More files are derived from the
 tree and fail CI when left behind, and neither README rule above regenerates
 them: crew's opt-in inventory, which moves whenever a PR adds a sabotage
-mutation, and crew's version-stamped standards exports, which move on every
-crew version bump. The lander's regenerate step ran only this script, so both
+mutation, crew's version-stamped standards exports, which move on every
+crew version bump, and the ``.claude/rules`` files, which follow the code map
+in ``.crew/codemap/``. The lander's regenerate step ran only this script, so both
 reached CI stale (``test_inventory_matches_what_the_tree_generates`` and
-"standards export STALE"). This script now runs their own generators too, so
+"standards export STALE"), as did the rules. This script now runs their own generators too, so
 one command after a bump or a ``scope_guard`` change leaves nothing stale. Each
 generator keeps its own logic; this script only runs its ``--check`` and, when
 that says stale, its write mode, then checks again.
@@ -96,7 +97,9 @@ SOURCES = {
 # "stale" from "crashed". The stale marker is each generator's own contract for
 # a clean stale report: optin_inventory.py --check prints nothing at all (None:
 # stderr must be empty), crew_standards.py export --check writes lines starting
-# "standards export STALE" to stderr. A check is stale only when it exits 1,
+# "standards export STALE" to stderr, and crew_instructions.py rules --check
+# names each drifted file on stdout (a tuple: stderr empty and a stdout line
+# starting with one of these). A check is stale only when it exits 1,
 # its stderr carries no traceback, and the marker holds; anything else non-zero
 # is a crashed generator, which is structural (exit 2), never "stale".
 GENERATORS = (
@@ -105,6 +108,10 @@ GENERATORS = (
     ("crew standards exports",
      ("plugin/crew/hooks/scripts/crew_standards.py", "export"),
      ("--check", "--root", "."), ("--write", "--root", "."), "standards export STALE"),
+    (".claude/rules files",
+     ("plugin/crew/hooks/scripts/crew_instructions.py", "rules"),
+     ("--check", "--root", "."), ("--root", "."),
+     ("stale: ", "missing: ", "orphan: ", "hand-written file blocks generated output: ")),
 )
 TRACEBACK = "Traceback (most recent call last):"
 
@@ -381,11 +388,16 @@ def generator_output(result: subprocess.CompletedProcess) -> str:
     return "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
 
 
-def is_stale_report(result: subprocess.CompletedProcess, marker: str | None) -> bool:
+def is_stale_report(result: subprocess.CompletedProcess,
+                    marker: str | tuple[str, ...] | None) -> bool:
     """True when a non-zero check is the generator's clean "stale" report (see GENERATORS)."""
     if result.returncode != 1 or TRACEBACK in result.stderr:
         return False
-    return not result.stderr.strip() if marker is None else marker in result.stderr
+    if isinstance(marker, str):
+        return marker in result.stderr
+    if result.stderr.strip():
+        return False
+    return marker is None or any(line.startswith(marker) for line in result.stdout.splitlines())
 
 
 def generated(check: bool) -> list[str]:

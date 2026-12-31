@@ -1,4 +1,4 @@
-<!-- crew-standards-export digest=f6aec5f53ab30ecac65657833fed46c44a0c9484f6db00ad6092475292cbc61b crew=2.0.244 -->
+<!-- crew-standards-export digest=9443d914b2fcd292d3f3b38fd961642365b555e7a73b7260e13a6aa61bef6ef5 crew=2.0.261 -->
 # Review rules
 
 Generated from crew's standards by `crew_standards.py export --write`; do not edit by hand. Check every change against the standards below. The always-on standards are written out in full. For each stack set, read the linked file when the change touches files matching its scope; the lists show ids and names only.
@@ -357,7 +357,7 @@ every push to `main` run the full check. The stale-copy bug
 CLAUDE.md's first stop-and-ask names is closed at land, where the bump is made and the same check must
 exit 0. At implement, check only that plugin content changed, that the build branch declares main's
 version (no bump), and that the land-time bump is planned. At land: greater than `origin/main`'s version,
-declared by no open PR branch and no other worktree's `plugin.json`, the branch rebased on current main,
+declared by no open PR branch and no other worktree's `plugin.json`, current main merged in, never a rebase,
 CHANGELOG edits add sections and never rename a heading, `python3 scripts/check-marketplace.py` exits 0.
 
 **Self-check.**

@@ -46,6 +46,20 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.244: re-bump only - main took 2.0.244 before this branch landed, so its scope guard entry ships as 2.0.261.
+- crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
+- crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
+- crew 2.0.256: re-bump only - 2.0.257 keeps the crew-providers skill within its line limit and an existing mutation row working (CLDDEV-403)
+- scripts/land-prep.py (no version): new. The lander runs it once on a reviewed branch: it merges main, sets the next version, writes the changelog line and regenerates, and stops on a real conflict. A dry run by default; it never pushes. REPO-03 now says main is merged in, never rebased onto.
+- obsidian-vault 0.5.19: re-bump only - main took 0.5.18 (CLDDEV-360), so the CLDDEV-338 probe-test move in the 0.5.17 entry ships as 0.5.19.
+- crew 2.0.248: re-bump only - 2.0.252 adds the merge of main and the Windows skip entry for the FIFO test (CLDDEV-338)
+- crew 2.0.247: re-bump only - 2.0.248 adds the README trim, the regenerated crew rules and the line count (CLDDEV-338)
+- crew 2.0.246: re-bump only - 2.0.247 adds the fix to the no-map answer of `--as-wrapper` (CLDDEV-338)
+- crew 2.0.245: re-bump only - 2.0.246 adds the re-measured Markdown line count (CLDDEV-338)
+- obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
+- install-prerequisites.sh (no version): on stock macOS (bash 3.2), installing PowerShell Editor Services or running the uv installer check stopped with "bad substitution". Both digest checks now lowercase the pin without a bash 4 expansion (CLDDEV-336).
+- CI (no version): pull requests and pushes to main now run a small test set (`.github/workflows/pr-tests.yml`: Linux on Python 3.12, and the guard-hook and Python tests on Windows). The full set runs nightly and by manual dispatch, until the move to Python and Rust is done.
+- install-prerequisites.sh and .ps1 (no version): where the package manager cannot provide Rust, rustup's own installer is downloaded, checked against a pinned version and sha256, and run. A rustup in `~/.cargo/bin` is now found when an older Rust is on PATH. On macOS, the `cc` placeholder no longer counts as a linker (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
@@ -75,12 +89,73 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### `crew 2.0.244`: the scope guard closes two Windows gaps
+### `crew 2.0.261`: the scope guard closes two Windows gaps
 
 - **Summary.** On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
 - **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.
 - **Behaviour change.** `S=; cp -r home "$S/"` is refused on Windows, as it already was on Linux and as `cp -r home /` already was everywhere. So is an unpack there. A copy of one file that is not the config is still allowed.
 - Nothing that was refused is allowed now. No config key.
+
+### Changed - crew 2.0.260: the crew README is trimmed below its line ceiling
+
+- **Summary.** The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
+- The text moved verbatim into `docs/crew/reference/25a-guards-gates-and-hooks.md` and `docs/crew/reference/25b-codex-and-kimi-developers.md`; the README keeps short pointers and its Codex and Kimi headings. No behaviour change.
+
+### Fixed - crew 2.0.258: the Kimi probe, roles and version check use the review's program lookup (CLDDEV-403)
+
+- **Summary.** The Kimi probe run by itself, a crew role on Kimi started from another folder, and the Kimi version check in `providers.sh` now look programs up the way the review round does.
+- `kimi_probe.py`, run directly or by `providers.sh --probe-kimi`, uses absolute `PATH` folders outside the current repository for `kimi`, `git` and `node`. When the first `kimi` or `git` found is anywhere else the answer is `unknown` and nothing is started; a `node` anywhere else is passed over. A `kimi` reached only through a relative `PATH` entry was `ok` before and is `unknown` now.
+- `crew_kimi_agent.py` applies the same rule to the repository its `--root` is in, not only to the one it is started in.
+- `providers.sh`, with or without `--probe-kimi`, asks Kimi for its version by the same rule for the repository it is started in, and says `not started` with the reason when it may not. This covers Kimi only, not the other providers in the report.
+
+### Changed - crew 2.0.253: the Kimi review round runs in an isolated copy
+
+- **Summary.** A Kimi round of `/crew:review` now works in a filtered temporary copy of the repository instead of the repository itself, as the crew roles do since 2.0.244.
+- Every provider run now looks programs up in absolute `PATH` folders only. For Kimi, `kimi` and the `git` and `node` it needs must also come from outside a repository; otherwise Kimi is not started and the next provider reviews (CLDDEV-403). In a `/crew:review` round that is the repository under review and the one the review is started in. For a crew role it is the one the role is started in, not one named only by `--root`. `kimi_probe.py` run by itself, or by `providers.sh --probe-kimi`, works as before.
+- The review prompt no longer stops a Kimi round because of crew's own checklist text, and it names a missing spec by its path in the repository.
+- The copy, the read-only tool set and the version check are the ones crew 2.0.244 added (CLDDEV-403). The bundle is copied beside it, and findings still name paths in your repository.
+- Before anything is launched, `withheld`, `unverified-version` and `no-copy` send the review to the next provider with no round spent. A pinned `qa.provider: kimi` stops instead.
+- A run that asked for anything outside the copy is INCOMPLETE, and its answer is not used.
+- Only Kimi Code 2.11.1 on Windows is checked so far, so elsewhere the next provider reviews.
+- Tests: `test_review_run_kimi_box.py`. `sabotage.py` now runs the mutations in `kimi_box_mutations.py` too.
+- crew 2.0.246: re-bump only - a mutation row and line citations were fixed after this number was set, so this ships as 2.0.253 (CLDDEV-403)
+- crew 2.0.247: re-bump only - review fixes came after this number was set, so this ships as 2.0.253 (CLDDEV-403)
+- crew 2.0.249: re-bump only - main was merged after this number was set, so this ships as 2.0.253 (CLDDEV-403)
+- crew 2.0.250: re-bump only - review fixes came after this number was set, so this ships as 2.0.253 (CLDDEV-403)
+- crew 2.0.251: re-bump only - main was merged after this number was set, so this ships as 2.0.253 (CLDDEV-403)
+
+### Changed - crew 2.0.252: the promote gate can give its wrapper's answer in Python (CLDDEV-338)
+
+- **Summary.** Preparation for retiring the hook shell wrappers; no hook behaves differently yet.
+- `_promote_gate.py --as-wrapper` answers for a Bash call what `promote-gate.sh` answers: an unusable project folder, a map that is a link, a directory or a special file, and a map deleted but committed. It is stricter for a checkout git cannot read, a PowerShell call with a map, and a Windows POSIX path python cannot enter. At its self-limit it exits 124, not 0 or 2, and a caller must refuse on that. Nothing calls it yet.
+- Tests: `crew_fixtures.run_guard` starts a guard through its wrapper or its module.
+
+### Changed - obsidian-vault 0.5.17: its probe test no longer reads a crew file (CLDDEV-338)
+
+- The check that crew's `crew-hook.ps1` probe holds no `%` moved to crew's `test_ps1_python_probe.py`.
+
+### Fixed - obsidian-vault 0.5.18: the hooks read UTF-8 and report what they could not check (CLDDEV-360)
+
+- **Summary.** The vault hooks keep non-ASCII paths, and a canvas that used to crash the guard is now reported.
+- **Behaviour change.** A `.canvas` holding valid JSON of the wrong shape (a list at the top level, nodes that are not objects, an id that is a list) was silently left unchecked. It is now a violation, so an edit to it blocks.
+- A check that could not run is reported in `systemMessage` as well as on the error stream, and a crash on one file no longer loses the violations found in other files of the same edit.
+- Session capture and bridge status read their input as UTF-8. On Windows a user folder such as `José` was written to the queue garbled.
+- Bridge status given input that is not an object still reports the vaults. A shared module or vault lookup that fails ends in exit 0 and a message.
+
+### `crew 2.0.245`: tests for the Python gate before the PowerShell one is removed (CLDDEV-334)
+
+- **Summary.** No behaviour change; new tests show the Python promote gate reads UTF-8 and non-ASCII paths on a Windows console.
+- Tests only: the three UTF-8 console cases and a non-ASCII deploy, through the gate, the dispatcher and `promote-gate.sh`; a lane below an accented folder on a Latin-1 console; one sabotage row. Docs: none - no behaviour, config or command changed.
+
+### Changed - crew 2.0.244: Kimi roles run in an isolated copy
+
+- **Summary.** crew's explorer, researcher and security agents, when pinned to Kimi, now work in a filtered temporary copy of the repository instead of the repository itself.
+- The copy holds tracked and unignored files as they are on disk. It leaves out credential files, text that looks like a secret, links, binary files and Kimi's own project files, and names them in a list (CLDDEV-403).
+- It also leaves out what the repository's `.claude/secrets-denylist` and its `Read(...)` deny rules cover, and files git keeps in another form (a clean filter other than LFS). A diff is held to the same rules as the copy, on the whole of each file it touches.
+- Kimi roles read files only: `Grep`, `Glob` and the researcher's `FetchURL` are gone. Kimi gets a short list of environment variables, and so does the Kimi round of `/crew:review`.
+- New states, each answered by running on Claude: `withheld`, `unverified-version` and `escaped`. Only Kimi Code 2.11.1 on Windows is checked so far, so on Linux, macOS and other versions these roles run on Claude.
+- This covers the crew roles only. Leave `kimi` out of `qa.order` for now.
+- crew 2.0.237: re-bump only - main was merged after this number was set, so this ships as 2.0.244 (CLDDEV-403)
 
 ### `crew 2.0.243`: auto-resume starts its sender without a shell (CLDDEV-335)
 
@@ -157,6 +232,10 @@ read entries under any `## [` heading.
 
 - crew 2.0.211: re-bump only - main was merged after this number was set, so this ships as 2.0.212 (CLDDEV-337)
 - crew 2.0.222: re-bump only - open PRs held numbers up to 2.0.226 and local lanes up to 2.0.228, so this ships as 2.0.229 (CLDDEV-289)
+- crew 2.0.227: re-bump only - main was merged after this number was set, so this ships as 2.0.244 (CLDDEV-403)
+- crew 2.0.235: re-bump only - main was merged and a test fixed after this number was set, so this ships as 2.0.244 (CLDDEV-403)
+- crew 2.0.234: re-bump only - review fixes came after this number was set, so this ships as 2.0.244 (CLDDEV-403)
+- crew 2.0.232: re-bump only - review fixes came after this number was set, so this ships as 2.0.244 (CLDDEV-403)
 
 ### Fixed - crew 2.0.233: two more false trust refusals in the scope guard (CLDDEV-402)
 

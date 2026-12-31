@@ -68,7 +68,9 @@ The report is written by `providers_report.py`, beside the script. The script fi
 Python 3.6 or later (`python3`, `python` or `py`) and says so and exits 1 when there is
 none. It runs only the `providers_report.py` it was released with, and looks for each
 provider in the absolute entries of `PATH`. On Windows that means a program with a
-`PATHEXT` ending, such as `codex.cmd`.
+`PATHEXT` ending, such as `codex.cmd`. Kimi's version is asked only when `kimi`, `git` and
+the `node` a Windows launcher starts are in folders outside the repository you run this
+in, as for a review; otherwise the line says `not started` and why. This covers Kimi only.
 
 Presence on `PATH` is not working auth, and the difference shows up later as a
 gate that never fails. Phase 2 of `/crew:init` requires one real round trip per

@@ -148,7 +148,16 @@ answers read-only, and the agent falls back to Claude when Kimi cannot run. Its
 first line says which one ran. A Kimi <code>security</code> review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.</p>
-<p>A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+<p>A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. Kimi
+works in a temporary copy of your repository that leaves out ignored files,
+credential files, whatever your <code>.claude/secrets-denylist</code> and <code>Read(...)</code> deny
+rules cover, and text that looks like a secret, and it has no search tool. That
+file filter is best effort, so do not count on it to catch everything. If
+the task or the diff holds something like that, nothing is sent and Claude does
+the work (<code>withheld</code>). Claude also does it on a Kimi Code version crew has not
+checked (<code>unverified-version</code>; 2.11.1 on Windows is the checked one). A Kimi
+round of <code>/crew:review</code> works in the same kind of copy. When it cannot run, the
+next provider in <code>qa.order</code> reviews and no round is spent. For
 <code>security</code>, the first line also names the model that was requested; if Kimi
 errors, or its log shows another model or none, Claude does the review instead.
 The log records the request only, so a substitution on Moonshot's side cannot be
@@ -366,7 +375,7 @@ Bash or PowerShell command whose own text prints the whole process environment
 <code>$env:API_KEY</code>) into the agent's context, where it would land in the
 transcript. A command it cannot read is refused as could-not-tell. PowerShell
 <code>if</code>, <code>while</code>, <code>do</code>, <code>param</code> and <code>function</code> statements are read, with what is
-inside them (CLDDEV-378). Set
+inside them. Set
 <code>report</code> first. <em>What it cannot see:</em> a script or program the command runs, an
 alias defined outside the command, or a renamed binary; keeping credentials out
 of the agent's environment is the stronger control (L-0776).</p>

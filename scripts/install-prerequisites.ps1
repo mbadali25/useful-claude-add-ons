@@ -35,6 +35,8 @@ If run from a non-elevated prompt, Chocolatey and the Chocolatey packages
 
 Python and Rust are both required: every run that installs anything checks for them,
 installs what is missing with winget (no elevation needed), and stops if it cannot.
+Where winget cannot provide rustup, it runs rustup's own installer, pinned by version and
+sha256. Rust goes into the profile of the account that runs this.
 
 Common switches:
     -All                select every menu item, no prompt
@@ -2220,13 +2222,20 @@ if ((Test-Selected 'prereqs') -and $script:IsElevated) {
 # --- 1b. Python and Rust, both required --------------------------------------
 # Not a menu row: every run that installs anything needs both, so this runs whatever was
 # selected, and the run stops here when either cannot be provided. What is already there
-# is only reported. Everything comes from winget, or Chocolatey in an elevated prompt
-# (rustup then fetches the toolchain itself, checked against its own manifest); no
-# download is piped into a shell. The .sh has the same steps in the same order with the
-# same wording.
+# is only reported. Everything comes from winget, or Chocolatey in an elevated prompt, or
+# for Rust from rustup's own installer, pinned below (rustup then fetches the toolchain
+# itself, checked against its own manifest); no download is piped into a shell. The .sh
+# has the same steps in the same order with the same wording.
 $script:RequiredPython = '3.6'
 $script:RequiredRust = '1.85'      # the first release that builds edition 2024
 $script:RustToolchain = '1.101.0'  # the channel in rust/crew-hook/rust-toolchain.toml
+# rustup's installer, for when winget and Chocolatey cannot provide rustup. The .sh says
+# how to move the pin; both scripts pin the same version.
+$script:RustupVersion = '1.29.4'
+$script:RustupSha256 = @{
+    'x86_64-pc-windows-msvc'  = '0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b'
+    'aarch64-pc-windows-msvc' = '0d1c9c7694cc96d5d578fbc014b0dad3ee9672759a8647e2db36198ba9fa8297'
+}
 $script:LinkerNote = ''
 
 function Invoke-Probe {
@@ -2292,13 +2301,25 @@ function Confirm-RequiredPython {
     Write-Ok "Python installed ($found)"
 }
 
+function Test-Application {
+    # Whether any of these is a program on PATH, or at the path given.
+    param([string[]]$Name)
+    return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue)
+}
+
 function Add-RustToPath {
-    # rustup's own directory may not be on this session's PATH yet. rustup's installer
-    # writes it to the User PATH itself.
-    if (Get-Command rustup, rustc, cargo -CommandType Application -ErrorAction SilentlyContinue) { return }
+    # Puts a Rust that is not on this session's PATH there; $false when it found none. A
+    # rustup goes ahead of another Rust, which may be too old. rustup's installer writes
+    # its directory to the User PATH itself.
+    if (Test-Application 'rustup') { return $false }
     $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
     $bin = Join-Path $cargoHome 'bin'
-    if (Test-Path $bin) { $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH }
+    if ((Test-Application (Join-Path $bin 'rustup')) -or
+        ((Test-Application (Join-Path $bin 'cargo')) -and -not (Test-Application 'cargo', 'rustc'))) {
+        $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+        return $true
+    }
+    return $false
 }
 
 function Get-RustVersion {
@@ -2308,8 +2329,7 @@ function Get-RustVersion {
     return $null
 }
 
-function Get-WorkingRust {
-    Add-RustToPath
+function Get-UsableRust {
     $ver = Get-RustVersion
     if (Test-VersionAtLeast $ver $script:RequiredRust) { return $ver }
     # An older default is the user's choice; the toolchain this repo pins is enough.
@@ -2319,6 +2339,87 @@ function Get-WorkingRust {
     return $null
 }
 
+function Get-WorkingRust {
+    # What is on PATH comes first; looking further is only for when that is not enough.
+    $found = Get-UsableRust
+    if (-not $found -and (Add-RustToPath)) { $found = Get-UsableRust }
+    return $found
+}
+
+function Get-RustupTarget {
+    # The pinned build for this machine, or $null when there is none.
+    $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    if ($cpu -eq 'AMD64') { return 'x86_64-pc-windows-msvc' }
+    if ($cpu -eq 'ARM64') { return 'aarch64-pc-windows-msvc' }
+    return $null
+}
+
+function Save-RustupInit {
+    param([string]$Url, [string]$OutFile)
+    $ProgressPreference = 'SilentlyContinue'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+}
+
+function Get-Sha256 {
+    # Not Get-FileHash: a 5.1 started from PowerShell 7's environment cannot load it.
+    param([string]$Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
+function Invoke-RustupInit {
+    # rustup reports progress on stderr, which 'Stop' must not turn into a failure.
+    param([string]$Path, [string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    & $Path @Arguments | Out-Host
+}
+
+function Install-DownloadedRustup {
+    # rustup's own installer: fetched to a file, checked against the pin, and only then run.
+    # Only warns: the caller checks whether Rust works.
+    $target = Get-RustupTarget
+    if (-not $target) {
+        Write-Warn2 "no pinned rustup installer for this machine ($env:PROCESSOR_ARCHITECTURE)."
+        return
+    }
+    $url = "https://static.rust-lang.org/rustup/archive/$script:RustupVersion/$target/rustup-init.exe"
+    $want = $script:RustupSha256[$target]
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('rustup-' + [IO.Path]::GetRandomFileName())
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    try {
+        Write-Step "Downloading rustup's installer: $url"
+        # The file has to be called rustup-init: it decides what to be from its own name.
+        $exe = Join-Path $dir 'rustup-init.exe'
+        try {
+            Save-RustupInit $url $exe
+        } catch {
+            Write-Warn2 "could not download $url. $($_.Exception.Message)"
+            return
+        }
+        try {
+            $got = Get-Sha256 $exe
+        } catch {
+            Write-Warn2 "cannot verify rustup's installer: its sha256 could not be computed. Refusing to run it."
+            return
+        }
+        if ($got -ne $want) {
+            Write-Warn2 "sha256 MISMATCH on rustup's installer $script:RustupVersion - refusing to run it. Expected $want, got $got. Either the pin in this script is stale or what $url served is not what was pinned."
+            return
+        }
+        Invoke-RustupInit $exe @('-y', '--profile', 'minimal', '--default-toolchain', $script:RustToolchain)
+        Sync-SessionEnvironment
+    } finally {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Confirm-RequiredRust {
     $found = Get-WorkingRust
     if ($found) { Write-Skip "Rust already installed ($found)"; return }
@@ -2326,10 +2427,14 @@ function Confirm-RequiredRust {
         if (Get-Command rustc, cargo -CommandType Application -ErrorAction SilentlyContinue) {
             $ver = Get-RustVersion
             if (-not $ver) { $ver = 'could not tell' }
-            throw "a Rust that rustup does not manage is installed (version: $ver) and is not a working $script:RequiredRust or later. This script does not replace it: update it, or remove it, and re-run."
+            throw "a Rust that rustup does not manage is installed (version: $ver) and is not a working $script:RequiredRust or later. This script does not replace it: update it, remove it, or install rustup beside it from https://rustup.rs, and re-run."
         }
         Install-RequiredPackage 'Rustlang.Rustup' @() 'rustup.install' { Get-WorkingRust }
         $found = Get-WorkingRust
+        if (-not $found -and -not (Test-Application 'rustup')) {
+            Install-DownloadedRustup
+            $found = Get-WorkingRust
+        }
     }
     if (-not $found -and (Get-Command rustup -ErrorAction SilentlyContinue)) {
         # rustup reports progress on stderr, which 'Stop' must not turn into a failure.
@@ -2341,7 +2446,7 @@ function Confirm-RequiredRust {
         $found = Get-WorkingRust
     }
     if (-not $found) {
-        throw "no Rust $script:RequiredRust or later runs after trying to install it with winget or an elevated Chocolatey. Install it yourself from https://rustup.rs."
+        throw "no Rust $script:RequiredRust or later runs after trying to install it with winget or an elevated Chocolatey, and with rustup's own installer. Install it yourself from https://rustup.rs."
     }
     $script:Summary.Installed++
     Write-Ok "Rust installed ($found)"

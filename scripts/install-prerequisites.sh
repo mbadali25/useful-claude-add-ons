@@ -27,6 +27,8 @@
 #
 # Python and Rust are both required: every run that installs anything checks for them,
 # installs what is missing with the platform's package manager, and stops if it cannot.
+# Where there is no rustup package, it runs rustup's own installer, pinned by version and
+# sha256. Rust goes into your own home directory, so run this as yourself, not with sudo.
 #
 # Usage: ./scripts/install-prerequisites.sh [options]
 #   --all                 select every menu item, no prompt
@@ -336,6 +338,14 @@ UV_INSTALLER_SHA256=""
 uv_installer_url() { printf 'https://astral.sh/uv/%s/install.sh' "$UV_INSTALLER_VERSION"; }
 uv_installer_pinned() { [ -n "$UV_INSTALLER_VERSION" ] && [ -n "$UV_INSTALLER_SHA256" ]; }
 
+lower_hex() {
+  # Prints $1 with A-F lowercased, so a pin pasted in capitals still compares equal.
+  # Not the bash 4 lowercasing expansion: stock macOS has bash 3.2, which stops on it.
+  local s="$1"
+  s="${s//A/a}"; s="${s//B/b}"; s="${s//C/c}"; s="${s//D/d}"; s="${s//E/e}"; s="${s//F/f}"
+  printf '%s' "$s"
+}
+
 uv_sha256_of() {
   # Prints the lowercase sha256 of $1. Returns 1 when no digest tool is present at all,
   # which is "could not tell" - the caller refuses on that, it is never a match.
@@ -346,12 +356,14 @@ uv_sha256_of() {
   else return 1
   fi
   [ -n "$out" ] || return 1
-  printf '%s' "${out,,}"
+  # All three print lowercase. Not ${out,,}: macOS ships bash 3.2, which cannot run that.
+  printf '%s' "$out"
 }
 
 uv_installer_verified() {
   # 0 only when the downloaded file's digest was computed AND equals the pinned one.
-  local got want="${UV_INSTALLER_SHA256,,}"
+  local got want
+  want="$(lower_hex "$UV_INSTALLER_SHA256")"
   if ! got="$(uv_sha256_of "$1")"; then
     uv_warn "cannot verify the astral.sh installer: none of sha256sum, shasum or openssl is on PATH. Refusing to run an installer whose digest could not be checked."
     return 1
@@ -2600,12 +2612,26 @@ fi
 # --- 1b. Python and Rust, both required --------------------------------------
 # Not a menu row: every run that installs anything needs both, so this runs whatever was
 # selected, and the run stops here when either cannot be provided. What is already there
-# is only reported. Everything comes from the platform's package manager (rustup then
-# fetches the toolchain itself, checked against its own manifest); no download is piped
-# into a shell. The .ps1 has the same steps in the same order with the same wording.
+# is only reported. Everything comes from the platform's package manager, or for Rust
+# from rustup's own installer, pinned below (rustup then fetches the toolchain itself,
+# checked against its own manifest); no download is piped into a shell. The .ps1 has the
+# same steps in the same order with the same wording.
 REQUIRED_PYTHON="3.6"
 REQUIRED_RUST="1.85"      # the first release that builds edition 2024
 RUST_TOOLCHAIN="1.101.0"  # the channel in rust/crew-hook/rust-toolchain.toml
+# rustup's installer, for when the package manager has no rustup. To move the pin: take
+# the version from https://static.rust-lang.org/rustup/release-stable.toml, download
+# rustup/archive/<version>/<target>/rustup-init for every target here and in the .ps1,
+# and record the sha256 of each file. Both scripts pin the same version.
+RUSTUP_VERSION="1.29.4"
+RUSTUP_SHA256="
+x86_64-unknown-linux-gnu dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+aarch64-unknown-linux-gnu 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+x86_64-unknown-linux-musl a397e77f0ad7c5238e11a33ac1b3dfe93afe226fe58eea5193b137046c9e1fce
+aarch64-unknown-linux-musl d1a89ace81f633bc00a712e34a95fb4131609ac7f1f1719657742709b18116c7
+x86_64-apple-darwin f97e49b1b02ec47930267463c8f1167971e1cef8b664ef98eabb891cdd420d40
+aarch64-apple-darwin 217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
+"
 LINKER_NOTE=""
 
 required_manager() {
@@ -2677,17 +2703,19 @@ ensure_python() {
 RUST_BIN=""     # the directory rust_on_path had to add
 RUST_FOUND=""
 rust_on_path() {
-  # rustup's own directory may not be on this shell's PATH; Homebrew keeps rustup apart.
-  # Root never gets a directory another user can write (see uv_home_is_safe).
+  # Puts a Rust that is not on this shell's PATH there; 1 when it found none. A rustup
+  # goes ahead of a distribution's own Rust, which may be too old. Homebrew keeps rustup
+  # apart. Root never gets a directory another user can write (see uv_home_is_safe).
   local dir
-  if have rustup || have rustc || have cargo; then return 0; fi
-  uv_home_is_safe || return 0
+  if have rustup || ! uv_home_is_safe; then return 1; fi
   for dir in "${CARGO_HOME:-$HOME/.cargo}/bin" "$(have brew && brew --prefix rustup 2>/dev/null)/bin"; do
-    if [ -x "$dir/rustup" ] || [ -x "$dir/cargo" ]; then
+    if [ -x "$dir/rustup" ] || { [ -x "$dir/cargo" ] && ! have cargo && ! have rustc; }; then
       RUST_BIN="$dir"; export PATH="$dir:$PATH"
+      hash -r 2>/dev/null || true
       return 0
     fi
   done
+  return 1
 }
 
 rust_version() {
@@ -2699,9 +2727,7 @@ rust_version() {
   printf '%s' "${out%% *}"
 }
 
-rust_ready() {
-  hash -r 2>/dev/null || true
-  rust_on_path
+rust_usable() {
   if RUST_FOUND="$(rust_version)" && version_at_least "$RUST_FOUND" "$REQUIRED_RUST"; then return 0; fi
   # An older default is the user's choice; the toolchain this repo pins is enough.
   if have rustup && rustup run "$RUST_TOOLCHAIN" cargo --version </dev/null >/dev/null 2>&1; then
@@ -2711,33 +2737,102 @@ rust_ready() {
   return 1
 }
 
+rust_ready() {
+  # What is on PATH comes first; looking further is only for when that is not enough.
+  hash -r 2>/dev/null || true
+  rust_usable && return 0
+  rust_on_path && rust_usable
+}
+
+rustup_target() {
+  # The pinned build for this machine; 1 when there is none.
+  local cpu libc
+  case "$(uname -m)" in
+    x86_64|amd64)  cpu=x86_64 ;;
+    aarch64|arm64) cpu=aarch64 ;;
+    *) return 1 ;;
+  esac
+  case "$(uname -s)" in
+    Darwin) printf '%s-apple-darwin' "$cpu" ;;
+    Linux)  libc="$(ldd --version </dev/null 2>&1)"  # musl's prints this and exits 1
+            case "$libc" in
+              *musl*) printf '%s-unknown-linux-musl' "$cpu" ;;
+              *)      printf '%s-unknown-linux-gnu' "$cpu" ;;
+            esac ;;
+    *) return 1 ;;
+  esac
+}
+
+run_rustup_init() {
+  "$1" -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN" </dev/null
+}
+
+download_rustup() {
+  # rustup's own installer: fetched to a file, checked against the pin, and only then run.
+  local target url want got dir rc=1
+  if ! target="$(rustup_target)"; then
+    warn "no pinned rustup installer for this machine ($(uname -s) $(uname -m))."
+    return 1
+  fi
+  url="https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$target/rustup-init"
+  want="${RUSTUP_SHA256#*"$target "}"
+  want="${want%%[!0-9a-f]*}"
+  if ! have curl && ! have wget; then
+    warn "cannot download rustup's installer: neither curl nor wget is on PATH."
+    return 1
+  fi
+  if ! dir="$(mktemp -d)"; then
+    warn "could not create a temporary directory to download rustup's installer into."
+    return 1
+  fi
+  step "Downloading rustup's installer: $url"
+  # The file has to be called rustup-init: it decides what to be from its own name.
+  if have curl; then
+    curl --proto '=https' --proto-redir '=https' -LsSf "$url" -o "$dir/rustup-init" </dev/null && rc=0
+  else
+    wget --https-only -nv -O "$dir/rustup-init" "$url" </dev/null && rc=0
+  fi
+  if [ "$rc" -ne 0 ]; then
+    warn "could not download $url."
+  elif ! got="$(uv_sha256_of "$dir/rustup-init")"; then
+    rc=1
+    warn "cannot verify rustup's installer: its sha256 could not be computed. Refusing to run it."
+  elif [ "$got" != "$want" ]; then
+    rc=1
+    warn "sha256 MISMATCH on rustup's installer $RUSTUP_VERSION - refusing to run it. Expected $want, got $got. Either the pin in this script is stale or what $url served is not what was pinned."
+  else
+    chmod +x "$dir/rustup-init" && run_rustup_init "$dir/rustup-init"
+    rc=$?
+  fi
+  rm -rf "$dir"
+  return "$rc"
+}
+
 ensure_rust() {
   local mgr=""
   if rust_ready; then skip "Rust already installed ($RUST_FOUND)"; return 0; fi
   if ! uv_home_is_safe; then
-    warn "not installing Rust: this is running as root with HOME=$HOME, which root does not own. Run this script as your own user."
+    warn "not installing Rust: this is running as root with HOME=$HOME, which root does not own. Rust is installed in the home directory. Run this script as your own user, without sudo."
     return 1
   fi
   if ! have rustup; then
     # Installing rustup beside another Rust makes some package managers remove that one.
     if have rustc || have cargo; then
-      warn "a Rust that rustup does not manage is installed (version: ${RUST_FOUND:-could not tell}) and is not a working $REQUIRED_RUST or later. This script does not replace it: update it, or remove it, and re-run."
+      warn "a Rust that rustup does not manage is installed (version: ${RUST_FOUND:-could not tell}) and is not a working $REQUIRED_RUST or later. This script does not replace it: update it, remove it, or install rustup beside it from https://rustup.rs, and re-run."
       return 1
     fi
     if ! mgr="$(required_manager)"; then
-      warn "no supported package manager found - install Rust yourself from https://rustup.rs."
-      return 1
-    fi
-    if required_install "$mgr" rustup; then
+      warn "no supported package manager found."
+    elif required_install "$mgr" rustup; then
       hash -r 2>/dev/null || true
       # Fedora and Alpine package the installer, not rustup itself.
-      if ! have rustup && have rustup-init; then
-        rustup-init -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN" </dev/null
-      fi
+      if ! have rustup && have rustup-init; then run_rustup_init rustup-init; fi
     else
       # RHEL and openSUSE Leap have no rustup package, but do have a cargo.
       case "$mgr" in dnf|yum|zypper) required_install "$mgr" cargo ;; esac
     fi
+    # Debian 12 and Ubuntu 22.04 have neither.
+    if ! rust_ready && ! have rustup; then download_rustup; fi
   fi
   if ! rust_ready && have rustup; then
     rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal </dev/null
@@ -2745,7 +2840,7 @@ ensure_rust() {
     rust_version >/dev/null || rustup default "$RUST_TOOLCHAIN" </dev/null
   fi
   if ! rust_ready; then
-    warn "no Rust $REQUIRED_RUST or later runs after trying to install it${mgr:+ with $mgr}. Install it yourself from https://rustup.rs."
+    warn "no Rust $REQUIRED_RUST or later runs after trying to install it${mgr:+ with $mgr} and with rustup's own installer. Install it yourself from https://rustup.rs."
     return 1
   fi
   [ -z "$RUST_BIN" ] || persist_path_entry "$RUST_BIN"
@@ -2753,10 +2848,17 @@ ensure_rust() {
   ok "Rust installed ($RUST_FOUND)"
 }
 
+linker_ready() {
+  # macOS always has a /usr/bin/cc: a placeholder that only opens an install dialog until
+  # the command line tools are there. Asking xcode-select does not open it.
+  have cc || return 1
+  [ "$(uname -s)" != Darwin ] || xcode-select -p </dev/null >/dev/null 2>&1
+}
+
 ensure_linker() {
   # Never stops the run: Rust is there, only building with it is not possible yet.
   local mgr
-  if have cc; then skip "C linker already installed ($(command -v cc))"; return 0; fi
+  if linker_ready; then skip "C linker already installed ($(command -v cc))"; return 0; fi
   if mgr="$(required_manager)" && [ "$mgr" != brew ]; then
     case "$mgr" in
       apt-get) required_install "$mgr" gcc libc6-dev ;;
@@ -2764,13 +2866,13 @@ ensure_linker() {
       *)       required_install "$mgr" gcc ;;
     esac
     hash -r 2>/dev/null || true
-    if have cc; then
+    if linker_ready; then
       COUNT_INSTALLED=$((COUNT_INSTALLED+1))
       ok "C linker installed ($(command -v cc))"
       return 0
     fi
   fi
-  LINKER_NOTE="Rust cannot build anything yet: no C linker ('cc') was found. Install your platform's C compiler (gcc, or 'xcode-select --install' on macOS)."
+  LINKER_NOTE="Rust cannot build anything yet: no working C linker ('cc') was found. Install your platform's C compiler (gcc, or 'xcode-select --install' on macOS)."
   warn "$LINKER_NOTE"
 }
 
@@ -4055,7 +4157,8 @@ pses_fetch() {
   fi
 }
 install_pses() {
-  local dir start parent tmp zip got want="${PSES_SHA256,,}" rc
+  local dir start parent tmp zip got want rc
+  want="$(lower_hex "$PSES_SHA256")"
   dir="$(pses_dir)"
   start="$dir/PowerShellEditorServices/Start-EditorServices.ps1"
   if [ -f "$start" ]; then

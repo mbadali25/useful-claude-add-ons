@@ -144,6 +144,25 @@ def check_skips(artifacts: str, baseline: str = SKIPS) -> tuple:
     return problems, notices
 
 
+def check_core_skips(artifacts: str, baseline: str = SKIPS) -> tuple:
+    """The same for pr-tests.yml's one Windows set, `core`: files of the default
+    set, so that set's list applies. A listed test that runs now is not reported;
+    the nightly full run does that."""
+    try:
+        listed = read_baseline(baseline)["default"]
+        tests = read_sets(artifacts).get(("windows", "core"))
+    except Unreadable as exc:
+        return [str(exc)], []
+    if not tests:
+        return [f"the Windows core set has no test results in {artifacts}"], []
+    skipped = not_run(tests)
+    new = sorted(skipped.keys() - listed)
+    print(f"core set: {len(tests)} tests, {len(skipped)} not run, {len(new)} of them new")
+    return [f"{test} is newly not run on Windows (core set, {tests[test][0]}): "
+            f"{skipped[test] or 'no reason given'}. Make it run, or if the skip is right "
+            "add it to scripts/baselines/windows-skips.json" for test in new], []
+
+
 def grouped_skips(tests: dict) -> list:
     groups = collections.defaultdict(list)
     for test, reason in not_run(tests).items():
