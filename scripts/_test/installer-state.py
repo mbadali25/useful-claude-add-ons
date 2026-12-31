@@ -474,7 +474,7 @@ def check_command_line(tmp, source, check):
         check(f"command line: refused: {args} {text!r}",
               got[:2] == (1, b"") and b"PRIVATE" not in got[2], got)
     for args in ((), ("sh",), ("zsh", "mcp"), ("sh", "skills"), ("sh", "mcp", "x"),
-                 ("sh", "plan"), ("sh", "plan", "c", "1", "1", "2")):
+                 ("sh", "plan"), ("sh", "plan", "c", "1", "1", "2"), ("ps1", "after", "c")):
         got = ask(b"[]", *args)
         check(f"command line: usage: {args}", got[:2] == (2, b""), got)
 
@@ -489,6 +489,7 @@ DEFAULTS = {
     "after": None,                # the listing once `claude plugin update` ran, if it moved
     "enabled": None,              # the listing once `claude plugin enable` ran
     "refreshed": False,           # the update records the new commit
+    "later": None,                # what the update leaves in installed_plugins.json instead
     "update": 0, "install": 0, "uninstall": 0, "force": False, "off": False,
     "pwsh": True, "windows": True, "source": "./skills/a", "recorded": True, "files": {}}
 
@@ -530,16 +531,26 @@ def decisions():
         "a group, one name twice": {"specs": ["a@x", "a@m", "b@m"], "held": []},
         "a group, one updated": {"specs": ["a@m", "b@m"], "held": [A, plugin("b@m")],
                                  "after": [plugin("a@m", "2.0.0"), plugin("b@m")]},
+        "a group, one refreshed": {"specs": ["a@m", "b@m"], "held": [A, plugin("b@m")],
+                                   "refreshed": True},
+        "a group, none refreshed": {"specs": ["a@m", "b@m"], "held": [A, plugin("b@m")]},
+        "the version only changes its capitals": {"held": [plugin("a@m", "1.0.0-RC")],
+                                                  "after": [plugin("a@m", "1.0.0-rc")]},
+        "the version goes": {"after": [plugin("a@m", None)]},
+        "there never was a version": {"held": [plugin("a@m", None)], "refreshed": True},
+        "the plugin goes": {"after": []},
     }
-    # What an update did is the installer's own reading: one case for each thing it can say.
-    cases.update({
-        "changed, nothing moved": {},
-        "changed, the version moved": {"after": [plugin("a@m", "2.0.0")]},
-        "changed, the commit moved": {"refreshed": True},
-        "changed, forced": {"force": True},
-        "changed, the update fails": {"update": 1},
-        "git cannot tell": {"diff": 128, "force": True},
-    })
+    for what, content in (("cut off", "{"), ("a list", "[]"), ("without the plugin", "{}")):
+        for force in (False, True):
+            cases[f"after the update the installed file is {what}, force {force}"] = {
+                "refreshed": True, "later": content, "force": force}
+    for diff in (1, 128):
+        for bits in range(16):
+            moved, refreshed, force, fails = (bool(bits & bit) for bit in (1, 2, 4, 8))
+            cases[f"diff {diff}, version moved {moved}, commit moved {refreshed}, force {force}, "
+                  f"update fails {fails}"] = {
+                      "diff": diff, "refreshed": refreshed, "force": force, "update": int(fails),
+                      "after": [plugin("a@m", "2.0.0")] if moved else None}
     pair = ["pwsh-lsp@m", "powershell-lsp@m"]
     for bits in range(4):
         pwsh, windows = bool(bits & 1), bool(bits & 2)
@@ -572,7 +583,7 @@ DECISION_DEFECTS = [
     ("updates are never off", "if not self.updates:", "if False:", "updates off"),
     ("an equal commit still updates", 'return ("current",)', 'return ("update",)', "one commit"),
     ("a moved marketplace is current", "if self._same(head, commit):", "if True:",
-     "changed, nothing moved"),
+     "diff 1, version moved False, commit moved False, force False, update fails False"),
     ("no commit recorded is current", "if not (head and commit):\n            return (\"update\",)",
      "if not (head and commit):\n            return (\"current\",)", "no commit recorded"),
     ("the files are not compared", 'return ("compare", commit, source) if source else ("update",)',
@@ -587,6 +598,16 @@ DECISION_DEFECTS = [
      'return ""', "PowerShell servers: pwsh False, Windows True, has ['pwsh-lsp@m']"),
     ("the installed powershell-lsp is not seen", 'if self._held("powershell-lsp"):', "if False:",
      "PowerShell servers: pwsh True, Windows True, has ['powershell-lsp@m']"),
+    ("a moved version is not seen", "if not self._same(before, after):", "if False:",
+     "diff 1, version moved True, commit moved False, force False, update fails False"),
+    ("the new commit is not seen", "if self._same(self.commit(spec), head):", "if False:",
+     "diff 1, version moved False, commit moved True, force True, update fails False"),
+    ("every refresh is forced", 'return "reinstall" if force else "stale"', 'return "reinstall"',
+     "diff 1, version moved False, commit moved False, force False, update fails False"),
+    ("no refresh is forced", 'return "reinstall" if force else "stale"', 'return "stale"',
+     "diff 1, version moved False, commit moved False, force True, update fails False"),
+    ("unknown files count as changed", "if not changed:", "if False:",
+     "diff 128, version moved False, commit moved False, force True, update fails False"),
 ]
 
 SLICE = re.compile(r"^# --- Shared Python core.*?(?=^# --- Install catalog and menu)", re.M | re.S)
@@ -721,7 +742,7 @@ def lay_out(base, case):
         if content is not None:
             write(path, content)
     later = base.replace("\\", "/") + "/later.json"
-    write(later, installed(case["head"]))
+    write(later, installed(case["head"]) if case["later"] is None else case["later"])
 
     def listing(rows):
         return json.dumps(rows, ensure_ascii=False) if rows is not None else ""
@@ -805,6 +826,9 @@ def check_decisions(source, label, decide, check):
             source, verdicts, 'return [("verdict", s, "compare", "1") for s in wanted]'),
         "an unknown reason": changed(
             source, verdicts, 'return [("verdict", s, "blocked", "x") for s in wanted]'),
+        "an unknown outcome": changed(source, 'return [("after", ', 'return [("after", "x" + '),
+        "two outcomes": changed(source, 'return [("after", ', 'return [("after", "current"), ("after", '),
+        "no outcome": changed(source, 'return [("after", ', 'return [] and [("after", '),
     }
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
         def start(name, module, table, routed=True):
@@ -870,6 +894,34 @@ def check_decision_files(names, check):
             check(f"request ({style}): refused: {text!r}", ask(style, text) == "refused", ask(style, text))
 
 
+def check_outcome_requests(names, check):
+    """A second question that is cut off, incomplete or repeated is refused, and so is a
+    file that the answer hangs on. Neither may come out as "current" or "reinstall"."""
+    lines = {"spec": "a@m", "before": "1", "after": "1", "changed": "1", "head": "2"}
+
+    def ask(style, content='{"plugins": {"a@m": [{"gitCommitSha": "1"}]}}', end="end\n", **other):
+        told = dict(lines, **other)
+        text = "".join(f"{key}\t{value}\n" for key, value in told.items() if value is not None)
+        try:
+            return names["after_update"](style, text + end, "/c", True, lambda path: content)[0][1]
+        except names["ListingError"]:
+            return "refused"
+
+    for style in ("sh", "ps1"):
+        for want, told in (
+                ("reinstall", {}), ("refreshed", {"head": "1"}), ("current", {"changed": "0"}),
+                ("current", {"changed": "0", "head": None}), ("updated", {"after": "2"}),
+                ("updated", {"after": None}), ("reinstall", {"content": None}),
+                # Only an answer that needs the file is refused with it.
+                ("refused", {"content": "{"}), ("updated", {"content": "{", "after": "2"}),
+                ("refused", {"content": "[]"}), ("refused", {"content": '{"plugins": {"a@m": 3}}'}),
+                ("refused", {"end": ""}), ("refused", {"spec": None}), ("refused", {"changed": None}),
+                ("refused", {"changed": "2"}), ("refused", {"head": None}), ("refused", {"spec": ""}),
+                ("refused", {"end": "head\t3\nend\n"}), ("refused", {"other": "x"}),
+                ("refused", {"end": "after\t1\t2\nend\n", "after": None})):
+            check(f"outcome request ({style}): {told}", ask(style, **told) == want, ask(style, **told))
+
+
 def check_defects(source, reference, routes, check):
     both = {"sh", "ps1"} <= set(reference)
     for what, old, new in DEFECTS:
@@ -931,6 +983,7 @@ def main():
         check_command_line(tmp, source, check)
     check_refusals(load(source), check)
     check_decision_files(load(source), check)
+    check_outcome_requests(load(source), check)
 
     for line in failed:
         print("FAIL " + line)

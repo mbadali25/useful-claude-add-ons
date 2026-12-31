@@ -33,9 +33,14 @@ says on stdin what it holds, and ends with "end":
                                blocked  reason
 
 "compare" leaves one question to git: have the files under that path changed since the
-old commit? No means current; yes, or no answer, means update.
+old commit? No means current; yes, or no answer, means update. And after an update:
 
-It starts no process and writes nothing. plan reads what Claude Code keeps under
+    installer_state.py sh|ps1 after <config> <force 0|1>
+        spec ... | before version | after version | changed 0|1 | head commit
+
+    after  updated|refreshed|reinstall|stale|current
+
+It starts no process and writes nothing. plan and after read what Claude Code keeps under
 <config>/plugins and each marketplace's catalogue. A file that is not there gives no
 commit, so the plugin is updated; one that cannot be read in full is refused, so neither
 ever reads as "current". An error names no part of a listing, as the MCP one can hold keys.
@@ -222,7 +227,7 @@ def _typed(value, kind, what):
 class Decision:
     """What to do with a plugin, from what is held and the files `read` gives."""
 
-    def __init__(self, style, config, flags, read):
+    def __init__(self, style, config, flags=(True, False, False), read=_read_file):
         self.sh = style == "sh"
         self.updates, self.pwsh, self.windows = flags
         self.held = []      # (name, its marketplaces)
@@ -332,6 +337,17 @@ class Decision:
             return ("current",)
         return ("compare", commit, source) if source else ("update",)
 
+    def outcome(self, spec, before, after, changed, head, force):
+        """What an update did. The CLI goes by the declared version, so changed files
+        under an unchanged version leave the installed copy stale."""
+        if not self._same(before, after):
+            return "updated"
+        if not changed:
+            return "current"
+        if self._same(self.commit(spec), head):
+            return "refreshed"
+        return "reinstall" if force else "stale"
+
 
 def _request(text):
     """The installer's lines as fields. A cut-off request is refused."""
@@ -358,13 +374,28 @@ def plan(style, text, config, flags, read=_read_file):
     return [("verdict", spec, *rules.verdict(spec)) for spec in wanted]
 
 
+def after_update(style, text, config, force, read=_read_file):
+    told = {"spec": "", "before": "", "after": "", "changed": "", "head": ""}
+    for kind, *fields in _request(text):
+        if told.get(kind) != "" or len(fields) != 1:
+            raise ListingError("the request has an unknown line")
+        told[kind] = fields[0]
+    spec, before, after, changed, head = told.values()
+    if not spec or changed not in ("0", "1") or (changed == "1" and not head):
+        raise ListingError("the request is not complete")
+    rules = Decision(style, config, read=read)
+    return [("after", rules.outcome(spec, before, after, changed == "1", head, force))]
+
+
 def records(style, listing, text, more=()):
-    if listing == "plan":
-        config, *flags = more
+    if listing in ("plan", "after"):
+        config, flags = more[0], [flag == "1" for flag in more[1:]]
         # A path this Python cannot follow would read as nothing being there.
         if not os.path.isdir(config):
             raise ListingError("the Claude configuration folder is not there")
-        return plan(style, text, config, [flag == "1" for flag in flags])
+        if listing == "plan":
+            return plan(style, text, config, flags)
+        return after_update(style, text, config, flags[0])
     if listing == "mcp":
         return [("server", name) for name in mcp_servers(style, text)]
     if listing == "marketplaces":
@@ -374,8 +405,10 @@ def records(style, listing, text, more=()):
 
 USAGE = """usage: installer_state.py sh|ps1 marketplaces|plugins|mcp < listing
        installer_state.py sh|ps1 plan <config> <updates> <pwsh> <windows> < request
+       installer_state.py sh|ps1 after <config> <force> < request
 """
 LISTINGS = ("marketplaces", "plugins", "mcp")
+FLAGS = {"plan": 3, "after": 1}
 
 
 def _usable(args):
@@ -384,7 +417,8 @@ def _usable(args):
     listing, more = args[1], args[2:]
     if listing in LISTINGS:
         return not more
-    return listing == "plan" and len(more) == 4 and all(flag in ("0", "1") for flag in more[1:])
+    return (listing in FLAGS and len(more) == FLAGS[listing] + 1
+            and all(flag in ("0", "1") for flag in more[1:]))
 
 
 def main(args):

@@ -622,7 +622,7 @@ shared_core() {
 
 shared_listing() {
   # shared_listing <marketplaces|plugins|mcp> <the text claude printed>, or
-  # shared_listing plan <request> <config> <updates> <pwsh> <windows>: sets SHARED_RECORDS to one
+  # shared_listing <plan|after> <request> <config> <0|1>...: sets SHARED_RECORDS to one
   # line per entry, as the caller's own parsing would.
   local what="$1" text="$2" out line shape tab=$'\t' nl=$'\n' found=""
   shift 2
@@ -635,6 +635,7 @@ shared_listing() {
     plan) shape="^verdict${tab}[^${tab}]+${tab}((install|alongside)${tab}[^${tab}]+|off|current|update"
           shape="$shape|compare${tab}[^${tab}]+${tab}[^${tab}]+"
           shape="$shape|blocked${tab}(powershell-installed|no-pwsh|not-windows|has-pwsh|pwsh-installed))\$" ;;
+    after) shape="^after${tab}(updated|refreshed|reinstall|stale|current)\$" ;;
     *) return 1 ;;
   esac
   # On stdin, never as an argument: the MCP listing can hold keys.
@@ -1027,6 +1028,7 @@ ensure_plugin_enabled() {
 VERDICT=""
 VERDICT_ARG=""
 VERDICT_SOURCE=""
+OUTCOME=""
 PLUGIN_WANTED=""       # what install_group is installing, one a line, asked in one call
 PLUGIN_VERDICTS=""     # the answers; "-" after a refusal, until the plugin list changes
 
@@ -1111,6 +1113,32 @@ own_verdict() {
   case "$VERDICT" in
     install|alongside) VERDICT_ARG="$(marketplace_plugin_version "$mkt" "$name" || printf 'unknown')" ;;
   esac
+}
+
+# What 'claude plugin update' did: updated, refreshed, reinstall, stale or current.
+# Both take: spec, version before, version after, plugin_source_changed's answer, and
+# the marketplace's commit.
+shared_outcome() {
+  local changed=0 tab=$'\t' nl=$'\n' request
+  [ "$4" -eq 0 ] && changed=1
+  request="spec$tab$1${nl}before$tab$2${nl}after$tab$3${nl}changed$tab$changed$nl"
+  [ -z "$5" ] || request="${request}head$tab$5$nl"
+  shared_listing after "${request}end$nl" "$(claude_config_root)" "$FORCE_REFRESH" || return 1
+  case "$SHARED_RECORDS" in
+    updated|current) ;;
+    refreshed|reinstall|stale) INSTALLED_SHAS_LOADED=0 ;;   # read again, as own_outcome does
+    *) return 1 ;;   # no answer, or more than one
+  esac
+  OUTCOME="$SHARED_RECORDS"
+}
+
+own_outcome() {
+  if [ "$3" != "$2" ]; then OUTCOME="updated"; return 0; fi
+  if [ "$4" -ne 0 ]; then OUTCOME="current"; return 0; fi
+  load_installed_shas   # bare, not in $( ): see ensure_marketplace_caches
+  if [ "$(installed_plugin_sha "$1" || printf '')" = "$5" ]; then OUTCOME="refreshed"
+  elif [ "$FORCE_REFRESH" -eq 1 ]; then OUTCOME="reinstall"
+  else OUTCOME="stale"; fi
 }
 
 # --- Detection: MCP servers ---------------------------------------------------
@@ -1352,7 +1380,9 @@ install_plugin() {
     claude plugin update "$target" >/dev/null 2>&1     || warn "'claude plugin update $target' failed - keeping the installed version."
     load_plugins
     after="$(plugin_version "$name" || echo "$before")"
-    if [ "$after" != "$before" ]; then
+    shared_outcome "$spec" "$before" "$after" "$drift" "$head_sha" \
+      || own_outcome "$spec" "$before" "$after" "$drift" "$head_sha"
+    if [ "$OUTCOME" = "updated" ]; then
       COUNT_UPDATED=$((COUNT_UPDATED+1))
       ok "plugin '$name' updated $before -> $after"
       ensure_plugin_enabled "$spec"
@@ -1363,24 +1393,21 @@ install_plugin() {
     # plugin without bumping its version leaves every installed copy silently stale -
     # the CLI cheerfully reports "already at the latest version" and copies nothing.
     # Say so plainly rather than reporting it as current.
-    if [ "$drift" -eq 0 ]; then
-      load_installed_shas   # bare, not in $( ): see ensure_marketplace_caches
-      if [ "$(installed_plugin_sha "$spec" || printf '')" = "$head_sha" ]; then
-        COUNT_UPDATED=$((COUNT_UPDATED+1))
-        ok "plugin '$name' refreshed (version $after, marketplace moved to ${head_sha:0:7})"
-      elif [ "$FORCE_REFRESH" -eq 1 ]; then
-        # force_refresh_plugin uninstalls before installing, so a failure here can leave
-        # the plugin *gone*, not merely stale. It says which half failed; this fails the
-        # step so the run does not end with "All steps completed".
-        force_refresh_plugin "$spec" || return 1
-        load_plugins
-        load_installed_shas
-        COUNT_UPDATED=$((COUNT_UPDATED+1))
-        ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
-        return 0
-      else
-        warn "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with --force-refresh to reinstall it."
-      fi
+    if [ "$OUTCOME" = "refreshed" ]; then
+      COUNT_UPDATED=$((COUNT_UPDATED+1))
+      ok "plugin '$name' refreshed (version $after, marketplace moved to ${head_sha:0:7})"
+    elif [ "$OUTCOME" = "reinstall" ]; then
+      # force_refresh_plugin uninstalls before installing, so a failure here can leave
+      # the plugin *gone*, not merely stale. It says which half failed; this fails the
+      # step so the run does not end with "All steps completed".
+      force_refresh_plugin "$spec" || return 1
+      load_plugins
+      load_installed_shas
+      COUNT_UPDATED=$((COUNT_UPDATED+1))
+      ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
+      return 0
+    elif [ "$OUTCOME" = "stale" ]; then
+      warn "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with --force-refresh to reinstall it."
     else
       skip "plugin '$name' already current (version $after)"
     fi
