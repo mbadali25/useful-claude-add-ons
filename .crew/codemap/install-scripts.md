@@ -411,8 +411,14 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   and the marketplace's catalogue, starts nothing and answers `install`, `alongside`, `off`, `current`,
   `compare`, `update` or `blocked`. `install_group` asks for the whole group at once; the answers are dropped,
   and asked for again, when the plugin list changes. Without them `own_verdict` / `Get-OwnPluginVerdict` decide, so
-  a rule goes into both scripts and the module. The installer still runs every `claude` and `git`, prints every
-  message, and works out itself what an update did. The `install_plugin` line numbers above predate this. DERIVED, run.
+  a rule goes into both scripts and the module. The installer still runs every `claude` and `git` and prints every
+  message. The `install_plugin` line numbers above predate this. DERIVED, run.
+
+- **`scripts/installer_state.py after` works out what an update did in a clone, and only there** (CLDDEV-336,
+  added after this note's anchor). `shared_outcome` / `Get-PluginUpdateOutcome` send the versions before and
+  after, whether git saw the files change, and the marketplace's commit; the answer is `updated`, `refreshed`,
+  `reinstall`, `stale` or `current`. Without it `own_outcome` and the end of `Get-PluginUpdateOutcome` decide, so
+  a rule goes into both scripts and the module. DERIVED, run.
 
 ## Unverified
 

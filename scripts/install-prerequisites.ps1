@@ -366,8 +366,8 @@ function Find-SharedCore {
 
 function Invoke-SharedListing {
     # What claude printed, read by installer_state.py: a list of records, each an array
-    # of fields, or $null for the caller's own parsing. For 'plan' $Text is the
-    # request and $More the configuration folder and the flags.
+    # of fields, or $null for the caller's own parsing. For 'plan' and 'after' $Text is
+    # the request and $More the configuration folder and the flags.
     param([string]$Listing, [string[]]$Text, [string[]]$More = @())
     $ErrorActionPreference = 'Continue'
     $exit = $global:LASTEXITCODE
@@ -396,6 +396,7 @@ function Invoke-SharedListing {
                 '|compare\t[^\t]+\t[^\t]+' +
                 '|blocked\t(powershell-installed|no-pwsh|not-windows|has-pwsh|pwsh-installed))\z'
             }
+            'after' { '^after\t(updated|refreshed|reinstall|stale|current)\z' }
         }
         # Read it all before using any of it.
         $records = New-Object System.Collections.ArrayList
@@ -1137,6 +1138,26 @@ function Get-OwnPluginVerdict {
     return $verdict
 }
 
+function Get-PluginUpdateOutcome {
+    # What 'claude plugin update' did: updated, refreshed, reinstall, stale or current.
+    # $Drift is Test-PluginSourceChanged's answer, $HeadSha the marketplace's commit.
+    param([string]$Spec, $Before, $After, [string]$Drift, [string]$HeadSha)
+    # The commits read before the update are out of date where the files changed.
+    if ($Drift -eq 'changed' -and $After -eq $Before) { $script:InstalledShaCache = $null }
+    $request = @("spec`t$Spec", "changed`t$([int]($Drift -eq 'changed'))")
+    if ($Before) { $request += "before`t$Before" }
+    if ($After) { $request += "after`t$After" }
+    if ($HeadSha) { $request += "head`t$HeadSha" }
+    $more = @("$(Get-ClaudeConfigRoot)".TrimEnd('\', '/'), "$([int][bool]$ForceRefresh)")
+    $records = Invoke-SharedListing 'after' ($request + 'end') $more
+    if ($null -ne $records -and $records.Count -eq 1) { return $records[0][1] }
+    if ($After -ne $Before) { return 'updated' }
+    if ($Drift -ne 'changed') { return 'current' }
+    if ((Get-InstalledPluginShas)[$Spec] -eq $HeadSha) { return 'refreshed' }
+    if ($ForceRefresh) { return 'reinstall' }
+    return 'stale'
+}
+
 function Install-ClaudePlugin {
     # $Spec is 'name@marketplace'. Detection is on the bare name, so a plugin already
     # installed from the SAME marketplace counts as present and is not duplicated -
@@ -1193,7 +1214,8 @@ function Install-ClaudePlugin {
             return
         }
         $after = (Get-ClaudePlugins -Refresh)[$name].Version
-        if ($after -ne $before) {
+        $outcome = Get-PluginUpdateOutcome $Spec $before $after $drift $headSha
+        if ($outcome -eq 'updated') {
             $script:Summary.Updated++
             Write-Ok "plugin '$name' updated $before -> $after"
             Enable-ClaudePlugin $Spec
@@ -1204,27 +1226,24 @@ function Install-ClaudePlugin {
         # that edits a plugin without bumping its version leaves every installed copy
         # silently stale - the CLI cheerfully reports "already at the latest version"
         # and copies nothing. Say so plainly rather than reporting it as current.
-        if ($drift -eq 'changed') {
-            $script:InstalledShaCache = $null
-            if ((Get-InstalledPluginShas)[$Spec] -eq $headSha) {
-                $script:Summary.Updated++
-                Write-Ok "plugin '$name' refreshed (version $after, marketplace moved to $($headSha.Substring(0, [Math]::Min(7, $headSha.Length))))"
-            } elseif ($ForceRefresh) {
-                # Invoke-ForcePluginRefresh uninstalls before installing, so a failure
-                # here can leave the plugin *gone*, not merely stale. It says which half
-                # failed; throwing fails the step so the run does not end with "All
-                # steps completed".
-                if (-not (Invoke-ForcePluginRefresh $Spec)) {
-                    throw "could not force-refresh '$Spec' - see the warning above."
-                }
-                Get-ClaudePlugins -Refresh | Out-Null
-                $script:InstalledShaCache = $null
-                $script:Summary.Updated++
-                Write-Ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
-                return
-            } else {
-                Write-Warn2 "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with -ForceRefresh to reinstall it."
+        if ($outcome -eq 'refreshed') {
+            $script:Summary.Updated++
+            Write-Ok "plugin '$name' refreshed (version $after, marketplace moved to $($headSha.Substring(0, [Math]::Min(7, $headSha.Length))))"
+        } elseif ($outcome -eq 'reinstall') {
+            # Invoke-ForcePluginRefresh uninstalls before installing, so a failure
+            # here can leave the plugin *gone*, not merely stale. It says which half
+            # failed; throwing fails the step so the run does not end with "All
+            # steps completed".
+            if (-not (Invoke-ForcePluginRefresh $Spec)) {
+                throw "could not force-refresh '$Spec' - see the warning above."
             }
+            Get-ClaudePlugins -Refresh | Out-Null
+            $script:InstalledShaCache = $null
+            $script:Summary.Updated++
+            Write-Ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
+            return
+        } elseif ($outcome -eq 'stale') {
+            Write-Warn2 "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with -ForceRefresh to reinstall it."
         } else {
             Write-Skip "plugin '$name' already current (version $after)"
         }
