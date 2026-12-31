@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.285**: A handoff request is not lost when the context watcher fails. When the context watcher fails or runs out of time while it asks for a handoff, it now asks again instead of staying quiet for the rest of the session.
 - **crew 2.0.279**: Hook tests also run on macOS.
-- **crew 2.0.278**: With no Python that works the hook launcher answers by itself. When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and it lets the command that installs Python through, except when `python3` hangs.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

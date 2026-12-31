@@ -1,9 +1,10 @@
 """CLDDEV-335: `crew_context_watch.py entry`, the context watcher with no Git Bash
-wrapper. No hook table row points at it yet. These hold that it leaves the same
+wrapper, as the hook dispatcher runs it. These hold that it leaves the same
 exit status, output and files as context-watch.sh for one payload, and that
 whatever it cannot reproduce ends in a status other than 0 or 2, so a
 dispatcher can run the wrapper instead. The repo path holds a space, an
 apostrophe and a non-ASCII letter."""
+import io
 import json
 import os
 import pathlib
@@ -310,3 +311,113 @@ def test_an_entry_that_cannot_run_through_is_not_a_block_or_a_pass(tmp_path):
     done = _entry(tmp_path, root, scripts, _payload(root))
 
     assert done.returncode not in (0, 2), done
+
+
+# --- a claim is kept only when its request was said (CLDDEV-338) -----------------------------
+
+_ESCALATED = ".wrapup-escalated-s1"
+
+
+def _run_main(root, monkeypatch, **answers):
+    """`main` over the threshold, in this process. `answers` are crew_autocycle.py's, by verb."""
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(crew_context_watch, "autocycle",
+                        lambda verb, *_args: answers.get(verb.replace("-", "_"), b""))
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(_payload(root))))
+    sent = []
+    status = crew_context_watch.main(["s1", "0", ".crew/config.json", None],
+                                     send=lambda *_args: sent.append("asked"))
+    return status, sent
+
+
+def _silent(_text):
+    raise OSError("stderr is gone")
+
+
+def _armed_wrap_up(root):
+    _arrange((MARKER,))(root)
+    return {"wrapup_armed": b"on", "wrapup_check": b"no handoff yet"}
+
+
+@pytest.mark.parametrize("message", [b"", b"crew wrap-up"], ids=["wrap-up-off", "wrap-up-armed"])
+def test_a_request_that_could_not_be_said_gives_its_marker_back(message, tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    with monkeypatch.context() as broken:
+        broken.setattr(crew_context_watch, "say", _silent)
+        with pytest.raises(OSError):
+            _run_main(root, broken, wrapup_message=message)
+    assert sorted(os.listdir(root / ".crew")) == ["config.json"]
+
+    assert _run_main(root, monkeypatch, wrapup_message=message) == (crew_context_watch.BLOCK, [])
+    assert (root / ".crew" / MARKER).exists()
+
+
+def test_a_wrap_up_complaint_that_could_not_be_said_is_made_again(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    answers = _armed_wrap_up(root)
+    with monkeypatch.context() as broken:
+        broken.setattr(crew_context_watch, "say", _silent)
+        with pytest.raises(OSError):
+            _run_main(root, broken, **answers)
+    assert not (root / ".crew" / _ESCALATED).exists() and (root / ".crew" / MARKER).exists()
+
+    assert _run_main(root, monkeypatch, **answers) == (crew_context_watch.BLOCK, [])
+    assert _run_main(root, monkeypatch, **answers) == (crew_context_watch.ALLOW, ["asked"])
+
+
+def test_the_marker_is_written_only_when_the_request_is_ready(tmp_path, monkeypatch):
+    """What is worked out before the claim cannot lose it, however the run ends."""
+    root = _repo(tmp_path)
+    seen = []
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(crew_context_watch, "autocycle",
+                        lambda verb, *_args: seen.append((verb, os.path.exists(f".crew/{MARKER}"))) or b"")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(_payload(root))))
+
+    status = crew_context_watch.main(["s1", "0", ".crew/config.json", None])
+
+    assert (status, seen) == (crew_context_watch.BLOCK, [("wrapup-message", False)])
+    assert (root / ".crew" / MARKER).exists()
+
+
+def test_a_stop_that_loses_the_claim_says_nothing_and_leaves_the_winners_marker(tmp_path, monkeypatch, capfd):
+    root = _repo(tmp_path)
+    marker = root / ".crew" / MARKER
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(crew_context_watch, "autocycle",
+                        lambda *_args: marker.write_text("winner", encoding="utf-8") and b"")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(_payload(root))))
+
+    status = crew_context_watch.main(["s1", "0", ".crew/config.json", None])
+
+    assert (status, capfd.readouterr().err) == (crew_context_watch.ALLOW, "")
+    assert marker.read_text(encoding="utf-8") == "winner"
+
+
+def test_a_claim_that_could_not_be_written_leaves_no_file(tmp_path, monkeypatch):
+    """A full disk: the file is made and its record is not. Left behind, it would read as "already asked"."""
+    path = tmp_path / "claimed"
+    real = open
+
+    class Full:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            self.handle.close()
+
+        def write(self, _data):
+            raise OSError("no space left")
+
+    with monkeypatch.context() as full:
+        # pylint: disable-next=consider-using-with
+        full.setattr(crew_context_watch, "open", lambda *args, **kw: Full(real(*args, **kw)), raising=False)
+        assert crew_context_watch.claim(str(path), b"x") is False
+    assert not path.exists()
+
+    assert crew_context_watch.claim(str(path), b"x") is True
+    assert crew_context_watch.claim(str(path), b"y") is False
+    assert path.read_bytes() == b"x"

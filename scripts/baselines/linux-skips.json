@@ -663,12 +663,6 @@
     ]
    },
    {
-    "reason": "platform-sync goes direct only under Git Bash, which sets MSYSTEM",
-    "tests": [
-     "test_crew_hook_direct_session::test_platform_sync_writes_the_same_config_by_either_route"
-    ]
-   },
-   {
     "reason": "promote-gate.ps1 is the native-Windows flavour; needs Windows + pwsh",
     "tests": [
      "test_promote_gate_unreadable_map::test_ps1_a_readable_map_still_gates_and_still_allows",
