@@ -36,9 +36,13 @@ python3 "$S/crew_instructions.py" codex --check
 
 - `.codex/hooks.json` is built from the same hook table as crew's Claude registration
   (`HOOK_TABLE` in `crew_instructions.py`). Each entry has a `command` (bash) and a
-  `commandWindows` (PowerShell, `-Harness codex`), both running the `crew-hook` launcher for the event, which
-  dispatches to `crew-context` only. The paths inside are absolute and belong to one
-  machine, so regenerate the file on each machine rather than committing it.
+  `commandWindows`. Both start crew's dispatcher for the event, which runs `crew-context` only: `command`
+  through the bash launcher, `commandWindows` with the Python that generated the file. The paths inside are
+  absolute and belong to one machine, so regenerate the file on each machine rather than committing it.
+- **On Windows, run `codex` again after Python moves** (an upgrade, a deleted virtual environment). The Python path
+  is fixed when the file is written. When it is gone, Codex reports the hook as failed and the prompt goes on
+  without crew's context; `codex --check` and `/crew:status` name the missing path. The generator refuses the
+  Windows Store placeholder (`...\Microsoft\WindowsApps\python.exe`).
 - `.codex/config.toml` sets `project_doc_fallback_filenames = ["CLAUDE.md"]` only. **No
   `[profiles.*]` table** -- MEASURED on codex-cli 0.154.0: `profiles` is on Codex's own
   project-local config denylist and is stripped from this file every time it loads, trusted or
@@ -223,7 +227,11 @@ UserPromptSubmit: configured, not proven
   keys `command`, `commandWindows`, `timeout` and `additionalContextLimit`, and a
   `SubagentStartHookSpecificOutputWire` output type. `codex features list` reports
   `hooks  stable  true`.
-- **Not measured:** whether a hook's `additionalContext` reaches the Codex model, and whether Codex
+- **Measured on Windows with codex-cli 0.179.0 (2026-12-30), against a local stand-in for the model:** Codex runs
+  `commandWindows` through PowerShell; the hook received its JSON, and its `additionalContext` was in the request to
+  the model, for `SessionStart` and `UserPromptSubmit`. With the Python missing, the hook was reported as failed and
+  the prompt still went out. `PostToolUse` and `SubagentStart` were compared with the old launcher outside Codex only.
+- **Not measured:** the same on Linux or macOS, and whether Codex
   honours `profiles` from a project's `.codex/config.toml`. A live test run would need Codex to
   write its session state under `~/.codex`, and this build did not do that.
 - The probe changes an event's line from "configured, not proven" to "hook invoked Nx under Codex"

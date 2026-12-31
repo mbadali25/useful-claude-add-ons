@@ -200,7 +200,8 @@ dispatcher runs (0.73-0.81 s for a `PreToolUse` call that selects no row), and a
 to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row started its own Git Bash. So:
 
 1. **Eight registrations**, the bash launcher only. `crew-hook.sh` no longer stands down on Windows (the
-   build-triple stand-down of 1.3.46 is gone) and `crew-hook.ps1` is only Codex's `commandWindows`. Claude
+   build-triple stand-down of 1.3.46 is gone) and `crew-hook.ps1` is only Codex's `commandWindows` (until crew
+   2.0.266, CLDDEV-338: Codex's command now starts Python itself and nothing registers the `.ps1`). Claude
    Code needs Git Bash on Windows, so the registration can start there; if it cannot, the hook is a
    non-blocking error where the PowerShell entry used to refuse the call. (Corrected 2026-12-25, CLDDEV-331:
    Claude Code has not needed Git for Windows since 2.1.120, crew still does. Since 2.1.299 a `PreToolUse` hook

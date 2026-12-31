@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.266**: Codex hooks on Windows start Python directly. On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
 - **doc-builder 1.7.5**: Two tests that failed on a clean local run. doc-builder's tests pass on Windows and LibreOffice 26.2.7 again, and its docs now say the hardened LibreOffice profile does not block a remote stylesheet.
-- **crew 2.0.260**: The crew README is trimmed below its line ceiling. The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

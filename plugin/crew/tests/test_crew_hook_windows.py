@@ -1,8 +1,8 @@
 """On Windows the bash launcher is the single registration (L-0727 A9, changed in crew 1.3.60).
 
 hooks.json registers crew-hook.sh once per event and it runs the dispatcher on Windows too (it used to
-exit 0 there, leaving crew-hook.ps1 as the registered path; crew-hook.ps1 is now only Codex's
-`commandWindows`). The dispatcher runs the hot `.sh` rows' Python directly and the rest through a
+exit 0 there, leaving crew-hook.ps1 as the registered path; nothing registers crew-hook.ps1
+since CLDDEV-338 P7). The dispatcher runs the hot `.sh` rows' Python directly and the rest through a
 strictly resolved Git Bash (test_crew_hook_direct.py). A `PowerShell` tool call selects
 the same rows as any other (CLDDEV-334: the promote gate reads it with `_promote_gate.py
 --language powershell`; no row has a PowerShell twin on disk). With no strict Git Bash

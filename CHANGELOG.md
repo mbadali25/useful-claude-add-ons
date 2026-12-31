@@ -94,6 +94,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.266: Codex hooks on Windows start Python directly (CLDDEV-338)
+
+- **Summary.** On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
+- `commandWindows` in `.codex/hooks.json` names the Python that generated the file. `crew_instructions.py codex --check` and `/crew:status` report a path that is no longer there; regenerate the file after a Python upgrade that moves it. The generator refuses the Windows Store placeholder.
+- Behaviour change: in a repo crew governs, a Codex prompt with no working Python used to be refused. It now goes on without crew's context, and Codex reports the hook as failed. No guard is lost: crew registers none for Codex.
+- A file written by an older crew keeps working and is reported as stale; `crew-hook.ps1` still ships for it.
+
 ### Fixed - doc-builder 1.7.5: two tests that failed on a clean local run
 
 - **Summary.** doc-builder's tests pass on Windows and LibreOffice 26.2.7 again, and its docs now say the hardened LibreOffice profile does not block a remote stylesheet.

@@ -136,8 +136,23 @@ def test_every_codex_hook_has_a_windows_command_and_passes_the_codex_harness():
         for entry in entries:
             hook = entry["hooks"][0]
             assert hook["command"] == f'bash "/opt/crew/hooks/scripts/crew-hook.sh" {event} --harness codex'
-            assert hook["commandWindows"].endswith(f"{event} -Harness codex")
-            assert "crew-hook.ps1" in hook["commandWindows"]
+            assert hook["commandWindows"].endswith(f"crew_hook.py' {event} --harness codex")
+            assert hook["commandWindows"].startswith(f"& '{sys.executable}' ")
+
+
+@pytest.mark.parametrize("path,quoted", [
+    (r"C:\Program Files\Python 3\python.exe", r"'C:\Program Files\Python 3\python.exe'"),
+    (r"C:\it's $HOME\python.exe", r"'C:\it''s $HOME\python.exe'"),
+    ("C:\\Matt\u2019s\\python.exe", "'C:\\Matt\u2019\u2019s\\python.exe'"),  # PowerShell ends a string on it too
+])
+def test_the_windows_command_quotes_the_python_path_and_reads_it_back(tmp_path, path, quoted):
+    hooks = ci.codex_hooks("/opt/crew", python=path)
+    target = tmp_path / ".codex" / "hooks.json"
+    target.parent.mkdir()
+    target.write_text(json.dumps(hooks), encoding="utf-8")
+
+    assert hooks["hooks"]["SessionStart"][0]["hooks"][0]["commandWindows"].startswith(f"& {quoted} '")
+    assert ci.codex_missing_python(str(tmp_path)) == path
 
 
 def test_claude_entries_satisfy_the_marketplace_hook_command_rules():
@@ -996,6 +1011,83 @@ def test_codex_regenerates_its_own_hooks_json_for_a_moved_plugin(tmp_path):
 
     assert json.loads((root / ".codex" / "hooks.json").read_text(encoding="utf-8")) == \
         ci.codex_hooks("/elsewhere")
+
+
+_HOOKS = os.path.join(".codex", "hooks.json")
+
+
+def _ps1_hooks(plugin_root):
+    """What crew wrote before CLDDEV-338 P7: `commandWindows` ran crew-hook.ps1."""
+    hooks = ci.codex_hooks(plugin_root)
+    for event, entries in hooks["hooks"].items():
+        for entry in entries:
+            entry["hooks"][0]["commandWindows"] = (
+                'powershell -NoProfile -ExecutionPolicy Bypass -File '
+                f'"C:\\crew\\hooks\\scripts\\crew-hook.ps1" {event} -Harness codex')
+    return json.dumps(hooks, indent=2) + "\n"
+
+
+def test_codex_replaces_a_file_an_older_crew_wrote_for_the_ps1_launcher(tmp_path):
+    root = _big_repo(tmp_path)
+    ci.codex(str(root), "/opt/crew")
+    path = root / ".codex" / "hooks.json"
+    path.write_text(_ps1_hooks("/opt/crew"), encoding="utf-8")
+
+    assert ci.codex(str(root), "/opt/crew", check=True)[0] == ["stale: " + _HOOKS]
+    assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
+    assert "crew-hook.ps1" not in path.read_text(encoding="utf-8")
+
+
+def test_codex_check_reports_a_recorded_python_that_is_gone_and_a_write_repairs_it(tmp_path, monkeypatch, capsys):
+    root = _big_repo(tmp_path)
+    gone = tmp_path / "old python" / "python.exe"
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "executable", str(gone))
+        ci.codex(str(root), "/opt/crew")
+
+    assert ci.main(["codex", "--root", str(root), "--plugin-root", "/opt/crew", "--check"]) == 1
+    assert f"python gone: {_HOOKS} starts {gone}, which is not there" in capsys.readouterr().out
+    assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
+    assert ci.codex(str(root), "/opt/crew", check=True) == ([], [])
+
+
+def test_codex_check_by_another_python_does_not_call_the_file_stale(tmp_path, monkeypatch):
+    """The path is fixed when the file is written: a second working interpreter running the check is not drift."""
+    root = _big_repo(tmp_path)
+    other = tmp_path / "other" / "python.exe"
+    other.parent.mkdir()
+    other.write_bytes(b"")
+    ci.codex(str(root), "/opt/crew")
+    monkeypatch.setattr(sys, "executable", str(other))
+
+    assert ci.codex(str(root), "/opt/crew", check=True) == ([], [])
+
+
+@pytest.mark.parametrize("path,refused", [
+    (r"C:\Users\me\AppData\Local\Microsoft\WindowsApps\python.exe", True),
+    (r"c:/users/me/appdata/local/microsoft/windowsapps/python3.exe", True),
+    ("", True),
+    # a Python installed from the Store runs from its own package folder, and that one works
+    (r"C:\Users\me\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.13_x\python.exe", False),
+    (r"C:\Python314\python.exe", False),
+])
+def test_codex_refuses_to_write_the_windows_store_placeholder(tmp_path, monkeypatch, path, refused):
+    root = _big_repo(tmp_path)
+    monkeypatch.setattr(sys, "executable", path)
+
+    problems, written = ci.codex(str(root), "/opt/crew")
+
+    assert (_HOOKS in written, (root / ".codex" / "hooks.json").exists()) == (not refused, not refused)
+    assert [p.split(":")[0] for p in problems] == (["refused"] if refused else [])
+
+
+def test_codex_missing_python_is_quiet_without_a_generated_file(tmp_path):
+    assert ci.codex_missing_python(str(tmp_path)) == ""
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex" / "hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [
+        {"type": "command", "command": "mine", "commandWindows": "& 'C:\\gone.exe' 'x'"}]}]}}), encoding="utf-8")
+
+    assert ci.codex_missing_python(str(tmp_path)) == ""  # hand-written: not crew's to judge
 
 
 def test_codex_write_says_the_hooks_file_is_machine_local(tmp_path, capsys):
