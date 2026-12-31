@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.264: re-bump only - main moved before this landed, so it ships as 2.0.262.
+- obsidian-vault 0.5.20: re-bump only - main moved before this landed, so it ships as 0.5.21.
 - crew 2.0.261: re-bump only - main took 2.0.256 to 2.0.260; this branch's `test_render_port.py` change ships as 2.0.261.
 - crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
 - crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
@@ -94,13 +96,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.264 - batch: CLDDEV-360
+### Changed - crew 2.0.262 - batch: CLDDEV-360
 
 #### Changed - crew: the process reaper knows the vault hook launcher (CLDDEV-360)
 
 - **Summary.** An orphaned vault hook is still recognised as a hook process after the vault plugin renamed its scripts.
 
-### Fixed - obsidian-vault 0.5.20 - batch: CLDDEV-360
+### Fixed - obsidian-vault 0.5.21 - batch: CLDDEV-360
 
 #### Fixed - obsidian-vault: one launcher for the four vault hooks (CLDDEV-360)
 
