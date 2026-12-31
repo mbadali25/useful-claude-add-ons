@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.301 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
@@ -136,7 +137,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Removed - crew 2.0.299: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
+### Removed - crew 2.0.301: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
 
 - **Summary.** The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
 - `plugin/crew/hooks/scripts/promote-gate.ps1` is deleted. A normal PowerShell call already went straight to

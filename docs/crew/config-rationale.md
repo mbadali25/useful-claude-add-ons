@@ -223,7 +223,7 @@ that inherits a config, or in one where git could not tell.
 or `unknown`) by rules 1-4 above, with no python. `tests/test_worktree_config_shell.py`
 holds it to `crew_common.repo_config_dir` case by case. Its PowerShell twin,
 `Get-CrewRepoConfigDir`, went with its last carrier, `promote-gate.ps1`, in crew
-2.0.299 (CLDDEV-334). In the cloud guard's bash fallback a
+2.0.301 (CLDDEV-334). In the cloud guard's bash fallback a
 missing resolver (`_common.sh` failed to source) also counts as armed. Routed: the `emergency.standDown` read (`_common.sh`'s
 `crew_incident_active`, and `_promote_gate.py`), the cloud guard's no-python fallback
 in both flavours until slice 3, where **`unknown` counts as armed**, and

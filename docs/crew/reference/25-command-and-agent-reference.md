@@ -291,7 +291,7 @@ on every system, and `promote-gate.sh`, the fallback, passes the same option whe
 direct run is off (`CREW_HOOK_DIRECT=0`) or gave no decision. No row has a PowerShell twin on disk, so every other
 `PowerShell` call is judged through the `.sh`; `cloud_guard.py` and `env_guard.py` keep a stand-down for a twin
 that exists (dead code now). The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness
-twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`) and crew 2.0.299 (CLDDEV-334) deleted
+twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`) and crew 2.0.301 (CLDDEV-334) deleted
 `promote-gate.ps1`, so `crew-hook.ps1` is the only hook `.ps1` file left.
 
 **Codex on Windows (CLDDEV-338 P7).** `crew_instructions.py codex` writes a `commandWindows` that
