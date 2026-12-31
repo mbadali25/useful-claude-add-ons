@@ -46,6 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.268: re-bump only - main was merged after this number was set, so the scope guard entry ships as 2.0.269.
+- crew 2.0.263: re-bump only - main was merged again after this number was set, and open PRs hold up to 2.0.267, so the scope guard entry ships as 2.0.269.
+- crew 2.0.244: re-bump only - main took 2.0.244 before this branch landed, so its scope guard entry ships as 2.0.269.
+- crew 2.0.261: re-bump only - main took 2.0.261 (preflight) while this branch was in CI, so the scope guard entry ships as 2.0.269.
 - crew 2.0.264: re-bump only - review fixes came after this number was set, so this ships as 2.0.265 (CLDDEV-402)
 - crew 2.0.263: re-bump only - main was merged after this number was set, so this ships as 2.0.264 (CLDDEV-402)
 - crew 2.0.262: re-bump only - review fixes came after this number was set, so this ships as 2.0.264 (CLDDEV-402)
@@ -99,6 +103,13 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### `crew 2.0.269`: the scope guard closes two Windows gaps (CLDDEV-411)
+
+- **Summary.** On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
+- **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.
+- **Behaviour change.** `S=; cp -r home "$S/"` is refused on Windows, as it already was on Linux and as `cp -r home /` already was everywhere. So is an unpack there. A copy of one file that is not the config is still allowed.
+- Nothing that was refused is allowed now. No config key.
 
 ### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
 
