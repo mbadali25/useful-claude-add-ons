@@ -374,8 +374,8 @@ contract itself. This section is what goes wrong with the approval and the audit
   checkout's settings, and a relative handoff path still names a file in the lane. Since
   L-0681 the verify gate (both flavours), `review_gate.py` and the scope and completion
   wrappers inherit as well: an inherited `"verifyGate": false` stands a lane's Stop gate down,
-  and with no python a lane whose main checkout has a config blocks writes and the Stop (the
-  PowerShell 7 wrappers still allow one that strictly says `scope.mode: off`).
+  and with no python a lane whose main checkout has a config blocks every tool call but the
+  Python install commands, and the Stop.
 - **Symptom: which tickets still need my approval?**
   **Check:** `/crew:status --approvals`. It prints one ready-to-paste `/crew:approve <id>` line, with a
   `  why: <why>` line under it, per open ticket whose approval is missing, stale or unaccepted, and nothing for merged,
@@ -481,8 +481,16 @@ contract itself. This section is what goes wrong with the approval and the audit
   or only the Windows Store placeholder, so crew's guards refuse what they cannot judge. Run exactly the command the
   message gives, or ask Claude to: crew lets that one command through (`winget`, `apt-get`, `dnf` or `brew`) and
   refuses it with anything added. Then start a new session.
+- **What is refused until Python is there:** in a repo crew governs, every other tool call, even with `scope.mode`
+  or a guard set to `off`, and the first `Stop` of each turn. In any other repo only a write by a read-only role, a
+  Bash or PowerShell call where a deployment map is committed, and a call crew cannot read. A prompt that names
+  `/crew:approve`, `/crew:confirm-config` or `/crew:allow-run` is refused everywhere, because nothing would be
+  recorded. The launcher answers by itself and starts no hook script; before a compaction it copies no transcript
+  and writes no skeleton handoff.
 
-- **No-python fail-closed, and why it is not a bug:** if none of `python3`/`python`/`py` resolves to
+- **No-python fail-closed, and why it is not a bug:** this is what a hook script does when you run it by hand, or
+  when Python stops working while the hooks run; otherwise the launcher has already answered. If none
+  of `python3`/`python`/`py` resolves to
   a *proved* working interpreter, `scope-guard.sh` (and `completion-audit.sh`, byte-for-byte the same
   logic) does **not** silently allow the write. It checks whether `.crew/config.json` **provably**
   sets `scope.mode` to `off` — a crude, non-JSON textual check, because it runs in exactly the
@@ -1141,7 +1149,9 @@ off** (`guards.profile: off`); turn it on with `{"guards": {"overrides": {"envGu
   `python3`), a command substitution
   inside `(( ))`, or a non-literal path ending in `environ` (`cat $d/environ`). Write the command
   out literally. Under `report` these are logged, not refused.
-- **Refused although the config says `off`, with no python:** the shell fallback reads the config
+- **Refused although the config says `off`, with no python:** the launcher refuses every call in a repo with a
+  crew config then, whatever it says. When python runs but the guard's own file fails, the shell
+  fallback reads the config
   file itself and arms the guard for a file it cannot judge: unreadable, under a directory it cannot
   enter, not one strict JSON object (a trailing comma, a comment, a bare word), holding a `\u`
   escape, or with `envGuard` set to anything but `off` anywhere

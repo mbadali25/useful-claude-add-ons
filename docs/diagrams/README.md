@@ -195,7 +195,7 @@ flowchart TB
 
 ## Data flow crew config no python
 
-What three guards do when they cannot find python: role-write-guard.sh cannot evaluate the roleWrites guard (guards.profile and guards.overrides.roleWrites), so it always blocks a restricted role; cloud-guard.sh reads the resolved repo file and the machine file crudely, treats a layer as unarmed only when it can PROVE every profile and cloudGuard value is the literal off, and refuses otherwise or when git cannot name a lane's main checkout; env-guard.sh does the same for envGuard.
+What three guards do when they cannot find python (python stopped working while the hooks run, or a hook is run by hand; with no python at all crew-hook.sh answers by itself and starts none of them, CLDDEV-338): role-write-guard.sh cannot evaluate the roleWrites guard (guards.profile and guards.overrides.roleWrites), so it always blocks a restricted role; cloud-guard.sh reads the resolved repo file and the machine file crudely, treats a layer as unarmed only when it can PROVE every profile and cloudGuard value is the literal off, and refuses otherwise or when git cannot name a lane's main checkout; env-guard.sh does the same for envGuard.
 
 ```mermaid
 flowchart LR

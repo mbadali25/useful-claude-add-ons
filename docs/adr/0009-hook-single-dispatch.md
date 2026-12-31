@@ -61,7 +61,8 @@ matched seven others.
    `role-write-guard.ps1`'s config-independent fallback.
 7. **No python on POSIX.** `crew-hook.sh` runs the event's `.sh` scripts itself from a static list that a
    test holds equal to `TABLE`, in parallel, any exit 2 winning and stdout concatenated. Each script's own
-   no-python fallback then decides, as it did when registered alone.
+   no-python fallback then decides, as it did when registered alone. (Superseded 2026-12-31, CLDDEV-338: the
+   launcher answers by itself and starts no script. See the outcome below.)
 
 ## Parity evidence
 
@@ -121,7 +122,7 @@ the PowerShell launcher now wraps everything after its functions in one try/catc
 event (without it a terminating error ended the script with no exit code, and the registration's
 `exit $LASTEXITCODE` said 0), and the watchdog sets its TERM trap before its sleeper starts and ends the sleeper through
 the job table. Noted, not fixed: a watchdog can signal a pid its script has already reaped, only at the deadline; the
-no-python path counts a non-guard script that crashes as a fault on blocking events (it over-blocks, never under-blocks);
+no-python path counts a non-guard script that crashes as a fault on blocking events (it over-blocks, never under-blocks; gone since CLDDEV-338 P2);
 a PATH-planted `uname` or `python3` is the same trust as before.
 
 Accepted, not fixed: the fast path trusts the first `python3` on PATH to run `crew_hook.py` when it exits 0.
@@ -186,6 +187,26 @@ install Python (`crew_py_install_listed` in `crew-hook.sh`, `$crewPyInstall` in 
 through, add the command for the system to every other refusal, and answer `SessionStart` with it. A payload that cannot
 be read plainly without Python is not such a call. What a launcher fault does to a `Stop` is unchanged: in an armed repo
 it is refused each time, a `Stop` that is already a continuation included, until the fault is gone.
+
+**Outcome (CLDDEV-338 P2, 2026-12-31):** decision 7 is superseded. With no Python that works `crew-hook.sh` starts no
+hook script. It gives one answer per event, on every system:
+
+- **PreToolUse.** The listed install commands pass, before anything else is read and with no temporary folder. An
+  armed repo is refused everything else. In an unarmed one a write by a restricted role, a Bash or PowerShell call
+  where a deployment map is committed, and a call that cannot be read are refused; the rest passes.
+- **UserPromptSubmit.** A prompt that names `crew:approve`, `crew:confirm-config` or `crew:allow-run` is refused, so
+  nobody takes it for recorded. Any other prompt passes.
+- **Stop.** Refused in an armed repo, except a `Stop` that already continues a refused one. That is not a launcher
+  fault, which still refuses both.
+- **PreCompact.** The old pre-compact record is removed, or marked when it stays. No transcript is copied and no
+  skeleton handoff is written.
+- **Every other event** passes with the install message.
+
+Why: about ten shell fallbacks each had to stay equal to a Python guard, and one that drifted could let a call
+through. The cost is that an armed repo's `scope.mode: off` or `cloudGuard: off` no longer lets a call through
+without Python. `python3` that exits 2 or 3 without reading its input counts as no Python; on PreToolUse its 2 stays
+a refusal. A `python3` that exits 0 without running anything still counts as an allow, as before.
+`test_crew_hook_no_python.py` is the table of answers.
 
 ## Trigger to re-evaluate
 

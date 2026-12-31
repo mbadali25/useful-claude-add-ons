@@ -150,7 +150,8 @@ The review evidence proves the tracked tree deployed is one a reviewer was
 shown under a standing receipt - not that paths the bundle left out or ignored
 build output were reviewed, nor who wrote the ledger (local, unauthenticated).
 With no Python that works the gate blocks instead of standing down, except for the exact commands that install
-Python, which its message names. These cannot be skipped by deciding to skip them.
+Python, which its message names. (The hook launcher answers first then: it refuses every Bash and PowerShell call
+where a map is committed, not only a deploy.) These cannot be skipped by deciding to skip them.
 
 The tree is the Bash call's `cwd`, moved by a leading `cd <dir> &&` chain and
 named by git's global `-C <dir>` inside `$(...)` (a `git -C` whose output feeds

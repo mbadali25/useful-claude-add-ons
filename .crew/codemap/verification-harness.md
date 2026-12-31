@@ -116,8 +116,8 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   imports, else a plain serial pytest. It is the superset every `coveredBy` names.
 - `crew-hook-dispatcher` (`:670`, 90 s, `coveredBy` `crew-suite`): maps `hooks.json`, `crew_hook.py`, `crew-hook.sh`,
   `crew-hook.ps1`, `crew_instructions.py`, `golden_hooks/**`, `record_golden_hooks.py`, `crew_hook_harness.py`, the test
-  files and `sabotage_crew_hook.py`, and runs **seven** pytest files through `pytest_rule.py` (older text said six;
-  `test_crew_hook_stop_gate.py` is the seventh).
+  files and `sabotage_crew_hook.py`, and runs its pytest files through `pytest_rule.py`; `test_crew_hook_no_python.py` (CLDDEV-338
+  P2) is among them.
 - `tooling-pr-harness` (`:639`, 254 s): its `paths` carry the `HARNESS` globs of `scripts/check-tooling-pr.py` (`HARNESS`
   `:58`, `SEAM` `:97`, `ALONGSIDE` `:109`); it runs `python3 scripts/check-tooling-pr.py` and
   `python3 scripts/_test/tooling-pr.py` plus pytest files. `HARNESS` still names `verify-gate.ps1`
