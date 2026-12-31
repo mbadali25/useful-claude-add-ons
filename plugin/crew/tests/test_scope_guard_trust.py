@@ -1438,6 +1438,14 @@ def test_no_known_config_leaves_the_git_bash_reading_unasked(drive_shell, monkey
     assert drive_shell("cp -r x /", cwd="@Q:/work") is None
 
 
+@_DRIVES
+def test_the_git_bash_reading_judges_each_place_of_a_word(drive_shell):
+    """Asked directly: the guard also judges the text without its backslashes, which hides a hole here."""
+    text, cwd = r"find x -exec cp -r {} / \;", drive_shell.named("@Q:/work")
+    assert scope_guard.scope_data.git_bash_transfer(text, cwd, False, vars(scope_guard))
+    assert not scope_guard.scope_data.git_bash_transfer(text.replace("{} /", "{} out"), cwd, False, vars(scope_guard))
+
+
 def test_which_git_bash_paths_are_above_the_config():
     config = "c:\\users\\a\\.claude\\crew\\config.json"
 
