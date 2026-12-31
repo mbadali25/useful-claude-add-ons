@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/7d69fdab98e3aecde05071d0889671b16b6be6ef/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/7d69fdab98e3aecde05071d0889671b16b6be6ef/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.289**: The scope guard allows notes and commit messages that only name the auto-owner key. A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
-- **crew 2.0.286**: The hooks start their Python file directly on Linux and macOS too. On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
+- **crew 2.0.288**: The Rust hook source ships inside the plugin. The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

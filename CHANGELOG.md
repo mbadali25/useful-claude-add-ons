@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
 - crew 2.0.282: re-bump only - a test fix came after this number was set (CLDDEV-338)
@@ -86,6 +87,7 @@ read entries under any `## [` heading.
 - install-prerequisites.ps1 (no version): `l` and `h` now work in the install menu as Right and Left, as they already did in the `.sh` (CLDDEV-336).
 - Install links (no version): the one-line install commands in README.md and the mailbox guide now fetch the installers as merged in #1134 (CLDDEV-336).
 - Install links (no version): they now fetch the installers as merged in #1138, with the menu key fixes (CLDDEV-336).
+- Install links (no version): they now fetch the installers as merged in #1144, whose only installer change is a comment (CLDDEV-336).
 - scripts/check-marketplace.py (no version): the two installers' menus are now also compared on every label, every plugin source and every item that is off by default. A note, never a failure, says when the one-line install would fetch a different script from the one here (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also decides whether each ticked plugin is installed, updated or left alone. One known difference, in both scripts with Python: once an update has rewritten `installed_plugins.json`, the module sees the new commit and skips a redundant `claude plugin update`. Without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script decides itself as before (CLDDEV-336).
@@ -125,12 +127,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-- crew 2.0.288: re-bump only - released as 2.0.289 with re-aimed sabotage anchors
-
 ### Fixed - crew 2.0.289: the scope guard allows notes and commit messages that only name the auto-owner key
 
 - A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
-- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.289 because other open PRs hold 2.0.287 and 2.0.288.
+- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.289 because 2.0.288 shipped from main first.
+
+### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
+
+- **Summary.** The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
+- The crate moved from `rust/crew-hook/` to `plugin/crew/hooks/native/crew-hook/`, with no change to its files. An installed crew carries about 20 KB more source and no binary.
+- **For work on this repository.** The crate, its workflow and its parity suite now land alone, like the rest of the review and gate harness. `scripts/_test/rust-hook-parity.py` builds in `target/crew-hook/` at the repo root unless `CARGO_TARGET_DIR` is set.
 
 ### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 

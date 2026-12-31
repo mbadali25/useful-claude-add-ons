@@ -100,9 +100,15 @@ HARNESS = (
     "plugin/crew/hooks/scripts/crew_hook.py",
     "plugin/crew/hooks/scripts/crew-hook.sh",
     "plugin/crew/hooks/scripts/crew-hook.ps1",
-    # CLDDEV-334: the Rust copy of crew_hook.TABLE. scripts/_test/rust-hook-parity.py holds the two equal, so a
-    # table change has to carry it. No hook runs the crate; the rest of it joins before one does.
-    "rust/crew-hook/src/table.rs",
+    # CLDDEV-334, CLDDEV-404: the Rust hook crate, which copies crew_hook.TABLE and its payload reading, with the
+    # workflow that builds it and the suite that holds the two equal. No hook runs it yet.
+    "plugin/crew/hooks/native/**",
+    ".github/workflows/rust-hook.yml",
+    "scripts/_test/rust-hook-parity.py",
+    # Where the crate was before CLDDEV-404 moved it. A rename counts on both sides, so the move and a rollback of
+    # it need this line. It stays until crew builds the crate on a user's machine (step S2a); the first harness PR
+    # after that removes it here and in .crew/verify.json.
+    "rust/crew-hook/**",
     "plugin/crew/tests/sabotage*.py",
     "plugin/crew/tests/review_fixtures.py",
     "plugin/crew/tests/golden_build.py",
