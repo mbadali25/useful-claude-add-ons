@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.267: re-bump only - main moved before this landed, so it ships as 2.0.269.
 - crew 2.0.264: re-bump only - review fixes came after this number was set, so this ships as 2.0.265 (CLDDEV-402)
 - crew 2.0.263: re-bump only - main was merged after this number was set, so this ships as 2.0.264 (CLDDEV-402)
 - crew 2.0.262: re-bump only - review fixes came after this number was set, so this ships as 2.0.264 (CLDDEV-402)
@@ -102,24 +103,24 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
-
-- **Summary.** The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
-- The command is read only when every word of it is on a list; anything else is judged as before (CLDDEV-402).
-
-### Changed - crew 2.0.267: Codex hooks on Windows start Python directly (CLDDEV-338)
+### Changed - crew 2.0.269: Codex hooks on Windows start Python directly (CLDDEV-338)
 
 - **Summary.** On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
 - `commandWindows` in `.codex/hooks.json` names the Python that generated the file. `crew_instructions.py codex --check` and `/crew:status` report a path that is no longer there; regenerate the file after a Python upgrade that moves it. The generator refuses the Windows Store placeholder.
 - Behaviour change: in a repo crew governs, a Codex prompt with no working Python used to be refused. It now goes on without crew's context, and Codex reports the hook as failed. No guard is lost: crew registers none for Codex.
 - A file written by an older crew keeps working and is reported as stale; `crew-hook.ps1` still ships for it.
 
-### Fixed - crew 2.0.266: setup changes ignore and config files with the file editor (CLDDEV-412)
+### Fixed - crew 2.0.269: setup changes ignore and config files with the file editor (CLDDEV-412)
 
 - **Summary.** `/crew:init`, `/crew:onboard` and `/crew:graph` now tell Claude to change files such as `.graphifyignore` with the file editor, so setup no longer runs into the scope guard over a shell command.
 - The setup steps said "append" or "write" without naming a tool, so a session could use a shell command, which the
   scope guard can refuse by its text. They now say Read, then Edit or Write. Crew's own scripts
   (`crew_gitignore.py apply`, `crew_graph_ignore.py --write`) still run as before. The guard is unchanged.
+
+### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
+
+- **Summary.** The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
+- The command is read only when every word of it is on a list; anything else is judged as before (CLDDEV-402).
 
 ### Changed - crew 2.0.262 - batch: CLDDEV-360
 
