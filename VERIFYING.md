@@ -93,6 +93,11 @@ throwaway checkout and leaves the branch alone. On Windows it also runs the test
   in the same change. Script suites have no list, so a skipped case there is always `INCOMPLETE`.
 - A `slow`, `wallclock` or `quarantine` test in a selected file is never run here, `--full` included, and makes the
   result `INCOMPLETE`. A step or a platform on which no test ran is `NOT RUN`, whatever its exit code.
+- A failing test step is run again on main alone. If it fails there too, the report says `main also fails here`
+  beside it. That is a note only: the step stays `FAIL` and the exit code 1. It says that the same test or suite
+  fails on main, not that it fails for the same reason. The quick checks are not run on main.
+- A Linux run that is stopped or times out is still a `FAIL` when a step had already failed.
+- A script suite may take four times the `seconds` of its `.crew/verify.json` rule, and at least 15 minutes.
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
 - Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but
   something is `NOT RUN`, which is not a pass.

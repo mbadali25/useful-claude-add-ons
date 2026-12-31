@@ -297,10 +297,11 @@ def checks(base):
     assert partial["metadata"]["duration_s"] < 13
     (base / "hang").unlink()
 
-    variants(base, env)
-    worker_deadline(base)
-    signals(base, fake, env)
-    probes(base)
+    print("ok   runs, reports and time limits")
+    for name, part in (("variants", lambda: variants(base, env)), ("worker deadline", lambda: worker_deadline(base)),
+                       ("signals", lambda: signals(base, fake, env)), ("probes", lambda: probes(base))):
+        part()
+        print(f"ok   {name}")  # one line per finished part: scripts/preflight.py counts them
 
 
 def main():
@@ -316,6 +317,7 @@ def main():
             row = bench["timing"](line + note + " " + outcome, True)
             assert (row["ms"], row["attempts"], row["outcome"]) == (17, 2, outcome)
             assert row["flavour"] == ("bash" if "fell_back" in note else "direct")
+    print("ok   percentiles and timing rows")
     with tempfile.TemporaryDirectory(prefix="crew-fake-") as tmp:
         checks(Path(tmp))
     print(f"measure-crew-hooks self-test passed ({time.perf_counter() - start:.2f}s)")
