@@ -617,7 +617,7 @@
       "why": "Every version a branch sets owes a CHANGELOG.md entry or a `re-bump only` line. Suite only; the check itself runs in CI and gate-runner. Full rationale: docs/crew/verify-rationale.md#changelog-per-version" },
 
     { "id": "preflight", "paths": ["scripts/preflight.py", "scripts/_test/preflight.py", "scripts/gate-runner.py", "scripts/ci-select.py", "scripts/check-test-skips.py"],
-      "seconds": 90,
+      "seconds": 220,
       "run": ["python3 scripts/_test/preflight.py"],
       "reach": "local",
       "why": "scripts/preflight.py tells a builder whether a push will pass the quick CI checks, so a check that did not run must never read as a pass. Suite only. Full rationale: docs/crew/verify-rationale.md#preflight" },

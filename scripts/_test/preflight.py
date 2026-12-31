@@ -14,9 +14,11 @@ Run: python3 scripts/_test/preflight.py
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import shutil
@@ -30,9 +32,11 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
 COPIED = ("gate-runner.py", "ci-select.py", "check-test-skips.py", "gate-venv.py")
-# Each stub check fails when its own file name is listed in fail.txt.
+# Each stub check fails when its own file name is listed in fail.txt, and prints a suite's count.
 STUB = ("import os, sys\n"
-        "sys.exit(1 if os.path.basename(__file__) in open('fail.txt').read().split() else 0)\n")
+        "bad = os.path.basename(__file__) in open('fail.txt').read().split()\n"
+        "print('0 passed, 1 failed' if bad else '1 passed, 0 failed')\n"
+        "sys.exit(bad)\n")
 STUBS = ("scripts/check-marketplace.py", "scripts/check-changelog.py", "scripts/check-crew-docs.py",
          "scripts/check_instructions.py", "scripts/sync-updates.py", "scripts/check-tooling-pr.py",
          "scripts/run-pylint.py", "scripts/_test/tool.py", "docs/guides/crew/src/build.py",
@@ -88,6 +92,7 @@ class Repo:
         write(self.work, "plugin/gizmoduck/pytest.ini", "[pytest]\n")
         write(self.work, "scripts/baselines/windows-skips.json", json.dumps(
             {"sets": {name: [] for name in ("default", "slow", "wallclock")}}))
+        write(self.work, "scripts/baselines/linux-skips.json", json.dumps({"sets": {"combined": []}}))
         write(self.work, ".crew/verify.json", json.dumps({"rules": [
             {"paths": ["scripts/tool.py"], "run": ["python3 scripts/_test/tool.py"]},
             {"paths": ["plugin/crew/hooks/scripts/alpha.py"],
@@ -202,7 +207,7 @@ class Runs(Case):
     def test_the_checkout_has_lf_whatever_git_is_configured_to_do(self):
         """Git for Windows turns core.autocrlf on, and the generated-file checks need LF."""
         write(self.repo.work, "scripts/_test/eol.py",
-              "import sys\nsys.exit(b'\\r' in open('shared.txt', 'rb').read())\n")
+              "import sys\nprint('1 cases')\nsys.exit(b'\\r' in open('shared.txt', 'rb').read())\n")
         self.repo.commit("eol")
         config = os.path.join(os.path.dirname(self.tmp), "gitconfig")
         with open(config, "w", encoding="utf-8", newline="\n") as fh:
@@ -318,7 +323,7 @@ class KnownSkips(Case):
     SKIPPED = '<testcase classname="plugin.crew.tests.test_a" name="test_s"><skipped message="why"/></testcase>'
 
     def test_an_unlisted_skip_fails(self):
-        step = preflight.known_skips(self.repo.work, self.junit(self.SKIPPED), "PASS")
+        step = preflight.known_skips(self.repo.work, self.junit(self.SKIPPED), {"ran": 0, "skipped": 1})
         self.assertEqual(step["state"], "FAIL")
         self.assertIn("test_a::test_s", step["reason"])
 
@@ -326,13 +331,13 @@ class KnownSkips(Case):
         write(self.repo.work, "scripts/baselines/windows-skips.json", json.dumps({"sets": {
             "default": [{"reason": "why", "tests": ["plugin.crew.tests.test_a::test_s"]}],
             "slow": [], "wallclock": []}}))
-        step = preflight.known_skips(self.repo.work, self.junit(self.SKIPPED), "PASS")
+        step = preflight.known_skips(self.repo.work, self.junit(self.SKIPPED), {"ran": 1, "skipped": 1})
         self.assertEqual(step["state"], "PASS", step)
 
     def test_no_test_result_is_not_a_pass(self):
-        for state in ("NOT RUN", "PASS"):
-            step = preflight.known_skips(self.repo.work, os.path.join(self.tmp, "none"), state)
-            self.assertNotEqual(step["state"], "PASS", state)
+        for crew in ({}, {"ran": 0, "skipped": 0}, {"ran": 3, "skipped": 0}):
+            step = preflight.known_skips(self.repo.work, os.path.join(self.tmp, "none"), crew)
+            self.assertNotEqual(step["state"], "PASS", crew)
 
 
 class Selection(Case):
@@ -400,13 +405,61 @@ class Selection(Case):
         self.assertNotIn("scripts/tool.py", self.pick("rust/odd.rs", "scripts/tool.py")["unmatched"])
 
 
-class NotRunTests(Case):
-    """A test that did not run is never inside a pass, and a selection with nothing to run
-    is not a failure."""
+OK = "def test_ok():\n    pass\n\n\n"
+MARKED = "import pytest\n\n\n@pytest.mark.{}\ndef test_x():\n    {}\n\n\n"
+UNIT = ("import unittest\n\n\nclass T(unittest.TestCase):\n"
+        "    def test_a(self):\n        {}\n\n    def test_b(self):\n        {}\n\n\nunittest.main()\n")
+SKIPPED, HANG = "self.skipTest('no tool')", "import time\ntime.sleep(600)\n"
+UNLISTED = "FAIL" if os.name == "nt" else None  # there known-skips fails an unlisted crew skip, as CI does
 
-    MIXED = ("import pytest\n\ndef test_ok():\n    pass\n\n"
-             "@pytest.mark.wallclock\ndef test_timed():\n    assert False\n\n"
-             "@pytest.mark.slow\ndef test_slow():\n    assert False\n")
+
+class EveryInput(Case):
+    """Every way a step can end, through the real gate-runner.py, pytest and unittest, with the
+    state it must have, its leg's state and the exit code beside a green leg on the other platform.
+    A row here is the specification: preflight.py may give a PASS to the rows marked so only."""
+
+    # name: (test file, step state, leg state). A second file that passes: see BESIDE.
+    PYTEST = {
+        "passed": (OK, "PASS", "PASS"),
+        "failed": ("def test_no():\n    assert False\n", "FAIL", "FAIL"),
+        "listed skip beside a pass": (OK + MARKED.format("skip(reason='listed')", "pass"), "PASS", "PASS"),
+        "only a listed skip": (MARKED.format("skip(reason='listed')", "pass"), "NOT RUN", "NOT RUN"),
+        "unlisted skip beside a pass": (OK + MARKED.format("skip(reason='new')", "pass"),
+                                        "INCOMPLETE", UNLISTED or "INCOMPLETE"),
+        "only an unlisted skip": (MARKED.format("skip(reason='new')", "pass"), "NOT RUN", UNLISTED or "NOT RUN"),
+        "xfail beside a pass": (OK + MARKED.format("xfail", "assert False"), "INCOMPLETE", UNLISTED or "INCOMPLETE"),
+        "importorskip": ("import pytest\npytest.importorskip('no_such_module')\n\n\n" + OK,
+                         "NOT RUN", UNLISTED or "NOT RUN"),
+        "importorskip beside a pass": ("import pytest\npytest.importorskip('no_such_module')\n\n\n" + OK,
+                                       "INCOMPLETE", UNLISTED or "INCOMPLETE"),
+        "deselected beside a pass": (OK + MARKED.format("wallclock", "assert False"), "INCOMPLETE", "INCOMPLETE"),
+        "deselected by conftest": (OK + MARKED.format("slow", "assert False"), "INCOMPLETE", "INCOMPLETE"),
+        "only deselected": (MARKED.format("wallclock", "assert False"), "NOT RUN", "NOT RUN"),
+        "0 collected": ("x = 1\n", "NOT RUN", "NOT RUN"),
+        "collection error": ("raise RuntimeError('no')\n", "FAIL", "FAIL"),
+        "crash": ("import os\n\n\ndef test_crash():\n    os._exit(0)\n", "FAIL", "FAIL"),
+        "timeout": ("import time\n\n\ndef test_hang():\n    time.sleep(600)\n", "NOT RUN", "NOT RUN"),
+    }
+    BESIDE = ("importorskip beside a pass",)
+    LISTED = ("listed skip beside a pass", "only a listed skip")
+    SUITES = {
+        "passed": ("print('2 passed, 0 failed')\n", "PASS", "PASS"),
+        "passed, unittest": (UNIT.format("pass", "pass"), "PASS", "PASS"),
+        "failed": ("print('1 passed, 1 failed')\nraise SystemExit(1)\n", "FAIL", "FAIL"),
+        "failed with exit 0": ("print('1 passed, 1 failed')\n", "FAIL", "FAIL"),
+        "one case skipped": ("print('SKIP: no pwsh')\nprint('2 passed, 0 failed')\n", "INCOMPLETE", "INCOMPLETE"),
+        "one case counted as not run": ("print('2 passed, 0 failed, 1 not run')\n", "INCOMPLETE", "INCOMPLETE"),
+        "one case skipped, unittest": (UNIT.format("pass", SKIPPED), "INCOMPLETE", "INCOMPLETE"),
+        "everything skipped": ("print('\\x1b[90mSKIPPED: needs Windows\\x1b[0m')\n", "NOT RUN", "NOT RUN"),
+        "everything skipped, unittest": (UNIT.format(SKIPPED, SKIPPED), "NOT RUN", "NOT RUN"),
+        "0 ran": ("print('0 passed, 0 failed')\n", "NOT RUN", "NOT RUN"),
+        "0 ran, unittest": ("import unittest\nunittest.main()\n", "NOT RUN", "NOT RUN"),
+        "exit 0 and silent": ("x = 1\n", "NOT RUN", "NOT RUN"),
+        "exit 77": ("print('2 passed, 0 failed')\nraise SystemExit(77)\n", "NOT RUN", "NOT RUN"),
+        "crash": ("print('2 passed, 0 failed')\nraise RuntimeError('no')\n", "FAIL", "FAIL"),
+        "timeout": ("print('2 passed, 0 failed', flush=True)\n" + HANG, "NOT RUN", "NOT RUN"),
+        "tool missing": ("print('2 passed, 0 failed')\n", "NOT RUN", "NOT RUN"),
+    }
     # As crew's conftest deselects `slow` and `quarantine`; under -n only the workers see it.
     CONFTEST = ("def pytest_collection_modifyitems(config, items):\n"
                 "    drop = [item for item in items if item.get_closest_marker('slow')]\n"
@@ -414,95 +467,170 @@ class NotRunTests(Case):
                 "        config.hook.pytest_deselected(items=drop)\n"
                 "        items[:] = [item for item in items if item not in drop]\n")
 
-    def leg(self, result) -> dict:
-        return result["legs"][preflight.host_platform()]
+    def commit(self, files: dict) -> str:
+        git(self.repo.work, "checkout", "-q", "-f", "--detach", "main")
+        for path, text in files.items():
+            write(self.repo.work, path, text)
+        return self.repo.commit("row")
 
-    def test_deselected_tests_are_not_run_and_the_leg_is_not_a_pass(self):
-        write(self.repo.work, "plugin/crew/tests/conftest.py", self.CONFTEST)
-        write(self.repo.work, "plugin/crew/tests/test_new.py", self.MIXED)
+    def rows(self):
+        """(kind, name, head, expected step state or None, expected leg state)"""
+        tests = "plugin/crew/tests/"
+        listed = [f"{module}::test_x" for module in ("plugin.crew.tests.test_new", "test_new")]
+        for name, (text, step, leg) in self.PYTEST.items():
+            files = {tests + "test_new.py": text, tests + "conftest.py": self.CONFTEST}
+            if name in self.BESIDE:
+                files[tests + "test_other.py"] = OK
+            if name in self.LISTED:
+                group = [{"reason": "listed", "tests": listed}]
+                files["scripts/baselines/windows-skips.json"] = json.dumps(
+                    {"sets": {"default": group, "slow": [], "wallclock": []}})
+                files["scripts/baselines/linux-skips.json"] = json.dumps({"sets": {"combined": group}})
+            yield "pytest-crew", name, self.commit(files), step, leg
+        for name, (text, step, leg) in self.SUITES.items():
+            yield "suite-new", name, self.commit({"scripts/_test/new.py": text}), step, leg
+        yield "", "no tests selected", self.commit({"rust/odd.rs": ""}), None, "NOT RUN"
+
+    def test_every_input_state(self):
+        rows = list(self.rows())
+        git(self.repo.work, "checkout", "-q", "feat")
+        build = preflight.build_table
+
+        def run(row):
+            kind, name, head, _, _ = row
+            out = tempfile.mkdtemp(prefix="row-", dir=self.tmp)
+            job = {"source": os.path.join(self.repo.work, ".git"), "head": head, "stage": "land", "quick": False,
+                   "full": False, "main": git(self.repo.work, "rev-parse", "main")}
+
+            def table(*args):
+                steps = build(*args)
+                for step in steps if name in ("timeout", "tool missing") else ():
+                    step.update({"timeout": 5} if name == "timeout" else {"needs": ["no-such-tool"]})
+                return steps
+
+            return row, preflight.run_leg(job, out, build=table), kind
+
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            done = list(pool.map(run, rows))
+        codes = {"PASS": ("QUICK PASS", 0), "FAIL": ("FAIL", 1)}
+        for (_, name, _, step_state, leg_state), leg, kind in done:
+            with self.subTest(step=kind, input=name):
+                steps = {step["name"]: step for step in leg["steps"]}
+                if step_state:
+                    self.assertEqual(steps[kind]["state"], step_state, steps)
+                    self.assertTrue(step_state == "PASS" or steps[kind]["reason"], steps)
+                self.assertEqual(leg["state"], leg_state, steps)
+                green = {"tree": leg["tree"], "steps": [{"state": "PASS", "ran": 1}]}
+                legs = {preflight.host_platform(): leg, preflight.other_platform(): green}
+                want = codes.get(leg_state, ("INCOMPLETE", 3))
+                self.assertEqual(preflight.verdict({"state": "PASS"}, legs, full=False), want, steps)
+
+
+class NotRunTests(Case):
+    def test_a_partial_run_ends_with_exit_3_and_says_why(self):
+        write(self.repo.work, "plugin/crew/tests/test_new.py", OK + MARKED.format("wallclock", "assert False"))
         self.repo.commit("mixed")
         for args in ((), ("--full",)):
             code, out, result = self.run_it(*args)
-            steps, leg = self.host(result), self.leg(result)
-            self.assertEqual(steps["pytest-crew"]["state"], "PASS", out)
-            step = steps["deselected-pytest-crew"]
-            self.assertEqual(step["state"], "NOT RUN", out)
-            self.assertIn("2 tests deselected", step["reason"])
-            self.assertEqual(leg["state"], "INCOMPLETE", out)
-            both = {"windows": leg, "linux": leg}
-            self.assertEqual(preflight.verdict({"state": "PASS"}, both, bool(args))[0], "INCOMPLETE")
-            self.assertEqual(code, 3)
+            self.assertIn("1 tests deselected", self.host(result)["pytest-crew"]["reason"], out)
+            self.assertEqual((result["legs"][preflight.host_platform()]["state"], code), ("INCOMPLETE", 3), out)
 
-    def test_nothing_deselected_adds_no_step(self):
-        write(self.repo.work, "plugin/crew/tests/test_new.py", "def test_ok():\n    pass\n")
-        self.repo.commit("plain")
-        _, out, result = self.run_it()
-        self.assertEqual([name for name in self.host(result) if "deselected" in name or name == "tests"], [], out)
-
-    def test_a_changed_file_of_only_deselected_tests_is_not_a_failure(self):
-        write(self.repo.work, "plugin/crew/tests/test_new.py",
-              "import pytest\n\n@pytest.mark.wallclock\ndef test_timed():\n    pass\n")
-        self.repo.commit("only wallclock")
-        code, out, result = self.run_it()
-        steps = self.host(result)
-        self.assertEqual(steps["pytest-crew"]["state"], "NOT RUN", out)
-        self.assertIn("no tests selected", steps["pytest-crew"]["reason"])
-        self.assertIn("1 tests deselected", steps["deselected-pytest-crew"]["reason"])
-        self.assertEqual(self.leg(result)["state"], "NOT RUN", out)
-        self.assertEqual(code, 3, out)
-
-    def test_a_leg_with_no_test_selected_is_not_run(self):
+    def test_a_leg_without_a_test_says_which_kind(self):
         write(self.repo.work, "rust/odd.rs", "")
         self.repo.commit("no test")
         _, out, result = self.run_it()
-        leg = self.leg(result)
+        leg = result["legs"][preflight.host_platform()]
         self.assertEqual((leg["state"], leg["reason"]), ("NOT RUN", "no tests selected"), out)
 
-    def test_a_leg_whose_tests_were_all_skipped_is_not_run(self):
-        write(self.repo.work, "plugin/crew/tests/test_new.py",
-              "import pytest\n\n@pytest.mark.skip(reason='elsewhere')\ndef test_no():\n    pass\n")
-        write(self.repo.work, "scripts/baselines/windows-skips.json", json.dumps({"sets": {
-            "default": [{"reason": "elsewhere", "tests": ["plugin.crew.tests.test_new::test_no"]}],
-            "slow": [], "wallclock": []}}))
-        self.repo.commit("skipped")
-        _, out, result = self.run_it()
-        self.assertEqual(self.leg(result)["state"], "NOT RUN", out)
 
-    def test_a_count_that_could_not_be_read_is_not_zero(self):
-        step = preflight.deselected(self.tmp, preflight.step_result("collect-pytest-crew", "PASS"))
-        self.assertEqual(step["state"], "NOT RUN", step)
+class Judge(unittest.TestCase):
+    """The rules alone, over every combination of what a step can report."""
+
+    def test_only_a_full_run_is_a_pass(self):
+        states = ("PASS", "FAIL", "SKIP", "NOT RUN", "COULD-NOT-TELL", "")
+        for state, ran, failed, listed, unlisted, gaps in itertools.product(
+                states, (None, 0, 3), (0, 1), (0, 2), ((), ("a::b",)), ((), ("2 tests deselected",))):
+            tests = preflight.seen(ran, failed, listed, unlisted, gaps)
+            got, reason = preflight.judge({"state": state, "reason": ""}, tests)
+            full = state == "PASS" and ran == 3 and not (failed or unlisted or gaps)
+            self.assertEqual(got == "PASS", full, (state, tests))
+            if state == "FAIL" or (state == "PASS" and failed):
+                self.assertEqual(got, "FAIL", (state, tests))
+            elif not full:
+                self.assertEqual(got, "INCOMPLETE" if state == "PASS" and ran else "NOT RUN", (state, tests))
+            self.assertTrue(full or reason or state == "FAIL", (state, tests))
+
+    def test_a_check_is_a_pass_on_exit_0_only(self):
+        for state, want in (("PASS", "PASS"), ("FAIL", "FAIL"), ("NOT RUN", "NOT RUN"), ("odd", "NOT RUN")):
+            self.assertEqual(preflight.judge({"state": state, "reason": ""}, None)[0], want)
+
+    def test_a_leg_and_the_verdict_pass_only_when_every_step_does_and_a_test_ran(self):
+        states = ("PASS", "FAIL", "NOT RUN", "INCOMPLETE", "odd")
+        for first, second, ran, fetch in itertools.product(states, states, (None, 0, 2), ("PASS", "NOT RUN")):
+            steps = [{"state": first}, {"state": second, "ran": ran}]
+            green = {"tree": "t", "steps": [{"state": "PASS", "ran": 1}]}
+            # The state a leg claims is not evidence.
+            overall, code = preflight.verdict(
+                {"state": fetch}, {"windows": green, "linux": {"state": "PASS", "tree": "t", "steps": steps}}, True)
+            clean = first == second == "PASS" and ran == 2
+            self.assertEqual(preflight.leg_state(steps) == "PASS", clean, steps)
+            self.assertEqual((overall, code) == ("PASS", 0), clean and fetch == "PASS", (steps, fetch))
+            self.assertEqual((overall, code) == ("FAIL", 1), "FAIL" in (first, second), (steps, fetch))
+            self.assertEqual(code == 0, overall == "PASS")
+
+    def test_a_result_that_cannot_be_read_is_not_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            step = preflight.step_result("pytest-crew", "PASS")
+            got = preflight.pytest_seen(preflight.REPO, tmp, step, preflight.step_result("collect-pytest-crew", "PASS"))
+        self.assertIsNone(got["ran"])
+        self.assertEqual(preflight.judge(step, got)[0], "NOT RUN")
+
+    def test_a_linux_id_is_compared_from_its_file_on(self):
+        for test, want in (("plugin.crew.tests.test_a::test_b[x.test_c]", "test_a::test_b[x.test_c]"),
+                           ("skills.doc-builder.scripts._test.test_a.TestB::test_c", "test_a.TestB::test_c"),
+                           ("test_a::test_b", "test_a::test_b"), ("odd::test_b", "odd::test_b")):
+            self.assertEqual(preflight.short_id(test), want)
+
+    def test_a_selected_test_without_a_result_is_a_gap(self):
+        """The run ended with exit 0, but its report holds fewer tests than were selected."""
+        case = "<testcase classname='m' name='test_{}'/>"
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "junit/crew-windows-core/junit.xml", f"<testsuite>{case.format('a')}</testsuite>")
+            write(tmp, "junit/collect-pytest-crew/junit.xml", "<testsuite/>")
+            write(tmp, "c.log", "3 tests collected in 0.1s\n")
+            collect = {**preflight.step_result("collect-pytest-crew", "PASS"), "log": "c.log"}
+            step = preflight.step_result("pytest-crew", "PASS")
+            state, reason = preflight.judge(step, preflight.pytest_seen(preflight.REPO, tmp, step, collect))
+        self.assertEqual((state, reason), ("INCOMPLETE", "2 selected tests have no result"))
+
+    def test_the_output_formats_the_suites_print(self):
+        table = ((["# tests 3", "# pass 2", "# fail 0", "# skipped 1", "# todo 0"], 2, 1),
+                 (["ok   a", "PASS: b", "all cases passed"], 2, 0), (["[ok] a", "all 26 cases passed"], 26, 0),
+                 (["shellcheck-directives: 28 cases, 88 files"], 28, 0),
+                 (["license-consistency: 4 scenario(s) passed"], 4, 0),
+                 (["Ran 9 tests in 0.1s", "OK (skipped=2)"], 7, 2), (["SKIPPED: all of it"], 0, 1),
+                 (["Ran 1 test in 0.1s", "OK (expected failures=1)"], 0, 1), (["done"], None, 0), ([], None, 0))
+        for lines, ran, skipped in table:
+            got = preflight.suite_seen(lines)
+            self.assertEqual((got["ran"], len(got["unlisted"]), got["failed"]), (ran, skipped, 0), lines)
 
 
 class Verdict(unittest.TestCase):
-    @staticmethod
-    def leg(*states: str) -> dict:
-        return {"state": preflight.leg_state([{"state": s} for s in states]), "tree": "t"}
-
-    def test_only_everything_run_and_green_is_a_pass(self):
-        ok = {"state": "PASS", "reason": ""}
-        table = ((("PASS",), ("PASS",), "PASS", 0), (("PASS",), ("NOT RUN",), "INCOMPLETE", 3),
-                 (("PASS", "NOT RUN"), ("PASS",), "INCOMPLETE", 3), (("PASS",), (), "INCOMPLETE", 3),
-                 (("PASS",), ("FAIL",), "FAIL", 1), (("NOT RUN", "FAIL"), ("PASS",), "FAIL", 1))
-        for windows, linux, overall, code in table:
-            legs = {"windows": self.leg(*windows), "linux": self.leg(*linux)}
-            self.assertEqual(preflight.verdict(ok, legs, full=True), (overall, code), (windows, linux))
+    GREEN = {"tree": "t", "steps": [{"state": "PASS", "ran": 1}]}
 
     def test_a_green_default_run_is_a_quick_pass_not_a_pass(self):
-        ok, green = {"state": "PASS"}, {"windows": self.leg("PASS"), "linux": self.leg("PASS")}
-        self.assertEqual(preflight.verdict(ok, green, full=False), ("QUICK PASS", 0))
-        red = {**green, "linux": self.leg("PASS", "FAIL")}
-        self.assertEqual(preflight.verdict(ok, red, full=False), ("FAIL", 1))
+        both = {"windows": self.GREEN, "linux": self.GREEN}
+        self.assertEqual(preflight.verdict({"state": "PASS"}, both, full=False), ("QUICK PASS", 0))
+        self.assertEqual(preflight.verdict({"state": "PASS"}, both, full=True), ("PASS", 0))
 
-    def test_a_missing_leg_or_a_failed_fetch_is_never_a_pass(self):
-        ok, bad = {"state": "PASS"}, {"state": "NOT RUN"}
-        one = {"windows": self.leg("PASS")}
-        both = {**one, "linux": self.leg("PASS")}
-        self.assertEqual(preflight.verdict(ok, one, full=False)[0], "INCOMPLETE")
-        self.assertEqual(preflight.verdict(bad, both, full=False)[0], "INCOMPLETE")
+    def test_a_platform_that_is_not_available_is_never_a_pass(self):
+        gone = {"state": "NOT RUN", "reason": "no wsl.exe on this machine", "tree": None, "steps": []}
+        for legs in ({"windows": self.GREEN}, {"windows": self.GREEN, "linux": gone}, {}):
+            self.assertEqual(preflight.verdict({"state": "PASS"}, legs, full=False), ("INCOMPLETE", 3))
 
     def test_legs_that_tested_different_trees_are_never_a_pass(self):
-        legs = {"windows": self.leg("PASS"), "linux": {**self.leg("PASS"), "tree": "other"}}
-        self.assertEqual(preflight.verdict({"state": "PASS"}, legs, full=False)[0], "INCOMPLETE")
+        legs = {"windows": self.GREEN, "linux": {**self.GREEN, "tree": "other"}}
+        self.assertEqual(preflight.verdict({"state": "PASS"}, legs, full=False), ("INCOMPLETE", 3))
 
 
 class RunnerStatus(unittest.TestCase):

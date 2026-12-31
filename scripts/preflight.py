@@ -15,18 +15,24 @@ never touched. Uncommitted work is not covered, and the run names it.
   Tests (Windows and Linux): the changed test files and those named after a changed file.
   Everything else --full would run is listed as NOT RUN. --full adds what the repository's
   maps connect to the change. Both are a part of CI's set, not all of it; CI stays the gate.
-  Deselected tests (slow, wallclock, quarantined) of the selected files are never run here,
-  with or without --full. A separate collection counts them; any makes the result INCOMPLETE.
   Known skips (Windows): a crew test that did not run and is not in
   scripts/baselines/windows-skips.json fails, by scripts/check-test-skips.py's own rule.
+
+judge() turns every result into a state, and leg_state() and verdict() combine the states.
+A test step is a PASS only when every test in the files selected for it either ran and passed
+or is a skip CI has too: one listed in scripts/baselines/windows-skips.json (crew tests on
+Windows) or linux-skips.json (the combined run on Linux). A step where no test ran is NOT RUN,
+whatever its exit code and the lists say. A step that ran only some is INCOMPLETE: another skip,
+or a deselected test (slow, wallclock, quarantined), which --full does not run either. A script
+suite is judged by the counts and SKIP lines it prints, and has no list: any skip counts.
 
 On Windows the Linux tests run in the default WSL distribution. A platform, tool or step that
 is not available is NOT RUN with its reason, never a pass, and nothing is installed for it.
 So is a platform on which no selected test ran.
 
-Exit 0: everything selected ran and passed, on both platforms: PASS with --full,
-else QUICK PASS. Exit 1: something failed. Exit 2: refused, nothing ran. Exit 3: nothing
-failed, but something selected did NOT RUN. Results: .work/preflight/<head sha>.json, with
+Exit 0: every step on both platforms is a PASS: PASS with --full, else QUICK PASS. Exit 1:
+something failed. Exit 2: refused, nothing ran. Exit 3: nothing failed, but something
+selected did not run. Results: .work/preflight/<head sha>.json, with
 the logs in a directory beside it.
 """
 
@@ -48,7 +54,6 @@ import sys
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -74,7 +79,7 @@ SCANNERS = (("plugin/crew/tests/*.py", CREW_TESTS + "test_msys_tmp_pin.py"),
 # Drives the real claude CLI, so it is run by hand (CLAUDE.md, "Promotion").
 BY_HAND = ("scripts/_test/drift-detection.sh",)
 PYTEST_STEPS = ("pytest-crew", "pytest-components")
-NO_TESTS = "exit 5"  # gate-runner.py's reason when pytest collected nothing to run
+NO_TESTS = "exit 5"  # gate-runner.py's reason when pytest or unittest had nothing to run
 SUITE_COMMAND = re.compile(r"^(?:python3|bash) (\S*_test/\S+\.(?:py|sh))$")
 
 
@@ -366,20 +371,24 @@ def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
                 "cwd": step.cwd, "timeout": step.timeout, "needs": list(step.needs),
                 "pytest": step.pytest, **changes}
 
-    def pytest_step(name: str, paths: list, junit: str, config: tuple) -> dict:
+    def pytest_step(name: str, paths: list, config: tuple) -> dict:
         return {"name": name, "phase": "heavy", "group": "A", "timeout": 1800, "pytest": True,
                 "argv": ["{python}", "-m", "pytest", *paths, *config, "-n", "4", "-m",
-                         "not wallclock", *gate.NO_CACHE, "-o", "faulthandler_timeout=300",
-                         f"--junitxml={os.path.join(out, 'junit', junit, 'junit.xml')}"]}
+                         "not wallclock", *gate.NO_CACHE, "-o", "faulthandler_timeout=300"]}
 
-    def collect_step(step: dict) -> dict:
-        """The same selection, collected without xdist: under -n the "N deselected" line is
-        never printed."""
-        argv = list(step["argv"])
-        del argv[argv.index("-n"):argv.index("-n") + 2]
-        argv = [arg for arg in argv if not arg.startswith("--junitxml=")]
-        return {**step, "name": "collect-" + step["name"], "argv": [*argv, "--collect-only"], "timeout": 600}
+    def with_report(step: dict) -> list:
+        """A pytest step writing its JUnit, and the same selection collected without xdist: under
+        -n pytest never prints how many tests were deselected."""
+        if step["argv"][1:3] != ["-m", "pytest"]:
+            return [step]
+        argv, name = step["argv"], "collect-" + step["name"]
+        workers = argv.index("-n")
+        return [{**step, "argv": [*argv, f"--junitxml={junit_path(out, step['name'])}"]},
+                {**step, "name": name, "timeout": 600, "argv": [
+                    *argv[:workers], *argv[workers + 2:], "--collect-only", f"--junitxml={junit_path(out, name)}"]}]
 
+    # CI's --rootdir gives a test whose file is named on the command line an id without the file.
+    combined = (*gate.COMBINED_CONFIG, "--rootdir", ".")
     table = []
     if job["quick"]:
         table = [copied(name, **early) for name in QUICK]
@@ -395,11 +404,9 @@ def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
                       "argv": ["{python}", "scripts/run-pylint.py"], "needs": ["pylint"]})
     if chosen["crew"]:
         # As each CI platform runs them; the known-skip names depend on it.
-        table.append(pytest_step("pytest-crew", chosen["crew"], "crew-windows-core",
-                                 () if os.name == "nt" else gate.COMBINED_CONFIG))
+        table.append(pytest_step("pytest-crew", chosen["crew"], () if os.name == "nt" else combined))
     if chosen["dirs"]:
-        table.append(pytest_step("pytest-components", chosen["dirs"], "components", gate.COMBINED_CONFIG))
-    table += [collect_step(step) for step in table if step["name"] in PYTEST_STEPS]
+        table.append(pytest_step("pytest-components", chosen["dirs"], combined))
     table += [copied(name, phase="heavy", group=group) for name in chosen["steps"]]
     timeouts = {arg: step.timeout for step in gate.TABLE for arg in step.argv}
     for path in chosen["suites"]:
@@ -408,7 +415,7 @@ def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
         table.append({"name": f"suite-{name}", "phase": "heavy", "group": group,
                       "argv": ["bash" if shell else "{python}", path],
                       "needs": ["bash"] if shell else [], "timeout": max(900, timeouts.get(path, 0))})
-    return table
+    return [each for step in table for each in with_report(step)]
 
 
 # ---- one platform -----------------------------------------------------------
@@ -429,10 +436,11 @@ def leg_env() -> dict:
     return env
 
 
-def tail(path: str, count: int) -> list:
+def tail(path: str, count) -> list:
+    """The last `count` lines that are not blank; every one for None."""
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
-            return [line.rstrip() for line in fh if line.strip()][-count:]
+            return [line.rstrip() for line in fh if line.strip()][-(count or 0):]
     except OSError:
         return []
 
@@ -466,63 +474,144 @@ def run_table(root: str, table: list, out: str) -> list:
     return steps
 
 
-def test_counts(out: str, step: dict) -> tuple:
-    """(ran, skipped) of a pytest step, or None without a test report."""
-    folder = "crew-windows-core" if step["name"] == "pytest-crew" else "components"
+def junit_path(out: str, name: str) -> str:
+    # check-test-skips.py reads the Windows crew run under the name of CI's artifact.
+    return os.path.join(out, "junit", "crew-windows-core" if name == "pytest-crew" else name, "junit.xml")
+
+
+# What a test step's own output says. `ran` None: it does not say. `unlisted`: the skips on no
+# list. `gaps`: other tests of the selection without a result.
+def seen(ran, failed: int = 0, listed: int = 0, unlisted=(), gaps=()) -> dict:
+    return {"ran": ran, "failed": failed, "listed": listed, "unlisted": list(unlisted), "gaps": list(gaps)}
+
+
+def judge(step: dict, tests) -> tuple:
+    """(state, reason) of a step gate-runner.py finished, the only place either is decided.
+    `tests` is seen() for a test step and None for a check, whose exit code is its whole answer."""
+    state, reason = step["state"], step["reason"]
+    if state == FAIL and reason == NO_TESTS and tests is not None and tests["ran"] == 0:
+        return NOT_RUN, f"no tests selected ({NO_TESTS})" + "".join(f"; {gap}" for gap in tests["gaps"])
+    if state == FAIL:
+        return FAIL, reason
+    if state != PASS:
+        return NOT_RUN, reason or f"unknown result {state}"
+    if tests is None:
+        return PASS, reason
+    if tests["failed"]:
+        return FAIL, f"exit 0, but its output has {tests['failed']} failed"
+    gaps = list(tests["gaps"])
+    if tests["unlisted"]:
+        shown = ", ".join(tests["unlisted"][:5]) + (", ..." if len(tests["unlisted"]) > 5 else "")
+        gaps.insert(0, f"{len(tests['unlisted'])} skipped and on no skip list: {shown}")
+    if tests["ran"] is None:
+        return NOT_RUN, "; ".join(["exit 0, but its output does not say that a test ran", *gaps])
+    if tests["ran"] <= 0:
+        return NOT_RUN, "; ".join(["no test ran", *gaps])
+    return (INCOMPLETE, "; ".join(gaps)) if gaps else (PASS, reason)
+
+
+def short_id(test: str) -> str:
+    """The id from the test file on: the Linux list was recorded without the directories."""
+    return re.sub(r"^(?:[^.:]+\.)+?(?=test_)", "", test)
+
+
+def listed_skips(checker, root: str) -> set:
+    """The skips CI has on this platform. A list that cannot be read excuses nothing."""
+    name, key = ("windows-skips.json", "default") if os.name == "nt" else ("linux-skips.json", "combined")
     try:
-        cases = list(ET.parse(os.path.join(out, "junit", folder, "junit.xml")).getroot().iter("testcase"))
-    except (OSError, ET.ParseError):
-        return None
-    skipped = sum(case.find("skipped") is not None for case in cases)
-    return len(cases) - skipped, skipped
+        return checker.read_baseline(os.path.join(root, "scripts", "baselines", name), (key,))[key]
+    except checker.Unreadable as exc:
+        return set()
 
 
-def deselected(out: str, step: dict) -> dict:
-    """The NOT RUN step for what a collect step says pytest deselected, or None for nothing.
-    A collection that cannot be read is NOT RUN too, never "nothing"."""
-    name = "deselected-" + step["name"].removeprefix("collect-")
-    lines = tail(os.path.join(out, step.get("log", "")), 5) if step.get("log") else []
+def pytest_seen(root: str, out: str, step: dict, collect: dict) -> dict:
+    """From the JUnit of the run, and from the collection for how many tests it should hold."""
+    checker = load(root, "scripts/check-test-skips.py")
+    listed = listed_skips(checker, root) if step["name"] in PYTEST_STEPS else set()
+    lines = tail(os.path.join(out, collect["log"]), 5) if collect.get("log") else []
     summary = next((line for line in reversed(lines) if re.search(r"tests? collected", line)), None)
-    if summary is None or not (step["state"] == PASS or step["reason"] == NO_TESTS):
-        return step_result(name, NOT_RUN, f"could not count the deselected tests: {step['reason'] or step['state']}")
-    found = re.search(r"(\d+) deselected", summary)
-    if not found:
-        return None
-    return step_result(name, NOT_RUN, f"{found[1]} tests deselected (slow, wallclock or quarantined)")
+    gaps, selected, modules = [], 0, {}
+    try:
+        if summary is None or not (collect["state"] == PASS or collect["reason"] == NO_TESTS):
+            raise checker.Unreadable(collect["reason"] or "no summary line")
+        modules = checker.not_run(checker.read_junit(junit_path(out, collect["name"])))
+        selected = int((re.match(r"\D*?(\d+)(?:/\d+)? tests? collected", summary) or [0, 0])[1])
+        left = re.search(r"(\d+) deselected", summary)
+        if left:
+            gaps.append(f"{left[1]} tests deselected (slow, wallclock or quarantined)")
+    except checker.Unreadable as exc:
+        gaps.append(f"could not count the tests left out: {exc}")
+    try:
+        tests = checker.read_junit(junit_path(out, step["name"]))
+    except checker.Unreadable as exc:
+        return seen(None, gaps=[f"no readable test report ({exc})", *gaps])
+    missing = selected - len(tests.keys() - modules.keys())
+    if missing > 0:
+        gaps.append(f"{missing} selected tests have no result")
+    skipped = checker.not_run(tests).keys() | modules.keys()
+    unlisted = {test for test in skipped if (test if os.name == "nt" else short_id(test)) not in listed}
+    return seen(len(tests.keys() - skipped), sum(result[0] in ("error", "failure") for result in tests.values()),
+                len(skipped) - len(unlisted), sorted(unlisted), gaps)
 
 
-def account(out: str, steps: list, test_names: set) -> list:
-    """`steps` as reported: each collect step becomes its deselected count, a pytest step that
-    collected nothing is NOT RUN, and a `tests` step says when no test ran at all."""
-    reported, selected, ran = [], False, False
+def suite_seen(lines: list) -> dict:
+    """From the output of a script suite: unittest's and node's totals, "N passed" or "N cases"
+    lines, else its ok/PASS lines. A line that starts with SKIP or NOT RUN is a skip."""
+    lines = [re.sub(r"\x1b\[[0-9;]*m", "", line).strip() for line in lines]
+
+    def total(pattern: str, among: list) -> int:
+        return sum(int(number) for line in among for number in re.findall(pattern, line))
+
+    skips = [line for line in lines if re.match(r"(SKIP|SKIPPED|NOT RUN|NOT VERIFIED|TOOL MISSING)\b", line)]
+    unit = [line for line in lines if re.match(r"Ran \d+ tests? in ", line)]
+    node = [line for line in lines if re.match(r"[#\u2139] (pass|fail|skipped|todo) \d+$", line)]
+    counts = [line for line in lines if re.search(r"\b\d+ (passed|cases|scenario\(s\))(\W|$)", line)]
+    if unit:
+        ends = [line for line in lines if re.match(r"(OK|FAILED|NO TESTS RAN)\b", line)]
+        skipped = total(r"(?:skipped|expected failures)=(\d+)", ends)
+        ran, failed = total(r"^Ran (\d+)", unit) - skipped, total(r"(?:^FAILED \(|, )(?:failures|errors)=(\d+)", ends)
+    elif node:
+        skipped, failed = total(r"(?:skipped|todo) (\d+)$", node), total(r"fail (\d+)$", node)
+        ran = total(r"pass (\d+)$", node) + failed
+    elif counts:
+        skipped = total(r"\b(\d+) (?:skipped|not run|deselected|xfailed)\b", counts)
+        failed = total(r"\b(\d+) (?:failed|errors?)\b", counts[-1:])
+        ran = total(r"\b(\d+) (?:passed|cases|scenario)", counts[-1:]) + failed
+    else:
+        skipped, failed = 0, 0
+        ran = sum(bool(re.match(r"(ok|PASS|\[ok\])\b|\[ok\]", line)) for line in lines) or None
+    extra = skipped - len(skips)
+    return seen(0 if ran is None and skips else ran, failed,
+                unlisted=[line[:120] for line in skips] + ["one it only counts"] * extra)
+
+
+def account(root: str, out: str, steps: list, test_names: set) -> list:
+    """The leg's steps as judged. A `collect-` step is part of the pytest step it belongs to."""
+    by_name, reported = {step["name"]: step for step in steps}, []
     for step in steps:
-        if step["name"].startswith("collect-"):
-            left = deselected(out, step)
-            reported += [left] if left else []
+        name = step["name"]
+        if name.startswith("collect-"):
             continue
+        tests = None
+        if name in test_names:
+            collect = by_name.get("collect-" + name)
+            tests = pytest_seen(root, out, step, collect) if collect else suite_seen(
+                tail(os.path.join(out, step["log"]), None) if step.get("log") else [])
+        state, reason = judge(step, tests)
+        step = {**step, "state": state, "reason": reason}
+        if tests is not None:
+            skipped = tests["listed"] + len(tests["unlisted"])
+            # A step that is NOT RUN vouches for no test, whatever it printed before it stopped.
+            step.update(ran=0 if state == NOT_RUN else tests["ran"] or 0, skipped=skipped)
+            if state != NOT_RUN and tests["ran"] is not None:
+                step["tests"] = f"{tests['ran']} tests ran, {skipped} skipped ({tests['listed']} as in CI)"
         reported.append(step)
-        if step["name"] not in test_names:
-            continue
-        selected = True
-        if step["name"] in PYTEST_STEPS:
-            if step["state"] == FAIL and step["reason"] == NO_TESTS:
-                step["state"], step["reason"] = NOT_RUN, f"no tests selected (pytest {NO_TESTS})"
-            counts = test_counts(out, step) if step["state"] != NOT_RUN else None
-            if counts:
-                step["tests"] = f"{counts[0]} tests ran, {counts[1]} skipped"
-            elif step["state"] != NOT_RUN:
-                step["tests"] = "no test report"
-            ran = ran or step["state"] == FAIL or bool(counts and counts[0])
-        else:
-            ran = ran or step["state"] in (PASS, FAIL)
-    if not ran:
-        reported.append(step_result("tests", NOT_RUN, "no test ran" if selected else "no tests selected"))
     return reported
 
 
-def known_skips(root: str, out: str, tests: str) -> dict:
+def known_skips(root: str, out: str, crew: dict) -> dict:
     """The Windows crew run's skips against the baseline, judged by check-test-skips.py."""
-    if tests not in (PASS, FAIL):
+    if not crew.get("ran") and not crew.get("skipped"):
         return step_result("known-skips", NOT_RUN, "the crew tests did not run")
     checker = load(root, "scripts/check-test-skips.py")
     problems, _ = checker.check_core_skips(
@@ -531,17 +620,16 @@ def known_skips(root: str, out: str, tests: str) -> dict:
 
 
 def leg_state(steps: list) -> str:
+    """PASS only when every step is a PASS and a test ran."""
     states = {step["state"] for step in steps}
     if FAIL in states:
         return FAIL
-    if any(step.get("name") == "tests" and step["state"] == NOT_RUN for step in steps):
+    if not any((step.get("ran") or 0) > 0 and step["state"] != NOT_RUN for step in steps):
         return NOT_RUN  # the platform ran no test, whatever else passed
-    if states == {PASS}:
-        return PASS
-    return INCOMPLETE if PASS in states else NOT_RUN
+    return PASS if states == {PASS} else INCOMPLETE
 
 
-def run_leg(job: dict, out: str, plan: bool = False) -> dict:
+def run_leg(job: dict, out: str, plan: bool = False, build=build_table) -> dict:
     """One platform, on this machine: merge, select, run. `job` is the same for both."""
     leg = {"state": NOT_RUN, "reason": "", "python": platform.python_version(), "tree": None, "steps": []}
     try:
@@ -554,18 +642,20 @@ def run_leg(job: dict, out: str, plan: bool = False) -> dict:
                 changed = names(root, "diff", "--name-only", "--no-renames", "HEAD^1", "HEAD")
                 leg["selected"] = select_tests(root, changed, job["full"])
                 leg["not_run"] = leg["selected"]["not_run"]
-                table = build_table(root, leg["selected"], job, out)
+                table = build(root, leg["selected"], job, out)
                 if plan:
                     leg["plan"] = table
                     return leg
                 chosen = leg["selected"]
                 test_names = {*PYTEST_STEPS, *chosen["steps"], *(step["name"] for step in table
                                                                 if step["name"].startswith("suite-"))}
-                leg["steps"] += account(out, run_table(root, table, out), test_names)
-                leg["reason"] = next((step["reason"] for step in leg["steps"] if step["name"] == "tests"), "")
-                crew = [step["state"] for step in leg["steps"] if step["name"] == "pytest-crew"]
+                steps = account(root, out, run_table(root, table, out), test_names)
+                leg["steps"] += steps
+                if not any(step.get("ran") for step in steps):
+                    leg["reason"] = "no test ran" if any("ran" in step for step in steps) else "no tests selected"
+                crew = [step for step in steps if step["name"] == "pytest-crew"]
                 if os.name == "nt" and (crew or job["full"]):
-                    leg["steps"].append(known_skips(root, out, crew[0] if crew else NOT_RUN))
+                    leg["steps"].append(known_skips(root, out, crew[0] if crew else {}))
     except (CannotRun, OSError, subprocess.SubprocessError) as exc:
         leg["steps"].append(step_result("setup", NOT_RUN, str(exc)))
         leg["reason"] = str(exc)
@@ -635,7 +725,8 @@ def other_leg(name: str, job: dict, out: str) -> dict:
 # ---- the whole run ------------------------------------------------------------
 
 def verdict(fetch: dict, legs: dict, full: bool) -> tuple:
-    states = [leg["state"] for leg in legs.values()]
+    """From the steps, not from a state a leg claims."""
+    states = [leg_state(leg["steps"]) for leg in legs.values()]
     if FAIL in states:
         return FAIL, EXITS[FAIL]
     complete = (fetch["state"] == PASS and set(PLATFORMS) <= legs.keys()
@@ -656,7 +747,7 @@ def report_leg(name: str, leg: dict, out: str) -> None:
     print(f"{name}: {leg['state']}{where}{' - ' + leg['reason'] if leg['reason'] else ''}")
     for step in leg["steps"]:
         notes = "; ".join(text for text in (step["reason"], step.get("tests")) if text)
-        print(f"  {step['state']:<8} {step['name']}  {step['seconds']:g}s{'  ' + notes if notes else ''}")
+        print(f"  {step['state']:<10} {step['name']}  {step['seconds']:g}s{'  ' + notes if notes else ''}")
         if step["state"] == FAIL and step.get("log"):
             log = os.path.join(out, name, *step["log"].split("/"))
             print(f"           log: {log}")
@@ -735,7 +826,7 @@ def run(args) -> int:
     if result["overall"] == QUICK_PASS:
         print("QUICK PASS covers the quick checks and the tests named after the changed files only")
     if result["overall"] == INCOMPLETE:
-        print("INCOMPLETE is not a pass: see each NOT RUN above")
+        print("INCOMPLETE is not a pass: see each step above that is not a PASS")
     print(f"preflight: {result['overall']} in {result['seconds']:g}s  {receipt}")
     return code
 

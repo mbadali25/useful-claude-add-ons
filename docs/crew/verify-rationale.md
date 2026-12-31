@@ -26,7 +26,7 @@ CLDDEV-134. `scripts/_test/measure-crew-hooks.py` drives `scripts/measure-crew-h
 
 ## check-test-skips
 
-CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/check-windows-shards.py counts it as run, and a test that stopped running on Windows left the required check green. That script now also calls scripts/check-test-skips.py, which fails on a Windows test that is skipped or xfailed and not listed in scripts/baselines/windows-skips.json. The list is what was skipped on main at 3184b1ae3 (run 51893983155): 1089 default, 134 slow and 36 wallclock tests. A skip that is right is added to the list in the same PR, where a reviewer sees it. scripts/baselines/tests.json, from the same run, records counts, outcomes and durations per file for Linux and Windows; nothing checks against it.
+CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/check-windows-shards.py counts it as run, and a test that stopped running on Windows left the required check green. That script now also calls scripts/check-test-skips.py, which fails on a Windows test that is skipped or xfailed and not listed in scripts/baselines/windows-skips.json. The list is what was skipped on main at 3184b1ae3 (run 51893983155): 1089 default, 134 slow and 36 wallclock tests. A skip that is right is added to the list in the same PR, where a reviewer sees it. scripts/baselines/tests.json, from the same run, records counts, outcomes and durations per file for Linux and Windows; nothing checks against it. scripts/baselines/linux-skips.json lists the 497 tests of the Linux combined run that main at 121456b78 (run 52815929101) skipped, the same on Python 3.11 to 3.13. No CI job checks it; scripts/preflight.py reads it.
 
 ## installer-lsp-web
 
