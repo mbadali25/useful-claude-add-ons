@@ -18,6 +18,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_hook
 import crew_hook_harness as h
 import crew_instructions
+import crew_worktrees
 import record_golden_hooks as rgh
 import test_promote_gate_review as receipts
 import test_promote_review_external as external
@@ -297,6 +298,29 @@ def test_the_generated_codex_command_starts_alone(bad, tmp_path, seam_python):
     assert {"crew_hook.py", "crew_context.py"} <= seen.started and seen.loaded == []
 
 
+@needs_bash
+def test_the_worktree_hook_commands_start_alone(tmp_path, seam_python):
+    """The printed commands, run as a hook runs them: a shell, JSON on stdin. They create and remove a worktree."""
+    root, home = rgh.build_repo(str(tmp_path), False)
+    seen = Seen(tmp_path)
+    block = json.loads(crew_worktrees.hook_snippet(python=pathlib.Path(seam_python).as_posix(),
+                                                   script=(SCRIPTS / "crew_worktrees.py").as_posix()))["hooks"]
+
+    def run(event, payload):
+        return subprocess.run([h.BASH, "-c", block[event][0]["hooks"][0]["command"]], input=json.dumps(payload),
+                              capture_output=True, encoding="utf-8", env=dict(rgh.env_for(root, home), **seen.env),
+                              cwd=root, timeout=180, check=False)
+
+    made = run("WorktreeCreate", {"cwd": root, "name": "one"})
+    path = made.stdout.strip()
+    assert made.returncode == 0 and os.path.isdir(path), made.stderr
+    gone = run("WorktreeRemove", {"worktree_path": path})
+
+    assert gone.returncode == 0 and not os.path.exists(path), gone.stderr
+    assert len([argv for argv in seen.starts if any(word.endswith("crew_worktrees.py") for word in argv)]) == 2
+    assert seen.loaded == []
+
+
 # --- the parts, one by one ---------------------------------------------------------------------------
 
 def test_every_direct_row_has_the_flags():
@@ -333,7 +357,6 @@ def test_auto_clear_starts_no_program_that_would_inherit_a_rows_environment():
 ENV_ONLY = "started under a row whose environment is already cleared; the file is not harness"
 COMMAND = "a command starts it, not a hook"
 TEXT = "names the interpreter in text or as a default; what is started from it carries the flags"
-OPEN = "the user registers it, not the dispatcher: a follow-up"
 KNOWN = {
     ("_promote_review.py", "search"): ENV_ONLY,
     ("crew_handoff_write.py", "goal_line"): ENV_ONLY,
@@ -346,7 +369,7 @@ KNOWN = {
     ("crew_hook.py", "direct_plan"): TEXT,
     ("crew_instructions.py", "codex"): TEXT,
     ("crew_instructions.py", "codex_hooks"): TEXT,
-    ("crew_worktrees.py", "hook_snippet"): OPEN,
+    ("crew_worktrees.py", "hook_snippet"): TEXT,
     ("review_run.py", "_run_tool"): COMMAND,
     ("review_checks.py", "_command"): COMMAND,
 }

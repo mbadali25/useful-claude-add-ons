@@ -181,7 +181,7 @@ Left for a harness-only follow-up, because each touches the review/gate harness 
 **Outcome (CLDDEV-334):** the promotion row has no `twin` and matches `Bash|PowerShell`. A `PowerShell` call
 reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` stayed in the tree as the Windows fallback.
 
-**Outcome (CLDDEV-334, crew 2.0.301):** `promote-gate.ps1` is deleted. `promote-gate.sh`, still the fallback behind the
+**Outcome (CLDDEV-334, crew 2.0.302):** `promote-gate.ps1` is deleted. `promote-gate.sh`, still the fallback behind the
 direct run, judges a `PowerShell` call itself on Windows too, so `crew-hook.ps1` is the only hook `.ps1` file left. The
 unused `twin` field is a later harness change.
 

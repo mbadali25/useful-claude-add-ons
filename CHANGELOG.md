@@ -46,7 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.301 (CLDDEV-334)
+- crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
+- crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
@@ -137,7 +138,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Removed - crew 2.0.301: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
+### Removed - crew 2.0.302: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
 
 - **Summary.** The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
 - `plugin/crew/hooks/scripts/promote-gate.ps1` is deleted. A normal PowerShell call already went straight to
@@ -148,6 +149,13 @@ read entries under any `## [` heading.
 - `crew_ghdeploy.py check` still refuses every map that the old gate refused.
 - The `crew_tool_dispatch` helper in `_common.sh`, which nothing else used, is removed.
 - If a script or `.codex/hooks.json` of your own names `promote-gate.ps1`, name `promote-gate.sh` instead.
+
+### Fixed - crew 2.0.298: the opt-in worktree hook starts Python the way crew's other hooks do (CLDDEV-417)
+
+- **Summary.** If you registered crew's worktree hook, print its settings block again and replace the old one; the new block starts Python with the same flags as crew's other hooks.
+- **`/crew:worktrees hook`** prints the new block. crew does not change your settings, so an older block keeps working as before until you replace it.
+- **Docs.** The promote command and the verification skill now say that an `externalReview` command does not get your `PYTHONPATH`, as it has been since 2.0.297.
+- No config key.
 
 ### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
 
