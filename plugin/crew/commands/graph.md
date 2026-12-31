@@ -39,6 +39,7 @@ worked around:
    `command not found` from the route is the same exit 2). Offer the skill's install; never install it.
 2. The secrets denylist (`crew_graph_ignore.py`): uncovered is exit 1 and names
    the files and `crew_graph_ignore.py --write`; unknown is exit 2. Nothing is built.
+   Any other ignore-file change is made with the file editor (Read, then Edit), never the shell.
 3. The sanctioned command above, from the repo root (on native Windows through
    `crew_shell.py run`, which prints its `crew-shell:` route line). A non-zero
    exit is exit 1 with the tool's output.

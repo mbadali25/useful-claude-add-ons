@@ -22,7 +22,8 @@ Arguments: $ARGUMENTS
 - no argument — resume at the first phase not marked `done`
 
 Phase 1 also runs `crew_gitignore.py apply --root .` (phases.md): language ignore patterns, added
-without asking, only inside its managed block of `.gitignore`.
+without asking, only inside its managed block of `.gitignore`. Any config or ignore file you change
+yourself goes through Read, then Edit or Write, never the shell (phases.md, "How this works").
 
 After Phase 1 sets up the repo, run
 `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" ensure-machine`.

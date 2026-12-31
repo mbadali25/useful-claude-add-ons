@@ -114,6 +114,13 @@ read entries under any `## [` heading.
 - Behaviour change: in a repo crew governs, a Codex prompt with no working Python used to be refused. It now goes on without crew's context, and Codex reports the hook as failed. No guard is lost: crew registers none for Codex.
 - A file written by an older crew keeps working and is reported as stale; `crew-hook.ps1` still ships for it.
 
+### Fixed - crew 2.0.266: setup changes ignore and config files with the file editor (CLDDEV-412)
+
+- **Summary.** `/crew:init`, `/crew:onboard` and `/crew:graph` now tell Claude to change files such as `.graphifyignore` with the file editor, so setup no longer runs into the scope guard over a shell command.
+- The setup steps said "append" or "write" without naming a tool, so a session could use a shell command, which the
+  scope guard can refuse by its text. They now say Read, then Edit or Write. Crew's own scripts
+  (`crew_gitignore.py apply`, `crew_graph_ignore.py --write`) still run as before. The guard is unchanged.
+
 ### Changed - crew 2.0.262 - batch: CLDDEV-360
 
 #### Changed - crew: the process reaper knows the vault hook launcher (CLDDEV-360)

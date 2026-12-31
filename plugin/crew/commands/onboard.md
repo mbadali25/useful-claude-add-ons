@@ -12,7 +12,7 @@ gets trusted.
 
 Follow `${CLAUDE_PLUGIN_ROOT}/skills/crew-graph/SKILL.md`'s **Build** section
 — `graphify . --no-viz --code-only`, both flags required, after its denylist check (`crew_graph_ignore.py --check`) passes — if no
-graph is present, or if it is present but not current. A check that exits 1 or 2 stops here: report what it printed. If `graphify` is absent, that
+graph is present, or if it is present but not current. A check that exits 1 or 2 stops here: report what it printed. Edit ignore and config files with Read then Edit/Write, never the shell. If `graphify` is absent, that
 skill's **Detect** section governs: report it and stop; do not install
 anything without asking.
 
@@ -232,9 +232,8 @@ consequences before running it, not after:
 - `.crew/codemap/UPGRADE.md` gets a new report on top, with its
   `schema <from> -> <current>` header — which reads as a migration on a repo
   that was already current, since `--force` runs the whole thing anyway.
-  (This line used to quote the header as the literal `from schema: 1 -> 2`.
-  It is interpolated from `notes["schemaFrom"]` and `crew_state.SCHEMA_CURRENT`,
-  so the numbers move; do not restate them.) Earlier runs stay below a marker line, newest first, and are
+  (Interpolated from `notes["schemaFrom"]` and `crew_state.SCHEMA_CURRENT`:
+  the numbers move, so do not restate them.) Earlier runs stay below a marker line, newest first, and are
   never rewritten, so an unverified contradictions list survives; only the newest run's annotated lines
   are carried into the new report. Read the top run of the existing `UPGRADE.md` before `--refresh`, and
   fold its unresolved contradictions into what you report afterward.
