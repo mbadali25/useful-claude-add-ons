@@ -562,8 +562,8 @@ class NotRunTests(Case):
 
 
 class OnMain(Case):
-    """CLDDEV-413: a failure that origin/main has too is named as such. It is never a pass, and
-    any doubt that it is the same failure leaves it a FAIL."""
+    """CLDDEV-413: a failing test step is run on origin/main too. What that shows is a note beside the
+    failure: the step stays a FAIL and the exit code 1, whatever main does."""
 
     TEST, SUITE = "plugin/crew/tests/test_new.py", "scripts/_test/new.py"
 
@@ -573,114 +573,73 @@ class OnMain(Case):
         write(self.repo.work, "plugin/crew/hooks/scripts/new.py" if path == self.TEST else "scripts/new.py", "")
         write(self.repo.work, "detail.txt", "other")
 
-    def check(self, step: str, state: str, code: int) -> tuple:
+    def check(self, step: str = "suite-new") -> str:
+        """The note on a step, which must have failed the run."""
         self.repo.commit("row")
-        got, out, result = self.run_it()
-        self.assertEqual((self.host(result)[step]["state"], got), (state, code), out)
+        code, out, result = self.run_it()
+        got = self.host(result)[step]
+        self.assertEqual((got["state"], result["overall"], code), ("FAIL", "FAIL", 1), out)
         self.assertEqual(os.listdir(self.tmp), [])
-        return self.host(result)[step], out, result
+        self.assertIn(got.get("on_main", ""), out)
+        return got.get("on_main", "")
 
-    def test_the_same_test_failure_on_main_is_named_and_is_not_a_pass(self):
-        self.broken(self.TEST, "def test_old():\n    assert 1 == 2\n\n\n" + OK)
-        step, out, result = self.check("pytest-crew", "FAILS ON MAIN", 3)
-        self.assertIn("test_new::test_old", step["reason"])
-        self.assertEqual(result["overall"], "INCOMPLETE", out)
-        self.assertIn("origin/main", step["reason"])
-
-    def test_what_else_did_not_run_is_still_said(self):
-        self.broken(self.TEST, "def test_old():\n    assert 1 == 2\n\n\n" + MARKED.format("wallclock", "pass"))
-        self.assertIn("1 tests deselected", self.check("pytest-crew", "FAILS ON MAIN", 3)[0]["reason"])
-
-    def test_the_same_test_failing_another_way_is_a_failure(self):
-        self.broken(self.TEST, "import os\n\n\ndef test_old():\n    assert os.path.exists('detail.txt'), 'gone'\n"
-                               "    assert open('detail.txt').read() == 'x'\n")
-        self.check("pytest-crew", "FAIL", 1)
-
-    def test_a_new_failure_beside_an_old_one_is_a_failure_and_names_both(self):
+    def test_a_test_that_fails_on_main_too_is_a_failure_with_a_note(self):
         self.broken(self.TEST, "import os\n\n\ndef test_old():\n    assert 1 == 2\n\n\n"
-                               "def test_mine():\n    assert not os.path.exists('detail.txt')\n")
-        reason = self.check("pytest-crew", "FAIL", 1)[0]["reason"]
-        self.assertRegex(reason, r"on origin/main too: \S*test_new::test_old")
-        self.assertRegex(reason, r"not on origin/main: \S*test_new::test_mine")
+                               "def test_mine():\n    assert not os.path.exists('detail.txt')\n\n\n" + OK)
+        note = self.check("pytest-crew")
+        self.assertRegex(note, r"^main also fails here, 1 of 2: \S*test_new::test_old$")
 
-    def test_the_same_suite_failure_on_main_is_named(self):
-        text = "print('  FAIL  a case')\nprint('        wanted: 1')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n"
-        self.broken(self.SUITE, text)
-        self.assertIn("a case", self.check("suite-new", "FAILS ON MAIN", 3)[0]["reason"])
+    def test_values_that_pytest_shortens_hide_no_failure(self):
+        """Both reports read alike: the difference is in the part that pytest leaves out."""
+        self.broken(self.TEST, "import os\n\n\ndef test_old():\n    seen = list(range(5000))\n"
+                               "    seen[2500] = os.path.exists('detail.txt')\n    assert not seen\n")
+        self.assertIn("main also fails here, 1 of 1", self.check("pytest-crew"))
 
-    def test_a_suite_failure_with_another_detail_is_a_failure(self):
-        self.broken(self.SUITE, "import os\nprint('  FAIL  a case')\n"
-                                "print('        got:', os.path.exists('detail.txt'))\n"
-                                "print('2 passed, 1 failed')\nraise SystemExit(1)\n")
-        self.check("suite-new", "FAIL", 1)
+    def test_a_suite_that_fails_on_main_too_is_a_failure_with_a_note(self):
+        self.broken(self.SUITE, "print('  FAIL  a case')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n")
+        self.assertEqual(self.check(), "main also fails here (exit 1)")
 
-    def test_a_check_is_never_compared(self):
+    def test_a_failure_that_main_does_not_have_gets_no_note(self):
+        self.broken(self.SUITE, "import os\nprint('1 cases')\nraise SystemExit(os.path.exists('detail.txt'))\n")
+        self.assertEqual(self.check(), "")
+
+    def test_a_check_is_not_run_on_main(self):
         self.repo.advance_main("fail.txt", "check-changelog.py")
         write(self.repo.work, "scripts/tool.py", "x = 1\n")
-        self.check("check-changelog", "FAIL", 1)
+        self.assertEqual(self.check("check-changelog"), "")
 
-    def test_only_failures_the_output_names_completely_can_be_compared(self):
-        """None: it cannot be told what failed, so the step stays a FAIL."""
-        unit = ["=" * 9, "FAIL: test_a (m.T)", "-" * 9, "Traceback (most recent call last):",
-                '  File "x.py", line 7, in test_a', "AssertionError: 1 != 2", "-" * 9, "Ran 3 tests in 0.1s",
-                "FAILED (failures=1)"]
-        table = ((unit, {"FAIL: test_a (m.T)": ['File "x.py", line 7, in test_a', "AssertionError: 1 != 2"]}),
-                 (["  FAIL  a", "        got: 1", "  PASS  b", "1 passed, 1 FAILED"], {"FAIL a": ["", "got: 1"]}),
-                 (["1. x", "  FAIL  a", "    got: 1", "2. y", "  FAIL  a", "    got: 1", "0 passed, 2 failed"],
-                  {"FAIL a": ["1. x", "got: 1"], "FAIL a (after: 2. y)": ["2. y", "got: 1"]}),
-                 (["\x1b[31m  FAIL  a\x1b[0m", "RESULT: 1 passed, 1 failed"], {"FAIL a": []}),
-                 (["FAIL a", "1 passed, 2 failed"], None), (["FAIL a"] * 3 + ["0 passed, 3 failed"], None),
-                 (["FAIL a"], None), (["1 passed, 1 failed"], None), ([], None),
-                 (["FAIL a", "0 passed, 1 failed", "Traceback (most recent call last):", "OSError: x"], None))
-        for lines, want in table:
-            self.assertEqual(preflight.suite_failures(lines), want, lines)
+    def test_no_way_of_printing_a_failure_hides_it(self):
+        ends = {"flat": "print('  FAIL  a')\nprint('got: 1')\nprint('1 passed, 1 failed')\n",
+                "late": "print('  FAIL  a')\nprint('1 passed, 1 failed')\nprint('ERROR: and this')\n",
+                "bare": "print('1 passed, 0 failed')\n"}
+        for name, text in ends.items():
+            write(self.repo.work, f"scripts/_test/{name}.py", text + "raise SystemExit(1)\n")
+        self.repo.commit("suites")
+        code, out, result = self.run_it()
+        self.assertEqual(({name: self.host(result)[f"suite-{name}"]["state"] for name in ends}, code),
+                         (dict.fromkeys(ends, "FAIL"), 1), out)
 
-    def test_one_label_in_several_cases_is_told_apart_by_the_case(self):
-        """mcp-preflight-catalog.sh on Windows: one label fails in three cases, each time after the same PASS."""
-        def suite(*cases):
-            text = [line for case in cases
-                    for line in (case, "", "  PASS  returns 0", "  FAIL  says so", "    got: no")]
-            return preflight.suite_failures([*text, f"{len(cases)} passed, {len(cases)} FAILED"])
-        self.assertEqual(len(suite("13. x", "13b. y", "14. z") or ()), 3)
-        self.assertIsNone(suite("13. x", "13b. y", "13b. y"))
-        self.assertNotEqual(suite("13. x"), suite("14. z"), "another case's failure is not the same one")
+    def test_a_comparison_that_cannot_be_made_changes_nothing(self):
+        step = {"name": "suite-new", "state": "FAIL", "reason": "exit 1", "ran": 1}
+        steps, table = [dict(step)], [{"name": "suite-new", "argv": ["{python}", self.SUITE]}]
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            preflight.compare_with_main({"source": self.tmp, "main": "0" * 40}, self.tmp, table, steps, self.tmp)
+        self.assertEqual(steps, [step])
+        self.assertIn("not run on origin/main", err.getvalue())
 
-    def test_only_temporary_names_are_ignored_in_a_detail(self):
-        same = preflight.same_text
-        self.assertEqual(same("/tmp/pytest-of-root/pytest-8/popen-gw2/a1 <A object at 0x7f3a>"),
-                         same("/tmp/pytest-of-root/pytest-9/popen-gw0/a1 <A object at 0x7f3b>"))
-        self.assertEqual(same("/tmp/tmpab12cd_9/x /tmp/tmp.Ab12Cd34Ef"), same("/tmp/tmpzz12cd_8/x /tmp/tmp.Zb12Cd34Eg"))
-        for one, other in (("exit 1", "exit 2"), ("a1", "a2"), ("5 != 6", "5 != 7"), ("exit 0xC0000005", "exit 0x1"),
-                           ("code at 0xC0000005", "code at 0x1"), ("tmp_is_empty", "tmp_is_wrong")):
-            self.assertNotEqual(same(one), same(other))
-
-    def test_a_failure_that_says_nothing_is_never_the_same_one(self):
-        """Nothing printed below the FAIL line, or a pytest failure with no source line."""
-        self.broken(self.SUITE, "print('  FAIL  a case')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n")
-        self.check("suite-new", "FAIL", 1)
-        report = os.path.join(self.tmp, "junit.xml")
-        full = [">   assert a", "E   assert 0", "x.py:3: AssertionError"]
-        for body, want in (("x", []), ("path.py:3: Failed", []), ("\n".join(full).replace(">", "&gt;"), full)):
-            write(self.tmp, "junit.xml", '<testsuite><testcase classname="m" name="t"><failure message="">'
-                                         f"{body}</failure></testcase></testsuite>")
-            self.assertEqual(preflight.test_failures(report), {"m::t": want})
-        os.remove(report)
-
-    def test_another_assertion_with_the_same_text_is_a_failure(self):
-        same = "def check(value):\n    return value\n\n\ndef test_old():\n"
-        self.broken(self.TEST, "import os\n\n\n" + same + "    if os.path.exists('detail.txt'):\n"
-                               "        assert check(0) == 1\n    assert check(0) == 1\n")
-        self.check("pytest-crew", "FAIL", 1)
-
-    def test_a_suite_that_differs_on_main_is_not_compared(self):
-        """Its output names no source line, so an equal text could be another assertion."""
-        text = "print('  FAIL  a case')\nprint('        got: 1')\nprint('2 passed, 1 FAILED')\nraise SystemExit(1)\n"
-        self.broken(self.SUITE, text)
-        git(self.repo.work, "fetch", "-q", "origin")
-        self.repo.commit("before")
-        git(self.repo.work, "merge", "-q", "origin/main")
-        write(self.repo.work, self.SUITE, "import os\n" + text)
-        self.assertIn("differs on origin/main", self.check("suite-new", "FAIL", 1)[0]["reason"])
+    def test_main_is_run_in_a_checkout_of_its_own(self):
+        """Resetting the first checkout deleted a file through a link that a suite had left in it."""
+        outside = os.path.join(os.path.dirname(self.tmp), "outside")
+        write(outside, "mine.txt", "x")
+        write(self.repo.work, "data/mine.txt", "x")
+        self.broken(self.SUITE, "import os, shutil, subprocess\nshutil.rmtree('data', ignore_errors=True)\n"
+                                f"there = {outside!r}\n"
+                                "if os.name == 'nt':\n"
+                                "    subprocess.run(['cmd', '/c', 'mklink', '/J', 'data', there], check=True)\n"
+                                "else:\n    os.symlink(there, 'data')\n"
+                                "print('1 passed, 1 failed')\nraise SystemExit(1)\n")
+        self.assertEqual(self.check(), "main also fails here (exit 1)")
+        self.assertEqual(os.listdir(outside), ["mine.txt"])
 
     def test_the_result_is_saved_before_main_is_run(self):
         """A leg stopped while main's tests run still reports the failure it found."""
@@ -907,6 +866,30 @@ class LinuxLeg(unittest.TestCase):
                 leg = preflight.read_leg([sys.executable, "-c", code, str(int(sleep))], tmp, timeout=3)
                 self.assertEqual(leg["state"], want, leg)
                 self.assertTrue(leg["reason"])
+
+    def test_a_failure_recorded_before_the_stop_is_a_failure(self):
+        """gate-runner.py writes each step's result as it ends, long before the leg's own file."""
+        def row(name, state, reason=""):
+            return {"name": name, "state": state, "reason": reason, "seconds": 1, "argv": ["x"]}
+        bad, ok = row("suite-a", "FAIL", "exit 1"), row("suite-b", "PASS")
+        cases = (({"gate/status.json": {"steps": [ok, bad]}}, "FAIL"),
+                 ({"gate/status.json": {"steps": [ok]}, "gate/heavy-part.json": {"steps": {"suite-a": bad}}}, "FAIL"),
+                 ({"gate/status.json": {"steps": [bad]}, "leg.json": "{"}, "FAIL"),
+                 ({"gate/status.json": "{", "gate/heavy-part.json": {"steps": {"suite-a": bad}}}, "FAIL"),
+                 ({"gate/status.json": {"steps": [ok]}}, "NOT RUN"), ({"gate/status.json": [1]}, "NOT RUN"),
+                 ({"gate/status.json": {"steps": [row("pytest-crew", "FAIL", "exit 5"),
+                                                  row("collect-pytest-crew", "FAIL", "exit 2")]}}, "NOT RUN"),
+                 ({"main/gate/status.json": {"steps": [bad]}}, "NOT RUN"))
+        for files, want in cases:
+            for code in ("raise SystemExit(124)", "import time; time.sleep(60)"):
+                with self.subTest(files=files, code=code), tempfile.TemporaryDirectory() as tmp:
+                    for name, data in files.items():
+                        write(tmp, name, data if isinstance(data, str) else json.dumps(data))
+                    leg = preflight.read_leg([sys.executable, "-c", code], tmp, timeout=2)
+                    self.assertEqual((leg["state"], preflight.leg_state(leg["steps"])), (want, want), leg)
+                    self.assertEqual(preflight.verdict({"state": "PASS"}, {"linux": leg}, False)[1],
+                                     1 if want == "FAIL" else 3)
+                    self.assertTrue(leg["reason"])
 
     def test_wsl_that_dies_or_writes_nothing_is_not_run(self):
         """The second platform's exit code alone never makes it a pass."""
