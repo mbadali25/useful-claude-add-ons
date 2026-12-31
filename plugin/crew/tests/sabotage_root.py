@@ -28,7 +28,7 @@ ROOT_MUTATIONS = (
      _ORDINARY + "[continued]"),
     ("scope guard: only the last place of a word is judged (CLDDEV-414)", DATA,
      'in guard["_config_words"](flat, transfer):', 'in dict(guard["_config_words"](flat, transfer)).items():',
-     _OTHER + "[continued-after]"),
+     _OTHER + "[find]"),
     ("scope guard: a change to the root stays on the drive (CLDDEV-414)", DATA,
      'if escaped and word[:1] == "/":', 'if word == "/":',
      _OTHER + "[cd]"),

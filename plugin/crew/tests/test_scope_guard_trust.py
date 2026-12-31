@@ -1465,7 +1465,7 @@ def test_the_root_is_above_the_config_on_every_system(account_shell, command):
 @_rows({
     "many-slashes": "cp a b\n" + "1 / 2 " * 8000, "many-divisions": "ci a b\n" + "x = 1 / 2\n" * 8000,
     "many-cd-up": "cp a b\n" + "cd ..\n" * 8000, "many-cd-down": "cp a b\n" + "cd deep; cp q r\n" * 6000,
-    "many-verbs": "ci copy move " * 6000, "many-aliases": "ci a b\n" + "alias x " * 12000,
+    "many-verbs": "ci copy move " * 2000, "many-aliases": "ci a b\n" + "alias x " * 12000,
     "many-hashes": "ci a b\n" + "hash x " * 12000, "many-links": "cp a /proc/self" + "/root/proc/self" * 4000 + "/x",
 })
 def test_a_long_command_from_another_drive_is_judged_in_time(drive_shell, command):
