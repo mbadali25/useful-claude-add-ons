@@ -245,7 +245,6 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 
 - **crew 2.0.268**: The scope guard closes two Windows gaps. On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
 - **crew 2.0.265**: The scope guard allows a listing robocopy. The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
-- **crew 2.0.262**: The process reaper knows the vault hook launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
