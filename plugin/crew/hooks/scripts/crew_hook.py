@@ -55,15 +55,16 @@ RETRY_MARGIN = 0.5
 RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh", "scope-guard.sh"})
 
 
-# The direct route (crew 1.3.60; the guards and crew-context on Windows only, `SESSION_DIRECT` on every system).
+# The direct route (crew 1.3.60 on Windows; every system since CLDDEV-338).
 # On Git Bash every process start is an MSYS fork (0.1-0.5 s, seconds under
 # load), and a Bash tool call used to cost about thirty of them: each `.sh` row started a Git Bash, whose wrapper
 # started `$(crew_py_strict)` and then python and git. These wrappers are only launchers - the decision is the
-# Python file - so on Windows `dispatch` starts that file with its own interpreter, with the environment the
+# Python file - so `dispatch` starts that file with its own interpreter, with the environment the
 # wrapper would have given it. A direct run is believed ONLY when it exits with a code the wrapper would have
 # passed through unchanged; any other exit, a failed launch or a missing file runs the original `.sh` wrapper, so
 # the wrapper's fail-closed handling, `armed` logic and `scope.mode off` proof stay where they are. A timeout is
-# never rerun through the wrapper (the retry rule below already covers it). `CREW_HOOK_DIRECT=0` takes the old route.
+# never rerun through the wrapper (the retry rule below already covers it). `CREW_HOOK_DIRECT=0` takes the old route
+# for every row, on every system. A row that is not here (verify-gate.sh) always runs its wrapper.
 #   module   the Python file that holds the decision
 #   args     argv between the module and the row's extra args
 #   accept   exit codes the wrapper passes through as they are
@@ -101,11 +102,6 @@ DIRECT = {
     "handoff-write.sh": Direct("crew_handoff_write.py", (), (0,), {}, _ISOLATED),
     "context-watch.sh": Direct("crew_context_watch.py", ("entry",), (0, 2), {}, _ISOLATED),
 }
-# The rows that go direct on Linux and macOS too: the five session hooks, and never a guard (`dispatch` also checks
-# `row.guard`). CREW_HOOK_DIRECT=0 turns this off as well. A Python older than 3.8 leaves them to their wrappers.
-SESSION_DIRECT = frozenset({"handoff-read.sh", "platform-sync.sh", "handoff-write.sh", "notify.sh",
-                            "context-watch.sh"})
-_SESSION_PYTHON = sys.version_info >= (3, 8)
 GIT_PROBE_SECONDS = 5
 # The dispatcher starts every hook's Python file with its own interpreter, so an older one ends here with the exit code
 # crew-hook.sh reads as "this interpreter failed, look for a better python3": `main` returns it before it has read a
@@ -904,20 +900,14 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     """Run the event's rows; returns (exit, stdout bytes, stderr bytes). `deadline_ms` is
     the epoch deadline the launcher handed over; it is turned into a monotonic one here, so
     a clock that steps cannot stretch or shrink any bound after this point. `direct` (default:
-    on unless CREW_HOOK_DIRECT=0, for every row in `DIRECT` on Windows and for `SESSION_DIRECT`
-    on every system) lets those rows run their Python file without the shell wrapper; see the
-    comment at `DIRECT`. `stop_state` (default: the
+    on unless CREW_HOOK_DIRECT=0) lets every row in `DIRECT` run its Python file without the shell
+    wrapper, on every system; see the comment at `DIRECT`. `stop_state` (default: the
     system temp directory) is where an armed Stop with an `unknown` Git Bash keeps its
     per-session block count (B-124, `_settle_stop_unknown`)."""
     mono_end = time.monotonic() + (deadline_ms - now_ms()) / 1000.0
     windows = _windows() if windows is None else windows
     payload = parse_payload(raw)
-    # Off Windows a PowerShell call still takes the promotion gate's direct route: the wrapper, with no
-    # PowerShell on PATH, reads it as Bash as well and refuses ordinary PowerShell (CLDDEV-334).
-    power_gate = (direct is None and not windows and env.get("CREW_HOOK_DIRECT") != "0"
-                  and tool_name(payload) == "PowerShell")
-    session_direct = (_SESSION_PYTHON and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
-    direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
+    direct = env.get("CREW_HOOK_DIRECT") != "0" if direct is None else direct
     chosen = select(event, harness, payload, windows=windows, scripts=scripts)
     if not chosen:
         return 0, b"", b""
@@ -1043,10 +1033,8 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                               "error": "", "attempts": 0, "no_retry": "the dispatch deadline had passed"}
             return
         started = now_ms()
-        own_route = (session_direct if argv[0] in SESSION_DIRECT and not row.guard
-                     else direct or (power_gate and argv[0] == "promote-gate.sh"))
         plan = (direct_plan(argv, payload, raw, env, scripts, windows=windows)
-                if own_route and argv[0] in DIRECT else None)
+                if direct and argv[0] in DIRECT else None)
         if plan == _SKIP:
             res = {"exit": 0, "stdout": b"", "stderr": b"", "timed_out": False, "error": "", "pid": 0,
                    "attempts": 1}

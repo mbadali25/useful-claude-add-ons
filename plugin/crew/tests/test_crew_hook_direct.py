@@ -300,12 +300,13 @@ def test_crew_hook_direct_zero_takes_the_wrapper_route(monkeypatch, tmp_path):
     assert len(spy.wrappers()) == 4 and spy.direct() == []
 
 
-def test_off_windows_the_rows_run_through_bash_unless_asked_otherwise(monkeypatch, tmp_path):
+def test_off_windows_the_rows_start_no_shell(monkeypatch, tmp_path):
     spy = Spy(monkeypatch)
 
     _dispatch(tmp_path, BASH_TOOL, windows=False)
 
-    assert len(spy.wrappers()) == 4 and spy.direct() == []
+    assert spy.wrappers() == []
+    assert spy.modules() == ["_promote_gate.py", "cloud_guard.py", "env_guard.py", "scope_guard.py"]
 
 
 # --- direct_plan: promote-gate's own routing ------------------------------------------------------

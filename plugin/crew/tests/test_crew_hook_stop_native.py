@@ -111,12 +111,12 @@ def test_a_windows_stop_runs_the_audit_in_python_and_starts_no_wrapper(audit_onl
     assert audit_only.timeout == 60  # the row's limit is not what changed
 
 
-def test_off_windows_the_audit_still_runs_through_its_wrapper(audit_only, monkeypatch, tmp_path):
+def test_off_windows_the_audit_starts_no_wrapper(audit_only, monkeypatch, tmp_path):
     spy = Spy(monkeypatch)
 
     _dispatch(tmp_path, _stop(tmp_path), tmp_path, windows=False)
 
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == [AUDIT] and spy.direct() == []
+    assert [os.path.basename(c["argv"][1]) for c in spy.direct()] == ["completion_audit.py"] and spy.wrappers() == []
 
 
 def test_the_audit_direct_route_takes_exactly_the_exits_its_wrapper_passes_through():
