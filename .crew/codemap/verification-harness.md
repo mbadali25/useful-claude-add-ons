@@ -124,6 +124,9 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   (`scripts/check-tooling-pr.py:61`) although the file was deleted in L-0869: the glob is inert, not wrong. L-0727's
   additions hold: `HARNESS` has `hooks.json`, `crew_hook.py`, `crew-hook.sh`, `crew-hook.ps1` (`:83-86`), `SEAM` has
   `crew_instructions.py` (`:102`), `ALONGSIDE` has `plugin/README.md` and `INSTALLATION.md` (`:122-123`).
+  Since CLDDEV-404 `HARNESS` also has the Rust hook crate (`plugin/crew/hooks/native/**`, and its old place
+  `rust/crew-hook/**` for now), `.github/workflows/rust-hook.yml` and `scripts/_test/rust-hook-parity.py`; the line
+  numbers here are older than that.
 - `gate-runner` (`:702`, 71 s) maps `scripts/gate-runner.py` and `scripts/_test/gate-runner.py`; `workflows-gate-runner`
   (`:441`, 60 s) maps `.github/workflows/**` and runs the same suite, so a workflow edit is checked against the runner's
   step table.

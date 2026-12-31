@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Sabotage suite for scripts/check-tooling-pr.py -- tooling PRs land alone.
 
-Every case builds a throwaway git repository in a temp directory, with a fake
-`refs/remotes/origin/main`, and runs the checker's `check(root)` against it.
+Every case in `CASES` builds a throwaway git repository in a temp directory, with
+a fake `refs/remotes/origin/main`, and runs the checker's `check(root)` against
+it. The `path_cases` hand `judge()` a list of paths and need no repository.
 Nothing touches this repository's own files or refs.
 
 The must-block cases are what the rule exists for: a change to crew's
@@ -133,17 +134,101 @@ def case_merged_main(tmp: str) -> str:
 
 
 def case_table_copy(tmp: str) -> str:
-    """rust/crew-hook's copy of the table moves with crew_hook.py: both are harness."""
+    """The crate's copy of the table moves with crew_hook.py: both are harness."""
     root = repo(tmp)
-    commit(root, ["plugin/crew/hooks/scripts/crew_hook.py", "rust/crew-hook/src/table.rs"], "a table change")
+    commit(root, ["plugin/crew/hooks/scripts/crew_hook.py", NEW_CRATE + "src/table.rs"], "a table change")
     return root
 
 
 def case_table_copy_and_feature(tmp: str) -> str:
     """The Rust table is harness itself, so feature work does not ride with it."""
     root = repo(tmp)
-    commit(root, ["rust/crew-hook/src/table.rs", "skills/x/SKILL.md"], "table copy, feature")
+    commit(root, [NEW_CRATE + "src/table.rs", FEATURE], "table copy, feature")
     return root
+
+
+# CLDDEV-404: the Rust hook crate, before and after its move into the plugin.
+OLD_CRATE = "rust/crew-hook/"
+NEW_CRATE = "plugin/crew/hooks/native/crew-hook/"
+CRATE_FILES = (".cargo/config.toml", ".gitattributes", "Cargo.lock", "Cargo.toml", "report.py",
+               "rust-toolchain.toml", "rustfmt.toml", "src/main.rs", "src/payload.rs", "src/table.rs")
+WORKFLOW = ".github/workflows/rust-hook.yml"
+PARITY = "scripts/_test/rust-hook-parity.py"
+FEATURE = "skills/x/SKILL.md"
+# What the move edits beside the ten files: three harness paths, then what may ride along.
+MOVE_EDITS = ("scripts/check-tooling-pr.py", WORKFLOW, PARITY, ".crew/verify.json", "scripts/_test/tooling-pr.py",
+              "plugin/crew/tests/test_rust_crate_place.py", "docs/crew/rust-dispatcher.md", "CHANGELOG.md",
+              "plugin/crew/.claude-plugin/plugin.json")
+# Both sides of ten renames, plus the three harness paths of MOVE_EDITS.
+MOVED_OK = "OK - 23 harness"
+
+
+def moved(tmp: str, how: str = "commit", source: str = OLD_CRATE, dest: str = NEW_CRATE,
+          renames: bool = True) -> str:
+    """A lane that moves the crate from `source`, where origin/main has it, to `dest`.
+
+    `how`: `commit`, `stage` or `worktree` (old files deleted, new ones untracked)."""
+    root = repo(tmp)
+    git(root, "checkout", "-q", "main")
+    for name in CRATE_FILES:
+        write(root, source + name, "".join(f"{name} line {n}\n" for n in range(20)))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "the crate")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "checkout", "-q", "lane")
+    git(root, "merge", "-q", "--ff-only", "main")
+    git(root, "config", "diff.renames", "true" if renames else "false")
+    git(root, "config", "status.renames", "true" if renames else "false")
+    for name in CRATE_FILES:
+        os.makedirs(os.path.dirname(os.path.join(root, dest + name)), exist_ok=True)
+        os.replace(os.path.join(root, source + name), os.path.join(root, dest + name))
+    for rel in MOVE_EDITS:
+        write(root, rel, "moved\n")
+    if how != "worktree":
+        git(root, "add", "-A")
+    if how == "commit":
+        git(root, "commit", "-qm", "move the crate")
+    return root
+
+
+def _kinds(root: str, *args: str) -> set[str]:
+    """The first letter of each status git reports, to prove a fixture has the shape it claims."""
+    return {line[:1] for line in git(root, "diff", "--name-status", *args).splitlines()}
+
+
+def case_move_committed(tmp: str) -> str:
+    root = moved(tmp)
+    assert "R" in _kinds(root, "origin/main...HEAD") and "D" not in _kinds(root, "origin/main...HEAD")
+    return root
+
+
+def case_move_and_feature(tmp: str) -> str:
+    root = moved(tmp)
+    commit(root, [FEATURE], "feature")
+    return root
+
+
+def case_move_as_delete_and_add(tmp: str) -> str:
+    root = moved(tmp, renames=False)
+    assert _kinds(root, "origin/main...HEAD") == {"A", "D"}
+    return root
+
+
+def case_move_staged(tmp: str) -> str:
+    root = moved(tmp, "stage")
+    assert "R" in _kinds(root, "--cached") and not _kinds(root, "origin/main...HEAD")
+    return root
+
+
+def case_move_worktree_only(tmp: str) -> str:
+    root = moved(tmp, "worktree")
+    assert _kinds(root) == {"D"} and not _kinds(root, "--cached")
+    return root
+
+
+def case_move_rolled_back(tmp: str) -> str:
+    """The rollback docs/crew/rust-dispatcher.md describes: the files go back, HARNESS stays."""
+    return moved(tmp, source=NEW_CRATE, dest=OLD_CRATE)
 
 
 def _harness_with(tmp: str, other: str, message: str = "harness plus other") -> str:
@@ -344,12 +429,79 @@ CASES = [
      "  plugin/crew/hooks/scripts/crew_instructions.py"),
     ("must-allow dispatcher+rust-table-copy", case_table_copy, 0, "OK - 2 harness"),
     ("must-block rust-table-copy+feature", case_table_copy_and_feature, 1, "  skills/x/SKILL.md"),
+    ("must-allow crate-move committed", case_move_committed, 0, MOVED_OK),
+    ("must-block crate-move+feature", case_move_and_feature, 1, "  " + FEATURE),
+    ("must-allow crate-move as delete and add", case_move_as_delete_and_add, 0, MOVED_OK),
+    ("must-allow crate-move staged", case_move_staged, 0, MOVED_OK),
+    ("must-allow crate-move worktree only", case_move_worktree_only, 0, MOVED_OK),
+    ("must-allow crate-move rolled back", case_move_rolled_back, 0, MOVED_OK),
 ]
+
+
+def _crate(place: str) -> list[str]:
+    return [place + name for name in CRATE_FILES]
+
+
+def path_cases(checker) -> list[tuple[str, list[str], tuple[str, ...], list[str] | None]]:
+    """(label, changed paths, HARNESS to judge by, paths that must be refused; None: not a harness change).
+
+    CLDDEV-404. These need no repository: only which list a path is in decides them."""
+    now = checker.HARNESS
+    temporary = OLD_CRATE + "**"
+    before = tuple(g for g in now if g not in (temporary, "plugin/crew/hooks/native/**", WORKFLOW, PARITY)
+                   ) + (OLD_CRATE + "src/table.rs",)
+    move = _crate(OLD_CRATE) + _crate(NEW_CRATE) + list(MOVE_EDITS)
+    cases = []
+    for path in _crate(NEW_CRATE) + _crate(OLD_CRATE) + ["plugin/crew/hooks/native/build.py", WORKFLOW, PARITY]:
+        cases.append((f"{path} alone", [path], now, []))
+        cases.append((f"{path} + feature", [path, FEATURE], now, [FEATURE]))
+    cases += [
+        ("old table + crew_hook.py", [OLD_CRATE + "src/table.rs", "plugin/crew/hooks/scripts/crew_hook.py"], now, []),
+        ("feature files only", [FEATURE, "plugin/gizmoduck/y.py"], now, None),
+        ("crate move, old place not harness", move, tuple(g for g in now if g != temporary), _crate(OLD_CRATE)),
+        ("crate move, new place not harness", move,
+         tuple(g for g in now if g != "plugin/crew/hooks/native/**"), _crate(NEW_CRATE)),
+        # The checker does not judge a half-done move; plugin/crew/tests/test_rust_crate_place.py does.
+        ("partial crate move", _crate(NEW_CRATE) + _crate(OLD_CRATE)[:-1], now, []),
+        ("plain revert, HARNESS restored too", move, before,
+         _crate(NEW_CRATE) + [p for p in _crate(OLD_CRATE) if not p.endswith("table.rs")] + [WORKFLOW, PARITY]),
+    ]
+    for path in ("plugin/crew/hooks/native-x/a.rs", "rust/other/a.rs", "rust/crew-hook2/a.rs",
+                 ".github/workflows/rust-hook2.yml", "scripts/_test/rust-hook-parity2.py",
+                 "plugin/obsidian-vault/hooks/native/a.rs", "scripts/gate-runner.py",
+                 "scripts/install-prerequisites.sh", "scripts/install-prerequisites.ps1", ".gitignore",
+                 "scripts/_test/installer-requirements.py"):
+        cases.append((f"look-alike {path}", [HARNESS_FILE, path], now, [path]))
+    return cases
+
+
+def run_path_cases(checker) -> tuple[int, int]:
+    passed = failed = 0
+    real = checker.HARNESS
+    for label, paths, harness, refused in path_cases(checker):
+        checker.HARNESS = harness
+        try:
+            code, lines = checker.judge(sorted(paths), set())
+        finally:
+            checker.HARNESS = real
+        if refused is None:
+            good = (code, lines) == (0, ["tooling-pr: no harness path changed"])
+        elif refused:
+            good = code == 1 and sorted(lines[1:]) == sorted(f"  {p}" for p in refused)
+        else:
+            good = code == 0 and f"OK - {len(paths)} harness" in lines[0]
+        passed, failed = passed + good, failed + (not good)
+        print(f"  {'ok  ' if good else 'FAIL'} paths: {label}")
+        if not good:
+            print(f"       expected refused={refused}, got {code}:")
+            for line in lines:
+                print(f"       | {line}")
+    return passed, failed
 
 
 def main() -> int:
     checker = load_checker()
-    passed = failed = 0
+    passed, failed = run_path_cases(checker)
     for label, builder, want_code, want_text in CASES:
         with tempfile.TemporaryDirectory() as tmp:
             root = builder(tmp)
