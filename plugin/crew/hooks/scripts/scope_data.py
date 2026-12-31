@@ -1733,7 +1733,7 @@ _HOME_RE = re.compile(rf"(?:~|\$(?:{HOME_NAME}|\{{{HOME_NAME}\}})|%USERPROFILE%)
 _CD_RE = re.compile(r"cd|pushd|chdir", re.IGNORECASE)
 _CD_OPTION_RE = re.compile(r"-[A-Za-z@-]+")
 _CD_ALONE_RE = re.compile(r"[ \t\r]*(?:[;&|\n)]|\Z)")
-# `tar tf`, `tar -czf`, `unzip -l`: the first word says that nothing is unpacked. `f` ends it, or what follows is a name.
+# `tar tf`, `tar -czf`, `unzip -l`: the first word says nothing is unpacked. `f` ends it, or what follows is a name.
 _ONLY_LISTS_RE = re.compile(r"(?:(?i:bsd)?(?i:tar)[ \t]+-?[vzjJ]*[tcru][vzjJ]*f?|(?i:unzip)[ \t]+-[ltZ])(?=[ \t])")
 # In PowerShell and cmd, where these are commands, `/` is the drive's root. Git Bash has none of them, unless the
 # text itself gives the name a meaning.

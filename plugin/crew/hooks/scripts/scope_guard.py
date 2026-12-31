@@ -2669,7 +2669,7 @@ _EXTRACT = re.compile(
 _TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
 _TRANSFER = re.compile(
     rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
-_transfer_in = functools.lru_cache(maxsize=4)(lambda text: _TRANSFER.search(text))  # two readings ask it
+_transfer_in = functools.lru_cache(maxsize=4)(_TRANSFER.search)  # two readings ask it
 _MESSAGE_COMMAND = re.compile(
     r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
 _FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
