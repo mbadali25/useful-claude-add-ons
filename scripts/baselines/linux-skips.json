@@ -1,0 +1,783 @@
+{
+ "_about": "Tests of the combined run that do not run on Linux in CI. Read by scripts/preflight.py.",
+ "recorded_from": {
+  "run": "52815929101",
+  "commit": "121456b787a16e53b85a87eff426420d9a107c79"
+ },
+ "sets": {
+  "combined": [
+   {
+    "reason": "/repos/personal/useful-claude-add-ons/.crew/config.json does not exist on this host, so there is no real owner repo config to load",
+    "tests": [
+     "test_autoclear_sendkeys_removed::test_the_owner_repo_config_loads_with_no_sendkeys_line_and_no_new_line"
+    ]
+   },
+   {
+    "reason": "LibreOffice is not installed",
+    "tests": [
+     "test_render_engine::test_a_remote_reference_is_not_fetched_during_conversion"
+    ]
+   },
+   {
+    "reason": "MSYS drive paths only exist under Git Bash on Windows",
+    "tests": [
+     "test_promote_gate_one_process::test_native_turns_an_msys_drive_path_into_a_windows_one"
+    ]
+   },
+   {
+    "reason": "MSYS drive paths require Windows",
+    "tests": [
+     "test_scope_guard_trust::test_a_drive_path_ends_in_a_slash",
+     "test_scope_guard_trust::test_machine_drive_destination[(cp -r payload/. @R)]",
+     "test_scope_guard_trust::test_machine_drive_destination[7z x p.7z -o@R]",
+     "test_scope_guard_trust::test_machine_drive_destination[D=/../@L; cp -r payload/. $D]",
+     "test_scope_guard_trust::test_machine_drive_destination[D=/./@L; cp -r payload/. $D]",
+     "test_scope_guard_trust::test_machine_drive_destination[D=/proc/cygdrive/@L; cp -r payload/. $D]",
+     "test_scope_guard_trust::test_machine_drive_destination[D=/tmp/../@L; cp -r payload/. $D]",
+     "test_scope_guard_trust::test_machine_drive_destination[D=@R; cp -r payload/. $D]",
+     "test_scope_guard_trust::test_machine_drive_destination[X='; cmd @R '; cp -r payload/. $X]",
+     "test_scope_guard_trust::test_machine_drive_destination[alias cmd='cp -r payload/.'\\ncmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[bare]",
+     "test_scope_guard_trust::test_machine_drive_destination[bash -c \"cp -r payload/. '\\n' cmd @R\"]",
+     "test_scope_guard_trust::test_machine_drive_destination[bash -c \"cp -r payload/. @R\"]",
+     "test_scope_guard_trust::test_machine_drive_destination[bash -c \"cp -r payload/. \\\\\";\\\\\" cmd @R\" ]",
+     "test_scope_guard_trust::test_machine_drive_destination[bash -c \"cp -r payload/. \\\\\\\\; cmd @R\" ]",
+     "test_scope_guard_trust::test_machine_drive_destination[bash -c 'cp -r payload/. \";\" cmd @R']",
+     "test_scope_guard_trust::test_machine_drive_destination[bash -c 'cp -r payload/. \\\\; cmd @R']",
+     "test_scope_guard_trust::test_machine_drive_destination[bsdtar -xf p.tar -C @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd @R cp -r payload/. @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd @R dir; cp -r payload/. @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd() { cp -r payload/. \"$1\"; }; cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd-alias]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd-default]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd-here-document]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd-nested]",
+     "test_scope_guard_trust::test_machine_drive_destination[cmd-operand]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -a payload/. @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r --target-directory=@R x]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r -t @R x]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. \";\" cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. \"@R\"]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. ';' cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. '@R']",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. /../@L]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. /proc/cygdrive/@L/]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. /tmp/../@L]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. >& cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. >| cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @O/../@L]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @R/..]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @R/.]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @R//]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @R/Users/..]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @R/]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @R; ls]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. @U]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. \\\\; cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/. \\\\\\ncmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cp -r payload/Users @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[cpio -id -D @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[dot]",
+     "test_scope_guard_trust::test_machine_drive_destination[eval \"cp -r payload/. ';' cmd @R\" ]",
+     "test_scope_guard_trust::test_machine_drive_destination[eval 'cp -r payload/. \\\\& cmd @R']",
+     "test_scope_guard_trust::test_machine_drive_destination[eval cp -r payload/. '\\\\;' cmd @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[find payload -exec cp -r {} @R \\\\;]",
+     "test_scope_guard_trust::test_machine_drive_destination[git archive HEAD | tar -x -C @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[hash -p /usr/bin/cp cmd; cmd -r p @R; cmd @R p]",
+     "test_scope_guard_trust::test_machine_drive_destination[install -D p/x @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[ln -s payload @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[mv payload/Users @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[proc]",
+     "test_scope_guard_trust::test_machine_drive_destination[robocopy payload @R /E]",
+     "test_scope_guard_trust::test_machine_drive_destination[rsync -a payload/ @R --exclude x]",
+     "test_scope_guard_trust::test_machine_drive_destination[rsync -a payload/ @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[scp -r host:p/. @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[sh -c \"tar -xf p.tar '|' cmd -C @R; cp -r p '|' cmd @R\" ]",
+     "test_scope_guard_trust::test_machine_drive_destination[tar -xf p.tar --directory @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[tar -xf p.tar --directory=@R]",
+     "test_scope_guard_trust::test_machine_drive_destination[tar -xf p.tar -C @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[tar -xf p.tar -C@R]",
+     "test_scope_guard_trust::test_machine_drive_destination[unzip p.zip -d @R]",
+     "test_scope_guard_trust::test_machine_drive_destination[unzip p.zip -d@R]",
+     "test_scope_guard_trust::test_machine_drive_destination[xcopy payload @R /E]",
+     "test_scope_guard_trust::test_machine_drive_destination_from_powershell[& \"C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe\" -c \"mv p @R\"]",
+     "test_scope_guard_trust::test_machine_drive_destination_from_powershell[Copy-Item -Recurse payload @R/]",
+     "test_scope_guard_trust::test_machine_drive_destination_from_powershell[bash -c \"cp -r payload/. @R\"]",
+     "test_scope_guard_trust::test_machine_drive_destination_from_powershell[sh -c 'tar -xf p.tar -C @R']",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cd @R && ls]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cmd]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp \"a b\" 'c;d' && cmd @R \"my build.bat\" ]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp -r @R/work build]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp -r payload/. @R/work/out]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp -r payload/. build/out]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp @R/work/a.txt build/a.txt]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp a b && cmd /@R build.bat]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp a b && curl http://h@R]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp a b && docker run -v @R:/c img]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp a b && sed -n '@R/p' f]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp a b; cmd.exe /d @R build.bat]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[cp a b\\ncmd @R build.bat]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[echo \"cp to @R\"]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[for f in a b; do cp $f out; cmd @R build.bat; done]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[git commit -m \"copy to @R\"]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[ls @R]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[npm install && cmd @R build.bat]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[other-drive]",
+     "test_scope_guard_trust::test_machine_drive_ordinary_use_allowed[tar -xf p.tar -C @O]",
+     "test_scope_guard_trust::test_machine_drive_powershell_switch_allowed[Copy-Item -Recurse payload\\\\* @R]",
+     "test_scope_guard_trust::test_machine_drive_powershell_switch_allowed[copy a b; cmd @R build.bat]",
+     "test_scope_guard_trust::test_machine_drive_powershell_switch_allowed[xcopy]",
+     "test_scope_guard_trust::test_machine_msys_home",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[folder-back]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[folder-dot]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[folder-proc]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[folder-round]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[folder-slash]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[folder]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[value-dot]",
+     "test_scope_guard_trust_moves::test_a_drive_is_known_however_it_is_written[value-proc]",
+     "test_scope_guard_trust_moves::test_an_ordinary_use_of_a_drive_is_allowed[below]",
+     "test_scope_guard_trust_moves::test_an_ordinary_use_of_a_drive_is_allowed[cmd]",
+     "test_scope_guard_trust_moves::test_an_ordinary_use_of_a_drive_is_allowed[other-drive]"
+    ]
+   },
+   {
+    "reason": "Win32 handle semantics",
+    "tests": [
+     "test_stdin_guard::test_child_without_stdin_starts_under_default_capture_with_guard",
+     "test_stdin_guard::test_probe_fails_without_guard_so_the_test_above_proves_something"
+    ]
+   },
+   {
+    "reason": "Windows ACLs; the POSIX mode is the test below",
+    "tests": [
+     "test_review_prepare::test_claimed_scratch_inherits_the_repo_acl_on_windows"
+    ]
+   },
+   {
+    "reason": "Windows PowerShell 5.1 exists only on Windows",
+    "tests": [
+     "test_review_checks::test_real_pssa_under_windows_powershell_fails_closed[False]",
+     "test_review_checks::test_real_pssa_under_windows_powershell_fails_closed[True]"
+    ]
+   },
+   {
+    "reason": "Windows job-object tree kill only",
+    "tests": [
+     "test_crew_fixtures::test_kill_process_group_reaches_a_grandchild_after_the_direct_child_has_exited"
+    ]
+   },
+   {
+    "reason": "Windows-only case",
+    "tests": [
+     "test_crew_paths::test_c5b_record_real_symlink_windows",
+     "test_crew_paths::test_c5b_record_reparse_injected_windows",
+     "test_crew_paths::test_c7_junction_inside_removed_windows",
+     "test_crew_paths::test_c7_symlink_inside_removed_windows",
+     "test_crew_paths::test_c8d_real_volume_junction_windows",
+     "test_crew_paths::test_c8d_volume_target_injected_windows"
+    ]
+   },
+   {
+    "reason": "`/tmp usertemp` and the shared MSYS mount table are Git for Windows behaviour; elsewhere /tmp is a real directory",
+    "tests": [
+     "test_msys_tmp_pin::test_a_holder_that_never_announces_fails_fast_instead_of_hanging",
+     "test_msys_tmp_pin::test_hold_fails_fast_when_its_holder_never_announces",
+     "test_msys_tmp_pin::test_pinned_a_bogus_tmp_child_leaves_tmp_alone",
+     "test_msys_tmp_pin::test_unpinned_a_bogus_tmp_child_poisons_tmp_for_its_neighbours"
+    ]
+   },
+   {
+    "reason": "a drive-less path is only untellable on Windows",
+    "tests": [
+     "test_crew_hook_stop_native::test_a_launcher_tmp_that_cannot_be_trusted_leaves_the_audit_to_the_wrapper[unconverted-posix-path]"
+    ]
+   },
+   {
+    "reason": "a drive-letter spelling exists only on Windows",
+    "tests": [
+     "test_crew_stop_unknown::test_a9_two_spellings_of_one_directory_share_one_count[1]"
+    ]
+   },
+   {
+    "reason": "a junction exists only on Windows",
+    "tests": [
+     "test_crew_autopilot_sleep::test_a_windows_junction_is_never_written_through"
+    ]
+   },
+   {
+    "reason": "a real job object exists only on Windows",
+    "tests": [
+     "test_review_checks::test_windows_job_terminate_failure_raises"
+    ]
+   },
+   {
+    "reason": "asserts Windows path semantics (lexical .. collapse, backslash output); CI ran these on Ubuntu from 621d50dc and the workflow stayed red",
+    "tests": [
+     "test_role_write_guard::test_resolve_real_target_windows_collapses_dotdot_before_symlink",
+     "test_role_write_guard::test_resolve_real_target_windows_splits_on_forward_slashes",
+     "test_role_write_guard::test_resolve_real_target_windows_splits_on_mixed_separators"
+    ]
+   },
+   {
+    "reason": "base 768a747a is not reachable here (shallow clone?) - the golden test still ran",
+    "tests": [
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-machine-false]",
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-machine-string-true]",
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-no-machine-file]",
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-repo-true-only]",
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[compact-no-machine-file]",
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[startup-armed]",
+     "test_crew_resume_hook::test_unarmed_output_matches_base_code_live[startup-no-machine-file]"
+    ]
+   },
+   {
+    "reason": "case-sensitive filesystem: two folders, two tickets (the next test)",
+    "tests": [
+     "test_crew_autopilot_status::test_owner_items_one_ticket_whatever_the_folder_case"
+    ]
+   },
+   {
+    "reason": "codex is not on PATH here: the codex exec --help probe did not run",
+    "tests": [
+     "test_external_tool_formats::test_installed_codex_exec_help_lists_the_flags_crew_passes"
+    ]
+   },
+   {
+    "reason": "drive letters are a Windows concept",
+    "tests": [
+     "test_role_write_guard::test_real_repo_relative_different_drive_is_outside_repo"
+    ]
+   },
+   {
+    "reason": "drive letters exist only on Windows",
+    "tests": [
+     "test_crew_context::test_reading_a_file_on_a_real_other_drive_does_not_raise"
+    ]
+   },
+   {
+    "reason": "giving a file to another uid needs root",
+    "tests": [
+     "test_crew_tracker::test_board_keeps_its_owner",
+     "test_crew_tracker::test_new_note_takes_its_directory_owner_when_root"
+    ]
+   },
+   {
+    "reason": "got empty parameter set for (dotted, value, ticket)",
+    "tests": [
+     "test_crew_config_inert::test_an_unimplemented_key_is_named_inert[NOTSET]"
+    ]
+   },
+   {
+    "reason": "got empty parameter set for (prompt)",
+    "tests": [
+     "test_crew_route::test_rows_for_unknown_subcommands_emit_nothing[NOTSET]"
+    ]
+   },
+   {
+    "reason": "graphify not on PATH - the denylist-never-reaches-the-graph proof DID NOT RUN",
+    "tests": [
+     "test_graph_ignore_graphify::test_canary_reaches_the_graph_without_the_ignore[code-only]",
+     "test_graph_ignore_graphify::test_canary_reaches_the_graph_without_the_ignore[update]",
+     "test_graph_ignore_graphify::test_denylisted_symbols_never_reach_the_graph[code-only]",
+     "test_graph_ignore_graphify::test_denylisted_symbols_never_reach_the_graph[update]"
+    ]
+   },
+   {
+    "reason": "live Codex probe is opt-in: set CREW_PROBE_LIVE=1 (it spends a real call)",
+    "tests": [
+     "test_external_tool_formats::test_live_codex_stream_parses"
+    ]
+   },
+   {
+    "reason": "needs Windows PowerShell 5.1",
+    "tests": [
+     "test_inline_python_isolated::test_the_hook_launcher_probe[powershell-5.1]"
+    ]
+   },
+   {
+    "reason": "needs Windows and Git Bash: the Git Bash fork cost is what is being compared",
+    "tests": [
+     "test_crew_hook_stop_native::test_the_native_row_is_far_faster_than_the_wrapper_on_a_trivial_input"
+    ]
+   },
+   {
+    "reason": "needs Windows path rules",
+    "tests": [
+     "test_scope_guard::test_a_folder_spelled_another_way_does_not_clear_a_protected_path[plain-prefix]",
+     "test_scope_guard::test_a_folder_spelled_another_way_does_not_clear_a_protected_path[plain-share]",
+     "test_scope_guard::test_a_folder_spelled_another_way_does_not_clear_a_protected_path[relative-prefix]",
+     "test_scope_guard::test_a_folder_spelled_another_way_does_not_clear_a_protected_path[relative-share]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-device-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-leading-space-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-leading-space-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-leading-space-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-leading-space-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-share-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-share-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-share-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-share-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-single-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-single-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-single-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-single-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-prefix-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-address-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-address-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-address-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-address-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-dotted-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-dotted-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-dotted-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-dotted-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-named-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-named-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-named-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-named-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-other-host-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-other-host-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-other-host-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-other-host-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-share-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-folder-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-folder-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-folder-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-folder-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-named-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-named-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-named-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.crew/.scope-base-suffix-named-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-device-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-leading-space-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-leading-space-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-leading-space-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-leading-space-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-share-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-share-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-share-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-share-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-single-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-single-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-single-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-single-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-prefix-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-address-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-address-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-address-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-address-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-dotted-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-dotted-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-dotted-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-dotted-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-named-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-named-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-named-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-named-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-other-host-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-other-host-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-other-host-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-other-host-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-share-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-folder-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-folder-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-folder-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-folder-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-named-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-named-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-named-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[.git/crew/active-suffix-named-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-device-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-leading-space-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-leading-space-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-leading-space-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-leading-space-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-share-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-share-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-share-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-share-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-single-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-single-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-single-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-single-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-prefix-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-address-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-address-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-address-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-address-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-dotted-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-dotted-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-dotted-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-dotted-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-named-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-named-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-named-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-named-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-other-host-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-other-host-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-other-host-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-other-host-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-slashes-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-slashes-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-slashes-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-share-slashes-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-folder-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-folder-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-folder-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-folder-Write]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-named-Edit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-named-MultiEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-named-NotebookEdit]",
+     "test_scope_guard::test_an_alternative_spelling_is_refused_through_the_hook[other/keep.py-suffix-named-Write]"
+    ]
+   },
+   {
+    "reason": "needs a Windows python",
+    "tests": [
+     "test_platform_port::test_a_windows_python_is_not_asked_about_linux"
+    ]
+   },
+   {
+    "reason": "needs a real Windows host: the python handoff to approval-hook.sh is wrong under pwsh-on-POSIX (measured, see the test's docstring), and spec A10 makes the native run the evidence",
+    "tests": [
+     "test_crew_hook_stop_gate::test_the_approval_hook_records_an_approval_through_the_dispatcher"
+    ]
+   },
+   {
+    "reason": "needs a real Windows host: the win-repo-2 run is spec A10's evidence, and a skip there is a failed acceptance",
+    "tests": [
+     "test_crew_hook_windows::test_a_power_shell_cloud_call_is_denied_natively",
+     "test_crew_hook_windows::test_a_power_shell_declared_deploy_is_blocked_natively",
+     "test_crew_hook_windows::test_notify_and_handoff_write_side_effects_are_counted_once",
+     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[clear]",
+     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[compact]",
+     "test_crew_hook_windows::test_the_approval_hook_is_refused_with_git_bash_hidden",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[Notification/idle.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[Notification/permission.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/codex-apply-patch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/codex-grep-no-match.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/codex-vault.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/edit.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/grep-no-match.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/mcp-obsidian.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PostToolUse/read.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreCompact/manual.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-approval-forgery.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-cloud-blocked.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-declared-deploy-allowed.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-declared-deploy.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-env-dump.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-out-of-touch-redirect.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/bash-plain.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/edit-in-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/edit-out-of-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/edit-restricted-role.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/multiedit-in-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/multiedit-out-of-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/notebookedit-in-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/notebookedit-out-of-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/powershell-cloud-blocked.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/powershell-plain.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/read-no-match.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/write-in-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/write-out-of-touch.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[PreToolUse/write-restricted-role.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[SessionStart/clear.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[SessionStart/codex-session.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[SessionStart/compact.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[SessionStart/startup.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[Stop/clean-tree.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[Stop/unmapped-change.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[SubagentStart/reviewer.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[UserPromptSubmit/approve-ticket.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[UserPromptSubmit/approve-unknown.armed]",
+     "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[UserPromptSubmit/plain.armed]",
+     "test_crew_hook_windows::test_the_one_registration_on_a_payload_runs_every_applicable_row_exactly_once"
+    ]
+   },
+   {
+    "reason": "needs a real Windows path to convert",
+    "tests": [
+     "test_crew_python_env::test_must_allow_a_windows_path_converted_by_hand_without_cygpath[_resolve_role_write_python]",
+     "test_crew_python_env::test_must_allow_a_windows_path_converted_by_hand_without_cygpath[crew_py]",
+     "test_crew_python_env::test_must_allow_a_windows_path_converted_by_hand_without_cygpath[crew_py_strict]"
+    ]
+   },
+   {
+    "reason": "needs powershell-5.1",
+    "tests": [
+     "test_platform_port::test_a_caller_still_gets_one_string[powershell-5.1]",
+     "test_platform_port::test_a_missing_port_is_named[powershell-5.1]",
+     "test_platform_port::test_a_python_that_does_not_start_is_passed_over[py-powershell-5.1]",
+     "test_platform_port::test_a_python_that_does_not_start_is_passed_over[python-powershell-5.1]",
+     "test_platform_port::test_a_python_that_is_too_old_is_passed_over[powershell-5.1]",
+     "test_platform_port::test_a_script_that_cannot_be_read_is_named[powershell-5.1]",
+     "test_platform_port::test_each_entry_reports_its_own_fields_and_no_others[powershell-5.1]",
+     "test_platform_port::test_every_tool_is_answered_for_itself[all-powershell-5.1]",
+     "test_platform_port::test_every_tool_is_answered_for_itself[even-powershell-5.1]",
+     "test_platform_port::test_every_tool_is_answered_for_itself[odd-powershell-5.1]",
+     "test_platform_port::test_modules_in_the_repo_are_not_loaded[.-powershell-5.1]",
+     "test_platform_port::test_modules_in_the_repo_are_not_loaded[:-powershell-5.1]",
+     "test_platform_port::test_no_working_python_is_named_and_nothing_is_reported[powershell-5.1]",
+     "test_platform_port::test_no_wsl[powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[--powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[O\\x00n\\x00e\\x00\\r\\x00\\n\\x00-One,,-powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[U\\x00b\\x00u\\x00n\\x00t\\x00u\\x00\\r\\x00\\n\\x00d\\x00o\\x00c\\x00k\\x00e\\x00r\\x00-\\x00d\\x00e\\x00s\\x00k\\x00t\\x00o\\x00p\\x00\\r\\x00\\n\\x00-Ubuntu,,docker-desktop,,-powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[Ubuntu\\nDebian-Ubuntu,Debian-powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[Ubuntu\\r\\nDebian\\r\\n-Ubuntu,Debian-powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[\\r\\n--powershell-5.1]",
+     "test_platform_port::test_the_distributions_are_listed_the_same[a\\r\\rb\\r\\n-a,,b-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files0-True-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files1-False-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files10-True-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files11-True-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files12-False-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files13-False-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files14-True-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files15-True-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files16-False-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files17-False-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files2-True-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files3-True-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files4-True-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files5-False-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files6-True-True-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files7-False-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files8-True-False-powershell-5.1]",
+     "test_platform_port::test_the_same_files_are_looked_at_for_a_cr[files9-False-False-powershell-5.1]"
+    ]
+   },
+   {
+    "reason": "no /c mount on this host (expected off Windows/WSL)",
+    "tests": [
+     "test_context_watch_python_resolver::test_resolver_accepts_a_native_windows_path_to_a_real_target_under_c[/home/runner/work/useful-claude-add-ons/useful-claude-add-ons/plugin/crew/hooks/scripts/_common.sh-crew_py_strict() {-crew_py_strict]",
+     "test_context_watch_python_resolver::test_resolver_accepts_a_native_windows_path_to_a_real_target_under_c[/home/runner/work/useful-claude-add-ons/useful-claude-add-ons/plugin/crew/hooks/scripts/role-write-guard.sh-_resolve_role_write_python() {-_resolve_role_write_python]"
+    ]
+   },
+   {
+    "reason": "no ksh",
+    "tests": [
+     "test_env_guard_subshell::test_the_shells_agree[shell7-ksh -c ]"
+    ]
+   },
+   {
+    "reason": "no mksh",
+    "tests": [
+     "test_env_guard_subshell::test_the_shells_agree[shell6-mksh -c ]"
+    ]
+   },
+   {
+    "reason": "no zsh",
+    "tests": [
+     "test_env_guard_subshell::test_the_shells_agree[shell5-zsh -c ]"
+    ]
+   },
+   {
+    "reason": "on POSIX a leading slash is an ordinary path",
+    "tests": [
+     "test_context_watch_entry::test_a_git_bash_transcript_with_no_cygpath_is_left_to_the_wrapper"
+    ]
+   },
+   {
+    "reason": "only native Windows names the sender's bash",
+    "tests": [
+     "test_context_watch_entry::test_the_sender_is_given_git_bash_and_never_a_bare_name"
+    ]
+   },
+   {
+    "reason": "parity needs both flavours on the same machine",
+    "tests": [
+     "test_verify_gate_stop_budget::test_both_flavours_charge_the_rule_once",
+     "test_verify_gate_stop_budget::test_both_flavours_select_and_report_the_same_thing"
+    ]
+   },
+   {
+    "reason": "platform-sync goes direct only under Git Bash, which sets MSYSTEM",
+    "tests": [
+     "test_crew_hook_direct_session::test_platform_sync_writes_the_same_config_by_either_route"
+    ]
+   },
+   {
+    "reason": "promote-gate.ps1 is the native-Windows flavour; needs Windows + pwsh",
+    "tests": [
+     "test_promote_gate_unreadable_map::test_ps1_a_readable_map_still_gates_and_still_allows",
+     "test_promote_gate_unreadable_map::test_ps1_a_string_deploy_is_one_command",
+     "test_promote_gate_unreadable_map::test_ps1_an_absent_map_is_still_an_opt_out",
+     "test_promote_gate_unreadable_map::test_ps1_an_unrelated_command_passes_straight_through",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[an environment is a number]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[deploy is a number]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[environments is a list]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[environments is a string]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[not json at all]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[top level list]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_on_a_map_it_cannot_read[truncated]",
+     "test_promote_gate_unreadable_map::test_ps1_blocks_when_the_map_is_not_a_file_at_all"
+    ]
+   },
+   {
+    "reason": "read-only files block os.replace on Windows only",
+    "tests": [
+     "test_config_fix::test_atomic_write_leaves_no_temp_file_when_the_target_is_read_only"
+    ]
+   },
+   {
+    "reason": "ruff is not importable by this python, so this real-tool case did not run",
+    "tests": [
+     "test_review_checks::test_config_is_taken_from_the_bundle_not_the_live_tree",
+     "test_review_checks::test_path_dependent_config_applies",
+     "test_review_checks::test_real_ruff_catches_blind_except",
+     "test_review_checks::test_real_ruff_moved_redefinition_is_not_new",
+     "test_review_checks::test_real_ruff_unreadable_file_is_could_not_check"
+    ]
+   },
+   {
+    "reason": "the .ps1 gates are the native-Windows flavour; needs Windows + pwsh",
+    "tests": [
+     "test_gates_powershell::test_git_helper_never_inherits_the_parent_stdin",
+     "test_gates_powershell::test_promote_gate_blocks_again_once_the_incident_expires",
+     "test_gates_powershell::test_promote_gate_blocks_when_stand_down_is_false",
+     "test_gates_powershell::test_promote_gate_blocks_with_no_incident",
+     "test_gates_powershell::test_promote_gate_fails_closed_on_an_unparseable_incident",
+     "test_gates_powershell::test_promote_gate_stands_down_and_records_during_an_incident"
+    ]
+   },
+   {
+    "reason": "the PowerShell process table is Windows only",
+    "tests": [
+     "test_crew_reaper::test_a_command_line_outside_the_console_code_page_is_read_exactly[powershell]",
+     "test_crew_reaper::test_a_command_line_outside_the_console_code_page_is_read_exactly[pwsh]"
+    ]
+   },
+   {
+    "reason": "the Toolhelp snapshot walk is Windows-only",
+    "tests": [
+     "test_crew_inflight::test_windows_walk_keeps_the_real_parent"
+    ]
+   },
+   {
+    "reason": "the base already carries the migrated map; nothing is left to compare",
+    "tests": [
+     "test_verify_rationale_migration::test_covered_by_map_unchanged",
+     "test_verify_rationale_migration::test_old_why_text_is_the_doc_section_for_every_rule",
+     "test_verify_rationale_migration::test_only_id_and_why_differ_from_the_base",
+     "test_verify_rationale_migration::test_rule_keys_unchanged"
+    ]
+   },
+   {
+    "reason": "the handle pin is Windows-only; POSIX pins by dir_fd",
+    "tests": [
+     "test_crew_tracker::test_the_windows_pin_blocks_renames_while_held_and_frees_them_after"
+    ]
+   },
+   {
+    "reason": "the npm .cmd shim and CreateProcess's .exe-only lookup exist on Windows only",
+    "tests": [
+     "test_external_tool_formats::test_codex_exec_help_runs_the_cmd_shim"
+    ]
+   },
+   {
+    "reason": "the real msvcrt: Windows only",
+    "tests": [
+     "test_endpoints::test_windows_busy_errno_is_classified_busy_natively",
+     "test_endpoints::test_windows_locks_through_a_read_only_handle_natively"
+    ]
+   },
+   {
+    "reason": "this is the Windows registration: the sh launcher must run, not exit 0",
+    "tests": [
+     "test_crew_hook_direct::test_on_windows_the_sh_launcher_runs_every_row_exactly_once_and_blocks_what_it_blocked"
+    ]
+   },
+   {
+    "reason": "tr fallback resolves to /c/<token>/python.exe; needs a writable /c mount",
+    "tests": [
+     "test_verify_gate_python3_shim::test_a_native_windows_sys_executable_path_is_accepted_and_works"
+    ]
+   },
+   {
+    "reason": "unshare -rm not permitted here: unshare: write failed /proc/self/uid_map: Operation not permitted",
+    "tests": [
+     "test_crew_paths::test_c8b_real_bind_linux",
+     "test_crew_paths::test_c8b_real_tmpfs_linux"
+    ]
+   },
+   {
+    "reason": "wsl.exe is not on PATH here (not Windows or WSL interop): its output encoding was researched, not probed",
+    "tests": [
+     "test_external_tool_formats::test_wsl_list_is_utf16_unless_wsl_utf8"
+    ]
+   }
+  ]
+ }
+}
