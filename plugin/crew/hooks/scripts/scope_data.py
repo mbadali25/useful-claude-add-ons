@@ -8,6 +8,8 @@ What is only data is found here, and nothing is run:
 * `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
   (CLDDEV-288).
 * `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
+* `without_sed_tags`, `with_new_folder`: an XML tag in an edit script is no folder, and a folder just made below
+  another machine's TEMP is not home (CLDDEV-402).
 * `runs_no_script`: a wildcard's files are compiled by `py_compile` or only read, not run.
 * `runs_only_tests`: every program prints, or is pytest given test files by name (CLDDEV-288).
 * `blank_message_literals`: the command without its literal commit and PR messages, a last one given as a quoted
@@ -512,13 +514,29 @@ def _ps_native_word(word):
     return "," not in word and not (word.startswith("-") and ":" in word)
 
 
+# CLDDEV-402: `robocopy /L` lists what it would copy and changes nothing. Every other switch must be one of
+# these, which choose what is listed and how it is shown: none names a file (`/LOG:`, `/SAVE:`, `/JOB:`) or
+# takes words after it (`/XD`).
+_ROBOCOPY = frozenset({"robocopy", "robocopy.exe"})
+_ROBOCOPY_SWITCH_RE = re.compile(
+    r"/(?:l|e|s|xj|xjd|xjf|xo|xn|xc|xx|bytes|fp|np|nc|ns|nfl|ndl|njh|njs|ts|x|v"
+    r"|(?:r|w|mt|lev|min|max|minage|maxage):[0-9]+)", re.ASCII)
+
+
+def _robocopy_lists(words):
+    values = [_bare_value(word).lower() for word in words]
+    switches = [value for value in values if value[:1] == "/"]
+    return ("/l" in switches and all(map(_ROBOCOPY_SWITCH_RE.fullmatch, switches))
+            and all(map(_ps_native_word, words)) and not any(value[:1] == "-" for value in values))
+
+
 def ps_only_reads(command):
-    """True when every command of the PowerShell text `command` is a reading cmdlet, or a `git`
-    or `rg` that the Bash reader list also accepts."""
+    """True when every command of the PowerShell text `command` is a reading cmdlet, a `robocopy` that only
+    lists, or a `git` or `rg` that the Bash reader list also accepts."""
     if len(command) > TEXT_ONLY_LIMIT or "--%" in command or not command.isascii():
         return False
     head = command[:200].split(None, 1)  # first: a long command that starts otherwise is not read again
-    if not head or head[0].lower() not in _PS_READERS | {"git", "rg"}:
+    if not head or head[0].lower() not in _PS_READERS | _ROBOCOPY | {"git", "rg"}:
         return False
     stages, stage, pos = [], [], 0
     while pos < len(command):
@@ -536,6 +554,8 @@ def ps_only_reads(command):
     for words in stages:
         name = words[0].lower()
         if name in _PS_READERS:
+            continue
+        if name in _ROBOCOPY and _robocopy_lists(words[1:]):
             continue
         if name not in ("git", "rg") or not all(map(_ps_native_word, words[1:])):
             return False
@@ -1685,6 +1705,107 @@ def variable_destination(text, transfer):
         if found and _VARIABLE_DEST_RE.search(command, found.end()):
             return True
     return False
+
+
+# -- CLDDEV-402: an XML tag in an edit script, and a folder just made on another machine ----------
+# `sed -i 's|<a />|<b />|' f` beside a copy: the `/` of a tag read as the folder that the copy fills. Set aside only
+# in one `s` command in single quotes that holds no copy, and only where nothing beside it runs or takes the file.
+_TAG_END_RE = re.compile(r"(?<=[ \t\"'])/(?=>)")
+_EDIT_SCRIPT_RE = re.compile(  # only the escapes `\n` and `\.`: another can spell a letter
+    r"'s([|#,@])(?:(?!\1)[^'\\\n]|\\[n.])*\1(?:(?!\1)[^'\\\n]|\\[n.])*\1[gI0-9]*'", re.ASCII)
+_EDITED_FILE_RE = re.compile(r"""[\w./][\w./-]*|"\$[A-Za-z]\w*/[\w./-]+\"""", re.ASCII)
+_LAST_STATUS_RE = re.compile(r"(?<![\\$])\$\?")  # a number
+
+
+def _edits_a_file(words):
+    return len(words) == 4 and words[:2] == ["sed", "-i"] and bool(
+        _EDIT_SCRIPT_RE.fullmatch(words[2]) and _EDITED_FILE_RE.fullmatch(words[3]))
+
+
+def _restores(words):
+    """`dotnet restore FILE [-v LEVEL]`, with or without a `timeout` before it."""
+    if words[:1] == ["timeout"] and re.fullmatch("[0-9]+[smh]?", "".join(words[1:2])):
+        words = words[2:]
+    return words[:2] == ["dotnet", "restore"] and bool(_EDITED_FILE_RE.fullmatch("".join(words[2:3]))) and (
+        not words[3:] or words[3:4] == ["-v"] and bool(re.fullmatch("[a-z]+", " ".join(words[4:]))))
+
+
+def without_sed_tags(command, transfer):
+    """The Bash command `command` with the `/` of each ` />` in a `sed -i` script blanked, for the machine-config
+    check. `transfer` finds a copy, a move or an unpack: a script that holds one stays as it is."""
+    if "/>" not in command or "sed" not in command or "\r" in command:
+        return command
+    shown = _LAST_STATUS_RE.sub("00", command)  # as long as it was, so a place in one is the same in both
+    pipelines, edits = _plain_pipelines(shown) or (), []
+    for pipeline in pipelines:
+        for stage in pipeline:
+            if len(pipeline) == 1 and _edits_a_file(stage.words):
+                if transfer.search(stage.words[2].replace("\\n", "\n")):
+                    return command
+                edits.append(stage)
+            elif not (stage.words[:1] == ["cp"] or _restores(stage.words) or _stage_runs_nothing(stage)
+                      or _stage_reads(stage, _CONFIG_READERS)):
+                return command
+    for stage in edits:
+        at = shown.index(stage.words[2], stage.start)
+        end = at + len(stage.words[2])
+        command = command[:at] + _TAG_END_RE.sub(" ", command[at:end]) + command[end:]
+    return command
+
+
+# `$d=Join-Path $env:TEMP ("a_"+[guid]::NewGuid()...)` in a session returns a folder that is new, so it is not home.
+# The command is followed from its start to the unpack, statement by statement, and each must be one of these forms.
+_PS_TEXT = r"""(?:'[^'\n]*'|"(?:[^"`$\n]|\$[A-Za-z]\w*)*")"""
+_PS_ITEM = rf"(?:{_PS_TEXT}|[\w./\\:][\w./\\:-]*)"
+_SESSION_STEP_RE = re.compile(
+    rf"""(?P<set>\$(?P<name>[A-Za-z]\w*)[ ]*=[ ]*(?:'[^'\n]*'|New-PSSessionOption(?:[ ]+-[A-Za-z]+[ ]+[0-9]+)*
+        |New-PSSession[ ]+-ComputerName[ ]+[\w.-]+(?:[ ]+-SessionOption[ ]+\$\w+)?
+        |Invoke-Command[ ]+-Session[ ]+\$(?P<on>\w+)[ ]*\{{[ ]*
+         \$(?P<made>[A-Za-z]\w*)[ ]*=[ ]*Join-Path[ ]+\$env:TEMP[ ]+
+         \("[\w-]+"\+\[guid\]::NewGuid\(\)\.ToString\('N'\)(?:\.Substring\(0,[1-9][0-9]?\))?\);[ ]*
+         New-Item[ ]+-ItemType[ ]+Directory[ ]+\$(?P=made)(?:,[ ]*"\$(?P=made)\\[\w-]+")*[ ]*\|[ ]*Out-Null;[ ]*
+         \$(?P=made)[ ]*\}}))
+      |Compress-Archive(?:[ ]+(?:-(?:Path|DestinationPath|Force|Update)|{_PS_ITEM}(?:,{_PS_ITEM})*))+
+      |Copy-Item[ ]+{_PS_ITEM}[ ]+-Destination[ ]+"\$\w+\\[\w.-]+"[ ]+-ToSession[ ]+\$\w+
+      |{_PS_TEXT}
+      |(?P<open>try)[ ]*\{{""", re.VERBOSE | re.IGNORECASE | re.ASCII)
+_SESSION_UNPACK_RE = re.compile(
+    r"""Invoke-Command[ ]+-Session[ ]+\$(?P<on>\w+)[ ]+-ArgumentList[ ]+\$(?P<given>\w+)[ ]*\{\s*
+        param\(\$(?P<name>\w+)\)\s*Expand-Archive[ ]+"\$(?P=name)\\[\w.-]+"[ ]+
+        (?:-DestinationPath[ ]+)?(?P<to>\$(?P=name))
+        (?:[ ]+-Force)?[ ]*(?=[;}\r\n])""", re.VERBOSE | re.IGNORECASE | re.ASCII)
+_PS_ENDS_RE = re.compile(r"[ \t]*(?:;|\r?\n)\s*")
+_PS_FIXED_NAMES = frozenset({"home", "pwd", "pshome", "profile", "args", "input", "this", "null", "true", "false"})
+
+
+def with_new_folder(command, tool):
+    """The PowerShell `command` with the folder of an unpack written as one below TEMP, where the same command surely
+    made it new in the same session. Only the first such unpack, and only as the block's first statement."""
+    if tool != "PowerShell" or "Expand-Archive" not in command or "-Session" not in command or not command.isascii(
+            ) or len(command) > TEXT_ONLY_LIMIT:
+        return command
+    pos, names, folder = len(command) - len(command.lstrip()), set(), None
+    while step := _SESSION_STEP_RE.match(command, pos):
+        pos = step.end()
+        if step["set"]:
+            name = step["name"].lower()
+            if name in names | _PS_FIXED_NAMES:
+                return command
+            names.add(name)
+            if step["made"]:
+                folder = (name, step["on"].lower())
+        ends = _PS_ENDS_RE.match(command, pos)
+        if ends:
+            pos = ends.end()
+        elif not step["open"]:
+            return command
+        else:
+            pos += len(command[pos:pos + 200]) - len(command[pos:pos + 200].lstrip())
+    unpack = _SESSION_UNPACK_RE.match(command, pos)
+    if not (unpack and folder == (unpack["given"].lower(), unpack["on"].lower())
+            and unpack["name"].lower() not in _PS_FIXED_NAMES):
+        return command
+    return command[:unpack.start("to")] + '"$env:TEMP\\new"' + command[unpack.end("to"):]
 
 
 _MSYS_DRIVE_RE = re.compile(r"(?:/proc/cygdrive)?/([A-Za-z])(?=/|\Z)")

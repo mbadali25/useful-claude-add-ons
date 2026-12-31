@@ -677,6 +677,17 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
+  The next three points are commands it does allow.
+- In PowerShell, `robocopy SOURCE TARGET /L`, which only lists, with switches that choose or show what is
+  listed, such as `/E`, `/XJ`, `/BYTES`, `/NFL`, `/R:0` and `/MAX:1000`. `/LOG:`, `/SAVE:`, `/JOB:`, `/XD` and
+  `/XF` are judged as before, and so is any `robocopy` without `/L`.
+- In Bash, a tag such as `<a />` in the script of `sed -i 's|...|...|' FILE` beside a `cp`. The script is one `s`
+  command in single quotes with no escape but `\n` and `\.`, and names no copy command. Beside it may stand only
+  `cp`, assignments, `cd`, common readers and `dotnet restore FILE`.
+- In PowerShell, `Expand-Archive` in a session, into a folder that the same command made there under
+  `$env:TEMP` with `[guid]::NewGuid()` in its name. The folder is handed over with `-ArgumentList`, and the
+  unpack is the first statement of its block. Any other statement before it than the ones needed to make the
+  session, the archive and the folder means it is judged as before.
 - “A wildcard script path is given a variable” means a word with `*`, `?` or `[` that may name a Python script
   stands before a variable. A PowerShell property (`$_.Properties[0].Value`) is not such a word in a command made
   only of common readers such as `Get-WinEvent` and `ForEach-Object {`. Nor is the text in single quotes after

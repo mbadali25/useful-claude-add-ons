@@ -1381,7 +1381,7 @@ TRUST_MUTATIONS = (
      'path = scope_data.drive_path(path) or path', 'pass',
      _MOVED_ + "test_a_drive_is_known_however_it_is_written[folder]"),
     ("scope guard: a cmd switch is read as a drive (CLDDEV-328)", GUARD,
-     'command = scope_data.without_cmd_switches(command)', 'pass',
+     'scope_data.without_cmd_switches(scope_data.without_sed_tags(command, _TRANSFER))', 'command',
      _S_ + "test_machine_drive_ordinary_use_allowed[cmd]"),
     ("scope guard: cmd is a command wherever it stands (CLDDEV-328)", DATA,
      'hit = _CMD_SWITCHES_RE.match(text, stage.start)', 'hit = _CMD_SWITCHES_RE.search(text, stage.start)',
@@ -1501,8 +1501,8 @@ TRUST_MUTATIONS = (
      'if dest and dest.endswith(".py") and', "if dest and",
      _TX_ + "test_edit_blocked[edit.sh]"),
     ("scope guard: all trust checks skip saved Python bodies", GUARD,
-     'command = _strip_heredocs(command, tool, "prose")',
-     'command = _strip_heredocs(command, tool, "interpreter")',
+     'scope_data.with_new_folder(command, tool), tool, "prose")',
+     'scope_data.with_new_folder(command, tool), tool, "interpreter")',
      _TX_ + "test_edit_blocked[verb]"),
     # CLDDEV-248: an opener in a comment, a quote or another body opens nothing.
     ("scope guard: an opener counts wherever it stands (CLDDEV-248)", GUARD,
@@ -3394,3 +3394,4 @@ TRUST_MUTATIONS = (
 TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_plain").PLAIN_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_documents").DOCUMENT_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_shapes").SHAPE_MUTATIONS

@@ -860,7 +860,18 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   script file by its path. The <code>\(</code> of a <code>find</code> is not such a <code>/</code> when every word of the command is plain and
   none begins <code>-exec</code> or <code>-ok</code>. With any other word (<code>$x</code>, <code>~</code>, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from <code>[Environment]::GetFolderPath(...)</code> is refused too, because the guard does not
-  know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.</li>
+  know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.
+  The next three points are commands it does allow.</li>
+<li>In PowerShell, <code>robocopy SOURCE TARGET /L</code>, which only lists, with switches that choose or show what is
+  listed, such as <code>/E</code>, <code>/XJ</code>, <code>/BYTES</code>, <code>/NFL</code>, <code>/R:0</code> and <code>/MAX:1000</code>. <code>/LOG:</code>, <code>/SAVE:</code>, <code>/JOB:</code>, <code>/XD</code> and
+  <code>/XF</code> are judged as before, and so is any <code>robocopy</code> without <code>/L</code>.</li>
+<li>In Bash, a tag such as <code>&lt;a /&gt;</code> in the script of <code>sed -i 's|...|...|' FILE</code> beside a <code>cp</code>. The script is one <code>s</code>
+  command in single quotes with no escape but <code>\n</code> and <code>\.</code>, and names no copy command. Beside it may stand only
+  <code>cp</code>, assignments, <code>cd</code>, common readers and <code>dotnet restore FILE</code>.</li>
+<li>In PowerShell, <code>Expand-Archive</code> in a session, into a folder that the same command made there under
+  <code>$env:TEMP</code> with <code>[guid]::NewGuid()</code> in its name. The folder is handed over with <code>-ArgumentList</code>, and the
+  unpack is the first statement of its block. Any other statement before it than the ones needed to make the
+  session, the archive and the folder means it is judged as before.</li>
 <li>“A wildcard script path is given a variable” means a word with <code>*</code>, <code>?</code> or <code>[</code> that may name a Python script
   stands before a variable. A PowerShell property (<code>$_.Properties[0].Value</code>) is not such a word in a command made
   only of common readers such as <code>Get-WinEvent</code> and <code>ForEach-Object {</code>. Nor is the text in single quotes after
