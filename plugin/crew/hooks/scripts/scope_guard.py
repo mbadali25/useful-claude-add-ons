@@ -3057,7 +3057,7 @@ def trust_refusal(data, began=None):
             return None
         if began is None:
             scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
-        command = _strip_heredocs(scope_data.with_new_folder(command, tool), tool, "prose")  # only data bodies
+        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True, first := began or scope_data.Budget(), scope_spelled.Added(first, globals())):

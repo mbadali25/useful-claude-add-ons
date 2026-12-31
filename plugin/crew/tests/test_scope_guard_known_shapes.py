@@ -1,8 +1,7 @@
-"""CLDDEV-402. Two ordinary commands the machine-config check refused, each beside the neighbours that must stay
-refused: a `robocopy` that only lists, and a bundle unpacked in a folder that the same command has just made on another
-machine. A `sed -i` with an XML tag beside a copy stays refused. Commands are judged in process and never run."""
+"""CLDDEV-402. An ordinary command the machine-config check refused, a `robocopy` that only lists, beside the
+neighbours that must stay refused. A `sed -i` with an XML tag beside a copy stays refused, and so does an unpack in a
+session. Commands are judged in process and never run."""
 import os
-import re
 
 import pytest
 
@@ -54,6 +53,8 @@ LISTS = {
     "small-letters": rf"robocopy.exe {ACCOUNT} C:\none /l /s /njh /njs",
     "to-a-reader": rf"robocopy {ACCOUNT} C:\none /L /E /MAX:1000 /NDL | Select-Object -Last 8",
     "files-named": r"robocopy C:\Users C:\none *.log /L /S /MIN:100000000 /FP",
+    "quoted-with-blanks": r"robocopy 'C:\Program Files (x86)\a-b' \\h1\share\x '*.log' /L",
+    "relative": r"robocopy . ..\none /L /E",
 }
 COPIES = {
     "no-list": rf"robocopy {ACCOUNT} C:\none /E /XJ",
@@ -71,6 +72,17 @@ COPIES = {
     "comment": rf"robocopy C:\a {ACCOUNT} /E # /L",
     "second-copies": rf"robocopy C:\a C:\none /L; robocopy C:\a {ACCOUNT} /E",
     "beside-another-program": rf"robocopy C:\a C:\none /L; xcopy C:\a {ACCOUNT} /E",
+    "quoted-switch-1": rf"robocopy C:\a {ACCOUNT} /L ' /LOG:C:\t\a.log'",
+    "quoted-switch-2": rf'robocopy C:\a {ACCOUNT} /L " /JOB:C:\t\a"',
+    "quoted-switch-3": rf"robocopy C:\a {ACCOUNT} /L '  /E'",
+    "quoted-switch-4": f"robocopy C:\\a {ACCOUNT} /L '\t/SAVE:C:\\t\\a'",
+    "quoted-switch-5": rf"robocopy C:\a {ACCOUNT} /L ' -LOG:C:\t\a.log'",
+    "quoted-switch-6": rf"robocopy C:\a {ACCOUNT} /L '/LOG:C:\t\a.log'",
+    "quoted-switch-7": rf"robocopy C:\a {ACCOUNT} /E ' /L'",
+    "quoted-switch-8": rf"robocopy C:\a {ACCOUNT} /E '/L'",
+    "quoted-switch-9": rf"robocopy C:\a {ACCOUNT} /L 'b /LOG:C:\t\a.log'",
+    "only-blanks": rf"robocopy C:\a {ACCOUNT} /L ' '",
+    "switch-in-a-word": rf"robocopy C:\a {ACCOUNT} /L b/LOG:C:\t\a.log",
     "replaced": rf"function robocopy {{ xcopy /E C:\a {ACCOUNT} }}; robocopy C:\a C:\none /L",
 }
 
@@ -181,7 +193,7 @@ def test_what_an_edit_script_or_its_neighbour_writes_blocked(command):
     assert refusal(command)
 
 
-# -- a bundle unpacked in a new folder of another machine -------------------------------------
+# -- a bundle unpacked in a session: refused, whatever stands around it ------------------------
 BUNDLE = r"""$sp='C:\Users\account402\AppData\Local\Temp\x\pw'
 Compress-Archive -Path "$sp\node_modules","$sp\a.spec.ts","$sp\package.json","C:\Program Files\nodejs\node.exe" -DestinationPath "$sp\bundle.zip" -Force
 $o=New-PSSessionOption -OpenTimeout 15000 -OperationTimeout 120000 -CancelTimeout 5000
@@ -210,21 +222,23 @@ try{
 MAKE = ("$s=New-PSSession -ComputerName h1\n$dir=Invoke-Command -Session $s { $d=Join-Path $env:TEMP "
         "(\"t_\"+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $d | Out-Null; $d }\n")
 UNPACK = "Invoke-Command -Session $s -ArgumentList $dir { param($d) Expand-Archive \"$d\\b.zip\" $d }"
-BUNDLES = {
-    "as-reported": BUNDLE,
-    "windows-lines": BUNDLE.replace("\n", "\r\n"),
-    "short": MAKE + UNPACK,
-    "named-folder": MAKE + UNPACK.replace('.zip" $d', '.zip" -DestinationPath $d -Force'),
-}
-
-
 def bundle(old, new, text=MAKE + UNPACK):
     assert old in text
     return text.replace(old, new, 1)
 
 
 UNPACKS = {
+    "as-reported": BUNDLE,
+    "windows-lines": BUNDLE.replace("\n", "\r\n"),
+    "short": MAKE + UNPACK,
+    "named-folder": MAKE + UNPACK.replace('.zip" $d', '.zip" -DestinationPath $d -Force'),
     "no-new-folder": UNPACK,
+    "more-after-it-1": MAKE + UNPACK + "\ntrap { $dir=$HOME; continue }",
+    "more-after-it-2": "try{ " + MAKE + UNPACK + " } catch { $dir=$HOME; " + UNPACK + " }",
+    "more-after-it-3": "try{ " + MAKE + UNPACK + " } finally { $dir=$HOME }",
+    "more-after-it-4": MAKE + UNPACK + "\n$dir=$HOME",
+    "more-after-it-5": MAKE + UNPACK + "\n$s=New-PSSession -ComputerName h2",
+    "more-after-it-6": MAKE + UNPACK.replace("$d }", "$d; trap { continue } }"),
     "home": bundle("$env:TEMP", "$HOME"),
     "another-variable": bundle("$env:TEMP", "$env:USERPROFILE"),
     "a-fixed-name": bundle("(\"t_\"+[guid]::NewGuid().ToString('N'))", "'..\\..\\..'"),
@@ -255,64 +269,18 @@ UNPACKS = {
 }
 
 
-# A session back to this machine is not another machine, and an address may be this one's.
-HERE = {
-    "localhost": "localhost", "capitals": "LocalHost", "long-localhost": "localhost.localdomain",
-    "below-localhost": "a.localhost", "loopback-name": "ip6-loopback", "loopback": "127.0.0.1",
-    "short-loopback": "127.1", "loopback-as-a-number": "2130706433", "loopback-in-hex": "0x7f000001",
-    "loopback-v6": "::1", "loopback-v6-in-brackets": "[::1]", "dot": ".", "any-address": "0.0.0.0",
-    "an-address": "192.0.2.7", "computer-name": "PC402", "computer-name-in-small-letters": "pc402",
-    "computer-name-with-a-domain": "pc402.example", "host-name": "longer-name-402",
-    "host-name-with-a-domain": "Longer-Name-402.example", "variable": "$env:COMPUTERNAME",
-    "quoted": "'localhost'", "with-another": "h1,localhost",
-}
-
-
-@pytest.fixture(name="named")
-def _named(monkeypatch):
-    monkeypatch.setenv("COMPUTERNAME", "PC402")
-    monkeypatch.setattr(scope_data.socket, "gethostname", lambda: "longer-name-402.example")
-
-
-@pytest.mark.usefixtures("named")
-@pytest.mark.parametrize("host", HERE.values(), ids=HERE)
-def test_an_unpack_in_a_session_back_to_this_machine_blocked(host):
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "HOST.example", "a--1.ipv6-literal.net", "a.b.c", "h1,h2"])
+def test_an_unpack_in_a_session_to_any_name_blocked(host):
     assert refusal(bundle("h1", host), "PowerShell")
 
 
-@pytest.mark.usefixtures("named")
-@pytest.mark.parametrize("target", ["", " -SessionOption $o", " h1", " -Cn h1"])
-def test_an_unpack_in_a_session_without_a_computer_name_blocked(target):
-    assert refusal(bundle(" -ComputerName h1", target), "PowerShell")
-
-
-@pytest.mark.usefixtures("named")
-@pytest.mark.parametrize("host", ["h1", "pc4021", "HOST.example", "web-01.pc402.example"])
-def test_an_unpack_in_a_session_to_another_machine_is_allowed(host):
-    assert refusal(bundle("h1", host), "PowerShell") is None
-
-
-@rows(BUNDLES)
-def test_an_unpack_in_a_new_folder_of_another_machine_is_allowed(command):
-    assert refusal(command, "PowerShell") is None
-
-
 @rows(UNPACKS)
-def test_an_unpack_in_a_folder_not_surely_new_blocked(command):
+def test_an_unpack_in_a_session_blocked(command):
     assert refusal(command, "PowerShell")
 
 
-def test_only_powershell_is_read_for_a_new_folder():
-    command = MAKE + UNPACK
-    assert scope_data.with_new_folder(command, "Bash") == command
-    assert scope_data.with_new_folder(command, "PowerShell") == re.sub(
-        r'(b\.zip") \$d', r'\1 "$env:TEMP\\new"', command)
-
-
-@pytest.mark.parametrize("unit", [" ", "\n", "try{ ", "\"a\"\n", "\"a $b", "$a='b'\n", "Compress-Archive -Path a,",
-                                  "a,b ", "-Path ", "$o=New-PSSessionOption -A 1 "])
-@pytest.mark.parametrize("head", ["", "Compress-Archive -Path a "])
-def test_a_long_powershell_command_is_read_in_time(head, unit):
-    text = head + unit * (48_000 // len(unit)) + "\n-Session Expand-Archive"
-    units = cpu_units(lambda: scope_data.with_new_folder(text, "PowerShell"), 10)[1]
+@pytest.mark.parametrize("unit", ["a ", "/L ", "'a b' ", "a* ", "\\"])
+def test_a_long_robocopy_is_read_in_time(unit):
+    text = "robocopy " + unit * (48_000 // len(unit))
+    units = cpu_units(lambda: scope_data.ps_only_reads(text), 10)[1]
     assert units < 10, units

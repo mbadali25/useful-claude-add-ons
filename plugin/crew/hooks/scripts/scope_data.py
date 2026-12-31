@@ -8,7 +8,6 @@ What is only data is found here, and nothing is run:
 * `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
   (CLDDEV-288).
 * `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
-* `with_new_folder`: a folder just made below another machine's TEMP is not home (CLDDEV-402).
 * `runs_no_script`: a wildcard's files are compiled by `py_compile` or only read, not run.
 * `runs_only_tests`: every program prints, or is pytest given test files by name (CLDDEV-288).
 * `blank_message_literals`: the command without its literal commit and PR messages, a last one given as a quoted
@@ -513,20 +512,20 @@ def _ps_native_word(word):
     return "," not in word and not (word.startswith("-") and ":" in word)
 
 
-# CLDDEV-402: `robocopy /L` lists what it would copy and changes nothing. Every other switch must be one of
-# these, which choose what is listed and how it is shown: none names a file (`/LOG:`, `/SAVE:`, `/JOB:`) or
-# takes words after it (`/XD`).
+# CLDDEV-402: `robocopy /L` lists what it would copy and changes nothing. Each word must be one of these switches,
+# unquoted, or a path or file name. The switches choose what is listed and how it is shown: none names a file
+# (`/LOG:`, `/SAVE:`, `/JOB:`) or takes words after it (`/XD`). A path holds no `/` and starts with no blank or dash.
 _ROBOCOPY = frozenset({"robocopy", "robocopy.exe"})
 _ROBOCOPY_SWITCH_RE = re.compile(
     r"/(?:l|e|s|xj|xjd|xjf|xo|xn|xc|xx|bytes|fp|np|nc|ns|nfl|ndl|njh|njs|ts|x|v"
-    r"|(?:r|w|mt|lev|min|max|minage|maxage):[0-9]+)", re.ASCII)
+    r"|(?:r|w|mt|lev|min|max|minage|maxage):[0-9]+)", re.ASCII | re.IGNORECASE)
+_ROBOCOPY_PATH_RE = re.compile(
+    r"""[\w.*?\\][\w.*?\\:~-]*|(?P<quote>['"])[\w.*?\\][\w .*?\\:~()&,+=-]*(?<!\\)(?P=quote)""", re.ASCII)
 
 
 def _robocopy_lists(words):
-    values = [_bare_value(word).lower() for word in words]
-    switches = [value for value in values if value[:1] == "/"]
-    return ("/l" in switches and all(map(_ROBOCOPY_SWITCH_RE.fullmatch, switches))
-            and all(map(_ps_native_word, words)) and not any(value[:1] == "-" for value in values))
+    paths = [word for word in words if not _ROBOCOPY_SWITCH_RE.fullmatch(word)]
+    return "/l" in map(str.lower, words) and all(map(_ROBOCOPY_PATH_RE.fullmatch, paths))
 
 
 def ps_only_reads(command):
@@ -1704,77 +1703,6 @@ def variable_destination(text, transfer):
         if found and _VARIABLE_DEST_RE.search(command, found.end()):
             return True
     return False
-
-
-# -- CLDDEV-402: a folder just made on another machine ------------------------------------------
-# `$d=Join-Path $env:TEMP ("a_"+[guid]::NewGuid()...)` in a session returns a folder that is new, so it is not home.
-# The command is followed from its start to the unpack, statement by statement, and each must be one of these forms.
-_PS_TEXT = r"""(?:'[^'\n]*'|"(?:[^"`$\n]|\$[A-Za-z]\w*)*")"""
-_PS_ITEM = rf"(?:{_PS_TEXT}|[\w./\\:][\w./\\:-]*)"
-_SESSION_STEP_RE = re.compile(
-    rf"""(?P<set>\$(?P<name>[A-Za-z]\w*)[ ]*=[ ]*(?:'[^'\n]*'|New-PSSessionOption(?:[ ]+-[A-Za-z]+[ ]+[0-9]+)*
-        |New-PSSession[ ]+-ComputerName[ ]+(?P<host>[\w.-]+)(?:[ ]+-SessionOption[ ]+\$\w+)?
-        |Invoke-Command[ ]+-Session[ ]+\$(?P<on>\w+)[ ]*\{{[ ]*
-         \$(?P<made>[A-Za-z]\w*)[ ]*=[ ]*Join-Path[ ]+\$env:TEMP[ ]+
-         \("[\w-]+"\+\[guid\]::NewGuid\(\)\.ToString\('N'\)(?:\.Substring\(0,[1-9][0-9]?\))?\);[ ]*
-         New-Item[ ]+-ItemType[ ]+Directory[ ]+\$(?P=made)(?:,[ ]*"\$(?P=made)\\[\w-]+")*[ ]*\|[ ]*Out-Null;[ ]*
-         \$(?P=made)[ ]*\}}))
-      |Compress-Archive(?:[ ]+(?:-(?:Path|DestinationPath|Force|Update)|{_PS_ITEM}(?:,{_PS_ITEM})*))+
-      |Copy-Item[ ]+{_PS_ITEM}[ ]+-Destination[ ]+"\$\w+\\[\w.-]+"[ ]+-ToSession[ ]+\$\w+
-      |{_PS_TEXT}
-      |(?P<open>try)[ ]*\{{""", re.VERBOSE | re.IGNORECASE | re.ASCII)
-_SESSION_UNPACK_RE = re.compile(
-    r"""Invoke-Command[ ]+-Session[ ]+\$(?P<on>\w+)[ ]+-ArgumentList[ ]+\$(?P<given>\w+)[ ]*\{\s*
-        param\(\$(?P<name>\w+)\)\s*Expand-Archive[ ]+"\$(?P=name)\\[\w.-]+"[ ]+
-        (?:-DestinationPath[ ]+)?(?P<to>\$(?P=name))
-        (?:[ ]+-Force)?[ ]*(?=[;}\r\n])""", re.VERBOSE | re.IGNORECASE | re.ASCII)
-_HOST_NAME_RE = re.compile(r"(?:[\w-]+\.)*[A-Za-z][\w-]*", re.ASCII)
-_PS_ENDS_RE = re.compile(r"[ \t]*(?:;|\r?\n)\s*")
-_PS_FIXED_NAMES = frozenset({"home", "pwd", "pshome", "profile", "args", "input", "this", "null", "true", "false"})
-
-
-def _may_be_this_machine(host):
-    """True unless `host` is the name of another machine: an address may be one of this machine's own. By its text
-    alone, so an alias that DNS or a hosts file gives this machine is not known."""
-    return bool(not _HOST_NAME_RE.fullmatch(host) or _this_host(host)
-                or re.search("localhost|loopback", host, re.IGNORECASE))
-
-
-def with_new_folder(command, tool):
-    """The PowerShell `command` with the folder of an unpack written as one below TEMP, where the same command surely
-    made it new in the same session, itself made there to another machine. Only the first such unpack, and only as
-    the block's first statement."""
-    if tool != "PowerShell" or "Expand-Archive" not in command or "-Session" not in command or not command.isascii(
-            ) or len(command) > TEXT_ONLY_LIMIT:
-        return command
-    pos, names, sessions, folder = len(command) - len(command.lstrip()), set(), set(), None
-    while step := _SESSION_STEP_RE.match(command, pos):
-        pos = step.end()
-        if step["set"]:
-            name = step["name"].lower()
-            if name in names | _PS_FIXED_NAMES:
-                return command
-            names.add(name)
-            if step["host"]:
-                if _may_be_this_machine(step["host"]):
-                    return command
-                sessions.add(name)
-            if step["made"]:  # `$home` cannot be set, so a block that sets it returns home
-                if step["on"].lower() not in sessions or step["made"].lower() in _PS_FIXED_NAMES:
-                    return command
-                folder = (name, step["on"].lower())
-        ends = _PS_ENDS_RE.match(command, pos)
-        if ends:
-            pos = ends.end()
-        elif not step["open"]:
-            return command
-        else:
-            pos += len(command[pos:pos + 200]) - len(command[pos:pos + 200].lstrip())
-    unpack = _SESSION_UNPACK_RE.match(command, pos)
-    if not (unpack and folder == (unpack["given"].lower(), unpack["on"].lower())
-            and unpack["name"].lower() not in _PS_FIXED_NAMES):
-        return command
-    return command[:unpack.start("to")] + '"$env:TEMP\\new"' + command[unpack.end("to"):]
 
 
 _MSYS_DRIVE_RE = re.compile(r"(?:/proc/cygdrive)?/([A-Za-z])(?=/|\Z)")

@@ -1501,8 +1501,8 @@ TRUST_MUTATIONS = (
      'if dest and dest.endswith(".py") and', "if dest and",
      _TX_ + "test_edit_blocked[edit.sh]"),
     ("scope guard: all trust checks skip saved Python bodies", GUARD,
-     'scope_data.with_new_folder(command, tool), tool, "prose")',
-     'scope_data.with_new_folder(command, tool), tool, "interpreter")',
+     'command = _strip_heredocs(command, tool, "prose")',
+     'command = _strip_heredocs(command, tool, "interpreter")',
      _TX_ + "test_edit_blocked[verb]"),
     # CLDDEV-248: an opener in a comment, a quote or another body opens nothing.
     ("scope guard: an opener counts wherever it stands (CLDDEV-248)", GUARD,

@@ -96,11 +96,10 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.264: the scope guard allows two more ordinary commands
+### Fixed - crew 2.0.264: the scope guard allows a listing robocopy
 
-- **Summary.** The scope guard no longer says that a listing `robocopy /L`, or an unpack in a new temporary folder of another machine, changes `verifyTrust.autoOwners`.
-- Each shape is read only when every part of it is on a list; anything else is refused as before. The unpack needs a
-  session made by the same command to a computer name that is not this machine's own (CLDDEV-402).
+- **Summary.** The scope guard no longer says that a listing `robocopy /L` changes `verifyTrust.autoOwners`.
+- The command is read only when every word of it is on a list; anything else is judged as before (CLDDEV-402).
 
 ### Changed - crew 2.0.260: the crew README is trimmed below its line ceiling
 
