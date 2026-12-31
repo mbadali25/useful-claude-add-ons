@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.277**: With no Python that works the hook launcher answers by itself. When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and the command that installs Python always gets through.
+- **crew 2.0.278**: With no Python that works the hook launcher answers by itself. When Python is missing or broken, `crew-hook.sh` gives one answer per event instead of starting the shell hooks, and it lets the command that installs Python through, except when `python3` hangs.
 - **crew 2.0.274**: The scope guard protects the root folder in Git Bash from any drive. In Git Bash on Windows, the scope guard refuses a copy or an unpack into the root folder from any drive.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

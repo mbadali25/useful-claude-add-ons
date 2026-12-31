@@ -33,7 +33,7 @@ ROOTLESS = not h.WINDOWS and os.geteuid() != 0
 NEEDED = ("awk bash basename cat chmod cksum cmp comm cp cut date dirname env expr find git grep head id ln ls mkdir "
           "mktemp mv od paste printf ps readlink realpath rm rmdir sed seq sh sleep sort stat tail tee timeout touch "
           "tr uname uniq wc xargs").split()
-DEADLINE = {"hang-git": 5, "hang-grep": 5}
+DEADLINE = {"hang-git": 5, "hang-grep": 5, "hang-python3": 5}
 LIMIT = 8388608
 
 
@@ -260,6 +260,9 @@ for _event, _data, _armed_after in (("PreToolUse", LS, 2), ("Stop", _stop(": fal
 _case("E-role-103", "PreToolUse", _write("pm"), "none", 0, 2, "exits-103")
 _case("E-map-3", "PreToolUse", LS, "committed", 0, 2, "exits-3")
 _case("E-install-2", "PreToolUse", INSTALL, "none", 0, 0, "exits-2", kind=SILENT)
+# a python3 that hangs is a fault, not a missing Python: an armed repo refuses the install command too
+_case("E-install-hang-own", "PreToolUse", INSTALL, "own", 2, 2, "hang-python3", kind="as-it-was")
+_case("E-install-hang-none", "PreToolUse", INSTALL, "none", 0, 0, "hang-python3", kind="as-it-was")
 _case("E-install-103-no-tmp", "PreToolUse", INSTALL, "own", 0, 0, "exits-103", kind=SILENT, tmpdir="gone")
 _case("E-prompt-40k-2", "UserPromptSubmit", _prompt("a" * 40000), "none", 2, 0, "exits-2")
 _case("E-write-40k-2", "PreToolUse", _write(content="a" * 40000), "none", 2, 2, "exits-2")

@@ -23,8 +23,8 @@
 # here stands the guards down by the OS, the environment or the shell's build triple (L-0850).
 #
 # With no usable python it answers by itself and starts no hook script: an armed repo is refused, an unarmed one
-# only where a guard would have had something to refuse, and the one command that installs Python always passes
-# (CLDDEV-338). tests/test_crew_hook_no_python.py is the table of answers.
+# only where a guard would have had something to refuse, and the one command that installs Python passes
+# (CLDDEV-338). A python3 that hangs is not "no python": the watchdog ends it and _fail answers, as for any fault. tests/test_crew_hook_no_python.py is the table of answers.
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
   */*) DIR="$(cd "${_src%/*}" && pwd)" ;;
