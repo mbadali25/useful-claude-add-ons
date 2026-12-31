@@ -94,7 +94,7 @@ How it writes, whatever the arguments say:
   default is never substituted for it. Setting it moves nothing: existing
   worktrees stay where they are (`/crew:worktrees list` shows them).
 - **`promote.deadlineSeconds` (crew 1.3.41).** A plain number of seconds in either layer (the repo
-  wins) or `null`: how long `promote-gate.sh` may run, counted from the moment its
+  wins) or `null`: how long the promote gate may run, counted from the moment its
   shell began. null derives it from the guard's hook timeout less 4 s (16 of 20). A value above
   the timeout less 2 s is clamped to that; zero, a negative, a string or a boolean reads as null.
 - **`verify.stopBudgetSeconds` (crew 1.3.158).** Repo layer only. A whole number from 1 to 540 (the Stop hook's 600 s timeout less the gate's 60 s margin; default

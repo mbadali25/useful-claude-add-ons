@@ -103,7 +103,7 @@ EXPECTED_CLI = {
                      "crew_inflight.py release --root .",
                      "crew_notify.py run-stop --root .",
                      "crew_autopilot.py split --root ."),
-    "promote.md": ("bash ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/notify.sh deploy",
+    "promote.md": ("python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_notify.py entry deploy",
                    "--outcome <pass|fail>`"),
 }
 

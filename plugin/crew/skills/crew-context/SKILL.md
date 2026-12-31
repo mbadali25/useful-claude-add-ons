@@ -17,7 +17,7 @@ the prompt the way a human would. Different mechanism, different failure mode â€
 it depends on knowing which terminal: only this session's own, bound through its
 Claude Code session record (a headless `claude -p` child is told instead), with
 `tmux` exact by pane id and the rest refusing without one window. See
-`hooks/scripts/auto-clear.sh` and the crew README's Auto-clear section.
+`hooks/scripts/crew_auto_clear.py` and the crew README's Auto-clear section.
 
 You do not need it to. The lifecycle already provides the whole cycle:
 
@@ -26,7 +26,7 @@ You do not need it to. The lifecycle already provides the whole cycle:
 | Approaching the limit | `Stop` | Estimate usage; ask for a handoff note before the turn ends |
 | Auto-compaction about to run | `PreCompact` | Snapshot the transcript, write a skeleton handoff if none exists |
 | After `/clear`, `/compact`, or resume | `SessionStart` | Print the handoff â€” its stdout is injected as context |
-| Any session start, including plain `startup` | `SessionStart` | the context hook (`crew-context.sh`) injects branch/HEAD, code-map anchor state and a pointer to the handoff, so crew says something even on a fresh session, not only after a clear or compact |
+| Any session start, including plain `startup` | `SessionStart` | the context hook (`crew_context.py`) injects branch/HEAD, code-map anchor state and a pointer to the handoff, so crew says something even on a fresh session, not only after a clear or compact |
 
 So the flow is: crew tells you it is time, you type `/clear` or `/compact`, and
 the next session opens already holding the handoff. The one manual step is the
@@ -36,7 +36,7 @@ the next session opens already holding the handoff. The one manual step is the
 
 No hook input reports token count, but the JSONL transcript that hooks receive
 as `transcript_path` does: every assistant turn carries `message.usage`, and
-the last one is the real prompt size. `context-watch.sh` reads that (under Git
+the last one is the real prompt size. `crew_context_watch.py` reads that (under Git
 Bash on Windows) - see "How the reading is taken" below. `/context` should agree
 with the watcher to within a turn; if it does not, the budget is wrong, not
 the reading, and the warning prints both numbers so you can see which.

@@ -36,13 +36,12 @@ import crew_fixtures
 from _train_base import TRAIN_BASE, train_base_repo
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
-_BASH = crew_fixtures.resolve_bash()
 _PWSH = crew_fixtures.resolve_pwsh()
 _GIT = shutil.which("git")
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="PATH shims are POSIX scripts")
 
 FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
+    "sh",
     pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None,
                                                   reason="no PowerShell 7 on this machine"),
                                pytest.mark.wallclock]),
@@ -110,14 +109,14 @@ def _repo(tmp_path):
 
 
 def run_gate(flavour, repo, command, cwd, path=None):
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(cwd)}
     child = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main))
     child.pop("CREW_PROMOTE_REVIEW_BUDGET", None)
     if path is not None:
         child["PATH"] = path
-    if flavour == "sh":
-        argv = [_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()]
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, child = crew_fixtures.bash_gate(flavour, _SCRIPTS, child, path=path)
     elif flavour == "powershell":
         child["OS"] = "Windows_NT"
         argv = crew_fixtures.python_gate_argv(_SCRIPTS, path=path)

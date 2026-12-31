@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""promote-gate.sh's whole decision, in ONE python process (crew 1.3.41).
+"""The promote gate's whole decision, in ONE python process (crew 1.3.41).
 
     python3 _promote_gate.py [--language bash|powershell] < <hook payload>
                                                    (cwd: the project dir)
@@ -15,7 +15,8 @@ committed is judged and reported dirty; and every status below is answered with
 ends the process with no BLOCKED line: it is no decision, and a caller must
 refuse on it. It is stricter in three places: a repository git cannot read, a
 PowerShell call with a map, and on Windows a POSIX path python cannot enter are
-refused. Nothing calls it yet.
+refused. The hook dispatcher starts it for a Bash call where the project folder
+cannot be entered or the map is not a regular file (crew_hook._promote_plan).
 
 THE LANGUAGE is how the command is read, stated by the caller and never guessed
 from the payload or the OS; `bash` when it is not given, and a value that is
@@ -30,14 +31,14 @@ host is quiet, 1-3 s under load), and the gate used to run about forty-five of
 them for one deploy: eight python starts, a dozen `git` probes, and the `$(...)`
 subshells around them. That is 19-20 s best case against a 20 s hook timeout,
 and 35-50 s when several lanes run at once, so a deploy-shaped command timed
-out, which is not a block. promote-gate.sh now does only what needs a shell (the
+out, which is not a block. promote-gate.sh, now the fallback, does only what needs a shell (the
 PowerShell hand-off, the opt-out, the python lookup, the no-python jq fallback)
 and runs this file once. Every rule below is the one the shell script held, in
 the same order and with the same messages; the matcher, the verdict, the
 dispatch, tree, github and review readers are the modules that were already
 there, called in-process instead of through `$(...)`.
 
-Exit status, the protocol with promote-gate.sh:
+Exit status without --as-wrapper, the protocol with the dispatcher and promote-gate.sh:
     0         allow
     2         block; the whole message was written to stderr
     10 + N    the containment match could not read the map (the old ENV_STATUS N,

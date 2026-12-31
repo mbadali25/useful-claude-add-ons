@@ -27,8 +27,7 @@ import crew_fixtures
 import context  # noqa: F401  pylint: disable=unused-import
 from _train_base import TRAIN_BASE, train_base_repo
 
-_GATE = (pathlib.Path(__file__).resolve().parents[1]
-         / "hooks" / "scripts" / "promote-gate.sh")
+_SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 
 _BASH = crew_fixtures.resolve_bash()
 needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
@@ -66,16 +65,13 @@ def _fixture(tmp_path, verified_line):
     return root
 
 
-def _run(root):
-    proc = subprocess.run(
-        [_BASH, _GATE.as_posix()], input=_PAYLOAD,
-        capture_output=True, text=True, check=False,
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)), cwd=str(root),
-    )
+def _run(root, flavour="sh"):
+    argv, env = crew_fixtures.bash_gate(flavour, _SCRIPTS, dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+    proc = subprocess.run(argv, input=_PAYLOAD, capture_output=True, text=True, check=False,
+                          env=env, cwd=str(root))
     return proc.returncode, proc.stderr
 
 
-@needs_bash
 def test_a_malformed_rollback_date_blocks_the_deploy(tmp_path):
     """The regression. `2026-99-99` used to exit 0 with an empty stderr."""
     root = _fixture(tmp_path, "last verified: 2026-99-99")
@@ -86,7 +82,6 @@ def test_a_malformed_rollback_date_blocks_the_deploy(tmp_path):
         "a blocked deploy must not leave an in-flight marker"
 
 
-@needs_bash
 def test_a_stale_but_valid_date_still_blocks_with_its_own_message(tmp_path):
     """Control: the ordinary blocking path is untouched, and says something
     different from the malformed-date path. Two findings, two messages."""
@@ -97,7 +92,6 @@ def test_a_stale_but_valid_date_still_blocks_with_its_own_message(tmp_path):
     assert "not a real date" not in err
 
 
-@needs_bash
 def test_a_fresh_valid_date_still_allows_the_deploy(tmp_path):
     """Control, and the one that matters most: the fix must not be "block
     everything". A gate that refuses every deploy is not a working gate, it is
@@ -135,14 +129,13 @@ def test_the_gate_blocks_when_its_own_check_cannot_RUN(tmp_path):
     subprocess.run(["git", "add", "-A", "-f"], cwd=root, check=False)
     subprocess.run(["git", "commit", "-q", "-m", "dir rollback"],
                    cwd=root, check=False)
-    code, err = _run(root)
+    code, err = _run(root, flavour="wrapper")
     assert code == 2, f"an unevaluatable check must block, got exit {code}"
     assert "could not be evaluated" in err
     assert "This is not a pass" in err
     assert not (root / ".crew" / ".deploy-in-flight").exists()
 
 
-@needs_bash
 def test_a_missing_verified_line_still_blocks(tmp_path):
     """Control for the branch next door -- no date at all is a separate
     finding from a date that will not parse, and both must block."""

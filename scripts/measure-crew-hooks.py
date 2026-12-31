@@ -49,8 +49,10 @@ VARIANTS = {
     "PostToolUse:codex": ("PostToolUse", "codex-apply-patch", dict(
         tool_name="apply_patch", tool_input=dict(command="*** Update File: src/app.py")), "codex"),
 }
+# The rows the dispatcher starts without their wrapper: crew_hook.DIRECT's keys (the self-test compares them).
 DIRECT = {"scope-guard", "cloud-guard", "env-guard", "role-write-guard", "approval-hook",
-          "promote-gate", "crew-context", "completion-audit"}
+          "promote-gate", "crew-context", "completion-audit", "platform-sync", "notify",
+          "handoff-read", "handoff-write", "context-watch"}
 
 
 def read(path):
@@ -317,7 +319,15 @@ def payload(root, label, armed, path):
     return raw.encode("utf-8", "strict"), name
 
 
-def timing(line, direct=False):
+def direct_rows(env, windows=WIN):
+    """The rows that skip their wrapper in `env`, on every system since crew 2.0.286. On Windows
+    platform-sync does so only under Git Bash, as crew_hook.direct_plan has it."""
+    if env.get("CREW_HOOK_DIRECT") == "0":
+        return set()
+    return DIRECT - {"platform-sync"} if windows and not env.get("MSYSTEM") else DIRECT
+
+
+def timing(line, direct=()):
     match = re.fullmatch(
         r"(\S+) (.+) (\d+) attempts=(\d+) start_ms=\d+ end_ms=\d+ ms=(\d+)"
         r'((?: (?:first_said|fell_back)="(?:[^"\\]|\\.)*")*) (timeout|exit=(?:None|-?\d+))', line)
@@ -326,7 +336,7 @@ def timing(line, direct=False):
     event, argv, pid, attempts, ms, notes, outcome = match.groups()
     script = argv.split()[0]
     flavour = "ps1" if script.endswith(".ps1") else "bash"
-    if direct and script.removesuffix(".sh") in DIRECT and " fell_back=" not in notes:
+    if script.removesuffix(".sh") in direct and " fell_back=" not in notes:
         flavour = "direct"
     return dict(event=event, script=script, flavour=flavour, pid=int(pid),
                 ms=int(ms), attempts=int(attempts), outcome=outcome)
@@ -429,7 +439,7 @@ def sample(runner, argv, path, label, data, timeout, number, count, counting):
     if tracer and not result["timed_out"]:
         with suppress(OSError, UnicodeError):
             result["procs_total"] = strace_count(log)
-    direct = WIN and env.get("CREW_HOOK_DIRECT") != "0"
+    direct = direct_rows(env)
     try:
         lines = read(trace).rstrip("\n").split("\n")
         if all(re.fullmatch(re.escape(event) + r" .+ \d+", line) for line in lines):

@@ -46,11 +46,15 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.296 (CLDDEV-417)
-- crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.296 (CLDDEV-417)
-- crew 2.0.292: re-bump only - test fixes came after this number was set, so this ships as 2.0.296 (CLDDEV-417)
-- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.296 (CLDDEV-417)
-- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.296 (CLDDEV-417)
+- crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.292: re-bump only - test fixes came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
+- crew 2.0.289: re-bump only - main reached 2.0.293 after this number was set, so it ships as 2.0.294 (CLDDEV-338)
+- crew 2.0.291: re-bump only - a test fix from review came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
+- crew 2.0.290: re-bump only - a test fix came after this number was set, so it ships as 2.0.294 (CLDDEV-338)
 - crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
@@ -132,7 +136,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.296: crew starts its Python files the same way everywhere (CLDDEV-417)
+### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
 
 - **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
 - **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.
@@ -141,6 +145,17 @@ read entries under any `## [` heading.
 - No config key.
 
 - crew 2.0.289: re-bump only - released as 2.0.293 after main was merged
+
+### Changed - crew 2.0.294 - batch: CLDDEV-338
+
+#### Changed - crew: promote and the auto-clear dry run start Python without a shell script (CLDDEV-338)
+
+- **Summary.** `/crew:promote` sends its deploy message through `crew_notify.py` itself, and the auto-clear dry run is now `python3 .../crew_auto_clear.py --dry-run --force`, so neither needs the `.sh` file.
+- `crew_auto_clear.py` takes the options `auto-clear.sh` takes and gives the same answers; an unknown one is refused with exit 2. The hooks still call it as before.
+- `crew_notify.py entry <event>` reads the project from `CLAUDE_PROJECT_DIR`, so it works from any folder in the project.
+- The configuration reference names `crew_context_watch.py` and `_promote_gate.py` as the readers of their keys, not the `.sh` files.
+- `scripts/measure-crew-hooks.py` labels every row that starts its Python file directly, on every system. It labelled eight of the thirteen, and only on Windows.
+- The tests of the cloud, env, role-write and promote guards now start each guard's Python file as the hook dispatcher does. Tests of what the `.sh` files themselves do still run them. No test was removed.
 
 ### Fixed - crew 2.0.293: the scope guard allows notes and commit messages that only name the auto-owner key
 

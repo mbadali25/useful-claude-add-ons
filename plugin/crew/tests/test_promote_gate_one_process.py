@@ -43,13 +43,15 @@ def _env(tmp_path, root):
     return env
 
 
-def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None):
+def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None, flavour="sh"):
     root, short, full, base = corpus.build(tmp_path, spec)
     env = _env(tmp_path, root)
     env.update(extra_env or {})
-    argv = [_BASH] + (["-x"] if trace else []) + [(scripts / "promote-gate.sh").as_posix()]
     if trace:
+        argv = [_BASH, "-x", (scripts / "promote-gate.sh").as_posix()]
         env["PS4"] = "+ "
+    else:
+        argv, env = crew_fixtures.bash_gate(flavour, scripts, env)
     proc = subprocess.run(argv, input=corpus.payload(root, spec, short, full, base),
                           capture_output=True, env=env, cwd=str(root), check=False, timeout=170)
     return proc, root, short
@@ -61,7 +63,6 @@ def _text(data):
 
 # --- 1. the decision corpus --------------------------------------------------
 
-@needs_bash
 @pytest.mark.parametrize("spec", corpus.CASES, ids=corpus.NAMES)
 def test_the_corpus_decides_as_the_old_gate_did(spec, tmp_path):
     proc, root, short = _run(tmp_path, spec)
@@ -405,7 +406,6 @@ def test_the_clock_counts_from_the_shells_start(monkeypatch):
     assert _promote_gate.Clock().deadline == 1009
 
 
-@needs_bash
 def test_the_configured_deadline_is_enforced_end_to_end(tmp_path):
     """A deadline shorter than one second leaves the policy-map listing no time:
     the gate blocks, naming the deadline, and does not deploy."""
@@ -413,10 +413,9 @@ def test_the_configured_deadline_is_enforced_end_to_end(tmp_path):
     root, short, full, base = corpus.build(tmp_path, spec)
     (root / ".crew" / "config.json").write_text(
         json.dumps({"promote": {"deadlineSeconds": 0.4}}), encoding="utf-8")
-    proc = subprocess.run([_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()],
-                          input=corpus.payload(root, spec, short, full, base),
-                          capture_output=True, env=_env(tmp_path, root), cwd=str(root),
-                          check=False, timeout=170)
+    argv, env = crew_fixtures.bash_gate("sh", _SCRIPTS, _env(tmp_path, root))
+    proc = subprocess.run(argv, input=corpus.payload(root, spec, short, full, base),
+                          capture_output=True, env=env, cwd=str(root), check=False, timeout=170)
     err = _text(proc.stderr)
     assert proc.returncode == 2, err
     assert "inside the gate's deadline" in err, err
@@ -618,10 +617,12 @@ def test_the_python_route_dispatch_reader_that_raises_blocks(tmp_path, monkeypat
 @pytest.mark.parametrize("helper", ["_promote_dispatch.py", "_promote_tree.py", "_promote_github.py"])
 def test_a_helper_that_ends_the_interpreter_is_never_an_allow(tmp_path, helper):
     """The helpers are imported now, so a broken or replaced one that calls
-    sys.exit(0) must not end the whole gate with an allow nobody decided."""
+    sys.exit(0) must not end the whole gate with an allow nobody decided. Both
+    routes: `--as-wrapper` has its own catch, and the wrapper starts the plain one."""
     scripts = _copied_scripts(tmp_path)
     (scripts / helper).write_text("raise SystemExit(0)\n", encoding="utf-8")
     spec = next(c for c in corpus.CASES if c["name"] == "prod-with-every-precondition-met")
-    proc, root, _ = _run(tmp_path / "run", spec, scripts=scripts)
-    assert proc.returncode == 2, _text(proc.stderr)
-    assert not (root / ".crew" / ".deploy-in-flight").exists()
+    for flavour in crew_fixtures.BASH_GATES:
+        proc, root, _ = _run(tmp_path / flavour, spec, scripts=scripts, flavour=flavour)
+        assert proc.returncode == 2, f"{flavour}: {_text(proc.stderr)}"
+        assert not (root / ".crew" / ".deploy-in-flight").exists(), flavour

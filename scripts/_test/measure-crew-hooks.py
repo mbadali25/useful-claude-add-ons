@@ -314,9 +314,17 @@ def main():
     line = "PreToolUse scope-guard.sh 231 attempts=2 start_ms=123 end_ms=140 ms=17"
     for note in (' first_said="first try failed"', ' fell_back="exit 1"', ''):
         for outcome in ("exit=0", "timeout"):
-            row = bench["timing"](line + note + " " + outcome, True)
+            row = bench["timing"](line + note + " " + outcome, bench["direct_rows"]({}))
             assert (row["ms"], row["attempts"], row["outcome"]) == (17, 2, outcome)
             assert row["flavour"] == ("bash" if "fell_back" in note else "direct")
+    sys.path.insert(0, str(SCRIPT.parents[1] / "plugin/crew/hooks/scripts"))
+    import crew_hook  # pylint: disable=import-outside-toplevel,import-error
+    every = {name.removesuffix(".sh") for name in crew_hook.DIRECT}
+    rows = bench["direct_rows"]
+    assert rows({}, False) == rows({"MSYSTEM": "MINGW64"}, True) == every
+    assert rows({}, True) == every - {"platform-sync"}
+    assert rows({"CREW_HOOK_DIRECT": "0"}, True) == rows({"CREW_HOOK_DIRECT": "0"}, False) == set()
+    assert bench["timing"](line + " exit=0", set())["flavour"] == "bash"
     print("ok   percentiles and timing rows")
     with tempfile.TemporaryDirectory(prefix="crew-fake-") as tmp:
         checks(Path(tmp))

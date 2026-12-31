@@ -1473,7 +1473,7 @@ matched from the session's project directory even when the deploy runs from a
 linked worktree (whose HEAD and cleanliness are what the gate then checks),
 while each matched environment's requirements, `requireReview` included, come
 from the map committed in the deployed sha (L-0768). An environment's `externalReview` command (also a map key) is started
-without the caller's `PYTHONPATH` and other `PYTHON*` variables since crew 2.0.296, so it has to find its modules itself;
+without the caller's `PYTHONPATH` and other `PYTHON*` variables since crew 2.0.297, so it has to find its modules itself;
 verify rules still get them (CLDDEV-417).
 `crew_config.py --check` warns when a `nonProd` glob covers one it marks
 `requireHuman: true`.

@@ -2,11 +2,11 @@
 ask for the handoff and hand over to auto-clear (CLDDEV-335, ported from
 context-watch.sh).
 
-context-watch.sh is the registered hook. It keeps the route for a host with no
-python, and runs this with the payload on stdin, the repo root as its directory
-and `session stop_active config bash`, as its own matches read them. `entry`,
-which the hook dispatcher runs itself, does the wrapper's own steps in Python
-and exits 0 or 2, or 1 when the wrapper has to run instead.
+The hook dispatcher runs `entry`, which does context-watch.sh's own steps in
+Python and exits 0 or 2, or 1 when the wrapper has to run instead. The wrapper
+keeps the route for a host with no python, and runs this with the payload on
+stdin, the repo root as its directory and `session stop_active config bash`, as
+its own matches read them.
 
 The exit status is the answer, and the shell turns it into the hook's own:
 0 allow, 42 block, 43 the config's "context" value is not an object (the shell
