@@ -279,7 +279,7 @@ def test_the_powershell_launcher_passes_the_same_flags(event, name, tmp_path):
 
     assert code == 0 and "crew_hook.py" in seen.started, err
     assert seen.loaded == []
-    launched = [argv for argv in seen.starts if h.script_of(argv) == "crew_hook.py"]
+    launched = [argv for argv in seen.starts if any(os.path.basename(word) == "crew_hook.py" for word in argv)]
     assert launched and all("-B" in argv for argv in launched)
 
 

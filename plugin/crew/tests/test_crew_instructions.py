@@ -1051,19 +1051,27 @@ def test_codex_check_reports_a_recorded_python_that_is_gone_and_a_write_repairs_
     assert ci.codex(str(root), "/opt/crew", check=True) == ([], [])
 
 
-def test_a_file_from_before_the_launch_flags_is_stale_and_its_python_is_still_found(tmp_path, monkeypatch, capsys):
-    """CLDDEV-417: the check says so, and a write brings the flags in."""
+@pytest.mark.parametrize("there", [True, False], ids=["python-there", "python-gone"])
+def test_a_file_from_before_the_launch_flags_is_stale_and_its_python_is_still_found(there, tmp_path, monkeypatch):
+    """CLDDEV-417: the check still reads the old file's Python, so it says "gone" where that is the trouble and "stale"
+    where only the flags are missing. A write brings them in."""
     root = _big_repo(tmp_path)
-    gone = tmp_path / "old python" / "python.exe"
+    old = tmp_path / "old python" / "python.exe"
+    old.parent.mkdir()
+    if there:
+        old.write_bytes(b"")
     with monkeypatch.context() as patch:
-        patch.setattr(sys, "executable", str(gone))
+        patch.setattr(sys, "executable", str(old))
         ci.codex(str(root), "/opt/crew")
     path = root / ".codex" / "hooks.json"
-    path.write_text(path.read_text(encoding="utf-8").replace(" -E -s -X utf8 ", " "), encoding="utf-8")
+    now = path.read_text(encoding="utf-8")
+    assert " -E -s -X utf8 " in now
+    path.write_text(now.replace(" -E -s -X utf8 ", " "), encoding="utf-8")
 
-    assert ci.main(["codex", "--root", str(root), "--plugin-root", "/opt/crew", "--check"]) == 1
-    said = capsys.readouterr().out
-    assert "stale: " + _HOOKS in said and f"python gone: {_HOOKS} starts {gone}, which is not there" in said
+    problems, _ = ci.codex(str(root), "/opt/crew", check=True)
+
+    assert problems == ["stale: " + _HOOKS] if there else (
+        len(problems) == 1 and problems[0].startswith(f"python gone: {_HOOKS} starts {old}, which is not there"))
     assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
     assert " -E -s -X utf8 " in path.read_text(encoding="utf-8")
 

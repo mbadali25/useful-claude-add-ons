@@ -46,7 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.291 (CLDDEV-417)
+- crew 2.0.291: re-bump only - test fixes came after this number was set, so this ships as 2.0.292 (CLDDEV-417)
+- crew 2.0.289: re-bump only - a documentation change came after this number was set, so this ships as 2.0.292 (CLDDEV-417)
 - crew 2.0.287: re-bump only - a lint fix came after this number was set, so this ships as 2.0.288 (CLDDEV-404)
 - crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
@@ -127,7 +128,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.291: crew starts its Python files the same way everywhere (CLDDEV-417)
+### Fixed - crew 2.0.292: crew starts its Python files the same way everywhere (CLDDEV-417)
 
 - **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
 - **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.

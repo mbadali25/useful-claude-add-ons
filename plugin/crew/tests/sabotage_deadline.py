@@ -36,7 +36,8 @@ DEADLINE_MUTATIONS = (
      "  if false && [ \"$CREW_GATE_MAY_LOG\" -eq 1 ] && [ -f \"$CREW_GATE_BUF\" ] \\\n",
      _T + "test_the_quiet_log_is_written_while_the_run_goes"),
     ("persistence: a run killed at the deadline is never priced (defect 2)", SH,
-     "  \"$PY\" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} \"$FP_DIR/verify_record.py\" inflight-settle 2>&1 | tr -d '\\r' >&2 || true\n",
+     "  \"$PY\" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} \"$FP_DIR/verify_record.py\" inflight-settle"
+     " 2>&1 | tr -d '\\r' >&2 || true\n",
      "  :\n",
      _T + "test_a_run_killed_at_the_deadline_prices_its_rule_for_the_next_stop"),
     ("base: the diff base is the local main again (defect 3)", SH,
