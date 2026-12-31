@@ -26,12 +26,7 @@ main's history. Only versions a branch newly sets are checked, so older history 
 each naming a marketplace entry without a version:
 
 ```markdown
-#### Fixed - crew 2.0.262: the scope guard allows three more ordinary commands
-
-- **Summary.** The scope guard no longer says that a listing `robocopy /L`, a `sed -i` on XML beside a `cp`, or an unpack in a new temporary folder of another machine changes `verifyTrust.autoOwners`.
-- Each shape is read only when every part of it is on a list; anything else is refused as before (CLDDEV-402).
-
-### Fixed - crew: <title>
+#### Fixed - crew: <title>
 
 - **Summary.** <one sentence on what the change means for a user>
 ```
@@ -92,6 +87,11 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - crew 2.0.262: the scope guard allows three more ordinary commands
+
+- **Summary.** The scope guard no longer says that a listing `robocopy /L`, a `sed -i` on XML beside a `cp`, or an unpack in a new temporary folder of another machine changes `verifyTrust.autoOwners`.
+- Each shape is read only when every part of it is on a list; anything else is refused as before (CLDDEV-402).
 
 ### Changed - crew 2.0.260: the crew README is trimmed below its line ceiling
 
