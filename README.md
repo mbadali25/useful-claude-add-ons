@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.289**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
+- **crew 2.0.290**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - **crew 2.0.288**: The Rust hook source ships inside the plugin. The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
