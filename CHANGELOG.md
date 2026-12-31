@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.262: re-bump only - review fixes came after this number was set, so this ships as 2.0.263 (CLDDEV-402)
 - crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
 - crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
 - crew 2.0.256: re-bump only - 2.0.257 keeps the crew-providers skill within its line limit and an existing mutation row working (CLDDEV-403)
