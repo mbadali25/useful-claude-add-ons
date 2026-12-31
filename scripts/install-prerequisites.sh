@@ -2144,7 +2144,7 @@ picker_raw_on() {
 }
 
 picker_key() {
-  local k rest
+  local k rest wait=0.1
   IFS= read -rsn1 -u "$TTY_FD" k 2>/dev/null || { printf 'cancel'; return; }
   case "$k" in
     '')  printf 'enter'; return ;;
@@ -2152,9 +2152,11 @@ picker_key() {
   esac
   if [ "$k" = $'\033' ]; then
     # A lone Escape and the start of a CSI arrow sequence are the same first byte;
-    # the short timeout is what tells them apart.
+    # the short timeout is what tells them apart. bash 3.2 (stock macOS) takes whole
+    # seconds only and fails on 0.1, which read as Escape: there a lone Escape waits 1s.
+    [ "${BASH_VERSINFO[0]}" -ge 4 ] || wait=1
     rest=""
-    IFS= read -rsn2 -t 0.1 -u "$TTY_FD" rest 2>/dev/null
+    IFS= read -rsn2 -t "$wait" -u "$TTY_FD" rest 2>/dev/null
     case "$rest" in
       '[A') printf 'up' ;;
       '[B') printf 'down' ;;

@@ -74,6 +74,8 @@ read entries under any `## [` heading.
 - crew 2.0.246: re-bump only - 2.0.247 adds the fix to the no-map answer of `--as-wrapper` (CLDDEV-338)
 - crew 2.0.245: re-bump only - 2.0.246 adds the re-measured Markdown line count (CLDDEV-338)
 - obsidian-vault 0.5.17: re-bump only - the CLDDEV-338 P1 branch holds 0.5.17, so this ships as 0.5.18.
+- install-prerequisites.sh (no version): on bash 3.2, which stock macOS ships, the arrow keys now move in the install menu. They used to cancel it. A lone Escape takes one second to cancel there (CLDDEV-336).
+- install-prerequisites.ps1 (no version): `l` and `h` now work in the install menu as Right and Left, as they already did in the `.sh` (CLDDEV-336).
 - Install links (no version): the one-line install commands in README.md and the mailbox guide now fetch the installers as merged in #1134 (CLDDEV-336).
 - scripts/check-marketplace.py (no version): the two installers' menus are now also compared on every label, every plugin source and every item that is off by default. A note, never a failure, says when the one-line install would fetch a different script from the one here (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).

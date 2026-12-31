@@ -395,9 +395,9 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   turns red otherwise. An answer typed at the numbered menu goes the same way, as `--answer`,
   and its plan carries no `pick` records, so group ticks made in a sub-picker survive. The
   cursor picker is not routed: each script draws its own, and the same suite plays the same keys to both
-  and compares the ticks, so a key's effect changes in both scripts and in its `MENU_CASES`. Two defects
-  found and not fixed there: `l` and `h` work in the `.sh` only, and stock macOS's bash 3.2 refuses
-  `read -t 0.1`, so an arrow key reads as Escape and cancels. `ShStyle` and `Ps1Style` hold the differences between the two
+  and compares the ticks, so a key's effect changes in both scripts and in its `MENU_CASES`. Stock
+  macOS's bash 3.2 refuses a fractional `read -t`, so `picker_key` waits 1 second there and 0.1 elsewhere; the
+  suite holds that with a stand-in `read`, since no runner has bash 3.2. `ShStyle` and `Ps1Style` hold the differences between the two
   scripts. DERIVED, run.
 
 - **`scripts/installer_state.py` reads the installed marketplaces, plugins and MCP servers in a clone, and only there**
