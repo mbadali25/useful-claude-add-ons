@@ -738,24 +738,27 @@ def test_failures(path: str) -> dict:
 def suite_failures(lines: list) -> dict:
     """{FAIL line: its detail} from a script suite's output, or None unless those are all of its
     failures: as many as the suite counts, told apart, and no crash beside them. The detail starts
-    with the last line before that is no failure, since suites use one label in several cases."""
+    with the case it is indented under and the last line before that is no failure, since suites
+    use one label in several cases."""
     lines = [re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip() for line in lines]
     unit = any(re.match(r"Ran \d+ tests? in ", line) for line in lines)
     head = re.compile(r"(?:FAIL|ERROR): " if unit else r"\s*(?:FAIL|ERROR)\b:?\s+\S")
-    found, detail, indent, total, before = {}, None, 0, 0, ""
+    found, detail, indent, total, before, case = {}, None, 0, 0, "", ""
     for line in lines:
         depth = len(line) - len(line.lstrip())
         if head.match(line):
             name = " ".join(same_text(line).split())
+            under = case if depth and case else before
             if name in found:
-                name += f" (after: {before})"
+                name += f" (after: {under})"
             if name in found:
                 return None
-            detail, indent = found.setdefault(name, [] if unit else [before]), depth
+            detail, indent = found.setdefault(name, [] if unit else list(dict.fromkeys((under, before)))), depth
         elif unit and re.match(r"={5}|Ran \d", line):
             detail = None
         elif not unit and (depth <= indent or detail is None):
             detail, before = None, same_text(line)
+            case = before if line and not depth else case
             if line.startswith("Traceback "):
                 return None
         elif detail is not None and (depth == 0 or not unit) and not re.match(r"-{5}|Traceback ", line):

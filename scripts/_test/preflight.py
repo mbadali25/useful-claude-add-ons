@@ -635,6 +635,15 @@ class OnMain(Case):
         for lines, want in table:
             self.assertEqual(preflight.suite_failures(lines), want, lines)
 
+    def test_one_label_in_several_cases_is_told_apart_by_the_case(self):
+        """mcp-preflight-catalog.sh on Windows: one label fails in three cases, each time after the same PASS."""
+        def suite(*cases):
+            text = [line for case in cases for line in (case, "", "  PASS  returns 0", "  FAIL  says so", "    got: no")]
+            return preflight.suite_failures([*text, f"{len(cases)} passed, {len(cases)} FAILED"])
+        self.assertEqual(len(suite("13. x", "13b. y", "14. z") or ()), 3)
+        self.assertIsNone(suite("13. x", "13b. y", "13b. y"))
+        self.assertNotEqual(suite("13. x"), suite("14. z"), "another case's failure is not the same one")
+
     def test_only_temporary_names_are_ignored_in_a_detail(self):
         same = preflight.same_text
         self.assertEqual(same("/tmp/pytest-of-root/pytest-8/popen-gw2/a1 0x7f3a"),
