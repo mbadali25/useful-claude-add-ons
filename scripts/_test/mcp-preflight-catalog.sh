@@ -635,10 +635,14 @@ check "the message can name where it came from"    "useful-claude-add-ons" "$(pl
 PLUGINS_CACHE="$(printf 'github\t1.0.0\t1\tuseful-claude-add-ons\ngithub\t9.0.0\t1\tclaude-plugins-official')"
 check "both copies are held at once"               yes "$(plugin_installed_from github claude-plugins-official && echo yes || echo no)"
 check "and both are named"                         "useful-claude-add-ons, claude-plugins-official" "$(plugin_marketplaces github)"
-case "$(awk '/^install_plugin\(\) \{/,/^\}/' "$SCRIPT")" in
+case "$(awk '/^own_verdict\(\) \{/,/^\}/' "$SCRIPT")" in
   *'! plugin_installed_from "$name" "$mkt"'*) got=yes ;; *) got=no ;;
 esac
-check "install_plugin consults it"                 yes "$got"
+check "own_verdict consults it"                    yes "$got"
+case "$(awk '/^install_plugin\(\) \{/,/^\}/' "$SCRIPT")" in
+  *'own_verdict "$spec"'*) got=yes ;; *) got=no ;;
+esac
+check "and install_plugin acts on own_verdict"     yes "$got"
 
 echo "20. end to end: the eli5 row registers claude-community once, and only once"
 # The real script, with a stub 'claude' that records what it was asked to do and a
@@ -776,10 +780,14 @@ case "$(awk '/^function Add-McpServer/,/^}/' "$PS1SCRIPT")" in
   *Write-WarnErr*) got=yes ;; *) got=no ;;
 esac
 check "and warns on stderr, like the .sh"   yes "$got"
-case "$(awk '/^function Install-ClaudePlugin/,/^}/' "$PS1SCRIPT")" in
+case "$(awk '/^function Get-OwnPluginVerdict/,/^}/' "$PS1SCRIPT")" in
   *'Marketplaces) -notcontains $wantMkt'*) got=yes ;; *) got=no ;;
 esac
-check "Install-ClaudePlugin is marketplace-aware" yes "$got"
+check "Get-OwnPluginVerdict is marketplace-aware" yes "$got"
+case "$(awk '/^function Install-ClaudePlugin \{/,/^}/' "$PS1SCRIPT")" in
+  *'Get-OwnPluginVerdict $Spec'*) got=yes ;; *) got=no ;;
+esac
+check "and Install-ClaudePlugin acts on it"     yes "$got"
 check "Invoke-SkillPreflights exists"       1 "$(grep -c '^function Invoke-SkillPreflights' "$PS1SCRIPT")"
 check "and is wired into the own-skills row" 1 "$(grep -c 'Invoke-SkillPreflights$' "$PS1SCRIPT")"
 check "it passes no --install"              0 "$(awk '/^function Invoke-SkillPreflights/,/^}/' "$PS1SCRIPT" | grep -c -- '--install')"

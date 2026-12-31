@@ -405,6 +405,15 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   goes into both scripts and the module; `scripts/_test/installer-state.py` turns red otherwise. A suite that
   lifts `load_plugins`, `load_mcp_servers` or the `Get-Claude*` functions must lift these helpers too. DERIVED, run.
 
+- **`scripts/installer_state.py plan` decides what to do with each wanted plugin in a clone, and only there**
+  (CLDDEV-336, added after this note's anchor). `shared_verdict` / `Get-SharedPluginVerdict` send what is
+  installed and each marketplace's commit; the module reads `installed_plugins.json`, `known_marketplaces.json`
+  and the marketplace's catalogue, starts nothing and answers `install`, `alongside`, `off`, `current`,
+  `compare`, `update` or `blocked`. `install_group` asks for the whole group at once; the answers are dropped,
+  and asked for again, when the plugin list changes. Without them `own_verdict` / `Get-OwnPluginVerdict` decide, so
+  a rule goes into both scripts and the module. The installer still runs every `claude` and `git`, prints every
+  message, and works out itself what an update did. The `install_plugin` line numbers above predate this. DERIVED, run.
+
 ## Unverified
 
 - Neither install script was executed, in whole or in part. Every claim above
