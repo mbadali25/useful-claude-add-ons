@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.287**: Promote and the auto-clear dry run start Python without a shell script.
+- **crew 2.0.288**: The Rust hook source ships inside the plugin. The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
 - **crew 2.0.286**: The hooks start their Python file directly on Linux and macOS too. On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
