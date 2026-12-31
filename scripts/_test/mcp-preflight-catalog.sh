@@ -750,9 +750,8 @@ if [ -z "$PWSH" ]; then
 fi
 
 echo "22. the .ps1 carries the same two catalog entries, character for character"
-# check_group_parity in check-marketplace.py compares KEYS only; the Spec strings are
-# read by nothing, so two halves can agree on keys and disagree on where a plugin
-# comes from. That is the failure this case covers and the gate cannot.
+# check_group_parity in check-marketplace.py compares every Spec string too (CLDDEV-336).
+# This case reads these two entries on its own, so it does not rest on that check.
 ps_spec() {
   # $1 catalog name, $2 key -> the Spec string from the .ps1. Both awk variables are
   # built as plain shell locals first: the literal '$script:' and the single quotes

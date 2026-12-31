@@ -3986,9 +3986,8 @@ context clear, so the open items live here where they are tracked.
   function. Should use `git worktree`.
 - **`ensure_uv` is satisfied by `uv` alone** while the aws-api and aws-pricing rows
   register `uvx` - those rows fail correctly but name the wrong step.
-- **`check_group_parity` compares catalog KEYS only, never Spec strings**, so passing
-  a repo name where the marketplace local name belongs stays GREEN.
-  `mcp-preflight-catalog.sh` case 22 catches it; the main gate cannot see the class.
+- **`check_group_parity` compared catalog KEYS only, never Spec strings** - CLOSED by
+  CLDDEV-336: it now compares every group's Spec strings, labels and unticked items.
 - **Refresh the code graph** after merge: `graphify update .`, never
   `graphify . --no-viz --code-only`. Graph is at `8c8353f5`.
 - **Session capture on this host.** The `obsidian-vault` plugin's SessionEnd hook is

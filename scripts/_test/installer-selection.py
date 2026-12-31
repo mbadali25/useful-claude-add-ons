@@ -21,6 +21,11 @@ Known differences are cases too: one that stops being true has to be reviewed.
 An answer typed at the numbered menu is a case too: the picker is refused (TERM=dumb
 for the .sh, redirected streams or an override for the .ps1) and the answer is piped in.
 The .sh is run from a copy whose terminal test is forced, as a pipe is not a terminal.
+
+Cursor menu: each installer draws its own, so the same keys are played to both and must
+leave the same ticks, but for one known difference (l and h). The keys are read, applied
+and drawn by the shipped code; only the terminal is a stand-in. A key's effect changed in
+a copy must turn a case red.
 A person typing at a real console is not covered.
 
 Sabotage: each defect in DEFECTS goes into a copy of the module, and must turn a parity
@@ -194,6 +199,27 @@ foreach ($case in (ConvertFrom-Json ([IO.File]::ReadAllText($CasesFile)))) {
     # A typed case: no picker, and the numbered menu is answered for it.
     function Test-PickerSupported { $false }
     function Read-Host { $case.answer }
+    # A menu case: the shipped picker, with played keys and no console. A picker that
+    # wants one key more than was played fails, which is also how one is made to fail.
+    if ($null -ne $case.keys) {
+        $script:Played = New-Object System.Collections.Queue
+        foreach ($k in $case.keys) { $script:Played.Enqueue($k) }
+        function Test-PickerSupported { $true }
+        function Get-PickerConsole { [pscustomobject]@{ Height = 12; Width = 80; BufferHeight = 9999; Top = 0 } }
+        function Set-PickerCursor { param([int]$Row, [switch]$Reset) if ($Reset) { 0 } else { $Row } }
+        function Read-PickerKey {
+            if ($script:Played.Count -eq 0) { throw 'no key left' }
+            $k = $script:Played.Dequeue()
+            [pscustomobject]@{ Key = $k; KeyChar = $(if ($k.Length -eq 1) { $k } else { '' }) }
+        }
+        function Show-Selection {
+            foreach ($item in $script:Catalog) { if (Test-Selected $item.Key) { Write-Host "row`t$($item.Key)" } }
+            foreach ($group in $script:Groups) {
+                $bits = (Get-GroupCatalog $group | ForEach-Object { [int][bool]$_.Selected }) -join ''
+                Write-Host "pick`t$($group.MenuKey)`t$bits"
+            }
+        }
+    }
     $results[$case.name] = @(& { Select-InstallItems; Show-Selection } 6>&1 | ForEach-Object { "$_" })
 }
 [IO.File]::WriteAllText($OutFile, (ConvertTo-Json $results -Depth 4))
@@ -223,8 +249,8 @@ def powershells():
     return found
 
 
-def run(argv, tmp, routed=False, path=None, stdin=None, cwd=None, term=None):
-    env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude"))
+def run(argv, tmp, routed=False, path=None, stdin=None, cwd=None, term=None, extra=None):
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude"), **(extra or {}))
     if term:
         env["TERM"] = term
     env.pop("INSTALL_SHELL_SELECTION", None)
@@ -302,26 +328,27 @@ def run_ps1_whole(shell, item, tmp, script=PS1, **how):
     return {"exit": code, "stdout": out, "stderr": err}
 
 
-def run_ps1_cases(shell, cases, tmp):
+def run_ps1_cases(shell, cases, tmp, installer=PS1):
     """The .ps1's own selection code, every case in one process."""
     driver, wanted, got = (os.path.join(tmp, name) for name in ("d.ps1", "in.json", "out.json"))
     rows = [dict({GROUP_FLAGS[key][1]: spec for key, spec in item["groups"].items()},
                  name=str(number), select=item["select"], all=item["all"], narrow=item["narrow"],
-                 answer=item.get("answer"))
+                 answer=item.get("answer"), keys=item.get("keys"))
             for number, (name, item) in enumerate(cases.items())]
     for path, text in ((driver, DRIVER), (wanted, json.dumps(rows))):
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
     argv = [shell, "-NoProfile", "-NonInteractive"]
     argv += ["-ExecutionPolicy", "Bypass"] if WINDOWS else []
-    code, out, err = run(argv + ["-File", driver, PS1, wanted, got], tmp)
+    code, out, err = run(argv + ["-File", driver, installer, wanted, got], tmp)
     if code or not os.path.exists(got):
         raise RuntimeError(f"the .ps1 driver failed (exit {code}): {out + err}")
     with open(got, encoding="utf-8-sig") as handle:
         results = json.load(handle)
     # By number: PowerShell reads two names that differ only in case as one key.
     return {name: {"exit": 0, "stderr": [], "stdout": results[str(number)]
-                   if item.get("answer") is None else after_menu(results[str(number)])}
+                   if item.get("answer") is None or item.get("keys") is not None
+                   else after_menu(results[str(number)])}
             for number, (name, item) in enumerate(cases.items())}
 
 
@@ -684,6 +711,209 @@ def check_routing(tmp, report, found):
         report.check("[sh] not routed: piped to bash", code == 0 and MARK not in out, out[:5])
 
 
+# --- The cursor menu ----------------------------------------------------------
+# Each installer draws its own (no Python per key press), so the same keys are played to
+# both and the ticks they end with are compared with each other and with what is written
+# here, which is today's behaviour. Rows from 0: 0 prereqs, 1 cli, 2 own-skills, 3 team,
+# 5 community, 8 aws-mcp, 17 repo-plugins (off by default, 12 items).
+KEY_BYTES = {"up": "\033[A", "down": "\033[B", "right": "\033[C", "left": "\033[D",
+             "space": " ", "enter": "\n", "esc": "\033"}
+KEY_NAMES = {"up": "UpArrow", "down": "DownArrow", "right": "RightArrow", "left": "LeftArrow",
+             "space": "Spacebar", "enter": "Enter", "esc": "Escape"}
+
+
+def menu(keys, rows="defaults", add="", drop="", ticks=None, end="", breaks=0, answer="",
+         ps1=None):
+    """`keys` played, and the rows and group ticks they must end with. `breaks` is the
+    menu, counted from 1 as each is opened, that fails; `answer` is then typed. `ps1` is
+    what the .ps1 does instead: a known difference, named beside its case."""
+    return types.SimpleNamespace(keys=keys.split(), rows=rows, add=add.split(), drop=drop.split(),
+                                 ticks=ticks or {}, end=end, breaks=breaks, answer=answer, ps1=ps1)
+
+
+TEAM = "down down down right "
+MENU_CASES = {
+    "enter takes the defaults": menu("enter"),
+    "move and untick": menu("down space enter", drop="cli"),
+    "move and tick": menu("down " * 8 + "space enter", add="aws-mcp"),
+    "the ends stop the cursor": menu("up space " + "down " * 30 + "space enter",
+                                     drop="prereqs skill-sets"),
+    "k and j move, in capitals too": menu("j J k space enter", drop="cli"),
+    "a ticks all": menu("a enter", rows="all"),
+    "n unticks all": menu("N enter", rows="none"),
+    "d brings the defaults back": menu("n down space D enter"),
+    "a key with no meaning": menu("x space enter", drop="prereqs"),
+    "q cancels": menu("a q", rows="none", end="cancelled"),
+    "escape cancels": menu("esc", rows="none", end="cancelled"),
+    "right on a row with no items": menu("right down right space enter", drop="cli"),
+    # The help on screen does not say so, but on the main menu Left starts the install.
+    "left starts the install": menu("space left", drop="prereqs"),
+    "a group: untick, enter, enter": menu(TEAM + "space enter enter", ticks={"team": "0111"}),
+    # KNOWN DIFFERENCE: l and h stand for Right and Left in the .sh only; the .ps1 ignores
+    # them, so there the same keys untick the row below.
+    "a group: l opens it, h leaves it": menu("down down down l j space h enter",
+                                             ticks={"team": "1011"},
+                                             ps1=menu("", drop="find-skills")),
+    "a group: the cursor comes back to its row": menu(TEAM + "down down left space enter",
+                                                      drop="team"),
+    "a group: q discards": menu(TEAM + "n q enter"),
+    "a group: a discarded visit still ticks its row": menu("down down down space right n q enter"),
+    "a group: opening it ticks its row": menu("n down down down right left enter", rows="none",
+                                              add="team"),
+    "a group: emptied, it does not tick its row": menu("n down down down right n enter enter",
+                                                       rows="none", ticks={"team": "0000"}),
+    "a group: a ticks what is off by default": menu("down " * 5 + "right a enter enter",
+                                                    ticks={"community": "1111111111"}),
+    "a group: d leaves that unticked": menu("down " * 5 + "right a d enter enter"),
+    "a group off by default is ticked by a visit": menu("up " + "down " * 17 + "right space left enter",
+                                                        add="repo-plugins",
+                                                        ticks={"repo-plugins": "0" + "1" * 11}),
+    "the menu cannot open": menu("", rows="none", add="cli strix", end="numbered", breaks=1,
+                                 answer="cli,strix"),
+    "a group cannot open, earlier ticks stay": menu(
+        TEAM + "space left right", rows="none", add="team", ticks={"team": "0111"},
+        end="numbered", breaks=4, answer="team"),
+}
+# (installer, what breaks, its text, the replacement, the case that must notice)
+MENU_DEFECTS = [
+    (SH, "a does nothing", "a|A) printf 'all'", "a|A) printf 'ignore'", "a ticks all"),
+    (SH, "space only ticks", "$(( 1 - PICK_STATE[PICK_CURSOR] ))", "1", "move and untick"),
+    (SH, "left stays on the main menu", "'[D') printf 'left'", "'[D') printf 'ignore'",
+     "left starts the install"),
+    (SH, "q keeps the changes", 'group_set "$prefix" "$i" "${saved[$i]}"',
+     'group_set "$prefix" "$i" "${PICK_STATE[$i]}"', "a group: q discards"),
+    (SH, "a visit does not tick the row", "&& MENU_STATE[$parent_row]=1", "&& true",
+     "a group: opening it ticks its row"),
+    (PS1, "a does nothing", "'a' { for", "'0' { for", "a ticks all"),
+    (PS1, "space only ticks", "$state[$Cursor] = -not $state[$Cursor]", "$state[$Cursor] = $true",
+     "move and untick"),
+    (PS1, "left stays on the main menu", "'LeftArrow'  { $action = 'back' }", "'LeftArrow'  { }",
+     "left starts the install"),
+    (PS1, "q keeps the changes", "$catalog[$i].Selected = $saved[$i]",
+     "$catalog[$i].Selected = [bool]$result.State[$i]", "a group: q discards"),
+    (PS1, "a visit does not tick the row", "{ $state[$cursor] = $true }", "{ }",
+     "a group: opening it ticks its row"),
+]
+# Put into a copy of the .sh after its own functions: no terminal, and the ticks printed
+# as records. Reading and acting on keys, and drawing, are the shipped code.
+SH_STAND_INS = r"""
+picker_supported() { return 0; }
+OPENED=0
+picker_raw_on() { OPENED=$((OPENED+1)); [ "$OPENED" -ne "${MENU_BREAKS:-0}" ]; }
+picker_raw_off() { :; }
+show_selection() {
+  local i gi prefix bits
+  printf '\n'   # the menu leaves the cursor at the end of a line
+  for i in "${MENU_KEYS[@]}"; do is_selected "$i" && printf 'row\t%s\n' "$i"; done
+  for gi in "${!GROUP_MENU_KEYS[@]}"; do
+    prefix="${GROUP_PREFIXES[$gi]}"; eval "bits=\"\${${prefix}_STATE[*]}\""
+    printf 'pick\t%s\t%s\n' "${GROUP_MENU_KEYS[$gi]}" "${bits// /}"
+  done
+}
+
+"""
+SH_AFTER_MENU = "\nselect_skillui_guide() {\n"
+
+
+def expected_ticks(catalogue, item):
+    """What a MENU_CASES entry says, spelled out against the installer's own catalogue."""
+    rows = [entry.key for entry in catalogue.menu
+            if (item.rows == "all" or item.rows == "defaults" and entry.on or entry.key in item.add)
+            and entry.key not in item.drop]
+    picks = {group.menu_key: item.ticks.get(group.menu_key) or
+             "".join("1" if entry.on else "0" for entry in group.entries)
+             for group in catalogue.groups}
+    return {"rows": rows, "picks": picks, "end": item.end}
+
+
+def seen_ticks(lines):
+    """The same, out of what a run printed. A menu that ended another way says so."""
+    records = [line.split("\t") for line in lines if line.startswith(("row\t", "pick\t"))]
+    text = "\n".join(lines)
+    end = [word for word, mark in (("cancelled", "Cancelled - nothing selected."),
+                                   ("numbered", "falling back to the numbered menu.")) if mark in text]
+    return {"rows": [record[1] for record in records if record[0] == "row"],
+            "picks": {record[1]: record[2] for record in records if record[0] == "pick"},
+            "end": " ".join(end)}
+
+
+def play_sh(bash, item, tmp, script):
+    keys = "".join(KEY_BYTES.get(key, key) for key in item.keys)
+    if item.breaks:
+        keys += item.answer + "\n"
+    # A short window, so the long lists also scroll.
+    size = {"LINES": "12", "COLUMNS": "80", "MENU_BREAKS": str(item.breaks)}
+    code, out, err = run([bash, script, "--dry-run"], tmp, stdin=keys.encode(), extra=size)
+    return dict(seen_ticks(out), **({"exit": code, "stderr": err} if code or err else {}))
+
+
+def play_ps1(shell, cases, tmp, installer=PS1):
+    typed_keys = {name: dict(case(), answer=item.answer,
+                             keys=[KEY_NAMES.get(key, key) for key in item.keys])
+                  for name, item in cases.items()}
+    os.makedirs(tmp, exist_ok=True)
+    return {name: seen_ticks(result["stdout"])
+            for name, result in run_ps1_cases(shell, typed_keys, tmp, installer).items()}
+
+
+def edited(tmp, installer, old="", new=""):
+    """A copy of an installer with one change, and the .sh's stand-ins."""
+    with open(installer, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    changes = [(old, new)] if old else []
+    if installer == SH:
+        changes.append((TTY_TEST.decode(), "\nif true; then\n  TTY_FD=0\n"))
+        changes.append((SH_AFTER_MENU, SH_STAND_INS + SH_AFTER_MENU))
+    for before, after in changes:
+        if text.count(before) != 1:
+            raise RuntimeError(f"{before!r} is in {installer} {text.count(before)} times")
+        text = text.replace(before, after)
+    os.makedirs(tmp)
+    path = os.path.join(tmp, os.path.basename(installer))
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    return path
+
+
+def check_menu(tmp, report):
+    """The same keys leave the same ticks in both installers' cursor menus."""
+    loaded = module(source())
+    wants = {installer: {name: expected_ticks(loaded.load(installer).catalogue,
+                                              item.ps1 if installer == PS1 and item.ps1 else item)
+                         for name, item in MENU_CASES.items()} for installer in (SH, PS1)}
+    report.check("menu: the two differ only where MENU_CASES says so",
+                 all((wants[SH][name] == wants[PS1][name]) == (item.ps1 is None)
+                     for name, item in MENU_CASES.items()))
+    bash, shells = bash_path(), powershells()
+    if bash:
+        script = edited(os.path.join(tmp, "menu-sh"), SH)
+        with ThreadPoolExecutor(4) as pool:
+            jobs = {name: pool.submit(play_sh, bash, item, tmp, script)
+                    for name, item in MENU_CASES.items()}
+        for name, job in jobs.items():
+            report.check(f"[sh] menu: {name}", job.result() == wants[SH][name],
+                         f"got  {job.result()}\n       want {wants[SH][name]}")
+    else:
+        report.skip("the .sh's cursor menu", "no bash resolves here")
+    for shell, path in shells.items():
+        for name, got in play_ps1(path, MENU_CASES, os.path.join(tmp, "menu-ps1")).items():
+            report.check(f"[{shell}] menu: {name}", got == wants[PS1][name],
+                         f"got  {got}\n       want {wants[PS1][name]}")
+    if not shells:
+        report.skip("the .ps1's cursor menu", "no PowerShell resolves here")
+    for number, (installer, what, old, new, name) in enumerate(MENU_DEFECTS):
+        folder = os.path.join(tmp, f"menu-defect{number}")
+        if installer == SH and bash:
+            got = play_sh(bash, MENU_CASES[name], tmp, edited(folder, SH, old, new))
+        elif installer == PS1 and shells:
+            got = play_ps1(next(iter(shells.values())), {name: MENU_CASES[name]}, folder + "-run",
+                           edited(folder, PS1, old, new))[name]
+        else:
+            continue
+        report.check(f"sabotage: menu, {os.path.splitext(installer)[1]}: {what}",
+                     got != wants[installer][name], "its case did not notice")
+
+
 def check_command(report):
     """The command line prints the plan, and says no where it cannot make one."""
     def command(*args):
@@ -730,6 +960,7 @@ def main():
         check_routing(tmp, report, found)
         check_typed_routing(tmp, report, found)
         check_started_without_a_file(tmp, report)
+        check_menu(tmp, report)
     check_command(report)
     print(f"\ninstaller-selection: {report.passed} passed, {report.failed} failed, "
           f"{report.not_run} not run")
