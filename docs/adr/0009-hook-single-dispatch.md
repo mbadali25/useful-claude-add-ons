@@ -227,7 +227,8 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
    non-blocking error where the PowerShell entry used to refuse the call. (Corrected 2026-12-25, CLDDEV-331:
    Claude Code has not needed Git for Windows since 2.1.120, crew still does. Since 2.1.299 a `PreToolUse` hook
    that cannot start without it blocks the call, so crew needs 2.1.299 or later on Windows.)
-2. **A direct route** (`DIRECT` in `crew_hook.py`, Windows by default, `CREW_HOOK_DIRECT=0` to turn off):
+2. **A direct route** (`DIRECT` in `crew_hook.py`, Windows by default until CLDDEV-338 and every system since,
+   `CREW_HOOK_DIRECT=0` to turn off):
    the dispatcher runs the Python file behind the hot `.sh` rows and believes the run only for an exit the
    wrapper passes through unchanged; any other exit, a failed launch or a missing file runs the wrapper.
    Rows with no direct route still resolve Git Bash up front and are refused without it, as before.
@@ -235,8 +236,8 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
    run and the warning is added (a `systemMessage`, a stderr note).
    (CLDDEV-335 added `notify` and `platform-sync`, which decide nothing: they are rerun through the wrapper only
    when the launch itself fails, so a ping is not sent twice. It then added `handoff-read` and `handoff-write`,
-   believed only on exit 0, so their wrappers' no-Python route stays reachable. See the last amendment for
-   Linux and macOS, and for `context-watch`.)
+   believed only on exit 0, so their wrappers' no-Python route stays reachable. See the last two amendments
+   for Linux and macOS, and for `context-watch`.)
 
 The golden corpus is still the oracle; `test_crew_hook_direct.py` holds zero `.sh` starts on the hot path,
 the fallback, the one-registration shape, and the same exit, stdout and stderr by either route.
@@ -294,3 +295,24 @@ is a note. The `Stop` event still resolves Git Bash first on Windows, because `v
 Known gap, recorded and not fixed here: when `context-watch`'s Python fails or is killed after it wrote its "already
 asked" marker, that handoff request is lost, because the wrapper finds the marker and does not ask again. It is not new
 (the wrapper's own run of the module could fail at the same place), and the fix belongs in the module (CLDDEV-338).
+
+## Amendment, 2026-12-31 (CLDDEV-338): every row but the verify gate goes direct on every system
+
+The guards, `crew-context` and the completion audit start their Python file without the wrapper on Linux and macOS too.
+There is one switch: every row in `DIRECT`, unless `CREW_HOOK_DIRECT=0`. `SESSION_DIRECT` and its rule for a guard put in
+it by mistake are gone. `verify-gate.sh` is not in `DIRECT` and keeps its wrapper.
+
+- **An old Python.** The dispatcher starts every module with its own interpreter, so it returns 1 on a Python older than
+  3.8 before it reads stdin. `crew-hook.sh` reads that as a failed interpreter and tries the next one with the call intact.
+- **No decision.** A run that ends any other way than the wrapper would have passed through still runs the wrapper, except
+  where a wrapper started that late could not answer: the promotion gate at its own time limit (exit 124), its
+  `--as-wrapper`, and the role guard. The dispatcher answers those itself: a refusal for the gate, armed or not, and the
+  wrapper's own answer for the role guard. A gate whose wrapper gives no answer either is refused as well.
+- **Maps the gate could not read before.** A map that is a link, a folder or deleted but committed goes to
+  `--as-wrapper` for a Bash call and to `--language powershell` for a PowerShell call.
+- **Looser, on purpose.** With no map in the checkout and an error from git, the call passes with a note. The wrapper
+  refused it, which stopped every shell call in a checkout git cannot read, the repair included.
+- **The audit's marker.** Where it cannot be named the audit runs without it and without the wrapper behind it.
+
+`test_crew_hook_direct_table.py` holds the route of every row and every way a run can end; `test_crew_hook_direct_states.py`
+holds the project, map, git and interpreter states. Their mutations are in `sabotage_crew_hook.py`.
