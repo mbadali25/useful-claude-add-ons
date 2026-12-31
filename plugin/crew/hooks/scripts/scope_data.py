@@ -2508,3 +2508,58 @@ def spelling_refusal(paths, base):
         if not all(map(_ordinary_spelling, (re.sub(r"\A[\s\ufeff]+", "", path), ntpath.join(base, path)))):
             return f"{path} {SPELLING_REFUSAL}"
     return None
+
+
+# -- text that is only written down, for the machine-config check's bare-key rule alone ---------
+# A note or a message that names the key changes nothing. Allow-lists only. This lifts one rule,
+# the one that refuses the key's bare spelling; every path rule still judges the command.
+_NOTE_SUFFIXES = (".md", ".txt", ".log", ".out")
+_NOTE_REDIRECT_RE = re.compile(
+    r"""(?P<quoted>'[^'\n]*'|"(?:[^"\\\n]|\\.)*")|(?<![0-9&<>\\])>>?[ \t]*(?P<to>[\w./-]+)(?=[ \t\n;&|]|$)""")
+# `git commit -F -` reading a here-document with a quoted delimiter that ends the command.
+_COMMIT_DOCUMENT_RE = re.compile(
+    r"[ \t]*(?:cd[ \t]+[\w./-]+[ \t]*&&[ \t]*)?git[ \t]+commit[ \t]+-F[ \t]*-[ \t]*<<[ \t]*"
+    r"'(?P<end>[A-Z]+)'[ \t]*\n(?P<body>.*?)\n(?P=end)[ \t\n]*", re.S)
+
+
+def _writes_note_stage(stage):
+    words = stage.words
+    if words[:1] == ["echo"] or words[:1] == ["cd"]:
+        return True
+    if words[:1] == ["printf"]:  # `-v` sets a variable, PATH included
+        return len(words) > 1 and not _unquoted(words[1]).startswith("-")
+    return _stage_reads(stage, _CONFIG_READERS)
+
+
+def only_writes_text(command, cwd):
+    """True when `command` only reads, prints, redirects into note files or hands git a literal
+    commit message. "Could not tell" is False."""
+    # Only a command that spells the key has a rule to lift, so no other command pays for this reading.
+    if not isinstance(command, str) or "verifytrust" not in command.lower() or len(command) > TEXT_ONLY_LIMIT \
+            or re.search(r"[\0\1\r]", command):
+        return False
+    document = _COMMIT_DOCUMENT_RE.fullmatch(command)
+    if document:  # the first delimiter line ends the document: nothing may follow it
+        return document["end"] not in document["body"].split("\n")
+    targets = []
+
+    def drop(hit):
+        if hit["quoted"]:
+            return hit[0]
+        targets.append(hit["to"])
+        return " "
+
+    pipelines = _plain_pipelines(_NOTE_REDIRECT_RE.sub(drop, command))
+    stages = [stage for pipeline in pipelines or () for stage in pipeline]
+    if not stages or not all(map(_writes_note_stage, stages)):
+        return False
+    moved = any(stage.words[:1] == ["cd"] for stage in stages)
+    for target in targets:
+        if target == "/dev/null":
+            continue
+        if moved and not os.path.isabs(target):
+            return False
+        real = os.path.realpath(os.path.join(cwd or os.getcwd(), target))
+        if not (target.endswith(_NOTE_SUFFIXES) and real.endswith(_NOTE_SUFFIXES)):
+            return False
+    return True

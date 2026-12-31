@@ -127,6 +127,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+- crew 2.0.289: re-bump only - released as 2.0.293 after main was merged
+
+### Fixed - crew 2.0.293: the scope guard allows notes and commit messages that only name the auto-owner key
+
+- A Bash command that only reads, prints, redirects into a `.md`, `.txt`, `.log` or `.out` file, or hands `git commit -F -` a literal message is no longer refused just because it spells the key.
+- Every path rule still runs: a write that can reach the machine config is refused as before, and so is any program the guard cannot read. 2.0.293 because 2.0.288 shipped from main and open PRs hold 2.0.290 to 2.0.292.
+
 ### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
 
 - **Summary.** The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
