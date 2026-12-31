@@ -218,7 +218,7 @@ Owner request 2026-11-09: no version may be silently absent from CHANGELOG.md. T
 
 ## preflight
 
-`scripts/preflight.py` runs the quick CI checks and the tests a change can break on HEAD merged with origin/main, before a push. The rule runs its suite only, never the tool on this checkout. Every case is a throwaway repository with stub checks beside the real gate-runner.py, ci-select.py and check-test-skips.py, which is why those three are in its paths. WSL is never started. Timed 2026-12-30 on Windows (one run): 86s, rounded to 90; 18s on Linux. reach: local - the only fetch is from a repository in the temp directory.
+`scripts/preflight.py` runs the quick CI checks and the tests a change can break on HEAD merged with origin/main, before a push. The rule runs its suite only, never the tool on this checkout. Every case is a throwaway repository with stub checks beside the real gate-runner.py, ci-select.py and check-test-skips.py, which is why those three are in its paths. WSL is never started. Its table runs every way a step can end through the real gate-runner.py. Timed 2026-12-30 on Windows: 224s and 231s, 354s on a loaded machine; 55s on Linux. reach: local - the only fetch is from a repository in the temp directory.
 
 ## powershell-lint
 

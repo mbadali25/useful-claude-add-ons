@@ -578,6 +578,10 @@ class Judge(unittest.TestCase):
             self.assertEqual((overall, code) == ("FAIL", 1), "FAIL" in (first, second), (steps, fetch))
             self.assertEqual(code == 0, overall == "PASS")
 
+    def test_a_step_that_did_not_finish_vouches_for_no_test(self):
+        steps = [{"state": "PASS"}, {"state": "NOT RUN", "ran": 2}]
+        self.assertEqual(preflight.leg_state(steps), "NOT RUN")
+
     def test_a_result_that_cannot_be_read_is_not_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             step = preflight.step_result("pytest-crew", "PASS")

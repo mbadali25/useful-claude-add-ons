@@ -520,7 +520,7 @@ def listed_skips(checker, root: str) -> set:
     name, key = ("windows-skips.json", "default") if os.name == "nt" else ("linux-skips.json", "combined")
     try:
         return checker.read_baseline(os.path.join(root, "scripts", "baselines", name), (key,))[key]
-    except checker.Unreadable as exc:
+    except checker.Unreadable:
         return set()
 
 
