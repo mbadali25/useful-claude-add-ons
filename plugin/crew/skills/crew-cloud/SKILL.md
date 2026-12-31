@@ -193,7 +193,10 @@ deliberate evasion. It catches `terraform`, `terragrunt` and `tofu` written
 directly — bare or path-qualified, behind `env`, `sudo`, `timeout`, `xargs`,
 `aws-vault exec`, `unbuffer` and the other listed wrappers, inside `bash -c` and `eval`, with options such
 as `-chdir=` or `--working-dir infra` before the subcommand, and PowerShell's
-`&`, `.`, `terraform.exe` and `Start-Process`. It does not try to catch a
+`&`, `.`, `terraform.exe` and `Start-Process`. A PowerShell tool command that
+only lists processes and filters them by name (`Get-Process | Where-Object {
+$_.ProcessName -match 'terraform|tofu' }`, with plain `Select-Object` and
+`Format-*` stages) is allowed. It does not try to catch a
 program renamed by alias, function, symlink or copy, `env -S` escapes, BusyBox
 applets, git `!` aliases, an interpreter (`python -c`, `node -e`), a script
 file, an unlisted wrapper (`strace`, `systemd-run`) or a container's

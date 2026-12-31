@@ -138,6 +138,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.304: the cloud guard allows a PowerShell process listing that looks for terraform by name
+
+- **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
+- The allowance covers the whole command only, from the PowerShell tool only. A second statement, a comment, a script block or a double-quoted pattern beside it is judged as before.
+
 ### Removed - crew 2.0.302: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
 
 - **Summary.** The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.

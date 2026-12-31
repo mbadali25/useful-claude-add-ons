@@ -347,7 +347,18 @@ assigns -- or the line is could-not-tell (`return terraform destroy`,
 `[Diagnostics.Process]::Start("terraform","destroy")`). A mention inside a
 comment is dropped before counting; a name built at run time from parts is
 still not read (above). It does not try to catch a program renamed or
-started some other way. Each of these runs unjudged:
+started some other way.
+
+**A process listing is not a mention (crew 2.0.304).** A PowerShell tool command
+that is, as a whole, `Get-Process` (or `gps`) piped to one `Where-Object` filter
+on `$_.ProcessName` or `$_.Name` with `-match`, `-like` or `-eq` and a
+single-quoted pattern, optionally followed by `Select-Object` with plain
+property names and by `Format-List` or `Format-Table`, is allowed even when the
+pattern names terraform or tofu. Anything beside it on the command (a second
+statement, a comment, a script block, a double-quoted pattern), and the same
+text handed to `pwsh -c` from Bash, is judged as before.
+
+Each of these runs unjudged:
 
 - a rename by alias, function, symlink or copy, unless the same line makes a
   plain copy or link and runs it by that name: `env ln -sf /usr/bin/terraform ./ls && PATH=.:/usr/bin ls destroy -auto-approve`,
