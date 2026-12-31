@@ -149,8 +149,9 @@ if hasattr(os, "mkfifo"):
     STATES["fifo"] = (_fifo, REFUSED)
 if hasattr(os, "geteuid") and os.geteuid() != 0:  # root reads it all the same
     STATES["unreadable"] = (_unreadable, REFUSED)
-# The gate ends with a code of its own for these, which is no decision: its wrapper turns it into the refusal.
-WRAPPER_ANSWERS = {("not-json", "Bash"), ("unreadable", "Bash")}
+# The gate ends with a code of its own for this one, which is no decision: its wrapper turns it into the refusal.
+# A map it may not read it refuses itself.
+WRAPPER_ANSWERS = {("not-json", "Bash")}
 
 
 def _payload(tool, command=DEPLOY, **extra):
