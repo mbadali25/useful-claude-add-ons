@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.289**: Crew starts its Python files the same way everywhere. Your own `PYTHON*` variables no longer change how crew's hooks and its verify gate run; if you use Codex on Windows, generate its hooks file once more.
 - **crew 2.0.288**: The Rust hook source ships inside the plugin. The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.
-- **crew 2.0.286**: The hooks start their Python file directly on Linux and macOS too. On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

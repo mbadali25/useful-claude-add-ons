@@ -137,7 +137,7 @@ def test_every_codex_hook_has_a_windows_command_and_passes_the_codex_harness():
             hook = entry["hooks"][0]
             assert hook["command"] == f'bash "/opt/crew/hooks/scripts/crew-hook.sh" {event} --harness codex'
             assert hook["commandWindows"].endswith(f"crew_hook.py' {event} --harness codex")
-            assert hook["commandWindows"].startswith(f"& '{sys.executable}' ")
+            assert hook["commandWindows"].startswith(f"& '{sys.executable}' -E -s -X utf8 '")
 
 
 @pytest.mark.parametrize("path,quoted", [
@@ -151,7 +151,7 @@ def test_the_windows_command_quotes_the_python_path_and_reads_it_back(tmp_path, 
     target.parent.mkdir()
     target.write_text(json.dumps(hooks), encoding="utf-8")
 
-    assert hooks["hooks"]["SessionStart"][0]["hooks"][0]["commandWindows"].startswith(f"& {quoted} '")
+    assert hooks["hooks"]["SessionStart"][0]["hooks"][0]["commandWindows"].startswith(f"& {quoted} -E -s -X utf8 '")
     assert ci.codex_missing_python(str(tmp_path)) == path
 
 
@@ -1049,6 +1049,23 @@ def test_codex_check_reports_a_recorded_python_that_is_gone_and_a_write_repairs_
     assert f"python gone: {_HOOKS} starts {gone}, which is not there" in capsys.readouterr().out
     assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
     assert ci.codex(str(root), "/opt/crew", check=True) == ([], [])
+
+
+def test_a_file_from_before_the_launch_flags_is_stale_and_its_python_is_still_found(tmp_path, monkeypatch, capsys):
+    """CLDDEV-417: the check says so, and a write brings the flags in."""
+    root = _big_repo(tmp_path)
+    gone = tmp_path / "old python" / "python.exe"
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "executable", str(gone))
+        ci.codex(str(root), "/opt/crew")
+    path = root / ".codex" / "hooks.json"
+    path.write_text(path.read_text(encoding="utf-8").replace(" -E -s -X utf8 ", " "), encoding="utf-8")
+
+    assert ci.main(["codex", "--root", str(root), "--plugin-root", "/opt/crew", "--check"]) == 1
+    said = capsys.readouterr().out
+    assert "stale: " + _HOOKS in said and f"python gone: {_HOOKS} starts {gone}, which is not there" in said
+    assert ci.codex(str(root), "/opt/crew") == ([], [_HOOKS])
+    assert " -E -s -X utf8 " in path.read_text(encoding="utf-8")
 
 
 def test_codex_check_by_another_python_does_not_call_the_file_stale(tmp_path, monkeypatch):

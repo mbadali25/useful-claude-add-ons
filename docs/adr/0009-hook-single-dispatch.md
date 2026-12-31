@@ -319,3 +319,23 @@ it by mistake are gone. `verify-gate.sh` is not in `DIRECT` and keeps its wrappe
 
 `test_crew_hook_direct_table.py` holds the route of every row and every way a run can end; `test_crew_hook_direct_states.py`
 holds the project, map, git and interpreter states. Their mutations are in `sabotage_crew_hook.py`.
+
+## Amendment, 2026-12-31 (CLDDEV-417): crew starts its Python files the same way everywhere
+
+Some starts passed `-I` and some passed nothing, so what a hook did could depend on the caller's `PYTHON*` variables.
+
+- **Flags.** The launchers, the generated Codex command for Windows, every `DIRECT` row, the wrappers of the scope guard,
+  the approval hook and the completion audit, the scope guard's two children and the verify gate's record calls pass
+  `-E -s -X utf8` (`OWN_FLAGS` in `crew_hook.py`), or already passed `-I`. Not `-I` everywhere: it also drops the script's
+  own folder, where most of these files find their neighbours.
+- **Environment.** Flags do not reach what a child starts, so the dispatcher also gives every row but `verify-gate.sh` an
+  environment without the caller's `PYTHON*` variables (`python_env`). `PYTHONDONTWRITEBYTECODE` is kept and passed on as
+  `-B`.
+- **Verify rules keep the caller's environment.** They are commands the owner approved, and one may need `PYTHONPATH`. An
+  `externalReview` command in the verify map runs under the promotion gate, so it no longer gets `PYTHONPATH`; one that
+  needs it fails, and the deploy is refused.
+- **No switch.** A repository's settings could set it.
+- **Rust.** A native dispatcher has to pass the same flags and environment.
+
+`test_python_launch.py` and `test_python_launch_gate.py` hold this, with a list of the starts that are left as they are and
+why; the mutations are in `sabotage_python_launch.py`.

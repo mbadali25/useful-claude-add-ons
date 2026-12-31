@@ -602,7 +602,8 @@ _dispatch() {
   # nothing reads it yet (PR B makes crew_py_strict consume it). CREW_HOOK_POSIX_TMP tells the dispatcher
   # where THIS bash's /tmp is: the MSYS runtime rewrites the value to the Windows directory on the way into
   # a native python (no fork), and python cannot derive it. Without it the Stop audit keeps its wrapper.
-  CREW_PYTHON="$1" PYTHONUTF8=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" "$DIR/crew_hook.py" "${args[@]}" <&3 &
+  # The flags every crew Python file is started with: OWN_FLAGS in crew_hook.py says why (CLDDEV-417).
+  CREW_PYTHON="$1" PYTHONUTF8=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/crew_hook.py" "${args[@]}" <&3 &
   local pypid=$!
   _watchdog "$((remaining + 2))" "$pypid"
   wait "$pypid"

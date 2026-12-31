@@ -276,6 +276,11 @@ up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it th
 it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
 outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
 (the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
+DERIVED (CLDDEV-417, crew 2.0.289, read in the files named): crew starts its Python files the same way everywhere. `OWN_FLAGS` (`-E -s -X utf8`) in
+`plugin/crew/hooks/scripts/crew_hook.py` is the default of `Direct.flags`; `crew-hook.sh`, `crew-hook.ps1`, `_windows_command` in `crew_instructions.py`,
+`scope-guard.sh`, `approval-hook.sh`, `completion-audit.sh`, the children of `scope_guard.py` and `scope_built.py` and the record calls of `verify-gate.sh`
+pass the same. `python_env` drops the caller's `PYTHON*` names for every row but `CALLERS_PYTHON` (`verify-gate.sh`), and `-B` stands in for a set
+`PYTHONDONTWRITEBYTECODE`. Tests: `test_python_launch.py` (its `KNOWN` lists the starts left as they are) and `test_python_launch_gate.py`; mutations: `sabotage_python_launch.py`.
 Tests: `test_crew_hook_direct.py`. With no usable python both launchers let through a PreToolUse call that is exactly one of the listed Python install commands (`crew_py_install_call`; `Test-CrewPythonInstall` in `crew-hook.ps1`), add the install message to a refusal and answer SessionStart with it (CLDDEV-338). For anything else `crew-hook.sh` starts no script (CLDDEV-338 P2, DERIVED, read in
 `plugin/crew/hooks/scripts/crew-hook.sh`; it replaced a static list of `.sh` scripts): `_answer_without_python` lets
 the install command through, `_read_rest` stores the payload, and `_answer` decides per event. `PreToolUse`: armed is

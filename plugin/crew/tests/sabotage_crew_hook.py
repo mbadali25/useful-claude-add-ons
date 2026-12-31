@@ -704,8 +704,8 @@ CREW_HOOK_MUTATIONS = (
      '    "handoff-read.sh": Direct("crew_handoff_read.py", (), ANY_EXIT, {}, _ISOLATED),\n',
      _DH + "test_a_module_that_did_not_run_through_reaches_the_wrapper[1-SessionStart-windows]"),
     ("the direct route drops the wrapper's interpreter flags", HOOK,
-     '    command = [executable, *spec.flags, module, *args, *argv[1:]]\n',
-     '    command = [executable, module, *args, *argv[1:]]\n',
+     '    command = [executable, *spec.flags, *no_bytecode, module, *args, *argv[1:]]\n',
+     '    command = [executable, *no_bytecode, module, *args, *argv[1:]]\n',
      _DH + "test_a_handoff_hook_starts_its_module_as_its_wrapper_did[PreCompact-windows]"),
     # CLDDEV-335: the session hooks' direct route on every system, and context-watch.
     ("a direct context-watch that gave no answer is believed", HOOK,

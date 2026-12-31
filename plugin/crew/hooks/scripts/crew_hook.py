@@ -78,15 +78,36 @@ RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh",
 # CLDDEV-335 also adds the two handoff hooks. Their wrappers believe the module only on exit 0 and otherwise take
 # their own shell route, so anything else goes to the wrapper, which tries the module again and then that route.
 # A module that died after claiming a PreCompact leaves the claim unmarked, so the second run takes it over after
-# event_claim's grace. `flags` are the wrapper's interpreter flags.
+# event_claim's grace. `flags` are the interpreter flags: OWN_FLAGS unless the row says otherwise.
 # context-watch.sh (CLDDEV-335) believes its module on exit 0 and 2; exit 1 is the module's own "the wrapper has to
 # run". Its exit 2 asks for a handoff and blocks a fresh Stop once. It never blocks a continuing one (`_continuing`):
 # there a direct exit 2 goes to the wrapper, and an exit 2 from the wrapper is a note.
-Direct = namedtuple("Direct", "module args accept env flags", defaults=((),))
+# CLDDEV-417: crew starts its Python files the same way everywhere, whatever PYTHON* variables the caller has.
+# `-E` ignores them, `-s` the user's own site folder, and `-X utf8` says what PYTHONUTF8 would have. Not `-I`: that also
+# drops the script's own folder, where most of these modules find their neighbours. crew-hook.sh, crew-hook.ps1 and the
+# generated Codex command pass the same flags to this file.
+OWN_FLAGS = ("-E", "-s", "-X", "utf8")
+Direct = namedtuple("Direct", "module args accept env flags", defaults=(OWN_FLAGS,))
 _ISOLATED = ("-I", "-X", "utf8")
 ANY_EXIT = range(-(1 << 32), 1 << 32)
 ENDS_ZERO = frozenset({"notify.sh"})
 _UTF8 = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+_NO_BYTECODE = "PYTHONDONTWRITEBYTECODE"  # the one variable kept: it only says what is written
+# The rules of a verify map are commands the owner approved, and one may need the caller's PYTHONPATH.
+CALLERS_PYTHON = frozenset({"verify-gate.sh"})
+
+
+def python_env(script, env):
+    """`env` for a row's process and everything that process starts. Flags do not reach a child's own children and a
+    wrapper may pass none, so every PYTHON* name but `_NO_BYTECODE` goes, in any letter case (Windows ignores it), and
+    the three crew wants are set, never kept: a bad PYTHONUTF8 ends Python at its start."""
+    if script in CALLERS_PYTHON:
+        return env
+    kept = {name: value for name, value in env.items()
+            if not name.upper().startswith("PYTHON") or name.upper() == _NO_BYTECODE}
+    return dict(kept, **_UTF8, PYTHONNOUSERSITE="1")
+
+
 DIRECT = {
     "scope-guard.sh": Direct("scope_guard.py", (), (0, 2), _UTF8),
     "cloud-guard.sh": Direct("cloud_guard.py", (), (0,), dict(_UTF8, CREW_CLOUD_GUARD_FLAVOUR="bash")),
@@ -764,7 +785,8 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None, windows=True)
         cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh's `cd`; a directory it cannot enter is its own exit 0
         if not os.path.isdir(cwd):
             return None
-    command = [executable, *spec.flags, module, *args, *argv[1:]]
+    no_bytecode = ("-B",) if env.get(_NO_BYTECODE) else ()  # `-E` and `-I` ignore the variable
+    command = [executable, *spec.flags, *no_bytecode, module, *args, *argv[1:]]
     return Plan(command, dict(env, **dict(spec.env, **extra)), cwd, stdin, accept, last_word)
 
 
@@ -1080,7 +1102,7 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         """One run of `command` with the row's single bounded retry (RETRY_SAFE only). `CREW_GUARD_END`
         tells the child when it is killed: its own start is part of that time (CLDDEV-314)."""
         def ends(seconds):
-            return dict(child_env, CREW_GUARD_END=str(now_ms() + int(seconds * 1000)))
+            return dict(python_env(row.script, child_env), CREW_GUARD_END=str(now_ms() + int(seconds * 1000)))
 
         res = run_child(command, stdin, own, ends(own), cwd=cwd)
         res["attempts"] = 1

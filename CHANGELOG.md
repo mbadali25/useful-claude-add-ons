@@ -126,6 +126,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.289: crew starts its Python files the same way everywhere (CLDDEV-417)
+
+- **Summary.** Your own `PYTHON*` variables no longer change how crew's hooks and its verify gate run; if you use Codex on Windows, generate its hooks file once more.
+- **`PYTHONPATH`** no longer reaches the hooks that crew's dispatcher starts, nor an `externalReview` command in `.crew/verify.json`. An `externalReview` command that needs it fails, and the deploy is refused, so let the command find its modules itself. It still reaches your verify rules.
+- **`PYTHONHOME`.** A Python that works only with it set is no longer used. `PYTHONDONTWRITEBYTECODE` still works.
+- **Codex on Windows.** Run `crew_instructions.py codex` again (`codex --check` calls the older file stale), trust the hooks again in Codex, and confirm that one ran.
+- No config key.
+
 ### Changed - crew 2.0.288: the Rust hook source ships inside the plugin (CLDDEV-404)
 
 - **Summary.** The source of the coming Rust hook dispatcher now installs with crew; no hook uses it yet, so nothing behaves differently.

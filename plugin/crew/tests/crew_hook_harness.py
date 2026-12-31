@@ -36,6 +36,11 @@ POSIX_FLAVOURS = (("sh", pytest.param("ps1", marks=crew_fixtures.SLOW)) if not W
                   else (pytest.param("ps1", marks=crew_fixtures.SLOW),))
 
 
+def script_of(argv):
+    """The name of the script a recorded start runs, wherever the interpreter's own flags end."""
+    return next(os.path.basename(str(word)) for word in argv[1:] if str(word).endswith((".py", ".sh")))
+
+
 def launcher_argv(flavour, event, harness="claude"):
     if flavour == "sh":
         argv = [BASH or "bash", SH, event]

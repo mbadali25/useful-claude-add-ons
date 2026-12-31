@@ -240,7 +240,8 @@ def test_codex_registrations_go_through_the_launcher_with_the_harness_flag():
             hook = entry["hooks"][0]
             assert hook["command"] == f'bash "/opt/crew/hooks/scripts/crew-hook.sh" {event} --harness codex'
             script = os.path.normpath("/opt/crew/hooks/scripts/crew_hook.py")
-            assert hook["commandWindows"] == f"& '{sys.executable}' '{script}' {event} --harness codex"
+            assert hook["commandWindows"] == (
+                f"& '{sys.executable}' -E -s -X utf8 '{script}' {event} --harness codex")
             assert hook["timeout"] == crew_hook.event_timeout(event)
 
 
