@@ -51,7 +51,8 @@ DIR=$(CDPATH='' cd -- "$_src" && { pwd -W 2>/dev/null || pwd; })
 # input. Nothing is killed after a normal finish: a SIGKILL sent there, on every
 # call, could end the hook's own bash on Windows (crew's L-1512, here L-1516).
 # The output goes through a reader, so a child left behind holding it cannot keep
-# the caller waiting; every hook answers with one line of JSON or nothing.
+# the caller waiting; every hook answers with one line of JSON or nothing. That
+# line must end in a newline: bash 3.2 drops an unfinished one on a timeout.
 _vault_hook_bounded() {
   local limit="$1" pid status line winpid
   shift
@@ -109,7 +110,7 @@ _vault_hook_resolve_python() {
         break 2
       fi
       [ "$left" -le 3 ] || left=3
-      probe=$(_vault_hook_bounded "$left" "$candidate" -I -c 'import sys; v = sys.version_info; sys.stdout.write("vault-hook-python:" + "%d:%d:%s:" % (v[0], v[1], sys.implementation.name) + sys.executable)' </dev/null 2>/dev/null) || {
+      probe=$(_vault_hook_bounded "$left" "$candidate" -I -c 'import sys; v = sys.version_info; sys.stdout.write("vault-hook-python:" + "%d:%d:%s:" % (v[0], v[1], sys.implementation.name) + sys.executable + "\n")' </dev/null 2>/dev/null) || {
         _vault_hook_reject "$candidate (ran, but exited nonzero or did not finish within ${left}s instead of answering the interpreter probe)"
         continue; }
       case "$probe" in
