@@ -272,8 +272,16 @@ up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it th
 it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
 outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
 (the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
-Tests: `test_crew_hook_direct.py`. With no usable python both launchers let through a PreToolUse call that is exactly one of the listed Python install commands (`crew_py_install_call`; `Test-CrewPythonInstall` in `crew-hook.ps1`), add the install message to a refusal and answer SessionStart with it (CLDDEV-338). For anything else `crew-hook.sh` runs the event's `.sh` scripts directly from a static
-list and `crew-hook.ps1` fails an armed repo closed on the three blocking events. Tests:
+Tests: `test_crew_hook_direct.py`. With no usable python both launchers let through a PreToolUse call that is exactly one of the listed Python install commands (`crew_py_install_call`; `Test-CrewPythonInstall` in `crew-hook.ps1`), add the install message to a refusal and answer SessionStart with it (CLDDEV-338). For anything else `crew-hook.sh` starts no script (CLDDEV-338 P2, DERIVED, read in
+`plugin/crew/hooks/scripts/crew-hook.sh`; it replaced a static list of `.sh` scripts): `_answer_without_python` lets
+the install command through, `_read_rest` stores the payload, and `_answer` decides per event. `PreToolUse`: armed is
+refused; unarmed runs `_judge_call` (`_judge_role` for a write tool against `RESTRICTED_ROLES`, `_judge_map` for Bash
+and PowerShell, any payload `_plain` cannot vouch for is refused). `UserPromptSubmit`: `_judge_prompt` refuses the three
+approval commands. `Stop`: armed is refused unless `_judge_stop` sees one `stop_hook_active: true`. `PreCompact`:
+`_clear_records` removes `precompact-*.json` or leaves a `.stuck` mark. Each judgement runs under `_bounded` (its own
+process group, a watchdog, any status but 0 is not a pass). `_when_no_python_runs` sends a `python3` that exited
+above 1 without reading the payload the same way. `crew-hook.ps1` (registered by nothing) still fails an armed repo
+closed on the three blocking events. Tests: `test_crew_hook_no_python.py` (the table of answers),
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
 `test_crew_hook_windows.py`, `test_hooks_json_shape.py`, recorded goldens in
 `plugin/crew/tests/golden_hooks/` (`record_golden_hooks.py`), harness `crew_hook_harness.py`, and
@@ -286,7 +294,7 @@ The pre-1.0 shape (5 events, 20 entries) and the crew 1.0 shape (34 entries acro
 superseded by the above; the per-script hooks themselves (`crew-context`, `approval-hook`,
 `scope-guard` and the rest) are unchanged in that diff, each still registered through `TABLE`.
 
-**Role-write-guard fails closed without python.**
+**Role-write-guard fails closed without python.** (With no python the launcher answers and does not start it, CLDDEV-338 P2; this route is left for a python that fails later and for a run by hand.)
 `plugin/crew/hooks/scripts/role-write-guard.sh:380-386` resolves its own
 private python (`_resolve_role_write_python`, `:43-` — hand-copied from
 `_common.sh`'s `crew_py_strict`, not shared, "because it is the one hook
@@ -298,7 +306,7 @@ exit status other than 0 or 2), `_role_write_fallback_decision`
 unrestricted one through, unjudged, with a named reason on stderr — "could
 not tell" never collapses into "allowed".
 
-**The no-python fallbacks of the two guard hooks read the layer files in shell (L-0725).** DERIVED.
+**The no-python fallbacks of the two guard hooks read the layer files in shell (L-0725).** DERIVED. Not reached when no python works at all (CLDDEV-338 P2: `crew-hook.sh` answers first).
 `cloud-guard.sh` and `env-guard.sh`, with no usable python, consult `_cloud_guard_armed`
 (`plugin/crew/hooks/scripts/cloud-guard.sh:41-51`) and `_env_guard_armed`
 (`plugin/crew/hooks/scripts/env-guard.sh:39-49`); both call `crew_guard_layer_armed` (`plugin/crew/hooks/scripts/_common.sh:480`) once per
@@ -985,7 +993,7 @@ staleness VERDICT on rather than whether the archive move succeeded, and a
 rule that raises as stale; `resume_line` (`:800`) renders the one injected
 line. Nothing starts on its own - the command is named, never sent as
 `initialUserMessage`. On `PreCompact` `crew_handoff_write.py` (`record`, CLDDEV-335) calls
-`write_precompact_record` directly; with no python the shell route writes no record (`write_precompact_record`,
+`write_precompact_record` directly; with no python no record is written and `crew-hook.sh` removes the old one (`write_precompact_record`,
 `plugin/crew/hooks/scripts/crew_resume.py:676`); `decide` trusts a `manual`
 record for 600 s and never one it could not have replaced
 (`_compact_was_manual`, `:742`). A record a later PreCompact could neither remove nor empty

@@ -345,10 +345,6 @@ def test_every_power_shell_call_selects_exactly_one_promotion_gate(windows, twin
     assert [argv for _, argv in rows if argv[0].startswith("promote-gate")] == [["promote-gate.sh"]]
 
 
-def test_the_no_python_list_sends_a_power_shell_call_to_the_promotion_gate():
-    assert "'promote-gate.sh;;Bash|PowerShell'" in h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
-
-
 def test_the_direct_plan_states_the_power_shell_language_and_sends_the_payload_as_it_came(tmp_path):
     project = _project(tmp_path)
     raw = b'\xef\xbb\xbf{"tool_name": "PowerShell",\r\n "tool_input": {"command": "x"}}'
