@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.273: re-bump only - tests changed after this number was set, so the scope guard entry ships as 2.0.274.
 - crew 2.0.270: re-bump only - main moved before this landed, so it ships as 2.0.272.
 - crew 2.0.267: re-bump only - main moved before this landed, so it ships as 2.0.269.
 - crew 2.0.266: re-bump only - main was merged after this number was set, so this ships as 2.0.267 (CLDDEV-338)
