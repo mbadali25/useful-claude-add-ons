@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.259: re-bump only - the plugin Markdown total in BUDGETS.md was re-measured after this number was set, so this ships as 2.0.260
 - crew 2.0.257: re-bump only - review fixes came after this number was set, so this ships as 2.0.258 (CLDDEV-403)
 - crew 2.0.256: re-bump only - 2.0.257 keeps the crew-providers skill within its line limit and an existing mutation row working (CLDDEV-403)
 - scripts/land-prep.py (no version): new. The lander runs it once on a reviewed branch: it merges main, sets the next version, writes the changelog line and regenerates, and stops on a real conflict. A dry run by default; it never pushes. REPO-03 now says main is merged in, never rebased onto.
@@ -87,7 +88,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.259: the crew README is trimmed below its line ceiling
+### Changed - crew 2.0.260: the crew README is trimmed below its line ceiling
 
 - **Summary.** The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
 - The text moved verbatim into `docs/crew/reference/25a-guards-gates-and-hooks.md` and `docs/crew/reference/25b-codex-and-kimi-developers.md`; the README keeps short pointers and its Codex and Kimi headings. No behaviour change.
