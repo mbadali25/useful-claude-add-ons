@@ -49,10 +49,9 @@ that gate a `Stop` hook returning exit 2 will fire on every turn and trap the
 session in a loop. It never blocks on a `stop_hook_active` continuation, but
 that continuation is the turn it hands to auto-clear.
 
-The claim is taken atomically - `set -o noclobber` in bash - so two `Stop` hooks
-firing together cannot both pass a test-then-create and print the warning twice
-(before L-0727 slice 3, native Windows ran a PowerShell flavour beside the bash
-one).
+The claim is taken atomically, so two `Stop` hooks firing together cannot both
+print the warning. It is taken once the warning's text is ready, and given back
+when the warning could not be said, so a failed run is asked about again.
 
 **The marker is per session.** It used to be one file per repository, so two
 terminals in one repo shared it: the first to cross the threshold silenced the

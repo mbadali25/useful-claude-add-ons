@@ -457,7 +457,8 @@ with open(".crew/asked", "a", encoding="utf-8") as out:
     out.write("asked\\n")
 print(json.dumps({"systemMessage": "note"}))
 """
-_AFTER_THE_CLAIM = '    message = autocycle("wrapup-message"'
+# Where a run is made to fail, once: as the request is worked out, and as it is said.
+_FAILS = {"working-it-out": '    message = autocycle("wrapup-message"', "saying-it": "        say(text)\n"}
 
 
 def _watched(base, case="over"):
@@ -497,15 +498,18 @@ def test_a_stop_leaves_the_same_result_by_either_route_and_asks_auto_clear_once(
     assert seen[1][3] == (1 if case in ("asked-already", "continuation") else 0)
 
 
-def _dies_after_the_claim(base, armed):
-    """A module that fails once it has written the marker. The wrapper runs the same file, but finds the marker
-    first and never gets that far."""
+def _fails_once(base, where, armed, how='raise RuntimeError("planted")'):
+    """A watcher whose first run fails at `where`; every later run of the same file is whole."""
     root, scripts, env, raw = _watched(base)
     module = scripts / MODULES[WATCH]
     text = module.read_text(encoding="utf-8")
-    assert text.count(_AFTER_THE_CLAIM) == 1
-    module.write_text(text.replace(_AFTER_THE_CLAIM, '    raise RuntimeError("planted")\n' + _AFTER_THE_CLAIM),
-                      encoding="utf-8", newline="\n")
+    line = _FAILS[where]
+    assert text.count(line) == 1
+    pad = line[:len(line) - len(line.lstrip())]
+    planted = (f'{pad}if not os.path.exists("../failed-once"):\n'
+               f'{pad}    open("../failed-once", "w").close()\n'
+               f"{pad}    {how}\n")
+    module.write_text(text.replace(line, planted + line), encoding="utf-8", newline="\n")
     if armed:
         machine = base / "home" / ".claude" / "crew"
         machine.mkdir(parents=True)
@@ -516,36 +520,42 @@ def _dies_after_the_claim(base, armed):
 
 @needs_bash
 @pytest.mark.parametrize("armed", [False, True], ids=["wrap-up-off", "wrap-up-armed"])
-def test_a_failure_after_the_marker_loses_the_handoff_request(armed, tmp_path, monkeypatch):
-    """A KNOWN GAP, recorded and not wanted: the marker says "already asked", so the wrapper does not ask again.
-    With wrap-up off the turn ends and auto-clear is asked in the same Stop; with it armed the wrap-up check blocks
-    once. It is not new: before the direct route the wrapper's own module run could fail at the same place. The fix
-    belongs in crew_context_watch.py (CLDDEV-338 P4)."""
+@pytest.mark.parametrize("where", sorted(_FAILS))
+def test_a_failed_run_does_not_lose_the_handoff_request(where, armed, tmp_path, monkeypatch):
+    """The marker says "already asked". A run that wrote it and then failed used to leave it behind, so the wrapper
+    asked for nothing and handed over to auto-clear. Now the wrapper's run asks, in the same Stop (CLDDEV-338)."""
     ran = _only(monkeypatch, WATCH)
 
-    code, _, err, asked, state = _stop(*_dies_after_the_claim(tmp_path, armed), True)
+    code, _, err, asked, state = _stop(*_fails_once(tmp_path, where, armed), True)
 
-    assert ran == [MODULES[WATCH], WATCH] and cw.MARKER in state
-    assert b"of the context budget" not in err, "the handoff request itself is lost"
-    if armed:
-        assert code == 2 and b"crew wrap-up incomplete" in err and asked == 0
-    else:
-        assert code == 0 and asked == 1
+    assert ran == [MODULES[WATCH], WATCH] and (tmp_path / cw.ODD / "failed-once").exists()
+    assert (code, asked, cw.MARKER in state) == (2, 0, True), err
+    assert (b"crew wrap-up (context.autoClear.wrapUp)" if armed else b"of the context budget") in err
 
 
 @needs_bash
-def test_a_timeout_after_the_marker_loses_the_handoff_request_too(tmp_path, monkeypatch):
-    """The same known gap: a killed process cannot give its claim back, and a timeout is never rerun."""
+def test_a_run_killed_while_it_works_out_the_request_asks_on_the_next_stop(tmp_path, monkeypatch):
+    """A killed process cannot give a claim back and a timeout is never rerun, so the marker is written only once
+    the slow part, the request's text, is ready."""
     ran = _only(monkeypatch, WATCH)
     real = crew_hook.run_child
+    killed = []
 
-    def killed(argv, raw, timeout, env, cwd=None):
+    def run_child(argv, raw, timeout, env, cwd=None):
         res = real(argv, raw, timeout, env, cwd=cwd)
-        return dict(res, exit=None, timed_out=True) if _named(argv, MODULES[WATCH]) else res
+        if res["exit"] == 9:
+            killed.append(argv)
+            return dict(res, exit=None, timed_out=True)
+        return res
 
-    monkeypatch.setattr(crew_hook, "run_child", killed)
+    monkeypatch.setattr(crew_hook, "run_child", run_child)
+    watched = _fails_once(tmp_path, "working-it-out", False, how="os._exit(9)")
 
-    code, _, err, asked, state = _stop(*_dies_after_the_claim(tmp_path, False), True)
+    code, _, err, asked, state = _stop(*watched, True)
 
-    assert code == 0 and b"context-watch.sh timed out" in err
-    assert ran == [MODULES[WATCH]] and cw.MARKER in state and asked == 0
+    assert len(killed) == 1 and code == 0 and b"context-watch.sh timed out" in err
+    assert ran == [MODULES[WATCH]] and cw.MARKER not in state and asked == 0
+
+    code, _, err, asked, state = _stop(*watched, True)
+
+    assert (code, asked, cw.MARKER in state) == (2, 0, True) and b"of the context budget" in err

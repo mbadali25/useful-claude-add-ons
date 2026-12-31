@@ -46,9 +46,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.283 (CLDDEV-338)
+- crew 2.0.280: re-bump only - lint fixes came after this number was set, so this ships as 2.0.286 (CLDDEV-338)
 - crew 2.0.281: re-bump only - test fixes came after this number was set (CLDDEV-338)
 - crew 2.0.282: re-bump only - a test fix came after this number was set (CLDDEV-338)
+- crew 2.0.283: re-bump only - main was merged after this number was set, so this ships as 2.0.286 (CLDDEV-338)
+- crew 2.0.284: re-bump only - the Markdown line count in BUDGETS.md was corrected after this number was set, so this ships as 2.0.285 (CLDDEV-338)
 - crew 2.0.277: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
 - crew 2.0.276: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
 - crew 2.0.275: re-bump only - review fixes came after this number was set, so this ships as 2.0.278 (CLDDEV-338)
@@ -123,7 +125,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.283: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
+### Changed - crew 2.0.286: the hooks start their Python file directly on Linux and macOS too (CLDDEV-338)
 
 - **Summary.** On Linux and macOS every crew hook except the verify gate now starts its Python file without a shell script first, as on Windows, and a few answers changed: see the lists below.
 - **The shell scripts stay as the fallback.** A direct run that gives no decision is judged by the hook's `.sh` file, as before. `CREW_HOOK_DIRECT=0` puts every hook back on its `.sh` file, on every system.
@@ -131,6 +133,13 @@ read entries under any `## [` heading.
 - **Let through now, refused before.** In a checkout with no `.crew/verify.json` where git answers with an error, a shell call passes with a message that it was not checked for a deploy. It used to be refused, `git` commands that repair the checkout included. A git that is missing or too slow is still left to the `.sh` file.
 - **An old Python.** On a Python older than 3.8 the dispatcher stops before it reads the call, and `crew-hook.sh` looks for a better `python3`. With none, the call is answered as if there were no Python.
 - **Other.** The promotion gate now reads a map that is a link, a folder, or deleted but committed without its `.sh` file. The role guard and the approval hook read the same bytes on both routes. No config key.
+
+### Fixed - crew 2.0.285: a handoff request is not lost when the context watcher fails (CLDDEV-338)
+
+- **Summary.** When the context watcher fails or runs out of time while it asks for a handoff, it now asks again instead of staying quiet for the rest of the session.
+- It used to note "already asked" first and then work out what to say, so a run that stopped in between was never repeated. The note is now written last, and taken back when the request could not be said. The same goes for the one reminder about an incomplete wrap-up.
+- A process killed in the instant between the note and its exit can still lose the request.
+- The crew-notify and crew-setup skills now say that the notifier and the platform check run without their shell wrappers on every system. No config key.
 
 ### Fixed - crew 2.0.279: hook tests also run on macOS
 

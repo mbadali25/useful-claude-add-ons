@@ -227,10 +227,10 @@ the repo where it belongs.
 
 The sender is one module, `hooks/scripts/crew_notify.py` (`send`, `hook`,
 `config`, `entry`); `notify.sh` only finds the project and a python and runs
-`entry`, which also keeps the one-sender election (`event_claim.py`). On Windows
-the hook dispatcher runs `crew_notify.py entry hook` itself, without `notify.sh`
+`entry`, which also keeps the one-sender election (`event_claim.py`). On every
+system the hook dispatcher runs `crew_notify.py entry hook` itself, without `notify.sh`
 (CLDDEV-335; `CREW_HOOK_DIRECT=0` takes the `.sh` route). The launcher
-`bash crew-hook.sh Notification` still starts Git Bash either way. It honours a 429's `retry_after`,
+`bash crew-hook.sh Notification` still starts bash either way. It honours a 429's `retry_after`,
 paces sends a second apart, and always exits 0.
 
 ---
