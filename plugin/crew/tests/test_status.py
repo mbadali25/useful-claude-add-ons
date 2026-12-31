@@ -12,6 +12,7 @@ import sys
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_instructions
 import crew_shell
 import crew_state
 import crew_status
@@ -1314,3 +1315,26 @@ def test_both_lines_when_both_exist(tmp_path):
     assert len(lines) == 2
     assert lines[0].startswith("migrate  INTERRUPTED apply at ")
     assert lines[1].startswith("migrate  could not tell - ")
+
+
+def test_status_reports_a_codex_hook_python_that_is_gone(tmp_path, monkeypatch):
+    root = make_repo(tmp_path)
+    assert not any(line.startswith("codex") for line in crew_status.collect(str(root)))
+    gone = str(tmp_path / "old" / "python.exe")
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "executable", gone)
+        crew_instructions.codex(str(root), "/opt/crew")
+
+    lines = [line for line in crew_status.collect(str(root)) if line.startswith("codex")]
+
+    assert lines == [f"codex    .codex/hooks.json starts a Python that is not there ({gone}) - "
+                     "run crew_instructions.py codex"]
+    crew_instructions.codex(str(root), "/opt/crew")
+    assert not any(line.startswith("codex") for line in crew_status.collect(str(root)))
+
+
+def test_status_says_could_not_tell_for_an_unreadable_codex_hooks_file(tmp_path):
+    root = make_repo(tmp_path)
+    (root / ".codex" / "hooks.json").mkdir(parents=True)
+
+    assert "codex    could not tell (.codex/hooks.json is unreadable)" in crew_status.collect(str(root))

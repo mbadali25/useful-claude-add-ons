@@ -131,9 +131,13 @@ python3 &quot;$S/crew_instructions.py&quot; codex --check
 <ul>
 <li><code>.codex/hooks.json</code> is built from the same hook table as crew's Claude registration
   (<code>HOOK_TABLE</code> in <code>crew_instructions.py</code>). Each entry has a <code>command</code> (bash) and a
-  <code>commandWindows</code> (PowerShell, <code>-Harness codex</code>), both running the <code>crew-hook</code> launcher for the event, which
-  dispatches to <code>crew-context</code> only. The paths inside are absolute and belong to one
-  machine, so regenerate the file on each machine rather than committing it.</li>
+  <code>commandWindows</code>. Both start crew's dispatcher for the event, which runs <code>crew-context</code> only: <code>command</code>
+  through the bash launcher, <code>commandWindows</code> with the Python that generated the file. The paths inside are
+  absolute and belong to one machine, so regenerate the file on each machine rather than committing it.</li>
+<li><strong>On Windows, run <code>codex</code> again after Python moves</strong> (an upgrade, a deleted virtual environment). The Python path
+  is fixed when the file is written. When it is gone, Codex reports the hook as failed and the prompt goes on
+  without crew's context; <code>codex --check</code> and <code>/crew:status</code> name the missing path. The generator refuses the
+  Windows Store placeholder (<code>...\Microsoft\WindowsApps\python.exe</code>).</li>
 <li><code>.codex/config.toml</code> sets <code>project_doc_fallback_filenames = ["CLAUDE.md"]</code> only. <strong>No
   <code>[profiles.*]</code> table</strong> -- MEASURED on codex-cli 0.154.0: <code>profiles</code> is on Codex's own
   project-local config denylist and is stripped from this file every time it loads, trusted or
@@ -288,7 +292,11 @@ UserPromptSubmit: configured, not proven
   keys <code>command</code>, <code>commandWindows</code>, <code>timeout</code> and <code>additionalContextLimit</code>, and a
   <code>SubagentStartHookSpecificOutputWire</code> output type. <code>codex features list</code> reports
   <code>hooks  stable  true</code>.</li>
-<li><strong>Not measured:</strong> whether a hook's <code>additionalContext</code> reaches the Codex model, and whether Codex
+<li><strong>Measured on Windows with codex-cli 0.179.0 (2026-12-30), against a local stand-in for the model:</strong> Codex runs
+  <code>commandWindows</code> through PowerShell; the hook received its JSON, and its <code>additionalContext</code> was in the request to
+  the model, for <code>SessionStart</code> and <code>UserPromptSubmit</code>. With the Python missing, the hook was reported as failed and
+  the prompt still went out. <code>PostToolUse</code> and <code>SubagentStart</code> were compared with the old launcher outside Codex only.</li>
+<li><strong>Not measured:</strong> the same on Linux or macOS, and whether Codex
   honours <code>profiles</code> from a project's <code>.codex/config.toml</code>. A live test run would need Codex to
   write its session state under <code>~/.codex</code>, and this build did not do that.</li>
 <li>The probe changes an event's line from "configured, not proven" to "hook invoked Nx under Codex"

@@ -62,6 +62,32 @@ def test_what_fills_a_folder_not_followed_is_refused(move, fill):
     assert refusal(f"{move}; {fill}") == AUTO
 
 
+@rows({
+    "copy": 'S=; cp -r home "$S/"', "bare": "S=; cp -r home $S/", "braces": 'S=""; cp -r home "${S}/"',
+    "set-then-emptied": 'S=/g/out; S=; cp -r home "$S/"', "two-names": 'S=; T=; cp -r home "$S$T/"',
+    "dot": 'S=; cp -r home "$S/."', "up": 'S=; cp -r home "$S/x/.."', "drive-up": 'S=/c; cp -r home "$S/.."',
+    "move": 'S=; mv home "$S/"',
+    "rsync": 'S=; rsync -a home/ "$S/"', "tar": 'S=; tar -xf a.tar -C "$S/"',
+    "folder": 'S=; cd "$S/"; tar -xf a.tar', "root-in-a-name": 'S=/; cd "$S"; tar -xf a.tar',
+    "config-file": 'S=; cp config.json "$S/"', "never-set": 'cp -r home "$S/"',
+})
+def test_the_root_that_an_empty_name_leaves_is_above_the_config(command):
+    """On Windows too, where the config's own path starts at a drive and not at `/`."""
+    assert refusal(command) == AUTO
+
+
+def test_the_root_that_an_empty_name_leaves_in_powershell_is_above_the_config():
+    assert refusal("$S=''; Copy-Item -Recurse home \"$S/\"", "PowerShell") == AUTO
+
+
+@rows({
+    "one-file": 'cp a.json "$S/"', "one-file-empty-name": 'S=; cp a.json "$S/"', "set": 'S=/g/out; cp -r home "$S/"',
+    "below-the-root": 'S=; cp -r a "$S/g/out"', "unpacked": 'S=/g/out; tar -xf a.tar -C "$S/"',
+})
+def test_a_copy_that_cannot_fill_a_folder_above_the_config_is_allowed(command):
+    assert refusal(command) is None
+
+
 @pytest.mark.parametrize("move", MOVES.values(), ids=MOVES)
 @pytest.mark.parametrize("use", ["cp a b", "cp -r a b", "tar tf a.tar", "tar czf a.tgz src", "unzip -l a.zip",
                                  "tar xf a.tar -C out", "unzip a.zip -d out", "npm ci"])

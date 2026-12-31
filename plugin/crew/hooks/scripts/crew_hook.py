@@ -55,7 +55,8 @@ RETRY_MARGIN = 0.5
 RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh", "scope-guard.sh"})
 
 
-# Windows direct route (crew 1.3.60). On Git Bash every process start is an MSYS fork (0.1-0.5 s, seconds under
+# The direct route (crew 1.3.60; the guards and crew-context on Windows only, `SESSION_DIRECT` on every system).
+# On Git Bash every process start is an MSYS fork (0.1-0.5 s, seconds under
 # load), and a Bash tool call used to cost about thirty of them: each `.sh` row started a Git Bash, whose wrapper
 # started `$(crew_py_strict)` and then python and git. These wrappers are only launchers - the decision is the
 # Python file - so on Windows `dispatch` starts that file with its own interpreter, with the environment the
@@ -75,6 +76,9 @@ RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh",
 # their own shell route, so anything else goes to the wrapper, which tries the module again and then that route.
 # A module that died after claiming a PreCompact leaves the claim unmarked, so the second run takes it over after
 # event_claim's grace. `flags` are the wrapper's interpreter flags.
+# context-watch.sh (CLDDEV-335) believes its module on exit 0 and 2; exit 1 is the module's own "the wrapper has to
+# run". Its exit 2 asks for a handoff and blocks a fresh Stop once. It never blocks a continuing one (`_continuing`):
+# there a direct exit 2 goes to the wrapper, and an exit 2 from the wrapper is a note.
 Direct = namedtuple("Direct", "module args accept env flags", defaults=((),))
 _ISOLATED = ("-I", "-X", "utf8")
 ANY_EXIT = range(-(1 << 32), 1 << 32)
@@ -95,7 +99,13 @@ DIRECT = {
     "notify.sh": Direct("crew_notify.py", ("entry",), ANY_EXIT, {}),
     "handoff-read.sh": Direct("crew_handoff_read.py", (), (0,), {}, _ISOLATED),
     "handoff-write.sh": Direct("crew_handoff_write.py", (), (0,), {}, _ISOLATED),
+    "context-watch.sh": Direct("crew_context_watch.py", ("entry",), (0, 2), {}, _ISOLATED),
 }
+# The rows that go direct on Linux and macOS too: the five session hooks, and never a guard (`dispatch` also checks
+# `row.guard`). CREW_HOOK_DIRECT=0 turns this off as well. A Python older than 3.8 leaves them to their wrappers.
+SESSION_DIRECT = frozenset({"handoff-read.sh", "platform-sync.sh", "handoff-write.sh", "notify.sh",
+                            "context-watch.sh"})
+_SESSION_PYTHON = sys.version_info >= (3, 8)
 GIT_PROBE_SECONDS = 5
 
 
@@ -598,9 +608,18 @@ def _promote_plan(tool, env):
     return _SKIP if not got.stdout.strip() else None
 
 
-def direct_plan(argv, payload, raw, env, scripts, executable=None):
+def _opens(path):
+    try:
+        with open(path, "rb"):
+            return True
+    except OSError:
+        return False
+
+
+def direct_plan(argv, payload, raw, env, scripts, executable=None, windows=True):
     """How to run one `.sh` row without its wrapper: None (use the wrapper), `_SKIP` (the wrapper would have
-    exited 0 without python) or (command, child env, cwd, stdin, accept). Pure but for promote-gate's git probe."""
+    exited 0 without python) or (command, child env, cwd, stdin, accept). `windows` is the system `dispatch` runs
+    the rows for. Pure but for promote-gate's git probe and context-watch's look at its module."""
     spec = DIRECT.get(argv[0])
     executable = sys.executable if executable is None else executable
     if spec is None or not executable:
@@ -608,7 +627,7 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
     module = os.path.join(scripts, spec.module)
     if not os.path.isfile(module):
         return None
-    cwd, extra, stdin, args = None, {}, raw, spec.args
+    cwd, extra, stdin, args, accept = None, {}, raw, spec.args, spec.accept
     if argv[0] == "completion-audit.sh":
         stdin = raw.replace(b"\x00", b"")  # `INPUT=$(cat)` drops NULs, so python is handed what the wrapper hands it
     if argv[0] == "approval-hook.sh" and not _approval_wanted(raw):
@@ -623,14 +642,19 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
             return got
         cwd, extra, suffix, args = got
         stdin = raw + suffix
-    if argv[0] == "platform-sync.sh" and not env.get("MSYSTEM"):
+    if argv[0] == "platform-sync.sh" and windows and not env.get("MSYSTEM"):
         return None  # crew_platform reads MSYSTEM, which Git Bash sets for the wrapper's python
+    if argv[0] == "context-watch.sh":
+        if not _opens(module):
+            return None  # python exits 2 on a script it cannot open, which would read as a block on every fresh Stop
+        if _continuing(raw):
+            accept = (0,)
     if argv[0] == "notify.sh" and env.get("CLAUDE_PROJECT_DIR"):
         cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh's `cd`; a directory it cannot enter is its own exit 0
         if not os.path.isdir(cwd):
             return None
     command = [executable, *spec.flags, module, *args, *argv[1:]]
-    return command, dict(env, **spec.env, **extra), cwd, stdin, spec.accept
+    return command, dict(env, **spec.env, **extra), cwd, stdin, accept
 
 
 # completion-audit.sh's own bookkeeping, reproduced so the direct route and the wrapper agree on one marker file.
@@ -646,6 +670,11 @@ def _flat(raw):
     see it. Command substitution drops NUL bytes, so they go first: `stop_hook_ac<NUL>tive` is the key
     `stop_hook_active` to the wrapper."""
     return raw.replace(b"\x00", b"").replace(b"\r", b"").replace(b"\n", b"")
+
+
+def _continuing(raw):
+    """True for a Stop that Claude Code is already continuing, in any JSON spacing."""
+    return _STOP_ACTIVE.search(_flat(raw)) is not None
 
 
 # verify-gate.sh's own continuation test (verify-gate.sh:730-735), byte for byte: its `read -r -d ''` keeps the
@@ -870,8 +899,9 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     """Run the event's rows; returns (exit, stdout bytes, stderr bytes). `deadline_ms` is
     the epoch deadline the launcher handed over; it is turned into a monotonic one here, so
     a clock that steps cannot stretch or shrink any bound after this point. `direct` (default:
-    on Windows unless CREW_HOOK_DIRECT=0) lets the rows in `DIRECT` run their Python file
-    without the Git Bash wrapper; see the comment at `DIRECT`. `stop_state` (default: the
+    on unless CREW_HOOK_DIRECT=0, for every row in `DIRECT` on Windows and for `SESSION_DIRECT`
+    on every system) lets those rows run their Python file without the shell wrapper; see the
+    comment at `DIRECT`. `stop_state` (default: the
     system temp directory) is where an armed Stop with an `unknown` Git Bash keeps its
     per-session block count (B-124, `_settle_stop_unknown`)."""
     mono_end = time.monotonic() + (deadline_ms - now_ms()) / 1000.0
@@ -881,6 +911,7 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     # PowerShell on PATH, reads it as Bash as well and refuses ordinary PowerShell (CLDDEV-334).
     power_gate = (direct is None and not windows and env.get("CREW_HOOK_DIRECT") != "0"
                   and tool_name(payload) == "PowerShell")
+    session_direct = (_SESSION_PYTHON and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
     direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
     chosen = select(event, harness, payload, windows=windows, scripts=scripts)
     if not chosen:
@@ -986,7 +1017,13 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         if command is None:
             return {"exit": None, "stdout": b"", "stderr": b"", "timed_out": False, "pid": 0,
                     "error": f"no PowerShell was found to run {argv[0]}"}
-        return attempt(row, command, dict(env, CREW_HOOK_FLAVOUR=flavour), raw, None, own)
+        res = attempt(row, command, dict(env, CREW_HOOK_FLAVOUR=flavour), raw, None, own)
+        if argv[0] == "context-watch.sh" and res["exit"] == 2 and not res["timed_out"] and _continuing(raw):
+            # the wrapper knows two spellings of `stop_hook_active`; with others and no usable python it asks again
+            res["exit"] = 0
+            res["stderr"] = res["stderr"] + (b"crew-hook: context-watch.sh exited 2, which does not block a "
+                                             b"continuing Stop.\n")
+        return res
 
     def work(index, row, argv):
         remaining = mono_end - time.monotonic()
@@ -1001,8 +1038,10 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                               "error": "", "attempts": 0, "no_retry": "the dispatch deadline had passed"}
             return
         started = now_ms()
-        own_route = direct or (power_gate and argv[0] == "promote-gate.sh")
-        plan = direct_plan(argv, payload, raw, env, scripts) if own_route and argv[0] in DIRECT else None
+        own_route = (session_direct if argv[0] in SESSION_DIRECT and not row.guard
+                     else direct or (power_gate and argv[0] == "promote-gate.sh"))
+        plan = (direct_plan(argv, payload, raw, env, scripts, windows=windows)
+                if own_route and argv[0] in DIRECT else None)
         if plan == _SKIP:
             res = {"exit": 0, "stdout": b"", "stderr": b"", "timed_out": False, "error": "", "pid": 0,
                    "attempts": 1}
@@ -1204,14 +1243,18 @@ def _stop_unknown_log(root, decision, rows):
         pass  # deliberate: a guard.log failure never changes a verdict (see the docstring)
 
 
-def _stop_unknown_verdict(raw, root, state_dir):
+def _stop_unknown_verdict(raw, root, state_dir, rows):
     """(block, why, decision) for a Stop whose guard rows could not run because Git Bash could not be told.
     A continuation verify-gate.sh itself would exit on is let through; a fresh Stop blocks up to
     UNKNOWN_STOP_BLOCKS times per session and project, then is let through. A count that cannot be told or
-    cannot be written always blocks (an unknown is never read as exhausted)."""
+    cannot be written always blocks (an unknown is never read as exhausted). `rows` are the unchecked rows:
+    what context-watch would have done is named only when it is one of them."""
+    watch = "context-watch.sh" in rows
+    no_clear = " (context-watch's auto-clear was skipped)" if watch else ""
+    skipped = "verify-gate's checks" + (" and context-watch's handoff request" if watch else "")
     if _gate_continuation(raw):
-        return False, ("this is a stop_hook_active continuation turn, on which those checks would not have blocked "
-                       "(context-watch's auto-clear was skipped)"), "allowed-unchecked:continuation"
+        return False, ("this is a stop_hook_active continuation turn, on which those checks would not have blocked"
+                       + no_clear), "allowed-unchecked:continuation"
     try:
         path = _stop_unknown_path(raw, root, state_dir)
     except ValueError:
@@ -1222,8 +1265,8 @@ def _stop_unknown_verdict(raw, root, state_dir):
         return True, "The Stop-block count for this session could not be read, so this Stop is blocked.", \
             "blocked count-unknown"
     if count >= UNKNOWN_STOP_BLOCKS:
-        return False, (f"the {UNKNOWN_STOP_BLOCKS}-block bound for this session was reached (verify-gate's checks "
-                       "and context-watch's handoff request were skipped)"), "allowed-unchecked:bound"
+        return False, (f"the {UNKNOWN_STOP_BLOCKS}-block bound for this session was reached ({skipped} were "
+                       "skipped)"), "allowed-unchecked:bound"
     count += 1
     if not _stop_unknown_write(path, count):
         return True, "This Stop block could not be counted (the count file could not be written).", \
@@ -1248,7 +1291,7 @@ def _settle_stop_unknown(event, merge_in, notes, faults, heard, unchecked, root,
     if not any(guard for _, guard in unchecked):
         stderr = merged["stderr"] + "".join(heard) + "".join(notes) + notice + "\n"
         return merged["exit"], merged["stdout"].encode("utf-8"), stderr.encode("utf-8")  # non-guard unchecked: note
-    block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"])
+    block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"], rows)
     _stop_unknown_log(root, decision, rows)
     if block:
         # the rows that ran were judged; name the ones that did not, instead of the generic "nothing was judged"

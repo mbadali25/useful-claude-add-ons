@@ -492,6 +492,19 @@ def _guards_line(root):
         return f"guards   could not tell ({exc.__class__.__name__})"
 
 
+def _codex_line(root):
+    """The Python Codex's hooks start on Windows, only when it is gone (CLDDEV-338 P7); else None."""
+    try:
+        import crew_instructions  # pylint: disable=import-outside-toplevel
+        python = crew_instructions.codex_missing_python(root)
+    except Exception as exc:  # pylint: disable=broad-except
+        return f"codex    could not tell ({exc.__class__.__name__})"
+    if python is None:
+        return "codex    could not tell (.codex/hooks.json is unreadable)"
+    return (f"codex    .codex/hooks.json starts a Python that is not there ({python}) - "
+            "run crew_instructions.py codex") if python else None
+
+
 def _inert_line(root):
     """`inert    key=value (ticket), ...` for every setting this crew does not
     act on, or None (T-0070). A failed check says so rather than vanishing."""
@@ -722,6 +735,9 @@ def collect(root, memory=False):
     # After the shell line, which test_status_shell_line_on_windows pins
     # directly below verify.
     lines.append(_agents_line(root))
+    codex = _codex_line(root)
+    if codex:
+        lines.append(codex)
     lines.append(_codemap_line(root, cfg))
     lines.append(_gitignore_line(root))
     lines.append(_graph_ignore_line(root))

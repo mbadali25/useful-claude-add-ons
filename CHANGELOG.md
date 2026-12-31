@@ -46,6 +46,13 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.270: re-bump only - main moved before this landed, so it ships as 2.0.272.
+- crew 2.0.267: re-bump only - main moved before this landed, so it ships as 2.0.269.
+- crew 2.0.266: re-bump only - main was merged after this number was set, so this ships as 2.0.267 (CLDDEV-338)
+- crew 2.0.268: re-bump only - main was merged after this number was set, so the scope guard entry ships as 2.0.269.
+- crew 2.0.263: re-bump only - main was merged again after this number was set, and open PRs hold up to 2.0.267, so the scope guard entry ships as 2.0.269.
+- crew 2.0.244: re-bump only - main took 2.0.244 before this branch landed, so its scope guard entry ships as 2.0.269.
+- crew 2.0.261: re-bump only - main took 2.0.261 (preflight) while this branch was in CI, so the scope guard entry ships as 2.0.269.
 - crew 2.0.264: re-bump only - review fixes came after this number was set, so this ships as 2.0.265 (CLDDEV-402)
 - crew 2.0.263: re-bump only - main was merged after this number was set, so this ships as 2.0.264 (CLDDEV-402)
 - crew 2.0.262: re-bump only - review fixes came after this number was set, so this ships as 2.0.264 (CLDDEV-402)
@@ -100,6 +107,36 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - crew 2.0.272: the session hooks start without a shell script on every system
+
+- **Summary.** The handoff, platform, notification and context-watch hooks now start their Python file directly on Linux and macOS as well as Windows, so each starts one shell fewer.
+- `handoff-read`, `platform-sync`, `handoff-write` and `notify` already did this on Windows; `context-watch` now does it on every system. Guards and gates are not changed.
+- When a hook's Python cannot be started, its `.sh` wrapper still runs. The handoff and context-watch wrappers also run when their Python gives no usable answer; `notify` and `platform-sync` are not run twice. `CREW_HOOK_DIRECT=0` puts every hook back on its wrapper.
+- `context-watch` never blocks a turn that is already continuing, however the payload is spaced.
+- On a busy Windows host where Git Bash does not answer in time, `context-watch` still runs at the end of a turn. The notice names it as skipped only when it did not run.
+- Known gap, not new: if `context-watch` fails or times out just after it noted that it had asked for a handoff, that request is lost for the session (CLDDEV-338).
+
+### Changed - crew 2.0.271: Codex hooks on Windows start Python directly (CLDDEV-338)
+
+- **Summary.** On Windows, crew's Codex hooks start Python directly instead of a PowerShell script; run `crew_instructions.py codex` once in each repo that uses them to get the new command.
+- `commandWindows` in `.codex/hooks.json` names the Python that generated the file. `crew_instructions.py codex --check` and `/crew:status` report a path that is no longer there; regenerate the file after a Python upgrade that moves it. The generator refuses the Windows Store placeholder.
+- Behaviour change: in a repo crew governs, a Codex prompt with no working Python used to be refused. It now goes on without crew's context, and Codex reports the hook as failed. No guard is lost: crew registers none for Codex.
+- A file written by an older crew keeps working and is reported as stale; `crew-hook.ps1` still ships for it.
+
+### Fixed - crew 2.0.271: setup changes ignore and config files with the file editor (CLDDEV-412)
+
+- **Summary.** `/crew:init`, `/crew:onboard` and `/crew:graph` now tell Claude to change files such as `.graphifyignore` with the file editor, so setup no longer runs into the scope guard over a shell command.
+- The setup steps said "append" or "write" without naming a tool, so a session could use a shell command, which the
+  scope guard can refuse by its text. They now say Read, then Edit or Write. Crew's own scripts
+  (`crew_gitignore.py apply`, `crew_graph_ignore.py --write`) still run as before. The guard is unchanged.
+
+### `crew 2.0.269`: the scope guard closes two Windows gaps (CLDDEV-411)
+
+- **Summary.** On Windows the scope guard now refuses a trust verb given to a script named without its drive letter, and a folder copy into the root that an empty variable leaves.
+- **Behaviour change.** `python3 /tmp/x approve` is refused on Windows even when `C:\tmp\x` is a harmless file: Git Bash runs the `x` in its own `/tmp`, which the guard did not read. Write the path with its drive letter.
+- **Behaviour change.** `S=; cp -r home "$S/"` is refused on Windows, as it already was on Linux and as `cp -r home /` already was everywhere. So is an unpack there. A copy of one file that is not the config is still allowed.
+- Nothing that was refused is allowed now. No config key.
 
 ### Fixed - crew 2.0.265: the scope guard allows a listing robocopy
 

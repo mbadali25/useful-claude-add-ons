@@ -2,7 +2,7 @@
 
 hooks.json registers 8 launcher commands: one per event, the bash one (crew 1.3.60: the second,
 PowerShell registration cost about 0.4 s of start-up per hook and ran every guard twice; crew-hook.ps1
-is now only Codex's `commandWindows`). `TABLE` in crew_hook.py is the one contract for what the
+is registered by nothing since CLDDEV-338 P7). `TABLE` in crew_hook.py is the one contract for what the
 launcher runs. These tests keep
 the rest of the system on that contract:
 
@@ -19,6 +19,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -278,8 +279,8 @@ def test_codex_registrations_go_through_the_launcher_with_the_harness_flag():
         for entry in entries:
             hook = entry["hooks"][0]
             assert hook["command"] == f'bash "/opt/crew/hooks/scripts/crew-hook.sh" {event} --harness codex'
-            assert hook["commandWindows"] == ('powershell -NoProfile -ExecutionPolicy Bypass -File '
-                                              f'"\\opt\\crew\\hooks\\scripts\\crew-hook.ps1" {event} -Harness codex')
+            script = os.path.normpath("/opt/crew/hooks/scripts/crew_hook.py")
+            assert hook["commandWindows"] == f"& '{sys.executable}' '{script}' {event} --harness codex"
             assert hook["timeout"] == crew_hook.event_timeout(event)
 
 

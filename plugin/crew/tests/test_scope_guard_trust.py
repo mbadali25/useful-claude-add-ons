@@ -286,6 +286,22 @@ def test_a_verb_handed_to_a_script_the_guard_cannot_read_is_still_refused(flavou
     assert (code, "SCOPE GUARD" in err) == (2, True)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="elsewhere the guard and the shell open the same file")
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_a_script_named_without_its_drive_is_refused_on_windows(tmp_path, monkeypatch, tool):
+    """Git Bash's `/tmp/x` is not the `/tmp/x` on this drive that Python opens: a harmless one answered for it."""
+    monkeypatch.chdir(tmp_path)
+    path = str(_script(tmp_path, "bb.py", "print(1)\n")).replace("\\", "/")
+    rooted = path[2:]
+    assert os.path.samefile(path, rooted)
+
+    def why(name):
+        return scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": f"python3 {name} approve"}})
+
+    assert why(path) is None
+    assert why(rooted) is not None
+
+
 # --- the time the named scripts take to read (CLDDEV-287): once each, in one limit ---
 
 _LARGE_UNITS = 30     # 5 as it is, 544 when each of the 33 names reads the script again; about 4 s of CPU

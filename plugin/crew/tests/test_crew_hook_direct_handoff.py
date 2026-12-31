@@ -1,7 +1,7 @@
 """CLDDEV-335: the direct route for the two handoff hooks.
 
 `crew_hook.dispatch` runs `crew_handoff_read.py` and `crew_handoff_write.py`
-without their Git Bash wrappers on Windows. These hold that the module is
+without their shell wrappers on every system. These hold that the module is
 believed only on exit 0, that anything else reaches the wrapper and so its
 no-python shell route, and that both routes leave the same output and files.
 The route is forced with `direct=`, so the comparison runs on Windows and Linux.
@@ -26,6 +26,7 @@ FAKE_BASH = "C:/fake/bash.exe"
 ROWS = {"SessionStart": ("handoff-read.sh", "crew_handoff_read.py"),
         "PreCompact": ("handoff-write.sh", "crew_handoff_write.py")}
 ODD = "a b o'neil caf\u00e9"
+both_systems = pytest.mark.parametrize("windows", [True, False], ids=["windows", "posix"])
 needs_tools = pytest.mark.skipif(crew_fixtures.resolve_bash() is None or shutil.which("git") is None,
                                  reason="needs bash and git: the routes were NOT compared")
 
@@ -35,14 +36,15 @@ def _result(code=0, error=""):
             "pid": 1}
 
 
-def _faked(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), env_extra=None, bash=FAKE_BASH):
-    """One Windows dispatch with every child faked; returns (exit, calls, bash asks)."""
-    code, _, _, calls, asked = _faked_said(monkeypatch, tmp_path, event, decide, env_extra, bash)
+def _faked(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), env_extra=None, bash=FAKE_BASH,
+           windows=True):
+    """One dispatch with every child faked; returns (exit, calls, bash asks)."""
+    code, _, _, calls, asked = _faked_said(monkeypatch, tmp_path, event, decide, env_extra, bash, windows=windows)
     return code, calls, asked
 
 
 def _faked_said(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), env_extra=None, bash=FAKE_BASH,
-                direct=None):
+                direct=None, windows=True):
     """`_faked` with what the dispatcher printed: (exit, stdout, stderr, calls, bash asks)."""
     calls, asked = [], []
     project = tmp_path / "project"
@@ -60,7 +62,7 @@ def _faked_said(monkeypatch, tmp_path, event, decide=lambda _argv: _result(), en
     env = {"CLAUDE_PROJECT_DIR": str(project), "MSYSTEM": "MINGW64", **(env_extra or {})}
     raw = json.dumps({"hook_event_name": event, "session_id": "s-1"}).encode()
     code, out, err = crew_hook.dispatch(
-        event, "claude", raw, crew_hook.now_ms() + 30000, env, str(project), windows=True, resolve_bash=resolver,
+        event, "claude", raw, crew_hook.now_ms() + 30000, env, str(project), windows=windows, resolve_bash=resolver,
         resolve_pwsh=lambda: (None, ""), armed_fn=lambda _root: True, direct=direct)
     return code, out.decode("utf-8"), err.decode("utf-8"), calls, asked
 
@@ -69,11 +71,12 @@ def _named(calls, name):
     return [c for c in calls if any(os.path.basename(str(a)) == name for a in c["argv"])]
 
 
+@both_systems
 @pytest.mark.parametrize("event", sorted(ROWS))
-def test_a_handoff_hook_on_windows_starts_its_module_as_its_wrapper_did(event, monkeypatch, tmp_path):
+def test_a_handoff_hook_starts_its_module_as_its_wrapper_did(event, windows, monkeypatch, tmp_path):
     script, module = ROWS[event]
 
-    code, calls, _ = _faked(monkeypatch, tmp_path, event)
+    code, calls, _ = _faked(monkeypatch, tmp_path, event, windows=windows)
 
     assert code == 0 and _named(calls, script) == []
     [call] = _named(calls, module)
@@ -118,28 +121,30 @@ def test_with_git_bash_the_direct_route_warns_of_nothing(event, monkeypatch, tmp
     assert (code, out, err) == (0, "", "")
 
 
+@both_systems
 @pytest.mark.parametrize("event", sorted(ROWS))
 @pytest.mark.parametrize("failure", [_result(1), _result(2), _result(49), _result(127),
                                      _result(error="could not start python: [WinError 5]")],
                          ids=["1", "2", "49", "127", "launch"])
-def test_a_module_that_did_not_run_through_reaches_the_wrapper(event, failure, monkeypatch, tmp_path):
+def test_a_module_that_did_not_run_through_reaches_the_wrapper(event, failure, windows, monkeypatch, tmp_path):
     script, module = ROWS[event]
 
     def decide(argv):
         return failure if any(os.path.basename(str(a)) == module for a in argv) else _result()
 
-    code, calls, asked = _faked(monkeypatch, tmp_path, event, decide)
+    code, calls, asked = _faked(monkeypatch, tmp_path, event, decide, windows=windows)
 
-    assert code == 0 and asked == [True]
+    assert code == 0 and asked == ([True] if windows else [])
     [wrapper] = _named(calls, script)
-    assert wrapper["argv"][0] == FAKE_BASH
+    assert wrapper["argv"][0] == (FAKE_BASH if windows else "bash")
 
 
+@both_systems
 @pytest.mark.parametrize("event", sorted(ROWS))
-def test_crew_hook_direct_zero_keeps_the_handoff_wrapper(event, monkeypatch, tmp_path):
+def test_crew_hook_direct_zero_keeps_the_handoff_wrapper(event, windows, monkeypatch, tmp_path):
     script, module = ROWS[event]
 
-    _, calls, _ = _faked(monkeypatch, tmp_path, event, env_extra={"CREW_HOOK_DIRECT": "0"})
+    _, calls, _ = _faked(monkeypatch, tmp_path, event, env_extra={"CREW_HOOK_DIRECT": "0"}, windows=windows)
 
     assert len(_named(calls, script)) == 1 and _named(calls, module) == []
 

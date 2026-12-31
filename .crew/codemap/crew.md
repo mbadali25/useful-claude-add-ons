@@ -189,8 +189,9 @@ only `reviewer.md` itself (naming its own predecessor in prose),
 DERIVED at `8f2267e60` (L-0850, L-0727 slice 2; parsed from the JSON and from
 `crew_hook.TABLE`). SUPERSEDED at crew 1.3.60 (DERIVED, parsed from `plugin/crew/hooks/hooks.json`): it registers **eight** events
 and **8** entries, ONE `bash` launcher per event and no `shell: "powershell"` entry (the 16 below were 1.2.58-1.3.54),
-so the line numbers and the pair description in this paragraph are the 16-entry file's. `crew-hook.ps1` is now only Codex's
-`commandWindows`. `plugin/crew/hooks/hooks.json` registered **eight** events and **16** entries
+so the line numbers and the pair description in this paragraph are the 16-entry file's. SUPERSEDED (CLDDEV-338
+P7, DERIVED, read in `_windows_command` in `plugin/crew/hooks/scripts/crew_instructions.py`): nothing registers `crew-hook.ps1`;
+Codex's `commandWindows` starts the generating Python on `crew_hook.py`. `plugin/crew/hooks/hooks.json` registered **eight** events and **16** entries
 (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `PreCompact`,
 `Notification`, `Stop`, at `plugin/crew/hooks/hooks.json:3`, `:7`, `:11`, `:17`, `:23`, `:27`, `:31`,
 `:35`): per event one `bash` launcher entry (`crew-hook.sh <Event>`) and one `shell: "powershell"`
@@ -241,11 +242,18 @@ rather than exec it: exit 0 and 2 pass through, anything else becomes the armed/
 under one deadline (`CREW_HOOK_DEADLINE`, the registration timeout minus 5 s). SUPERSEDED at crew 1.3.60 (DERIVED, read in `crew-hook.sh` and `hooks.json`): `crew-hook.sh` no longer exits 0 on
 Windows (the build-triple and `uname` stand-downs are gone) and is the only registered launcher on every platform; its
 fast path also treats exit 49 (the Store `python3` stub) as an interpreter failure. `crew-hook.ps1` still exits 0 unless the
-platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and now runs only for Codex's `commandWindows`. On Windows
+platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and since CLDDEV-338 runs only for a `.codex/hooks.json` an older crew wrote. On Windows
 `crew_hook.dispatch` runs `DIRECT`'s Python files without their `.sh` wrappers (`crew_hook.py`, `DIRECT`, `direct_plan`; the
 wrapper is the fallback for any exit it would not pass through) and resolves Git Bash lazily; `CREW_HOOK_DIRECT=0` turns it off.
-DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`, only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
-DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `_ISOLATED`): `handoff-read.sh` and `handoff-write.sh` are in `DIRECT` (accept `(0,)`, wrapper flags `-I -X utf8`); `context-watch.sh` is not.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`; on Windows only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `_ISOLATED`): `handoff-read.sh` and `handoff-write.sh` are in `DIRECT` (accept `(0,)`, wrapper flags `-I -X utf8`).
+DERIVED (CLDDEV-335, `crew_hook.py`: `SESSION_DIRECT`, `_SESSION_PYTHON`, `session_direct` in `dispatch`): these four and
+`context-watch.sh` go direct on every system, unless `CREW_HOOK_DIRECT=0` or the dispatcher's Python is older than 3.8; every other
+row goes direct on Windows only (promote-gate for a PowerShell call excepted). A guard in the set by mistake is ignored (`not row.guard`).
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT["context-watch.sh"]`, `_opens`, `_continuing`, `run_wrapper`): `crew_context_watch.py entry`
+is believed on exit 0 and 2; a module that cannot be opened goes to the wrapper before any start. On a continuing Stop only exit 0 is
+believed, and an exit 2 from the wrapper becomes exit 0 with a note. KNOWN GAP: a run that fails or is killed after it wrote
+`.crew/.handoff-requested-<key>` loses that handoff request; held as it is by `test_crew_hook_direct_session.py` (CLDDEV-338 P4).
 DERIVED (crew 1.3.99, `crew_hook.py`: `DIRECT["completion-audit.sh"]`, `_audit_marker`, `_audit_marker_clear`, `direct_plan`): the Stop
 row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher keeps the wrapper's blocked-once marker itself (the
 `crew-completion-audit.<session>-<cksum>` file, a Python POSIX cksum), skips python on a `stop_hook_active` continuation and clears the
@@ -254,7 +262,7 @@ name the wrapper's `${TMPDIR:-/tmp}`: `TMPDIR` set to a missing directory, or un
 directory, which `crew-hook.sh` sets to `/tmp` on the dispatcher's command line since crew 1.3.147) makes `direct_plan` return None, so the wrapper keeps the whole sequence. Test: `plugin/crew/tests/test_crew_hook_stop_native.py`.
 DERIVED (B-124 / CLDDEV-124, at main 706c3774f plus this branch, not at this file's anchor, which is not moved; `plugin/crew/hooks/scripts/crew_hook.py`): an ARMED `Stop` whose strict Git Bash probe is kind
 `unknown` no longer returns `_no_bash` before any row runs (`dispatch`, `:839`, the branch at `:892-895`); `absent`, `broken`, every other event and an
-unarmed repo still do. The rows with a believed direct route (the completion audit) run; each row that needs bash gets an
+unarmed repo still do. The rows with a believed direct route (the completion audit, context-watch) run; each row that needs bash gets an
 `unchecked` result from `run_wrapper` (`:932`) and is never spawned (never the completion audit: an audit with no verdict stays a fault); `_settle` (`:1087`) hands them to `_settle_stop_unknown`
 (`:1179`): a real block or a fault in a row that ran still exits 2 with an `UNKNOWN (Git Bash could not be told, not a pass)`
 notice; otherwise `_stop_unknown_verdict` (`:1151`) lets through a continuation by verify-gate.sh's own narrow rule
