@@ -19,8 +19,26 @@ version is "-" for the .ps1. An installer that gets anything else, or any other 
 status than 0, uses its own reading. scripts/_test/installer-state.py holds the two
 readings together.
 
-It reads text it is given. It starts no process and opens no file. An error names no
-part of the listing, as the MCP one can hold keys.
+Then what to do with each wanted plugin, decided before anything runs. The installer
+says on stdin what it holds, and ends with "end":
+
+    installer_state.py sh|ps1 plan <config> <updates 0|1> <pwsh 0|1> <windows 0|1>
+        held  name  [marketplace ...]     an installed plugin
+        head  marketplace  commit         what the marketplace's clone is at, if known
+        want  name@marketplace
+
+    verdict  name@marketplace  install|alongside  version
+                               off | current | update
+                               compare  old commit  source path
+                               blocked  reason
+
+"compare" leaves one question to git: have the files under that path changed since the
+old commit? No means current; yes, or no answer, means update.
+
+It starts no process and writes nothing. plan reads what Claude Code keeps under
+<config>/plugins and each marketplace's catalogue. A file that is not there gives no
+commit, so the plugin is updated; one that cannot be read in full is refused, so neither
+ever reads as "current". An error names no part of a listing, as the MCP one can hold keys.
 
 The installers differ, and both readings are kept as they are:
   * the .sh compares names exactly, the .ps1 ignores case;
@@ -33,12 +51,17 @@ The installers differ, and both readings are kept as they are:
 A listing this cannot read raises ListingError: it is never "nothing installed".
 """
 import json
+import os
 import re
 import sys
 
 
 class ListingError(Exception):
-    """A listing could not be read in full."""
+    """A listing, a request or a file could not be read in full."""
+
+
+def _same(sh, left, right):
+    return left == right if sh else left.lower() == right.lower()
 
 
 def _rows(text, what):
@@ -91,7 +114,7 @@ class State:
                                  bits[1] if len(bits) > 1 else "", ident))
 
     def _same(self, left, right):
-        return left == right if self.sh else left.lower() == right.lower()
+        return _same(self.sh, left, right)
 
     def _copies(self, name):
         return [plugin for plugin in self.plugins if self._same(plugin[0], name)]
@@ -169,7 +192,179 @@ def mcp_servers(style, text):
     return [found.group(1) for found in map(name.match, text.split("\n")) if found]
 
 
-def records(style, listing, text):
+def _read_file(path):
+    """The text, or None where there is no such file."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read().decode("utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, ValueError) as error:
+        raise ListingError("a file of the Claude configuration cannot be read") from error
+
+
+def _distinct(pairs):
+    """PowerShell refuses names that differ only in case, and the .sh's two readers differ."""
+    if len({name.lower() for name, _ in pairs}) != len(pairs):
+        raise ListingError("a file repeats a name")
+    return dict(pairs)
+
+
+def _typed(value, kind, what):
+    """An object or a list; none is an empty one."""
+    if value is None:
+        return kind()
+    if not isinstance(value, kind):
+        raise ListingError(f"the {what} file has another shape")
+    return value
+
+
+class Decision:
+    """What to do with a plugin, from what is held and the files `read` gives."""
+
+    def __init__(self, style, config, flags, read):
+        self.sh = style == "sh"
+        self.updates, self.pwsh, self.windows = flags
+        self.held = []      # (name, its marketplaces)
+        self.heads = []     # (marketplace, commit)
+        self._folder = os.path.join(config, "plugins")
+        self._read = read
+        self._loaded = {}
+
+    def _same(self, left, right):
+        return _same(self.sh, left, right)
+
+    def _held(self, name):
+        return [markets for held, markets in self.held if self._same(held, name)]
+
+    def _load(self, path, what):
+        if path not in self._loaded:
+            text = self._read(path)
+            try:
+                data = {} if text is None else json.loads(text, object_pairs_hook=_distinct)
+            except (ValueError, RecursionError) as error:
+                raise ListingError(f"the {what} file is not JSON") from error
+            if data is None:
+                raise ListingError(f"the {what} file has another shape")
+            self._loaded[path] = _typed(data, dict, what)
+        return self._loaded[path]
+
+    def commit(self, spec):
+        """The marketplace commit the installed copy came from, or nothing."""
+        # Windows PowerShell 5.1, and the .sh's own Python on Windows, read these files in
+        # the machine's code page.
+        if (not self.sh or os.name == "nt") and any(mark > "~" for mark in spec):
+            raise ListingError("a plugin name is not plain ASCII")
+        what, found = "installed plugins", ""
+        data = self._load(os.path.join(self._folder, "installed_plugins.json"), what)
+        for ident, copies in _typed(data.get("plugins"), dict, what).items():
+            for copy in _typed(copies, list, what):
+                commit = _field(_typed(copy, dict, what), "gitCommitSha", what)
+                if self._same(ident, spec):
+                    found = found or commit
+        return found
+
+    def _clone(self, market):
+        """Where a marketplace is: its recorded place, or else the usual one."""
+        what, found = "known marketplaces", ""
+        data = self._load(os.path.join(self._folder, "known_marketplaces.json"), what)
+        for name, entry in data.items():
+            place = _field(_typed(entry, dict, what), "installLocation", what)
+            if self._same(name, market):
+                found = place
+        if self.sh and os.name == "nt" and found.startswith("/"):
+            raise ListingError("a marketplace is at a path only Git Bash can read")
+        return found or os.path.join(self._folder, "marketplaces", market)
+
+    def _listed(self, name, market):
+        """The version and source path the marketplace's catalogue gives a plugin."""
+        if not market:
+            return "unknown", ""
+        what, found = "marketplace", []
+        path = os.path.join(self._clone(market), ".claude-plugin", "marketplace.json")
+        for entry in _typed(self._load(path, what).get("plugins"), list, what):
+            entry = _typed(entry, dict, what)
+            version = _field(entry, "version", what)
+            if entry.get("version") == "":
+                raise ListingError("the marketplace file has an empty version")
+            # Only a path inside the clone can be compared; a source may be an object.
+            source = _field(entry, "source", what) if isinstance(entry.get("source"), str) else ""
+            if self._same(_field(entry, "name", what), name):
+                found.append((version or "unknown", source[2:] if source[:2] == "./" else source))
+        if not found:
+            return "unknown", ""
+        if self.sh:
+            return found[0][0], next((source for _, source in found if source), "")
+        return found[-1]
+
+    def _blocked(self, name):
+        """Why a PowerShell language server must not be installed here. There are two, for
+        the same files, and Claude Code runs one server per extension."""
+        if self._same(name, "pwsh-lsp"):
+            if self._held("powershell-lsp"):
+                return "powershell-installed"
+            return "" if self.pwsh else "no-pwsh"
+        if self._same(name, "powershell-lsp"):
+            if not self.windows:
+                return "not-windows"
+            if self.pwsh:
+                return "has-pwsh"
+            return "pwsh-installed" if self._held("pwsh-lsp") else ""
+        return ""
+
+    def verdict(self, spec):
+        name, _, market = spec.partition("@")
+        version, source = self._listed(name, market)
+        held = self._held(name)
+        if not held:
+            reason = self._blocked(name)
+            return ("blocked", reason) if reason else ("install", version)
+        # The bare name is no proof: two marketplaces can publish different plugins under it.
+        if market and not any(self._same(have, market) for markets in held for have in markets):
+            return ("alongside", version)
+        if not self.updates:
+            return ("off",)
+        commit = self.commit(spec) if market else ""
+        head = next((head for at, head in self.heads if self._same(at, market)), "")
+        if not (head and commit):
+            return ("update",)
+        if self._same(head, commit):
+            return ("current",)
+        return ("compare", commit, source) if source else ("update",)
+
+
+def _request(text):
+    """The installer's lines as fields. A cut-off request is refused."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    if lines[-2:] != ["end", ""]:
+        raise ListingError("the request has no last line")
+    rows = [line.split("\t") for line in lines[:-2]]
+    if any(len(row) < 2 or not row[1] for row in rows):
+        raise ListingError("the request has an empty line")
+    return rows
+
+
+def plan(style, text, config, flags, read=_read_file):
+    rules, wanted = Decision(style, config, flags, read), []
+    for kind, *fields in _request(text):
+        if kind == "held":
+            rules.held.append((fields[0], [market for market in fields[1:] if market]))
+        elif kind == "head" and len(fields) == 2 and fields[1]:
+            rules.heads.append(tuple(fields))
+        elif kind == "want" and len(fields) == 1:
+            wanted.append(fields[0])
+        else:
+            raise ListingError("the request has an unknown line")
+    return [("verdict", spec, *rules.verdict(spec)) for spec in wanted]
+
+
+def records(style, listing, text, more=()):
+    if listing == "plan":
+        config, *flags = more
+        # A path this Python cannot follow would read as nothing being there.
+        if not os.path.isdir(config):
+            raise ListingError("the Claude configuration folder is not there")
+        return plan(style, text, config, [flag == "1" for flag in flags])
     if listing == "mcp":
         return [("server", name) for name in mcp_servers(style, text)]
     if listing == "marketplaces":
@@ -177,16 +372,30 @@ def records(style, listing, text):
     return State(style, "[]", text).plugin_records()
 
 
+USAGE = """usage: installer_state.py sh|ps1 marketplaces|plugins|mcp < listing
+       installer_state.py sh|ps1 plan <config> <updates> <pwsh> <windows> < request
+"""
+LISTINGS = ("marketplaces", "plugins", "mcp")
+
+
+def _usable(args):
+    if len(args) < 2 or args[0] not in ("sh", "ps1"):
+        return False
+    listing, more = args[1], args[2:]
+    if listing in LISTINGS:
+        return not more
+    return listing == "plan" and len(more) == 4 and all(flag in ("0", "1") for flag in more[1:])
+
+
 def main(args):
-    if len(args) != 2 or args[0] not in ("sh", "ps1") or args[1] not in (
-            "marketplaces", "plugins", "mcp"):
-        sys.stderr.write("usage: installer_state.py sh|ps1 marketplaces|plugins|mcp < listing\n")
+    if not _usable(args):
+        sys.stderr.write(USAGE)
         return 2
-    style, listing = args
+    style, listing = args[:2]
     try:
         # Bytes both ways: the console's own encoding and line ends must not matter.
         text = sys.stdin.buffer.read().decode("utf-8-sig")
-        rows = records(style, listing, text)
+        rows = records(style, listing, text, args[2:])
         out = ("".join("\t".join(row) + "\n" for row in rows) + "end\n").encode("utf-8")
     except ListingError as error:
         sys.stderr.write(f"installer_state.py: {error}\n")
