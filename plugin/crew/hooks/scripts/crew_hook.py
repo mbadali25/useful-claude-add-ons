@@ -107,6 +107,11 @@ SESSION_DIRECT = frozenset({"handoff-read.sh", "platform-sync.sh", "handoff-writ
                             "context-watch.sh"})
 _SESSION_PYTHON = sys.version_info >= (3, 8)
 GIT_PROBE_SECONDS = 5
+# The dispatcher starts every hook's Python file with its own interpreter, so an older one ends here with the exit code
+# crew-hook.sh reads as "this interpreter failed, look for a better python3": `main` returns it before it has read a
+# byte of stdin, so the payload is still whole for the next one. After that check `main` returns only 0 or 2.
+OLDEST_PYTHON = (3, 8)
+TOO_OLD = 1
 
 
 def _retry_reserve(windows):
@@ -1317,6 +1322,8 @@ def parse_args(argv):
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
+    if sys.version_info < OLDEST_PYTHON:
+        return TOO_OLD
     env = dict(os.environ) if env is None else env
     stdin = stdin if stdin is not None else sys.stdin.buffer
     stdout = stdout if stdout is not None else sys.stdout.buffer
