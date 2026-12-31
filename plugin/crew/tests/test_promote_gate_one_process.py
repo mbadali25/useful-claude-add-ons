@@ -43,7 +43,7 @@ def _env(tmp_path, root):
     return env
 
 
-def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None):
+def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None, flavour="sh"):
     root, short, full, base = corpus.build(tmp_path, spec)
     env = _env(tmp_path, root)
     env.update(extra_env or {})
@@ -51,7 +51,7 @@ def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None):
         argv = [_BASH, "-x", (scripts / "promote-gate.sh").as_posix()]
         env["PS4"] = "+ "
     else:
-        argv, env = crew_fixtures.bash_gate("sh", scripts, env)
+        argv, env = crew_fixtures.bash_gate(flavour, scripts, env)
     proc = subprocess.run(argv, input=corpus.payload(root, spec, short, full, base),
                           capture_output=True, env=env, cwd=str(root), check=False, timeout=170)
     return proc, root, short
@@ -613,13 +613,16 @@ def test_the_python_route_dispatch_reader_that_raises_blocks(tmp_path, monkeypat
     assert "_promote_dispatch.py failed" in capsys.readouterr().err
 
 
+@needs_bash
 @pytest.mark.parametrize("helper", ["_promote_dispatch.py", "_promote_tree.py", "_promote_github.py"])
 def test_a_helper_that_ends_the_interpreter_is_never_an_allow(tmp_path, helper):
     """The helpers are imported now, so a broken or replaced one that calls
-    sys.exit(0) must not end the whole gate with an allow nobody decided."""
+    sys.exit(0) must not end the whole gate with an allow nobody decided. Both
+    routes: `--as-wrapper` has its own catch, and the wrapper starts the plain one."""
     scripts = _copied_scripts(tmp_path)
     (scripts / helper).write_text("raise SystemExit(0)\n", encoding="utf-8")
     spec = next(c for c in corpus.CASES if c["name"] == "prod-with-every-precondition-met")
-    proc, root, _ = _run(tmp_path / "run", spec, scripts=scripts)
-    assert proc.returncode == 2, _text(proc.stderr)
-    assert not (root / ".crew" / ".deploy-in-flight").exists()
+    for flavour in crew_fixtures.BASH_GATES:
+        proc, root, _ = _run(tmp_path / flavour, spec, scripts=scripts, flavour=flavour)
+        assert proc.returncode == 2, f"{flavour}: {_text(proc.stderr)}"
+        assert not (root / ".crew" / ".deploy-in-flight").exists(), flavour
