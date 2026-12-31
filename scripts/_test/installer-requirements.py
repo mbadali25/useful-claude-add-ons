@@ -529,9 +529,28 @@ def place_problems():
     return wrong
 
 
+def note_problems():
+    """The notes that say where the crate is name both places, so they stay true across the move."""
+    wrong = []
+    for name, start in (("install-prerequisites.sh", "RUST_TOOLCHAIN="),
+                        ("install-prerequisites.ps1", "$script:RustToolchain ="),
+                        ("gate-runner.py", '    ("rust-hook.yml",')):
+        with open(os.path.join(SCRIPTS, name), encoding="utf-8-sig") as handle:
+            lines = [line for line in handle if line.startswith(start)]
+        if len(lines) != 1:
+            wrong.append(f"{name}: expected one line starting {start!r}, found {len(lines)}")
+            continue
+        wrong += [f"{name}: the note does not name {'/'.join(parts)}" for parts in TOOLCHAIN_PLACES
+                  if "/".join(parts) not in lines[0]]
+    return wrong
+
+
 def main():
     failed = place_problems()
     passed = 0 if failed else 1
+    notes = note_problems()
+    passed += 0 if notes else 1
+    failed += notes
     pair = pair_problems()
     passed += 0 if pair else 1
     failed += pair

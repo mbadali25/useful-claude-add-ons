@@ -2783,7 +2783,7 @@ fi
 # same steps in the same order with the same wording.
 REQUIRED_PYTHON="3.6"
 REQUIRED_RUST="1.85"      # the first release that builds edition 2024
-RUST_TOOLCHAIN="1.101.0"  # the channel in rust/crew-hook/rust-toolchain.toml
+RUST_TOOLCHAIN="1.101.0"  # the channel in rust-toolchain.toml, in rust/crew-hook or plugin/crew/hooks/native/crew-hook
 # rustup's installer, for when the package manager has no rustup. To move the pin: take
 # the version from https://static.rust-lang.org/rustup/release-stable.toml, download
 # rustup/archive/<version>/<target>/rustup-init for every target here and in the .ps1,
