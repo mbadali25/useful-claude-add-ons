@@ -115,6 +115,14 @@ read entries under any `## [` heading.
   script of your own that names one of those three needs the new name.
 - The README says that Claude Code gives session-end hooks 1.5 seconds, and which variable raises it.
 
+### Fixed - doc-builder 1.7.5: two tests that failed on a clean local run
+
+- **Summary.** doc-builder's tests pass on Windows and LibreOffice 26.2.7 again, and its docs now say the hardened LibreOffice profile does not block a remote stylesheet.
+- The page-colour test asserts the file keeps the mode it had before the stamp (Windows cannot hold 0644).
+- The remote-reference test adds a `<body background>` and counts OPTIONS and HEAD: LibreOffice 26.2.7 no longer fetches the `<img>` while converting.
+- Known gap, not fixed here: that build fetches `<link rel="stylesheet">` even from the hardened profile.
+- Also, repo test only: the crew-outcome-eval suite's one-commit case runs as root and now proves git could read the run repo.
+
 ### Changed - crew 2.0.260: the crew README is trimmed below its line ceiling
 
 - **Summary.** The detailed guard, gate, hook, Codex and Kimi notes moved from the crew README to `docs/crew/reference/`, so the README has room again under its 800-line ceiling.
