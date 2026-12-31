@@ -50,6 +50,8 @@ sys.modules["crew_outcome_eval"] = eval_mod
 spec.loader.exec_module(eval_mod)
 
 UNKNOWN = "UNKNOWN"
+# A root test run owns nothing the harness chowned to uid 1000 for the container.
+GIT_ANY_OWNER = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
 
 DOCKER_STUB = '''#!PYTHON
 import json, os, subprocess, sys
@@ -228,8 +230,7 @@ class Fix:
                     "STUB_DOCKER_LOG": self.docker_log, "STUB_CLAUDE": os.path.join(self.bin, "stub-claude"),
                     "STUB_STATE": os.path.join(tmp, "stub-state"), "STUB_SHA": self.reference,
                     "TMPDIR": tmp,
-                    # a root test run owns nothing the harness chowned to uid 1000 for the container
-                    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
+                    **GIT_ANY_OWNER}
         self.runs = os.path.join(tmp, "runs")
         self.results = os.path.join(tmp, "results", "results.jsonl")
         os.makedirs(os.path.dirname(self.results))
@@ -326,10 +327,14 @@ def case_load_refuses_overlapping_defects(tmp):
 def case_run_repo_is_one_commit_without_the_reference(tmp):
     fix = Fix(tmp)
     run = eval_mod.prepare_run(fix.load(), fix.arm, fix.src, fix.runs, 1, os.path.join(tmp, "plugin-crew"), fix.env)
-    count = sh("git", "rev-list", "--count", "HEAD", cwd=run["repo"])
-    reachable = eval_mod.reference_reachable(run["repo"], fix.reference)
-    base_reachable = eval_mod.reference_reachable(run["repo"], fix.base)
-    return count == "1" and not reachable and not base_reachable, (count, reachable, base_reachable)
+    with patched_env({**os.environ, **GIT_ANY_OWNER}):
+        count = sh("git", "rev-list", "--count", "HEAD", cwd=run["repo"])
+        # the control: a git that refused the repo would also call both shas unreachable
+        head_reachable = eval_mod.reference_reachable(run["repo"], "HEAD")
+        reachable = eval_mod.reference_reachable(run["repo"], fix.reference)
+        base_reachable = eval_mod.reference_reachable(run["repo"], fix.base)
+    return (count == "1" and head_reachable and not reachable and not base_reachable,
+            (count, head_reachable, reachable, base_reachable))
 
 
 def case_real_crew_arm_removes_the_codemap_and_the_graph(tmp):
