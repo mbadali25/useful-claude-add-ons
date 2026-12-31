@@ -56,9 +56,9 @@ applies it (`load_map`, `gate_problem`, `gate_matches`):
     the union of their `requires`, `rollback` and `requireHuman`.
 Where the two flavours still differ, `check` takes the STRICTER answer, by
 construction rather than by luck:
-  - it refuses a map EITHER gate refuses. promote-gate.ps1 alone refuses an
-    empty key at any depth (ConvertFrom-Json), keys other than environment
-    names that are twins only under .NET's OrdinalIgnoreCase
+  - it refuses a map either gate refuses, or the PowerShell gate that CLDDEV-334
+    deleted refused. That one alone refused an empty key at any depth
+    (ConvertFrom-Json), keys other than environment names that are twins only under .NET's OrdinalIgnoreCase
     (`_DOTNET_ONLY_FOLDS`: 27 Greek iota-subscript pairs; both gates refuse
     two environment names that are such a pair, CLDDEV-334), and a `deploy` string ConvertFrom-Json turns into
     a DateTime (`_is_dotnet_date`). promote-gate.sh alone refuses keys that
@@ -285,8 +285,8 @@ def _fold(text):
 
 
 def _dotnet_fold(text):
-    """promote-gate.ps1's: OrdinalIgnoreCase, which keeps U+0131 and U+017F
-    and folds the iota-subscript pairs Python keeps."""
+    """the old PowerShell gate's: OrdinalIgnoreCase, which kept U+0131 and U+017F
+    and folded the iota-subscript pairs Python keeps."""
     return "".join(c if c in "\u0131\u017f" else _DOTNET_ONLY_FOLDS.get(c) or _fold(c)
                    for c in text)
 
@@ -356,7 +356,7 @@ def _iso_date(s):
 
 def _is_dotnet_date(s):
     """A string ConvertFrom-Json (pwsh 7, Newtonsoft DateParseHandling
-    .DateTime) reads as a DateTime, so promote-gate.ps1 finds no command.
+    .DateTime) reads as a DateTime, so the old PowerShell gate found no command.
     `/Date(<ticks>[+-<offset>])/`: the ticks must be an Int64; Newtonsoft's
     offset parse depends on the string's position in its read buffer, so any
     offset is treated as a date - stricter than the gate, never laxer."""
@@ -404,8 +404,7 @@ def gate_problem(envs):
             return f"environment {name!r} has a `requireHuman` that is a list or an object"
         if _deploys(cfg) is None:
             return (f"environment {name!r} has a `deploy` that is not a command "
-                    "or a list of commands (a date-time string is not one to "
-                    "promote-gate.ps1)")
+                    "or a list of commands (a date-time string is not read as one)")
     return None
 
 
@@ -426,7 +425,7 @@ def gate_matches(command, envs):
 # Deeper JSON is refused before it is parsed. promote-gate.sh's json.loads
 # raises RecursionError somewhere near 1,000 levels, but where depends on the
 # interpreter (3.11 refuses 1,000; 3.12 and 3.13 read it), and
-# promote-gate.ps1's ConvertFrom-Json stops at 1,024. A fixed bound far below
+# the old PowerShell gate's ConvertFrom-Json stopped at 1,024. A fixed bound far below
 # every one of them keeps `check` at least as strict as either gate on every
 # interpreter, and the scan is iterative, so it cannot recurse itself.
 _MAX_DEPTH = 200

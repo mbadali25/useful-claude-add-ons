@@ -1,6 +1,7 @@
 """Both promote gates choose an environment by ONE shared rule (L-1503).
 
-The PowerShell flavour matched each declared `deploy` with
+The PowerShell gate of the time (promote-gate.ps1, deleted by CLDDEV-334) matched
+each declared `deploy` with
 `$cmd -like "*$dep*" -or $dep -like "*$cmd*"`. `-like` reads `*`, `?` and
 `[set]` inside a deploy string as wildcards, so on the PowerShell tool:
 
@@ -51,11 +52,12 @@ rule both now share, on the working map and the committed map alike:
 This is a guard that can BLOCK, so both directions are here (repo CLAUDE.md,
 "Adding a hook"), plus an agreement table run through both real gates. Every
 repository is built under `tmp_path`; `CLAUDE_PROJECT_DIR` points at it, never
-at this repo. The .ps1 runs wherever PowerShell 7 resolves, with
-`OS=Windows_NT` in the child only, as in test_promote_gate_effective_tree.py.
+at this repo. The `powershell` flavour is the Python gate reading a PowerShell
+call, as in test_promote_gate_effective_tree.py. Where a case below says what
+"the .ps1" did, that is the deleted gate's fault the case was written for.
 
-Rule time: every .ps1 case is marked `slow` except the first agreement map,
-which runs both real gates in the serial `wallclock` step (CLDDEV-255); every .sh case runs by default, so the
+Rule time: every `powershell` case is marked `slow` except the first agreement
+map; every .sh case runs by default, so the
 default run keeps each must-block and must-allow case on bash. conftest
 deselects `slow` unless `-m slow` or `--run-slow`; CI runs it in
 `crew-shell-matrix (ubuntu-latest)` and `crew-windows-slow`
@@ -77,17 +79,12 @@ from _train_base import TRAIN_BASE, train_base_repo
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 _SH = _SCRIPTS / "promote-gate.sh"
-_PS1 = _SCRIPTS / "promote-gate.ps1"
 
 _BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 
 needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
-needs_pwsh = pytest.mark.skipif(_PWSH is None,
-                                reason="no PowerShell 7 on this machine")
-# Every .ps1 case is `slow` (see the module docstring); the .sh runs by default.
-_MARKS = {"sh": [], "ps1": [needs_pwsh, pytest.mark.slow],
-          "powershell": [pytest.mark.slow]}
+# Every `powershell` case is `slow` (see the module docstring); the .sh runs by default.
+_MARKS = {"sh": [], "powershell": [pytest.mark.slow]}
 
 # The repro from the ticket, verbatim.
 _JQ = "./deploy.sh && curl -s https://x/status | jq .items[0]"
@@ -171,12 +168,9 @@ def run_gate(flavour, repo, command, path_prefix=None):
         env["PATH"] = str(path_prefix) + os.pathsep + env["PATH"]
     if flavour in crew_fixtures.BASH_GATES:
         argv, env = crew_fixtures.bash_gate(flavour, _SH.parent, env, path=env["PATH"] if path_prefix else None)
-    elif flavour == "powershell":
-        env["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(_PS1.parent, path=env["PATH"] if path_prefix else None)
     else:
         env["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(_PS1)]
+        argv = crew_fixtures.python_gate_argv(_SH.parent, path=env["PATH"] if path_prefix else None)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True,
                           text=True, check=False, env=env, cwd=str(repo.root),
                           timeout=120)
@@ -427,10 +421,7 @@ def test_a_bad_environment_name_refuses_the_map(flavour, name, tmp_path):
     for command in ("./deploy.sh prod", "echo hi"):
         code, err = run_gate(flavour, repo, command)
         assert code == 2, (command, err)
-        # ConvertFrom-Json itself refuses an empty property name, first.
-        empty_on_ps1 = flavour == "ps1" and name == ""
-        assert ("could not be read or parsed" if empty_on_ps1
-                else "environment name") in err, err
+        assert "environment name" in err, err
         assert repo.in_flight() is None
 
 
@@ -658,39 +649,13 @@ def _chosen(flavour, repo, command):
     return marker.split()[0] if marker else None
 
 
-def _agreement_params():
-    """One param per agreement map; all but the first are `slow`, the first `wallclock`."""
-    out = []
-    for i in range(len(_AGREEMENT)):
-        # map0 runs by default, so it is `wallclock` (CLDDEV-255): the .ps1
-        # gate's 16s deadline counts from process start and PowerShell
-        # start-up under CI's `-n 16` spends it (BLOCKED where .sh chooses).
-        marks = ([needs_pwsh]
-                 + ([pytest.mark.slow] if i else [pytest.mark.wallclock]))
-        out.append(pytest.param(i, marks=marks, id=f"map{i}"))
-    return out
-
-
-@pytest.mark.parametrize("index", _agreement_params())
-def test_both_flavours_pick_the_same_environment(index, tmp_path):
-    """Every map through both real gates; the choice must be identical."""
-    deploys, commands = _AGREEMENT[index]
-    # A str entry is raw map text, for maps a dict cannot hold.
-    repo = Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
-                {n: _cfg(d) for n, d in deploys.items()})
-    for command in commands:
-        sh = _chosen("sh", repo, command)
-        ps1 = _chosen("ps1", repo, command)
-        assert sh == ps1, (f"{command!r}: the Bash gate chose {sh}, "
-                           f"promote-gate.ps1 chose {ps1}")
-
-
 @pytest.mark.parametrize("index", [
     pytest.param(i, marks=[pytest.mark.slow] if i else [], id=f"map{i}")
     for i in range(len(_AGREEMENT))])
 def test_the_python_route_picks_the_same_environment(index, tmp_path):
-    """The successor of the case above: the .sh gate and the Python route."""
+    """Every map through the .sh gate and the Python route; the choice must be identical."""
     deploys, commands = _AGREEMENT[index]
+    # A str entry is raw map text, for maps a dict cannot hold.
     repo = Repo(tmp_path / "r", deploys if isinstance(deploys, str) else
                 {n: _cfg(d) for n, d in deploys.items()})
     for command in commands:

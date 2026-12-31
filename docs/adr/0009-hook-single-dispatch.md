@@ -179,7 +179,11 @@ Left for a harness-only follow-up, because each touches the review/gate harness 
   (L-0884).
 
 **Outcome (CLDDEV-334):** the promotion row has no `twin` and matches `Bash|PowerShell`. A `PowerShell` call
-reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` is still in the tree as the Windows fallback until a later release removes it.
+reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` stayed in the tree as the Windows fallback.
+
+**Outcome (CLDDEV-334, crew 2.0.299):** `promote-gate.ps1` is deleted. `promote-gate.sh`, still the fallback behind the
+direct run, judges a `PowerShell` call itself on Windows too, so `crew-hook.ps1` is the only hook `.ps1` file left. The
+unused `twin` field is a later harness change.
 
 **Outcome (CLDDEV-338, 2026-12-30):** Python is required. Decisions 6 and 7 stand: with no Python that works an armed
 repo is refused. The one exception is a Bash or PowerShell call whose whole command is one of the listed commands that

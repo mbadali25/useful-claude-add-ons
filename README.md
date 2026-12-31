@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.299**: The old PowerShell promote gate, `promote-gate.ps1`. The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
 - **crew 2.0.297**: Crew starts its Python files the same way everywhere. Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.
-- **crew 2.0.294**: Promote and the auto-clear dry run start Python without a shell script.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

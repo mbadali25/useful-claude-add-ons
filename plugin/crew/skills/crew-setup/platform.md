@@ -176,9 +176,6 @@ correct secret-capture form and misses the wrong one.
 The remaining hooks judge no command, so both flavours are simply wired to their
 event with no branch — `hooks.json` has no way to know in advance which shell a
 given machine actually has, so one flavour failing is expected, not a bug.
-(`hooks/scripts/_common.sh` also ships a `crew_tool_dispatch` helper for judging
-a command from inside a single bash-registered script, if you'd rather dispatch
-that way for a hook you add yourself.)
 
 If you add your own hook, follow the same shape: register both flavours (or
 dispatch from one), and branch on the tool, never the OS.

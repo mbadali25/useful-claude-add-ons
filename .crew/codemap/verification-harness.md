@@ -159,8 +159,8 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   `--check`/`--check-global`, `--inert --json`, the `keys.json` layer classes and `crew_tiers`, and checks the guide's
   commands, flags, keys and example index (DERIVED, `.crew/verify.json` rule `crew-keys`).
 - `worktree-config-shell` (`:891`, 36 s, `coveredBy` `crew-suite`) maps `_common.sh`, the guard and handoff shell scripts,
-  `verify-gate.sh` and `verify_fingerprint.py` to `test_worktree_config_shell.py`; `promote-gate.ps1` is the one `.ps1` it
-  still lists (the others were deleted).
+  `verify-gate.sh` and `verify_fingerprint.py` to `test_worktree_config_shell.py`; it lists no
+  `.ps1` any more (all were deleted, `promote-gate.ps1` last, CLDDEV-334).
 - `powershell-lint` (index 26, the only rule with an `agents` key, `["powershell-security-hardening"]`) runs
   `python3 scripts/pwsh_isolated.py -NoProfile -File ./scripts/check-powershell.ps1`. `scripts/pwsh_isolated.py` resolves
   pwsh from `$PWSH`, then `pwsh`, `pwsh.exe` and the four known Windows install paths (header items 1-6) and starts it on a
@@ -2096,9 +2096,9 @@ standing rule, 2026-09-28); no test suite was executed for this note.
 
 ## Re-anchor provenance - T-0096's verify rule (added 2026-10-04 on `T-0096-build`)
 
-- **DERIVED.** `.crew/verify.json:637` (the last rule): `_common.sh`, `cloud-guard.sh`,
-  `promote-gate.ps1` and `plugin/crew/tests/test_worktree_config_shell.py` (the `cloud-guard.ps1` and
-  `auto-clear.ps1` paths it once listed were deleted in L-0727 slice 3, L-0867) map to that test file through
+- **DERIVED.** `.crew/verify.json:637` (the last rule): `_common.sh`, `cloud-guard.sh`
+  and `plugin/crew/tests/test_worktree_config_shell.py` (the `cloud-guard.ps1` and `auto-clear.ps1` paths it once
+  listed were deleted in L-0727 slice 3, L-0867, and `promote-gate.ps1` in CLDDEV-334) map to that test file through
   `pytest_rule.py`, priced 13s (41 passed in 12.5s with pwsh on PATH on an idle 4-CPU container; 43 after review round 1). It is
   appended, so no earlier rule number moves. This section does not move the file's
   `anchor:`.

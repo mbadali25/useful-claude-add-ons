@@ -287,13 +287,12 @@ The branch that matters is **which tool Claude used**, not which OS is running. 
 syntax *even on Windows*, so judging it with PowerShell rules gets it backwards in both directions: it blocks
 the correct capture form (`DB_PASS=$(...)`) and misses the wrong one. So the promote gate is told the language
 from the tool (CLDDEV-334): for a `PowerShell` call the dispatcher runs `_promote_gate.py --language powershell`
-on every system, and `promote-gate.sh`, the fallback, passes the same option. `promote-gate.ps1` is no longer a
-row's twin; on Windows `promote-gate.sh` still hands the call to it when the direct run is off
-(`CREW_HOOK_DIRECT=0`) or gave no decision. No other row has a PowerShell twin on disk, so every other
+on every system, and `promote-gate.sh`, the fallback, passes the same option when the
+direct run is off (`CREW_HOOK_DIRECT=0`) or gave no decision. No row has a PowerShell twin on disk, so every other
 `PowerShell` call is judged through the `.sh`; `cloud_guard.py` and `env_guard.py` keep a stand-down for a twin
 that exists (dead code now). The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness
-twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and
-`crew-hook.ps1` are the only hook `.ps1` files left.
+twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`) and crew 2.0.299 (CLDDEV-334) deleted
+`promote-gate.ps1`, so `crew-hook.ps1` is the only hook `.ps1` file left.
 
 **Codex on Windows (CLDDEV-338 P7).** `crew_instructions.py codex` writes a `commandWindows` that
 starts the Python it was run with, by absolute path, on `crew_hook.py <Event> --harness codex`. Before, it started

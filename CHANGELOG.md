@@ -136,6 +136,18 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Removed - crew 2.0.299: the old PowerShell promote gate, `promote-gate.ps1` (CLDDEV-334)
+
+- **Summary.** The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
+- `plugin/crew/hooks/scripts/promote-gate.ps1` is deleted. A normal PowerShell call already went straight to
+  `_promote_gate.py --language powershell`. The fallback, `promote-gate.sh`, now passes that option on Windows too
+  instead of handing the call to the old script, also with `CREW_HOOK_DIRECT=0`.
+- On Windows the fallback therefore refuses the few calls that only the Python gate refused, such as a payload cut short
+  or a map with `rollback: true`. A project folder that cannot be entered is still no way past the gate.
+- `crew_ghdeploy.py check` still refuses every map that the old gate refused.
+- The `crew_tool_dispatch` helper in `_common.sh`, which nothing else used, is removed.
+- If a script or `.codex/hooks.json` of your own names `promote-gate.ps1`, name `promote-gate.sh` instead.
+
 ### Fixed - crew 2.0.297: crew starts its Python files the same way everywhere (CLDDEV-417)
 
 - **Summary.** Your own `PYTHON*` variables no longer change how the hooks that crew's dispatcher starts, and the verify gate's own helpers, run; if you use Codex on Windows, generate its hooks file once more.

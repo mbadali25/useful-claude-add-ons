@@ -218,20 +218,14 @@ The writers never follow it: `crew_platform` (heal and `platform-sync`),
 keep their own-path behaviour, and the heal path creates nothing in a worktree
 that inherits a config, or in one where git could not tell.
 
-**The shell and PowerShell resolvers (crew 1.0.330, T-0096).** `crew_repo_config_dir` in
+**The shell resolver (crew 1.0.330, T-0096).** `crew_repo_config_dir` in
 `hooks/scripts/_common.sh` sets `CREW_CFG_DIR` and `CREW_CFG_SOURCE` (`own`, `main`
-or `unknown`) by rules 1-4 above, with no python; `Get-CrewRepoConfigDir`, one
-body copied verbatim into `promote-gate.ps1` (and, until L-0727 slice 3
-deleted them, `cloud-guard.ps1` and `auto-clear.ps1`), is its PowerShell twin. `tests/test_worktree_config_shell.py`
-holds both to `crew_common.repo_config_dir` case by case and the copies
-byte-identical. Windows PowerShell 5.1 cannot resolve a symlink the way
-`realpath` does, so on every PowerShell (7 as well) a symlink, a junction, or an
-ancestor `Get-Item` cannot read (likely a UNC share's root) in either path the
-PowerShell resolver compares reads `unknown`, never `main`. It pins
-`[Console]::OutputEncoding` to UTF-8 around its git call, so a non-ASCII path
-survives a console on the OEM code page. In the cloud guard's bash fallback a
+or `unknown`) by rules 1-4 above, with no python. `tests/test_worktree_config_shell.py`
+holds it to `crew_common.repo_config_dir` case by case. Its PowerShell twin,
+`Get-CrewRepoConfigDir`, went with its last carrier, `promote-gate.ps1`, in crew
+2.0.299 (CLDDEV-334). In the cloud guard's bash fallback a
 missing resolver (`_common.sh` failed to source) also counts as armed. Routed: the `emergency.standDown` read (`_common.sh`'s
-`crew_incident_active`, `promote-gate.ps1`), the cloud guard's no-python fallback
+`crew_incident_active`, and `_promote_gate.py`), the cloud guard's no-python fallback
 in both flavours until slice 3, where **`unknown` counts as armed**, and
 `auto-clear`'s repo veto, and (L-0680) the session hooks `notify`, `handoff-read`,
 `handoff-write` and `context-watch`, whose writes stay in the worktree (except notify's:

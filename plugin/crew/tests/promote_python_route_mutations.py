@@ -1,11 +1,9 @@
-"""CLDDEV-334: the Python-route successors of the promote-gate.ps1 mutation rows,
-in `sabotage.py`'s tuple shape, appended by promote_tree_mutations.py.
+"""CLDDEV-334: the promote gate's mutation rows for a PowerShell call, in
+`sabotage.py`'s tuple shape, appended by promote_tree_mutations.py.
 
-Each breaks, in the Python gate, the rule a `.ps1` row breaks in the old one, and
-names the `powershell` flavour case that has to go red. A `.ps1` row whose rule
-lives in code both languages share has no row here: its existing Python row
-breaks that code. The `.ps1` rows about a host with no python have no successor
-(owner's no-Python decision).
+Each breaks, in the Python gate, a rule promote-gate.ps1 (deleted) also held, and
+names the `powershell` flavour case that has to go red. A rule that lives in code
+both languages share has no row here: its row in the other tables breaks that code.
 """
 import os
 
@@ -102,7 +100,7 @@ PROMOTE_PYTHON_ROUTE_MUTATIONS = (
      'if "GITHUB" in keys and not isinstance(github, dict)',
      'if github is not None and not isinstance(github, dict)',
      _G + "test_a_malformed_github_value_refuses_the_map[null-powershell]"),
-    # The two shared-reader rows whose target case is a .ps1 one.
+    # The shared dispatch reader, on lines only PowerShell can write.
     ("python route: a PowerShell comma array is missed", DISPATCH,
      'any("," in w.raw for w in argv\n',
      'any(False for w in argv\n',

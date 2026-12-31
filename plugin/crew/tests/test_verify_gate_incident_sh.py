@@ -1,6 +1,6 @@
 """The verify gate's emergency lane, and the debt row it leaves behind.
 
-These three cases used to live in test_gates_powershell.py, driving
+These three cases used to live in test_gates_powershell.py (gone since), driving
 verify-gate.ps1. L-0869 deleted that file, so they now drive verify-gate.sh -
 which is what the dispatcher has actually run on Windows since L-0727 slice 2,
 and what every POSIX host has always run. They were the only coverage of the

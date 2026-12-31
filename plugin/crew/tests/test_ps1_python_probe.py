@@ -8,10 +8,10 @@ python.exe further down PATH. completion-audit.ps1 (deleted in L-0869) then
 blocked every Stop with "no usable python" while `_common.sh`'s `crew_py`
 accepted the alias and its bash twin proceeded.
 
-The carriers are crew-hook.ps1 and promote-gate.ps1 since L-0869. crew-hook.ps1
-is the one with the `-PrintPython` seam and the only Stop/PreToolUse launcher,
-so the hook-level cases (what a hook says when the probe times out or finds
-nothing) drive it; they used to drive completion-audit.ps1, scope-guard.ps1,
+The one carrier is crew-hook.ps1, since CLDDEV-334 deleted promote-gate.ps1. It
+has the `-PrintPython` seam and is the only Stop/PreToolUse launcher, so the
+hook-level cases (what a hook says when the probe times out or finds nothing)
+drive it; they used to drive completion-audit.ps1, scope-guard.ps1,
 approval-hook.ps1 and verify-gate.ps1.
 
 The fixtures model that host on Linux: directories of stub executables on a
@@ -54,15 +54,10 @@ REAL = os.path.realpath(sys.executable)
 needs_pwsh = pytest.mark.skipif(PWSH is None, reason="pwsh not installed - the .ps1 probe was NOT run")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed - the parity half was NOT run")
 
-# Every crew .ps1 that resolves python carries this function, in two groups
-# until L-0690's follow-up rejoins them: the review/gate harness carrier shares
-# the probe that reports a timeout and a trail (L-0690); promote-gate.ps1 keeps
-# the older copy, unchanged, because a harness PR cannot carry it
-# (scripts/check-tooling-pr.py). The harness group was five carriers until
-# L-0867/L-0869 deleted the other four; the two groups' copies are not equal.
-_HARNESS_CARRIERS = ("crew-hook",)
-_OTHER_CARRIERS = ("promote-gate",)
-_CARRIERS = _HARNESS_CARRIERS + _OTHER_CARRIERS
+# Every crew .ps1 that resolves python carries this function, with the probe that
+# reports a timeout and a trail (L-0690). There were five until L-0867, L-0869 and
+# CLDDEV-334 deleted the other hooks.
+_CARRIERS = ("crew-hook",)
 _NAMES = ("python3", "python", "py")
 
 
@@ -250,9 +245,7 @@ def test_an_extensionless_candidate_still_resolves_on_the_real_linux_this_suite_
     gate above must never fire, so an extensionless shim ahead of nothing
     else on PATH is still found and run -- exactly what _working() already
     depends on throughout this module, pinned here directly against the one
-    new code path this ticket adds. Not parametrized over every carrier:
-    `-PrintPython` is only wired on crew-hook.ps1; the string-level checks
-    above cover the extension gate in both carriers."""
+    new code path this ticket adds, through crew-hook.ps1's `-PrintPython`."""
     apps = tmp_path / "bin"
     _working(apps, ("python3",))
     assert _print_python([apps, _tools(tmp_path)]) == REAL
@@ -542,7 +535,7 @@ def test_no_python_on_path_is_not_found(tmp_path):
 
 
 @needs_pwsh
-@pytest.mark.parametrize("stem", _HARNESS_CARRIERS)
+@pytest.mark.parametrize("stem", _CARRIERS)
 def test_a_found_python_prints_no_probe_line(tmp_path, stem):
     real = tmp_path / "real"
     _working(real)

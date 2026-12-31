@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4970,
+  "mutations_total": 4929,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1078,7 +1078,6 @@
    "plugin/crew/hooks/scripts/kimi_box.py",
    "plugin/crew/hooks/scripts/kimi_probe.py",
    "plugin/crew/hooks/scripts/merged_main.py",
-   "plugin/crew/hooks/scripts/promote-gate.ps1",
    "plugin/crew/hooks/scripts/promote-gate.sh",
    "plugin/crew/hooks/scripts/recurring_findings.py",
    "plugin/crew/hooks/scripts/review_checks.py",
