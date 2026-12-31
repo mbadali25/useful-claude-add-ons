@@ -867,7 +867,7 @@ CREW_HOOK_MUTATIONS = (
      '[ "$START" = 1 ] && git --version >/dev/null 2>&1 && crew_py_install_call "$payload" && exit 0\n',
      _A + "[A6c-no-git]"),
     ("the install command is refused when the search for a python used all the time", SH,
-     '  _read_start "$((left > 0 ? left : 1))"\n',
+     '  _read_start "$((left > 0 ? left : 2))"\n',
      '  [ "$left" -gt 0 ] || _fail "the python probe used the whole deadline"\n  _read_start "$left"\n',
      _A + "[A10-no-time-install]"),
     ("without python a prompt with crew:allow-run is let through", SH,

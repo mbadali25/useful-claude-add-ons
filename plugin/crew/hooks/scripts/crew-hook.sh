@@ -241,9 +241,14 @@ payload="" START="" TMP="" FAULT=""
 # The start of stdin into `payload`, waiting at most $1 s: one character over what crew_py_install_call takes, so
 # a long payload costs no more than a short one. START is read's status: 1 = stdin ended, 0 = there is more, or
 # a NUL byte (which no JSON holds) when `payload` is shorter than that, above 128 = it did not close in time.
+# bash 3.2 (macOS) says 1 for that too, and leaves `payload` empty; there the time taken tells the two apart.
 _read_start() {
+  local from=$SECONDS
   IFS= read -r -t "$1" -d '' -n 16385 payload <&3
   START=$?
+  if [ "$START" = 1 ] && [ "${BASH_VERSINFO[0]}" -lt 4 ] && [ "$((SECONDS - from))" -ge "$1" ]; then
+    START=142
+  fi
 }
 
 # The whole payload into $TMP/in. FAULT says why that could not be done.
@@ -537,7 +542,7 @@ _answer_without_python() {
   local left
   left=$(_remaining_s)
   # the install command is let through even when the search for a python used all the time there was
-  _read_start "$((left > 0 ? left : 1))"
+  _read_start "$((left > 0 ? left : 2))"
   [ "$EVENT" = PreToolUse ] && [ "$START" = 1 ] && crew_py_install_call "$payload" && exit 0
   if [ "$left" -le 0 ]; then
     _say_install_python

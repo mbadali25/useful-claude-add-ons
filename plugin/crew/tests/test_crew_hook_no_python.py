@@ -218,6 +218,10 @@ for _repo, _armed in (("own", 2), ("crewdir", 0), ("machine", 0), ("linked", 0))
     _case(f"S1-{_repo}", "Stop", _stop(": false"), _repo, _armed, 2)
     _case(f"S2-{_repo}", "Stop", _stop(": true"), _repo, 0, 0, says="nothing was verified")
 _case("S1-missing", "Stop", _stop(), "own", 2, 2)
+# with no temporary folder, or a tool missing, whether this Stop continues one cannot be told
+_case("S2-no-tmp", "Stop", _stop(": true"), "own", 2, 2, "no-tmp", says="no temporary directory")
+for _name, _today in (("grep", 2), ("sed", 0), ("tr", 2)):
+    _case(f"S2-no-{_name}", "Stop", _stop(": true"), "own", _today, 2, f"no-{_name}", says="nothing was verified")
 _case("S2-compact", "Stop", _stop(":true"), "own", 0, 0, says="nothing was verified")
 _case("S2a-blanks", "Stop", _stop(":  true"), "own", 2, 0, says="nothing was verified")
 _case("S2a-line-break", "Stop", _stop(":\n true"), "own", 2, 0, says="nothing was verified")
@@ -338,7 +342,7 @@ def build(state, base):
     elif state == "detached":
         _git(root, "checkout", "-q", "--detach")
     elif state == "unowned":
-        env["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
+        env.update(_unowned(root, home))
     elif state == "missing-commit":
         _drop_object(root, _git(root, "rev-parse", "HEAD"))
     elif state == "missing-tree":
@@ -355,6 +359,16 @@ def build(state, base):
         root = os.path.join(base, "gone")
     env.update(HOME="" if state == "nohome" else home, USERPROFILE=home, CLAUDE_PROJECT_DIR=root)
     return cwd, env
+
+
+def _unowned(root, home):
+    """The environment in which git takes `root` for another user's. A system config with safe.directory=* (a CI
+    runner has one) would undo that, so it is left out, and git is asked."""
+    env = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1"}
+    asked = subprocess.run(["git", "ls-tree", "HEAD"], cwd=root, env=dict(rgh.env_for(root, home), **env),
+                           capture_output=True, text=True, timeout=60, check=False)
+    assert asked.returncode == 128 and "dubious ownership" in asked.stderr, asked
+    return env
 
 
 def _remove_tree(root):
@@ -584,7 +598,7 @@ def test_a_config_source_the_wrappers_could_not_tell_is_armed(state, world, tmp_
         os.remove(os.path.join(cwd, ".git"))  # hidden on Windows, so it cannot be opened for writing
         _put(cwd, ".git", "gitdir: /nowhere\n")
     elif state == "gitfile-unowned":
-        env = dict(env, GIT_TEST_ASSUME_DIFFERENT_OWNER="1")
+        env = dict(env, **_unowned(cwd, env["HOME"]))
     common = os.path.join(SCRIPTS, "_common.sh").replace("\\", "/")
     full = dict(rgh.env_for(cwd, env["HOME"], path=path), **env)
     source = subprocess.run([BASH, "-c", f'. "{common}"; crew_repo_config_dir .; echo "$CREW_CFG_SOURCE"'], cwd=cwd,
