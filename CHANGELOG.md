@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.299.
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.295: re-bump only - a test fix came after this number was set, so this ships as 2.0.297 (CLDDEV-417)
 - crew 2.0.293: re-bump only - main took this number first, so this ships as 2.0.297 (CLDDEV-417)
@@ -136,7 +137,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.300 - batch: CLDDEV-419
+### Fixed - crew 2.0.299 - batch: CLDDEV-419
 
 #### Fixed - crew: the scope guard compares files by identity (CLDDEV-419)
 
