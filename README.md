@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.266**: Setup changes ignore and config files with the file editor. `/crew:init`, `/crew:onboard` and `/crew:graph` now tell Claude to change files such as `.graphifyignore` with the file editor, so setup no longer runs into the scope guard over a shell command.
 - **crew 2.0.262**: The process reaper knows the vault hook launcher.
-- **obsidian-vault 0.5.21**: One launcher for the four vault hooks.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
