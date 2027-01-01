@@ -37,6 +37,7 @@ import sys
 import tempfile
 import time
 import traceback
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -3179,7 +3180,81 @@ def case_map_empty_string_flags_are_refused(tmp: str) -> None:
     assert code(*base, "--base", "", "--list") == 2
 
 
+def case_temp_steps(tmp: str) -> None:
+    folder = os.path.join(tmp, "temps")
+    os.mkdir(folder)
+    cmd = 'cd "$TMPDIR" && touch "a\nb" && i=0; while [ $i -lt 21 ]; do touch z$i; i=$((i+1)); done'
+    steps = [sh_step("ok", "cheap", cmd), sh_step("skip", "cheap", "false")]
+    rc, out, status = run_gate(tmp, steps, "--skip", "skip", env_extra={"TMPDIR": folder})
+    rows = by_name(status)
+    assert rc == 0 and rows["ok"]["state"] == "PASS" and rows["skip"]["temp"] is None, out
+    temp = rows["ok"]["temp"]
+    assert temp["names"] == sorted(["a\nb", *(f"z{i}" for i in range(21))])[:20]
+    assert "temp: left 22: 'a\\nb'" in out and ", ..." in out and not os.listdir(folder)
+    steps = [sh_step("bad", "cheap", 'touch "$TMPDIR/x"; exit 1'),
+             sh_step("slow", "cheap", 'touch "$TMPDIR/y"; sleep 10', timeout=1),
+             sh_step("gone", "cheap", 'rmdir "$TMPDIR"')]
+    _, out, status = run_gate(tmp, steps, env_extra={"TMPDIR": folder})
+    rows = by_name(status)
+    assert rows["bad"]["state"] == "FAIL" and rows["bad"]["temp"]["state"] == "left"
+    assert "temp: could not tell (timed out" in out and "); seen 1: 'y'" in out, out
+    assert rows["gone"]["temp"]["state"] == "could not tell" and not os.listdir(folder)
+
+
+def case_temp_groups(tmp: str) -> None:
+    folder = os.path.join(tmp, "temps")
+    os.mkdir(folder)
+    cmd = 'test -d "$TMPDIR" && test "$TEMP" = "$TMPDIR" && test "$TMP" = "$TEMP" && echo "$TMP"'
+    steps = [sh_step(g, "heavy", cmd, g) for g in ("A", "B")]
+    rc, out, status = run_gate(tmp, steps, env_extra={"TMPDIR": folder})
+    a, b = status["steps"]
+    assert rc == 0 and a["temp"]["state"] == b["temp"]["state"] == "clean", out
+    assert _log(a) != _log(b) and not os.listdir(folder)
+
+
+def case_temp_links(tmp: str) -> None:
+    folder = os.path.join(tmp, "temps")
+    os.mkdir(folder)
+    steps = [sh_step("inside", "cheap", 'mkdir outside; touch outside/keep; ln -s "$PWD/outside" "$TMPDIR/j"'),
+             sh_step("swap", "cheap", 'rmdir "$TMPDIR" && ln -s "$PWD/outside" "$TMPDIR"')]
+    rc, out, status = run_gate(tmp, steps, env_extra={"TMPDIR": folder})
+    a, b = status["steps"]
+    assert rc == 0 and a["temp"]["names"] == ["j"] and a["temp"]["root"] is None, out
+    assert b["temp"]["state"] == "left" and os.path.islink(b["temp"]["root"])
+    assert os.path.isfile(os.path.join(tmp, "root", "outside", "keep"))
+
+
+def case_temp_errors(tmp: str) -> None:
+    runner = load_runner()
+    step = runner.Step("ok", "cheap", ("sh", "-c", "exit 0"))
+    ctx = runner.Context(tmp, tmp, 1, set())
+    with mock.patch.object(tempfile, "tempdir", tmp):
+        with mock.patch.object(runner, "make_temp", side_effect=OSError("denied")):
+            row = runner.run_step(step, ctx)
+            assert row["state"] == "PASS" and row["temp"]["state"] == "could not tell"
+        with mock.patch.object(shutil, "rmtree"):
+            row = runner.run_step(step, ctx)
+    temp = row["temp"]
+    assert temp["state"] == "left" and os.path.isdir(temp["root"])
+    for bad in ([], {}, dict(temp, names=[1]), dict(temp, count=True), dict(temp, state=[]),
+                dict(temp, root=5), dict(temp, reason=None)):
+        assert runner.summary_line(dict(row, temp=bad)).endswith("temp: could not tell")
+
+
+def case_temp_heavy_call_killed(tmp: str) -> None:
+    heavy = fake_heavy_run(tmp, "kill -9 $$\n")
+    _, out, status = run_gate(tmp, [sh_step("a", "heavy", "true", "A")], heavy=heavy)
+    row = by_name(status)["a"]
+    assert row["state"] == row["temp"]["state"].upper().replace(" ", "-") == "COULD-NOT-TELL", out
+    assert "temp: could not tell (no result recorded)" in out, out
+
+
 CASES = [
+    case_temp_heavy_call_killed,
+    case_temp_steps,
+    case_temp_groups,
+    case_temp_links,
+    case_temp_errors,
     case_suites_slot_timeout,
     case_list_prints_phases,
     case_one_heavy_run_call_for_both_groups,
@@ -3294,7 +3369,8 @@ def main() -> int:
             continue
         tmp = tempfile.mkdtemp(prefix="gate-runner-test-")
         try:
-            os.environ.update(HOME=tmp, USERPROFILE=tmp)
+            # TMPDIR: a case that SIGKILLs the runner leaves its step folder behind, in here.
+            os.environ.update(HOME=tmp, USERPROFILE=tmp, TMPDIR=tmp)
             os.makedirs(os.path.join(tmp, ".claude", "crew"))
             write(os.path.join(tmp, ".claude", "crew", "config.json"), '{"load":{"mode":"off"}}')
             case(tmp)
