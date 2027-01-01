@@ -169,7 +169,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.350: the cloud guard reads quoted words more strictly (CLDDEV-425)
+### Security - crew 2.0.351: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 - A line without such a word is judged once, as before. No config key.
