@@ -46,6 +46,14 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.321: re-bump only - 2.0.336 adds a fix found on macOS and the merge of main (CLDDEV-289)
+- crew 2.0.323: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.325: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.328: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.334: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.335: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.331: re-bump only - main moved before this landed, so it ships as 2.0.337.
 - crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -152,20 +160,6 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-- crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
-
-- crew 2.0.321: re-bump only - 2.0.336 adds a fix found on macOS and the merge of main (CLDDEV-289)
-
-- crew 2.0.323: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
-
-- crew 2.0.325: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
-
-- crew 2.0.328: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
-
-- crew 2.0.334: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
-
-- crew 2.0.335: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
-
 ### Fixed - crew 2.0.336: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 
 - **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
@@ -176,6 +170,14 @@ read entries under any `## [` heading.
 - With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
 - bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
 - No config key.
+
+### Fixed - crew 2.0.337 - batch: CLDDEV-400
+
+#### Fixed - crew: the audit's kill test no longer signals in the middle of an exec (CLDDEV-400)
+
+- **Summary.** A test that could fail on Windows by chance now waits for the right moment. Nothing a user runs changes.
+- `test_killing_shell_entry_leaves_no_python` kills the CLAUDE.md audit by its shell pid and expects Python to end with it. On Git Bash, a kill sent while bash is still handing over to Python is accepted and then lost, so Python ran on and the test failed. The test now waits, for at most 3 seconds, until `/proc/<pid>/exename` names the new program. Its assertions and timeouts are the same, and it still fails when `exec` is taken out of the script (CLDDEV-400).
+- Not explained: the one CI failure on record, where the test's own bash ended with status 2304 (signal 9). It did not happen again in more than 13,000 local runs.
 
 ### Security - crew 2.0.333: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
 

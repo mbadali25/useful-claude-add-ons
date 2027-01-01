@@ -357,8 +357,21 @@ def test_killing_shell_entry_leaves_no_python(tmp_path):
         b"print('survived')\n")
     # CLDDEV-400: a step marker on stderr after each step, so a failure names
     # the last one reached. stderr is only shown, never asserted.
+    # On MSYS, Python can write ready before bash finishes exec, and a kill
+    # during that handoff can be lost. Wait for exename to change, but still
+    # kill after three seconds so a shell that forks will fail the test.
     driver = ('bash ./claude-md-audit.sh & pid=$!; echo "step: started $pid" >&2; '
               'read -r -t 20 || exit 2; echo "step: read" >&2; '
+              'if [ -e "/proc/$pid/exename" ]; then '
+              '  deadline=$((SECONDS + 3)); '
+              '  while :; do '
+              '    IFS= read -r name < "/proc/$pid/exename" || :; '
+              '    case "$name" in */bash|*/bash.exe) ;; *) break ;; esac; '
+              '    (( SECONDS < deadline )) || break; '
+              '    sleep 0.05; '
+              '  done; '
+              '  echo "step: exename ${name:-unknown}" >&2; '
+              'fi; '
               'kill -KILL "$pid" || exit 3; echo "step: killed" >&2; '
               'wait "$pid"; status=$?; echo "step: waited, status $status" >&2; '
               'test "$status" -ne 0')
