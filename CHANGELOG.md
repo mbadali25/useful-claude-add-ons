@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -149,6 +150,12 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
+
+- **Summary.** Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- New tests hold the refusal for 21 ways a name can be empty or changed, such as an assignment inside a comment.
+- No config key.
 
 ### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
 
