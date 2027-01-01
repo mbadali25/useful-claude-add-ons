@@ -1222,7 +1222,7 @@ def run_step(step: Step, ctx: Context) -> dict:
                                                       ctx.grace, env=env)
     finally:
         res["seconds"] = round(time.monotonic() - started_at, 1)
-        res["temp"] = finish_temp(root, problem)
+        res["temp"] = temp = finish_temp(root, problem)
         if fd is not None:
             os.close(fd)
     res["rc"] = rc
@@ -1232,7 +1232,7 @@ def run_step(step: Step, ctx: Context) -> dict:
     if STOP.is_set() and state != PASS:
         state, reason = CNT, f"runner stopped by a signal while this step ran ({reason})"
     if state == CNT or STOP.is_set():
-        res["temp"].update(state="could not tell", reason=res["temp"]["reason"] or reason or "stopped")
+        temp.update(state="could not tell", reason=temp["reason"] or reason or "stopped")
     if state == PASS and unpinned:
         # The tool exited 0; the step records 77, as `gate-venv.py run --fallback` returns.
         res["rc"], state = EXIT_SKIP, SKIP
@@ -1242,19 +1242,29 @@ def run_step(step: Step, ctx: Context) -> dict:
     return res
 
 
+def _valid_temp(temp) -> bool:
+    """The shape finish_temp() gives. A heavy row comes from a file that a step can write."""
+    if not isinstance(temp, dict) or set(temp) != {"state", "names", "count", "root", "reason"}:
+        return False
+    names, count, root = temp["names"], temp["count"], temp["root"]
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        return False
+    if isinstance(count, bool) or not isinstance(count, int) or len(names) != min(20, count):
+        return False
+    if not isinstance(temp["reason"], str) or not (root is None or isinstance(root, str)):
+        return False
+    if temp["state"] == "could not tell":
+        return True
+    return not temp["reason"] and temp["state"] == ("left" if count or root else "clean")
+
+
 def temp_line(temp) -> str:
     if temp is None:
         return ""
     unknown = " -- temp: could not tell"
-    if not isinstance(temp, dict) or set(temp) != {"state", "names", "count", "root", "reason"}:
+    if not _valid_temp(temp):
         return unknown
     state, names, count, root, reason = (temp[k] for k in ("state", "names", "count", "root", "reason"))
-    if (state not in ("clean", "left", "could not tell") or not isinstance(reason, str)
-            or type(count) is not int or not 0 <= count <= sys.maxsize or not isinstance(names, list)
-            or len(names) != min(20, count) or not all(isinstance(n, str) for n in names)
-            or (root is not None and not (isinstance(root, str) and root))
-            or (state != "could not tell" and (reason or (state == "left") != bool(count or root)))):
-        return unknown
     if state == "clean":
         return ""
     line = " -- temp: left" if state == "left" else unknown
