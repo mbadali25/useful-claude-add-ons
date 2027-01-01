@@ -128,12 +128,19 @@ class Repo:
                 git(self.work, "for-each-ref", "refs/heads"))
 
 
+def cleanup(folder: str, case: str) -> None:
+    if not preflight.remove_tree(folder):
+        try:
+            names = ascii(os.listdir(folder))
+        except OSError:
+            names = "could not tell"
+        print(f"{case} left {folder}: {names}", file=sys.stderr)
+
+
 class Case(unittest.TestCase):
     def setUp(self):
-        # pylint: disable-next=consider-using-with
-        temporary = tempfile.TemporaryDirectory(prefix="preflight-suite-", ignore_cleanup_errors=True)
-        self.addCleanup(temporary.cleanup)
-        holder = temporary.name
+        holder = tempfile.mkdtemp(prefix="preflight-suite-")
+        self.addCleanup(cleanup, holder, self.id())
         self.tmp = os.path.join(holder, "tmp")
         os.mkdir(self.tmp)
         env = mock.patch.dict(os.environ, {**GIT_ENV, "HEAVY_RUN": "none", "CREW_GATE_VENV": "none"})
@@ -161,6 +168,65 @@ class Case(unittest.TestCase):
     def host(self, result) -> dict:
         leg = result["legs"][preflight.host_platform()]
         return {step["name"]: step for step in leg["steps"]}
+
+
+class StepTemp(Case):
+    def test_leftovers(self):
+        write(self.repo.work, "scripts/_test/tool.py", """import os, pathlib, tempfile
+root = tempfile.gettempdir()
+if os.name == 'nt':
+    assert root == os.environ['TMPDIR'] and os.path.basename(root).startswith('gstep-')
+    assert all(os.getenv(key) != root for key in ('TMP', 'TEMP'))
+pathlib.Path(root, 'crumb').touch()
+print('1 passed, 0 failed')
+""")
+        self.repo.commit("suite")
+        with mock.patch.dict(os.environ, TMPDIR=self.tmp):
+            _, out, result = self.run_it()
+        self.assertEqual(self.host(result)["suite-tool"]["state"], "PASS", out)
+        base = pathlib.Path(self.repo.work, ".work", "preflight")
+        path, = base.glob(f"*/{preflight.host_platform()}/gate/status.json")
+        rows = json.loads(path.read_bytes())["steps"]
+        temp = next(row["temp"] for row in rows if row["name"] == "suite-tool")
+        self.assertEqual((temp["state"], temp["names"], temp["root"]), ("left", ["crumb"], None))
+        self.assertEqual(os.listdir(self.tmp), [])
+
+
+class TempCleanup(unittest.TestCase):
+    def test_cleanup_reports_folder(self):
+        folder = tempfile.mkdtemp()
+        err = io.StringIO()
+        with open(os.path.join(folder, "held"), "wb"), contextlib.redirect_stderr(err), \
+                mock.patch.object(preflight.time, "sleep"), contextlib.ExitStack() as stack:
+            if os.name != "nt":
+                stack.enter_context(mock.patch.object(shutil, "rmtree"))
+            cleanup(folder, self.id())
+        self.assertTrue(preflight.remove_tree(folder))
+        for part in (folder, self.id(), "held"):
+            self.assertIn(part, err.getvalue())
+
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_held_file(self):
+        runner = preflight.load(preflight.REPO, "scripts/gate-runner.py")
+        root = tempfile.mkdtemp()
+        self.addCleanup(cleanup, root, self.id())
+        with open(os.path.join(root, "held"), "wb"):
+            temp = runner.finish_temp(root)
+            self.assertEqual((temp["state"], temp["root"]), ("left", root))
+
+    @unittest.skipUnless(os.name == "nt", "Windows junctions")
+    def test_junction(self):
+        runner = preflight.load(preflight.REPO, "scripts/gate-runner.py")
+        root = tempfile.mkdtemp()
+        self.addCleanup(cleanup, root, self.id())
+        target = tempfile.mkdtemp()
+        self.addCleanup(cleanup, target, self.id())
+        write(target, "keep", "safe")
+        done = subprocess.run([shutil.which("cmd.exe"), "/d", "/c", "mklink", "/J", "j", target],
+                              cwd=root, check=False, capture_output=True, timeout=10)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIsNone(runner.finish_temp(root)["root"])
+        self.assertTrue(os.path.isfile(os.path.join(target, "keep")))
 
 
 class Runs(Case):
