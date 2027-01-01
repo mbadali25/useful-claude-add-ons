@@ -142,6 +142,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
+
+### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
+
+- **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
+- macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
+- Anything else bash says at that one moment, such as a failed fork, is silenced too, on every system. The check's answer and its time limit are unchanged.
+- It had failed the macOS hook tests twice, each time in a different test.
+
 ### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
 
 - **Summary.** When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
