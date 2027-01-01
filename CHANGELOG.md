@@ -169,6 +169,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Security - crew 2.0.346: in-place edits of build and repository control files are refused (CLDDEV-409)
+
+- **Summary.** In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
+- The files are project and solution files and what MSBuild reads beside them, make, CMake and Ninja files, the package and settings files of npm, pnpm, Yarn, Maven, Gradle and Cargo, and `.git`, `.husky` and `.githooks`.
+- An edit of a target that the guard cannot read, such as `"$F"`, is refused when the same command names such a file or starts a build tool. An edit beside a copy, move or link that gives a file such a name is refused too.
+- This applies with `scope.mode` off and outside a repository, and no receipt releases it. There is no config key. In-place edits of other files are judged as before.
+
 ### Fixed - crew 2.0.345: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
 
 - **Summary.** On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.

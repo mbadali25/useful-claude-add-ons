@@ -1,11 +1,14 @@
-"""Sabotage cases for CLDDEV-402: a listing robocopy, a tag in an edit script, an unpack in a session."""
+"""Sabotage cases for the scope guard's known shapes (CLDDEV-402, CLDDEV-409)."""
 import os
 
 _SCRIPTS_ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
 DATA = os.path.join(_SCRIPTS_, "scope_data.py")
 GUARD = os.path.join(_SCRIPTS_, "scope_guard.py")
+MOVES = os.path.join(_SCRIPTS_, "scope_moves.py")
 _K_ = "tests/test_scope_guard_known_shapes.py::"
 _ROBO_ = _K_ + "test_any_other_robocopy_is_no_reader"
+_BLOCK_ = _K_ + "test_project_edit_blocked"
+_ALLOW_ = _K_ + "test_ordinary_edit_allowed"
 
 SHAPE_MUTATIONS = (
     ("scope guard: a listing robocopy is no reader (CLDDEV-402)", DATA,
@@ -34,4 +37,76 @@ SHAPE_MUTATIONS = (
      'command = _strip_heredocs(scope_data.without_plain_notes(command.replace(\'b.zip" $d\', \'b.zip" x\'), tool,\n'
      '                                                          data.get("cwd")), tool, "prose")',
      _K_ + "test_an_unpack_in_a_session_blocked[short]"),
+    ("scope guard: skip control names (CLDDEV-409)", MOVES,
+     "if _control_name(path):", "if False:",
+     _BLOCK_ + "[control-makefile-Bash]"),
+    ("scope guard: ignore build context (CLDDEV-409)", MOVES,
+     "and self.beside is not None:", "and True:",
+     _ALLOW_ + "[diff-Bash]"),
+    ("scope guard: count build words in prose (CLDDEV-409)", MOVES,
+     "if name in _BUILDS and", "if any('make' in word for word in values) or name in _BUILDS and",
+     _ALLOW_ + "[message-Bash]"),
+    ("scope guard: ignore literal endings (CLDDEV-409)", MOVES,
+     'return None if "." in ending else "unread"', 'return "unread"',
+     _ALLOW_ + "[docs-Bash]"),
+    ("scope guard: count copy sources (CLDDEV-409)", MOVES,
+     "given.extend(plain[-1:])", "given.extend(plain)",
+     _ALLOW_ + "[copy-from-Bash]"),
+    ("scope guard: read only the first target (CLDDEV-409)", MOVES,
+     "for target in targets:\n            self.budget.check()",
+     "for target in targets[:1]:\n            self.budget.check()",
+     _BLOCK_ + "[two-files-Bash]"),
+    ("scope guard: match only standalone -i (CLDDEV-409)", MOVES,
+     'if letter in "iI":', 'if word == "-i":',
+     _BLOCK_ + "[backup-Bash]"),
+    ("scope guard: compare case exactly (CLDDEV-409)", MOVES,
+     'path.replace("\\\\", "/").lower().split("/")', 'path.replace("\\\\", "/").split("/")',
+     _BLOCK_ + "[capital-name-Bash]"),
+    ("scope guard: ignore control folders (CLDDEV-409)", MOVES,
+     "not _CONTROL_FOLDERS.isdisjoint(parts[:-1])", "False",
+     _BLOCK_ + "[control-.git/config-Bash]"),
+    ("scope guard: read quoted prose as commands (CLDDEV-409)", MOVES,
+     "self._beside(values)",
+     "self._beside(values)\n        if any('sed -i' in arg for arg in args): self.control = 'sed'",
+     _ALLOW_ + "[echo-Bash]"),
+    ("scope guard: read raw data (CLDDEV-409)", MOVES,
+     "edits.read(_edit_text(text, guard),", 'edits.read(data["tool_input"]["command"],',
+     _ALLOW_ + "[body-Bash]"),
+    ("scope guard: skip perl (CLDDEV-409)", MOVES,
+     'if name in _SEDS or name == "perl":', "if name in _SEDS:",
+     _BLOCK_ + "[perl-Bash]"),
+    ("scope guard: skip sed writes (CLDDEV-409)", MOVES,
+     "written.extend(_sed_writes(script, budget))", "pass",
+     _BLOCK_ + "[write-Bash]"),
+    ("scope guard: allow on reader error (CLDDEV-409)", MOVES,
+     'return (f"the trust check could not read the in-place edit',
+     'return None and (f"the trust check could not read the in-place edit',
+     _K_ + "test_edit_reader_error_blocked[Bash]"),
+    ("scope guard: omit the edit check (CLDDEV-409)", MOVES,
+     "return reason or edit_refusal(readings, data, first, guard)", "return reason",
+     _BLOCK_ + "[control-package.json-Bash]"),
+    ("scope guard: include trust advice (CLDDEV-409)", GUARD,
+     " or trust.startswith(scope_moves.EDIT_REFUSAL)", "",
+     _K_ + "test_project_edit_message[off-Bash]"),
+    ("scope guard: ignore names after variables (CLDDEV-409)", MOVES,
+     "if _control_name(path):", "if _VALUE_MARK not in path and _control_name(path):",
+     _BLOCK_ + "[literal-package-Bash]"),
+    ("scope guard: only count link destinations (CLDDEV-409)", MOVES,
+     'if name == "ln":', "if False:",
+     _BLOCK_ + "[hard-link-first-Bash]"),
+    ("scope guard: skip unread targets (CLDDEV-409)", MOVES,
+     "named = self.unread", "named = None",
+     _BLOCK_ + "[unread-before-a-build-Bash]"),
+    ("scope guard: skip copy destinations (CLDDEV-409)", MOVES,
+     "named = self.placed", "named = None",
+     _BLOCK_ + "[then-mv-Bash]"),
+    ("scope guard: ignore folder changes (CLDDEV-409)", MOVES,
+     "return self._moved(values[-1], folders)", "return folders",
+     _BLOCK_ + "[moved-to-Bash]"),
+    ("scope guard: require the full long option (CLDDEV-409)", MOVES,
+     '"in-place".startswith(name)', 'name == "in-place"',
+     _BLOCK_ + "[short-long-option-Bash]"),
+    ("scope guard: ignore wildcard types (CLDDEV-409)", MOVES,
+     "if _WILD_RE.search(kind) and", "if False and",
+     _BLOCK_ + "[wildcard-in-the-type-Bash]"),
 )
