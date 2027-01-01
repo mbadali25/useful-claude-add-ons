@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **doc-builder 1.7.6**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
+- **doc-builder 1.7.7**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
 - **crew 2.0.332**: The troubleshooting guide's tables fit the page; three more scripts accept the longer commit ids of a SHA-256 repository.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

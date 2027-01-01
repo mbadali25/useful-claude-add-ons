@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- doc-builder 1.7.6: re-bump only - review fixes came after this number was set, so this ships as 1.7.7 (CLDDEV-410)
 - crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -152,7 +153,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - doc-builder 1.7.6: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
+### Security - doc-builder 1.7.7: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
 
 - **Summary.** When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
 - It removes remote addresses, including network shares, from elements, style sheets and style attributes. It omits sheets it cannot clean reliably.
