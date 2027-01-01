@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.351**: The cloud guard reads quoted words more strictly. The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 - **crew 2.0.349**: Stricter checks around a Codex developer run. Before a Codex developer run, crew now starts Codex only with the exact options crew builds itself, and a very large ignored file is named for you to check instead of being read whole.
-- **obsidian-vault 0.5.22**: Vault recall finishes before its time limit on a large vault. Recall on a vault of about 4,000 notes is faster, so its 2.5 second limit no longer cuts the search short.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
