@@ -441,6 +441,7 @@ Parallelism scales on independent work units, not job titles.
 **Guards, gates and hooks.** The detailed behaviour notes are in [`docs/crew/reference/25a-guards-gates-and-hooks.md`](../../docs/crew/reference/25a-guards-gates-and-hooks.md) (repo-only). It covers:
 
 - verify gate trust, the approval record, and trust mentions or shell-variable paths that the scope guard refuses, with the harmless look-alikes it lets through (a note saved beside plain commands, `ci.yml` given to a reader)
+- in-place edits (`sed -i`, `perl -i`) of build and repository control files, which the scope guard refuses in every mode; use the Edit tool for those
 - the promote gate, deploy classification and pre-production environments
 - the cloud and environment guards' reading of `sed`, `awk`, `find`, PowerShell and nested shells
 - `guards.git.allow`, hook registrations and launchers, the Stop completion audit, the handoff hooks, the Python requirement and the deleted PowerShell twins
