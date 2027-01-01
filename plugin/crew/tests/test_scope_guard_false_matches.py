@@ -253,7 +253,10 @@ def drive(request, monkeypatch, tmp_path, _account):
     """The shell check uses the process folder even when the trust check has a cwd."""
     if request.param == "home-drive":
         monkeypatch.chdir("C:/Windows")
-    elif request.param == "other-drive" and tmp_path.drive.upper() == "C:":
+    elif request.param == "other-drive" and tmp_path.drive.upper() != "C:":
+        monkeypatch.chdir("C:/")  # a bare `C:` is the folder that drive was last in, by an earlier test as well
+        monkeypatch.chdir(tmp_path)
+    elif request.param == "other-drive":
         for letter in string.ascii_uppercase[3:]:
             try:
                 monkeypatch.chdir(f"{letter}:/")
