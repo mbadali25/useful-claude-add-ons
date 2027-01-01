@@ -20,6 +20,11 @@
 # There is no preset. `enable` restores from an export or does nothing at all -
 # a bare re-enable would silently drop whatever the export held.
 #
+# export and disable (including --dry-run) refuse an existing destination
+# before any request. Keep the original backup and retry with a new path.
+# Publishing requires link and a filesystem supporting hard links. A file
+# that appears during the reads blocks publication and every DELETE.
+#
 # Transport is the `gh` CLI, which owns auth. Set GH_CMD to point at something
 # else (the test suite points it at a fixture stub, so no credentials and no
 # network are involved). Auth is deliberately NOT re-checked here - `gh` does it.
@@ -432,13 +437,25 @@ build_export_doc() { # the whole document, as text, before anything is opened
                  unreadable: $unreadable}}'
 }
 
-write_validated_export() { # <destination>
+require_new_destination() {
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    die "destination '$1' already exists - keep that file and choose another --export-to path (for export, change the outfile argument)."
+  fi
+}
+
+write_validated_export() ( # <destination>
   local dest="$1" doc tmp read_count unread_count
   # Compute the full text first. A write whose argument expression raises must
   # never have truncated the destination already.
   doc="$(build_export_doc)" || { echo "ERROR: could not build the export document - nothing written." >&2; return 1; }
   [ -n "$doc" ] || { echo "ERROR: the export document came out empty - nothing written." >&2; return 1; }
-  tmp="$WORK/export.json"
+  # Stage on the destination filesystem. A private directory lets the file
+  # itself keep the usual umask-derived permissions. Clean only our staging
+  # path, never the destination, even after a short write.
+  parent="$(dirname -- "$dest")" || return 1
+  stage="$(mktemp -d -- "$parent/.merge-gate.XXXXXXXX")" || return 1
+  trap 'rm -f -- "$stage/export.json"; rmdir -- "$stage"' EXIT
+  tmp="$stage/export.json"
   printf '%s\n' "$doc" > "$tmp" || { echo "ERROR: could not write the temporary export." >&2; return 1; }
   # Re-read what actually landed on disk, not what we think we wrote.
   if ! read_count="$(jq -e '.rulesets.values | arrays | length' "$tmp")" ||
@@ -461,9 +478,14 @@ write_validated_export() { # <destination>
     echo "       Refusing to continue: nothing was written and nothing was deleted." >&2
     return 1
   fi
-  mv "$tmp" "$dest" || { echo "ERROR: could not move the export into place at $dest" >&2; return 1; }
+  # link creates exactly this name atomically or fails if anything won
+  # the race, including a directory or a dangling symlink.
+  if ! link -- "$tmp" "$dest"; then
+    require_new_destination "$dest"
+    die "could not create the export at '$dest' with a hard link."
+  fi
   return 0
-}
+)
 
 # Return the single validated document. Both commands check the file on disk.
 validate_export() {
@@ -688,6 +710,7 @@ cmd_export() {
       *) printf 'unknown option: %s\n' "$1" >&2; usage ;;
     esac
   done
+  require_new_destination "$out"
   resolve_default_branch "$OWNER" "$REPO"
   read_all "$OWNER" "$REPO" "$BRANCH"
   write_validated_export "$out" || exit "$E_FAIL"
@@ -724,6 +747,7 @@ cmd_disable() {
     esac
   done
   [ -n "$export_to" ] || export_to="merge-gate-${OWNER}-${REPO}-$(date -u +%Y%m%dT%H%M%SZ).json"
+  require_new_destination "$export_to"
 
   # --dry-run runs NOTHING, the export included. It cannot enumerate live
   # objects, so it prints the call sequence instead of a per-object plan. That

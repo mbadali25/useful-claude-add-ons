@@ -395,6 +395,70 @@ want_contains "and says which object it was" "$ERR" "deleted classic"
 want_contains "quotes the failure verbatim" "$ERR" "Resource not accessible by integration"
 want_contains "the summary counts the failure" "$OUT" "failed 1"
 
+echo "== retry after exit 4 preserves the only copy of classic protection =="
+backup="$CASE_DIR/backup.json"
+cp "$backup" "$TMP/original.json" || exit 1
+new_case
+stub 1 "$REPO_BODY"
+stub 2 "$NOT_PROTECTED"; stub_status 2 404
+stub 3 "$LIST_TWO"
+stub 4 "$DETAIL_11"
+stub 5 "$DETAIL_22"
+run_gate disable o r --export-to "$backup"
+want_nonzero_rc "retry refused"
+want_count "no retry requests" "$(total_calls)" 0
+want_contains "explains recovery" "$ERR" "keep that file and choose another --export-to path"
+if cmp -s "$TMP/original.json" "$backup"; then pass "backup byte-identical"
+else fail "retry changed the backup"; fi
+new_case
+stub 1 "$LIST_TWO"
+run_gate enable o r --from-export "$backup"
+want_count "original backup still restores" "$RC" 0
+want_contains "classic protection restored" "$(writes)" $'PUT\trepos/o/r/branches/main/protection\t'
+
+echo "== existing destinations are refused before reads or a dry-run plan =="
+new_case
+backup="$CASE_DIR/backup.json"
+printf original > "$backup"
+stub 1 "$REPO_BODY"
+stub 2 '{"message":"Forbidden"}'; stub_status 2 403
+stub 3 '[]'
+run_gate export o r "$backup"
+want_nonzero_rc "export refused"
+want_contains "export explains collision" "$ERR" "already exists"
+want_count "no export requests" "$(total_calls)" 0
+want_count "existing file intact" "$(cat "$backup")" original
+run_gate disable o r --dry-run --export-to "$backup"
+want_nonzero_rc "dry run refused"
+want_contains "dry run explains collision" "$ERR" "already exists"
+want_missing "no promise to write" "$OUT" "would write"
+run_gate export o r "$CASE_DIR/stub"
+want_nonzero_rc "directory refused"
+want_count "no requests for directory or dry run" "$(total_calls)" 0
+if ln -s missing "$CASE_DIR/dangling" 2>/dev/null && [ -L "$CASE_DIR/dangling" ]; then
+  run_gate disable o r --export-to "$CASE_DIR/dangling"
+  want_nonzero_rc "dangling symlink refused"
+  want_count "no requests for dangling symlink" "$(total_calls)" 0
+fi
+
+echo "== a competing backup appears during the first GET =="
+new_case
+stub 1 "$REPO_BODY"
+stub 2 "$CLASSIC"
+stub 3 "$SIGNATURES"
+stub 4 '[]'
+cat > "$TMP/race" <<'SHIM'
+#!/usr/bin/env bash
+if [ ! -e "$STUB_DIR/.n" ]; then printf competing > "$STUB_DIR/backup.json"; fi
+exec bash "$REAL_STUB" "$@"
+SHIM
+chmod +x "$TMP/race" || exit 1
+REAL_STUB="$STUB" STUB="$TMP/race" run_gate disable o r --export-to "$CASE_DIR/stub/backup.json"
+want_nonzero_rc "late collision refused"
+want_contains "late collision explains recovery" "$ERR" "keep that file and choose another --export-to path"
+want_count "competing backup intact" "$(cat "$CASE_DIR/stub/backup.json")" competing
+want_count "no DELETE after collision" "$(calls_of DELETE)" 0
+
 echo "== exit 4: when every delete fails, it says nothing landed =="
 new_case
 stub 1 "$REPO_BODY"

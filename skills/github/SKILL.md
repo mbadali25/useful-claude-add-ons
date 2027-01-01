@@ -95,8 +95,8 @@ the file says so. Every ruleset is fetched by id.
 
 ```bash
 scripts/merge_gate.sh status  myorg my-repo
-scripts/merge_gate.sh export  myorg my-repo gate-backup.json --branch main
-scripts/merge_gate.sh disable myorg my-repo --branch main --dry-run
+scripts/merge_gate.sh export  myorg my-repo gate-snapshot.json --branch main
+scripts/merge_gate.sh disable myorg my-repo --branch main --export-to gate-backup.json --dry-run
 scripts/merge_gate.sh disable myorg my-repo --branch main --export-to gate-backup.json
 scripts/merge_gate.sh enable  myorg my-repo --from-export gate-backup.json
 ```
@@ -108,7 +108,7 @@ because a ruleset can refer to `~DEFAULT_BRANCH`.
 | Exit | Meaning |
 |---|---|
 | 0 | did what was asked |
-| 1 | API or IO failure, invalid backup, or failed restore preflight |
+| 1 | destination already exists, API or IO failure, invalid backup, or failed restore preflight |
 | 2 | usage |
 | 3 | a read, scope decision or delete plan was incomplete, or an inherited gate blocked removal. **Nothing was deleted** |
 | 4 | a write, response read, body conversion or live name lookup failed, or fewer deletes ran than planned. Some writes may have succeeded |
@@ -152,10 +152,17 @@ exclude wins. An unresolved exclusion blocks removal.
 3. The written backup fails the same checks that `enable` runs before its first
    request. This check runs after planning and before the first delete.
 
-`export` and `disable` keep a backup as evidence even when a surface is
-unreadable (exit 3). Before replacing the destination they check the recorded
-classic state and account for every listed ruleset. A failed check here
-exits 1 and leaves the destination intact.
+`export` and `disable` require a new destination. Even `disable --dry-run`
+exits 1 before any request if the path exists, including a dangling symlink.
+Keep the original backup and choose another output path (`--export-to` for
+`disable`). After a partial delete, only the original may still contain the
+protection you need to restore with `enable --from-export`.
+
+Both commands check the recorded classic state and account for every listed
+ruleset before publishing the backup with `link`. The destination filesystem
+must support hard links. If validation fails or another file appears there
+during the reads, the command exits 1 without replacing it or sending a
+delete. A new backup still records unreadable surfaces as evidence (exit 3).
 
 `enable` checks the whole export before even a GET. It checks the branch,
 surface states, declared count, classic document and signed-commits flag.
@@ -180,7 +187,7 @@ side. Keep the export: it is the only way back.
 
 Bitbucket's `disable --dry-run` exports first and then prints a per-object plan.
 This one **makes no request and writes no file** — not even the export — so it
-cannot enumerate live objects. It prints the resolved target and the exact call
+cannot enumerate live objects. If the backup path is free, it prints the resolved target and the exact call
 sequence instead. That is less information on purpose; do not "fix" it into
 reading the API first.
 

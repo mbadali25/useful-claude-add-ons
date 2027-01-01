@@ -182,6 +182,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - github 1.0.2: merge_gate.sh preserves existing backups
+
+- **Summary.** Retrying `disable` after a partial failure can no longer overwrite the backup needed to restore branch protection.
+- `export` and `disable` refuse an existing destination before any request, including on a dry run. If another file appears during the reads, the script leaves it intact and sends no deletes.
+
 ### Fixed - github 1.0.1: merge_gate.sh refuses when it cannot read the gate in full
 
 - **Summary.** The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
