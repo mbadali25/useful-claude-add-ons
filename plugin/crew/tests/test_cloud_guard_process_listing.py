@@ -39,6 +39,12 @@ def test_listing_is_allowed(tmp_path, command):
     pytest.param(f"{LIST}\rterraform apply", id="bare-cr-then-apply"),
     pytest.param(f"{LIST} <# x #>; terraform destroy", id="block-comment-then-destroy"),
     pytest.param(f"@'\n{LIST}\n'@ | Invoke-Expression; terraform apply", id="here-string"),
+    # Refused only because the allowance ends where the listing ends: the rest of the guard passes these once the
+    # pattern covers them, so a wider pattern shows here.
+    pytest.param(f"{LIST} | Stop-Process -Force", id="stops-the-processes"),
+    pytest.param(f"{LIST} > terraform.tfstate", id="redirected-over-state"),
+    pytest.param(f"{LIST} | Out-File x", id="written-to-a-file"),
+    pytest.param(f"{LIST} | select Path | iex", id="path-run"),
 ])
 def test_look_alike_is_still_refused(tmp_path, command):
     assert decision(tmp_path, command) != "allow"
