@@ -225,7 +225,8 @@ what it printed, or the ref you measured at) or labelled `not verified` or
 value. Before proposing to change something, look up whether it was already
 decided (`CHANGELOG.md`, `docs/adr/`, the ticket's `direction.md`) and cite what
 you found, or say you found nothing. Quoted output, errors and fixtures move by
-copying the bytes, never by re-typing them.
+copying the bytes, never by re-typing them. A report or refusal is a claim to
+check, whoever sent it: read the artifact before you repeat it.
 
 Output:
 **BLOCKING** — exploitable now. file:line, the attack, the fix.

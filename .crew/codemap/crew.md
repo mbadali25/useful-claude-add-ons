@@ -2073,6 +2073,7 @@ Re-read at `c0e582fbe` (2026-10-22) and again at `bdde58724` (2026-10-26, L-0928
   Since L-0725 it also names a key in `crew_dropped.DROPPED` (row lookup `:2426`) with the constant
   that replaced it. `inert_items` (`:2543`) and `format_inert` (`:2559`) render one capped line;
   `--inert` prints it (`:4664`).
+- DERIVED (CLDDEV-420): `plugin/crew/hooks/scripts/crew_value.py` holds the one shared rule (`CORE`, `DELETE`, `TEXT`). `crew_context.value_item` adds `TEXT` at SessionStart (after the git line and incident banner) and SubagentStart (after the header), `with_value` grows that one emission's budget by its length plus one; None for Codex, `_NO_VALUE_AGENTS`, and a broken module (one `value-failed` log record). `crew_wave.lane_prompt` and `crew_codex_dev.INSTRUCTIONS` use `CORE` and `DELETE`. Tests: `plugin/crew/tests/test_crew_value.py`; wording held by `validate-prompts.py`'s `check_shared_value`.
 - DERIVED: SessionStart appends `crew_context.inert_line` (`plugin/crew/hooks/scripts/crew_context.py:517`)
   after the incident banner (`:995`, appended at `:998`). It never raises: a failure is an
   `inert-check-failed` log record. Memory injection has no config switch now

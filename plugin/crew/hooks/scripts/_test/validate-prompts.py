@@ -14,6 +14,7 @@ that the crew is any good.
 Exits 1 if anything failed, so it can gate a commit.
 """
 
+import ast
 import glob
 import os
 import re
@@ -424,12 +425,89 @@ def check_verification_rule():
                 "not verified instead of omitting it (T-0041)")
 
 
+# CLDDEV-420: the one shared text, who must read it, and the wording each
+# prompt adds of its own. Compared with whitespace collapsed, so re-wrapping a
+# paragraph is not a failure and dropping it is.
+VALUE_SOURCE = "hooks/scripts/crew_value.py"
+VALUE_READERS = {
+    "hooks/scripts/crew_context.py": ("crew_value.TEXT",),
+    LANE_PROMPT_SOURCE: ("crew_value.CORE", "crew_value.DELETE"),
+    "hooks/scripts/crew_codex_dev.py": ("crew_value.CORE", "crew_value.DELETE"),
+}
+VALUE_WORDING = {
+    "agents/explorer.md": ("A report or refusal is a claim to check",),
+    "agents/researcher.md": ("A report or refusal is a claim to check",),
+    "agents/security.md": ("A report or refusal is a claim to check",),
+    "commands/spec.md": ("Each line says `verified` (how) or `inferred`; an inferred one is also an Unknown",),
+    "commands/implement.md": ("label each claim in the report verified (how) or inferred",
+                              "check it against the diff before you relay it"),
+    "commands/handoff.md": ("says how it was checked, or \"as reported, not checked\"",),
+    "skills/crew-context/SKILL.md": ("how checked, or \"as reported, not checked\"",),
+    "skills/crew-best-practices/SKILL.md": ("remove the temp and test folders your own task made",
+                                            "Remove each one by its full literal path",
+                                            "Never a parent folder, a wildcard, a variable, a relative path or a loop",
+                                            "No other tool, move, rename or script to get past it"),
+}
+
+
+def _value_constants():
+    """CORE, DELETE and TEXT as the shipped file defines them, else None (reported)."""
+    source = _text(VALUE_SOURCE)
+    if source is None:
+        return None
+    names = {}
+    try:
+        exec(compile(source, VALUE_SOURCE, "exec"), names)  # pylint: disable=exec-used
+    except Exception as exc:  # pylint: disable=broad-except
+        bad(f"{VALUE_SOURCE}: does not load ({exc.__class__.__name__}: {exc}), so no session gets the shared rule")
+        return None
+    return [names.get(name) for name in ("CORE", "DELETE", "TEXT")]
+
+
+def check_shared_value():
+    """CLDDEV-420: crew_value.py holds one line of text, its readers use it, and
+    each prompt keeps its own share of the wording."""
+    print("=== SHARED VALUE ===")
+    texts = _value_constants()
+    if texts is not None:
+        if not all(isinstance(text, str) and text.strip() and "\n" not in text for text in texts):
+            bad(f"{VALUE_SOURCE}: CORE, DELETE and TEXT must each be one non-empty line of text")
+        elif texts[2] != f"{texts[0]} {texts[1]}" or RULE_PHRASE not in texts[0]:
+            bad(f"{VALUE_SOURCE}: TEXT must be CORE and DELETE on one line, and CORE must open the "
+                f"'{RULE_PHRASE}' rule")
+        else:
+            ok(f"{VALUE_SOURCE}: {len(texts[2])} characters on one line")
+    for path, names in VALUE_READERS.items():
+        text = _text(path)
+        if text is None:
+            continue
+        # Code only: a name left behind in a docstring or comment delivers nothing.
+        used = {f"{node.value.id}.{node.attr}" for node in ast.walk(ast.parse(text))
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)}
+        missing = [name for name in names if name not in used]
+        if missing:
+            bad(f"{path}: does not use {', '.join(missing)}, so its readers lose the shared rule")
+        else:
+            ok(f"{path}: uses the shared rule")
+    for path, phrases in VALUE_WORDING.items():
+        text = _text(path)
+        if text is None:
+            continue
+        flat = " ".join(text.split())
+        for phrase in phrases:
+            if phrase in flat:
+                ok(f"{path}: says '{phrase}'")
+            else:
+                bad(f"{path}: missing '{phrase}' (CLDDEV-420)")
+
+
 def main():
     """Run every check and report."""
     check_commands()
     check_agents()
     description_chars = check_skills()
     check_verification_rule()
+    check_shared_value()
     check_bridge_tools()
 
     print()

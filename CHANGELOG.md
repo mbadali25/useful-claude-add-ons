@@ -149,6 +149,16 @@ read entries under any `## [` heading.
 - The troubleshooting guide no longer suggests running a refused copy as a script or in a separate command.
 - No config key.
 
+### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
+
+- **Summary.** Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
+- The text lives once, in `crew_value.py`. The context hook, the wave lane prompt and the Codex developer's instructions all read it from there.
+- It takes no room from anything else: a message that carries it may be 657 characters longer (and one line longer at startup), and a long handoff is cut exactly where it was.
+- Not sent to Codex sessions, the reviewer or the session relay; what those receive is unchanged. Claude Code's own `web-fetch` agent runs no plugin start hooks, so it does not get it either.
+- Specs, handoffs, developer dispatches and the explorer, researcher and security agents ask for the same split, and `crew-best-practices` has the steps for deleting a folder safely.
+- It is wording, not a guard. `validate-prompts.py` fails when the text or one of its readers drops out; nothing checks that a session follows it.
+- No config key.
+
 ### Fixed - crew 2.0.307: the scope guard no longer refuses two kinds of harmless command (ANEWINF-3331)
 
 - **Summary.** The scope guard now lets you save a note that names its trust settings with `cat > notes.md <<'EOF'` beside plain commands, and read `ci.yml` with common reading commands.

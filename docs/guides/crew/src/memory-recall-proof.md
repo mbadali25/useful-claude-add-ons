@@ -139,6 +139,20 @@ from the `Agent` call in the transcript. `--no-session-persistence` leaves no tr
 back. So this run proves that the real CLI's recall reaches a subagent. It does not prove that the
 query is taken from the `Agent` call.
 
+## The shared rule uses the same channel
+
+Since CLDDEV-420 both start events also carry one fixed line, `crew_value.TEXT`: verify before you
+state, and delete only your own temp folders. In the emission log it is the source
+`{"kind": "value"}`, and the emission's `budget` is that much larger. If a session or subagent seems
+to lack it, look there first:
+
+- No `value` source and a record with `"value": "value-failed"`: `crew_value.py` is missing or broken,
+  and `reason` says how. The rest of the context was still sent.
+- No `value` source and no failure: a Codex session, `reviewer` or `session-relay`. None of them gets it,
+  on purpose.
+- No record at all: the repo has no `.crew/`, the hook did not run, or the agent is Claude Code's own
+  `web-fetch`, which runs no plugin start hooks.
+
 ## Reading `--stats`
 
 Every emission adds one JSON line to `<git-common-dir>/crew/context-log.jsonl`, which all worktrees

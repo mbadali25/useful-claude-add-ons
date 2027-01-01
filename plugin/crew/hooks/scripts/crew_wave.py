@@ -69,6 +69,7 @@ import crew_coord
 import crew_load
 import crew_state
 import crew_ticket
+import crew_value
 import review_ledger
 
 # A wave set's slug (T-0012's grammar).
@@ -1183,6 +1184,8 @@ def lane_prompt(root, slug, ticket, resume_round=None):
         "A question for another session (a peer on a coordination channel) is never sent from "
         "this lane: return it in your report like any question (questions.md and the lane-done "
         "reason) for the main session to file in the record and ring.",
+        crew_value.CORE,
+        crew_value.DELETE,
         "Never, at any setting: accepting or rejecting a review, approving a plan, merging, or "
         "opening a PR. Those are the owner's. If a step needs one, it is a question.",
     ])

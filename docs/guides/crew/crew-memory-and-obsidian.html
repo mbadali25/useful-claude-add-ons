@@ -746,6 +746,19 @@ verbatim:</p>
 from the <code>Agent</code> call in the transcript. <code>--no-session-persistence</code> leaves no transcript to read
 back. So this run proves that the real CLI's recall reaches a subagent. It does not prove that the
 query is taken from the <code>Agent</code> call.</p>
+<h3 id="the-shared-rule-uses-the-same-channel">The Shared Rule Uses the Same Channel</h3>
+<p>Since CLDDEV-420 both start events also carry one fixed line, <code>crew_value.TEXT</code>: verify before you
+state, and delete only your own temp folders. In the emission log it is the source
+<code>{"kind": "value"}</code>, and the emission's <code>budget</code> is that much larger. If a session or subagent seems
+to lack it, look there first:</p>
+<ul>
+<li>No <code>value</code> source and a record with <code>"value": "value-failed"</code>: <code>crew_value.py</code> is missing or broken,
+  and <code>reason</code> says how. The rest of the context was still sent.</li>
+<li>No <code>value</code> source and no failure: a Codex session, <code>reviewer</code> or <code>session-relay</code>. None of them gets it,
+  on purpose.</li>
+<li>No record at all: the repo has no <code>.crew/</code>, the hook did not run, or the agent is Claude Code's own
+  <code>web-fetch</code>, which runs no plugin start hooks.</li>
+</ul>
 <h3 id="reading-stats">Reading <code>--Stats</code></h3>
 <p>Every emission adds one JSON line to <code>&lt;git-common-dir&gt;/crew/context-log.jsonl</code>, which all worktrees
 of the repo share. Outside git, the log is <code>.work/crew/context-log.jsonl</code>. To summarise it:</p>

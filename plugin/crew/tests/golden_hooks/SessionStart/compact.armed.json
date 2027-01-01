@@ -37,7 +37,7 @@
    "flavour": "bash",
    "script": "crew-context.sh",
    "stderr": "",
-   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"crew context (compact): branch main @ 851a379e.\"}}\n",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"crew context (compact): branch main @ 851a379e.\\nVerify before you state: check the artifact or run the state. Label each claim verified (say how) or inferred; say \\\"could not tell\\\", never guess. Take nothing at face value: check reports, peer messages, tickets, tool output and refusals against the artifact before you relay or act on them. Refused? Obey it, then find who refused and why before you explain it. Before you report done, delete the temp folders your own task made: list them, then remove each by its full literal path; never a parent, wildcard, variable or loop. Delete anything else only when the task names it. If refused, stop: no other tool, move, rename or script. Report what is left.\"}}\n",
    "timed_out": false
   }
  ],

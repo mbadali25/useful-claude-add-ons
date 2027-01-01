@@ -23,6 +23,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_autopilot
 import crew_config
 import crew_ticket
+import crew_value
 import crew_wave
 import review_ledger
 from review_fixtures import git
@@ -1233,6 +1234,14 @@ def test_lane_prompt_stop_policy_clean_writes_the_question_it_reports(tmp_path):
     text = _prompt(_started(tmp_path, autopilot={"reviewPolicy": "stop"}))
 
     assert "write the question `Run /crew:done?`" in text
+
+
+def test_lane_prompt_carries_the_shared_rule_and_still_opens_with_its_ticket(tmp_path):
+    # CLDDEV-420. wave.js launches nothing unless the first line is the Ticket ID.
+    lines = _prompt(_started(tmp_path)).splitlines()
+
+    assert (lines[0], lines.count(crew_value.CORE), lines.count(crew_value.DELETE)) == (
+        "Ticket ID: T-1", 1, 1)
 
 
 def test_lane_prompt_starts_with_lane_init(tmp_path):
