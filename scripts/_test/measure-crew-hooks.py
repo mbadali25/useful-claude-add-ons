@@ -323,7 +323,20 @@ def main():
     rows = bench["direct_rows"]
     assert rows({}, False) == rows({"MSYSTEM": "MINGW64"}, True) == every
     assert rows({}, True) == every - {"platform-sync"}
-    assert rows({"CREW_HOOK_DIRECT": "0"}, True) == rows({"CREW_HOOK_DIRECT": "0"}, False) == set()
+    with tempfile.TemporaryDirectory(prefix="crew-launcher-") as tmp:
+        root = Path(tmp)
+        off = {"CREW_HOOK_DIRECT": "0", "CLAUDE_PLUGIN_ROOT": tmp}
+        assert rows(off, False) == set()
+        dispatcher = root / "hooks/scripts/crew_hook.py"
+        dispatcher.parent.mkdir(parents=True)
+        dispatcher.write_bytes(b'env.get("CREW_HOOK_DIRECT")\n')
+        assert rows(off, True) == rows(off, False) == set()
+        dispatcher.write_bytes(b"direct = True\n")
+        assert rows(off, False) == every
+        missing = subprocess.run([sys.executable, "-B", str(SCRIPT), "--launcher", "ps1", "--plugin-root", tmp,
+                                  "--load", "0", "--time-limit", "5", "--out", str(root / "out")],
+                                 capture_output=True, timeout=10, check=False)
+        assert missing.returncode == 2 and b"crew-hook.ps1" in missing.stderr, missing.stderr
     assert bench["timing"](line + " exit=0", set())["flavour"] == "bash"
     print("ok   percentiles and timing rows")
     with tempfile.TemporaryDirectory(prefix="crew-fake-") as tmp:
