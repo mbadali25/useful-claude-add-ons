@@ -29,6 +29,11 @@ and 2 when `markdown` cannot be imported.
 Each guide needs a `crew-<name>.html` with no versioned files left (C-0006).
 Crew DOCX and PDF files must be untracked. The release workflow must run
 the builder and upload the guides with `gh release upload`.
+No built guide may hold a relative link, because a downloaded DOCX or PDF has no
+neighbour to resolve it against: every link is a fragment or a GitHub URL of a
+tracked file (CLDDEV-277). No guide table may have more than four columns, which
+is what a printed page holds, and the configuration reference's key tables set a
+width on every column (CLDDEV-277).
 The Configuration Guide checks cover source drift, unsafe paths, missing
 targets, tracked GitHub links, fragments, and literal code examples.
 
@@ -209,7 +214,7 @@ assert '`[x](keys.json)`' in result
 _FULL_GUIDE = _LOAD_BUILD + """
 mod._load_builders()
 pal = mod.house_style.Palette(mod.resolve_brand.resolve('neutral', theme='midnight'))
-_, html = mod.render_html(mod.GUIDES['guide'], pal)
+_, html = mod.render_html('guide', pal)
 assert html == (mod.GUIDES_DIR / 'crew-guide.html').read_text(encoding='utf-8')
 """
 
@@ -315,17 +320,49 @@ def check_sources(report):
             report(code == 0, label, out)
 
 
-def check_config_links(report, files):
-    path = Path(SRC).parent / "crew-configuration-guide.html"
-    if not path.is_file():
-        report(False, f"missing {path.name}")
-        return
-    hrefs = re.findall(r'href="([^"]*)"', path.read_bytes().decode("utf-8"))
-    relative = [h for h in hrefs if not h.startswith(("http:", "https:", "mailto:", "#", "/"))]
-    report(not relative, "Configuration Guide has no relative links", repr(relative))
-    targets = {h.removeprefix(BLOB_URL).partition("#")[0] for h in hrefs if h.startswith(BLOB_URL)}
-    report("plugin/crew/CONFIG.md" in targets and targets <= files,
-           "Configuration Guide links to tracked files on main", repr(targets - files))
+def check_links(report, files):
+    for name in guide_names():
+        path = Path(SRC).parent / f"crew-{name}.html"
+        if not path.is_file():
+            report(False, f"missing {path.name}")
+            continue
+        hrefs = re.findall(r'href="([^"]*)"', path.read_bytes().decode("utf-8"))
+        relative = [h for h in hrefs if not h.startswith(("http:", "https:", "mailto:", "#"))]
+        report(not relative, f"{path.name} has no relative links", repr(relative))
+        targets = {h.removeprefix(BLOB_URL).partition("#")[0]
+                   for h in hrefs if h.startswith(BLOB_URL)}
+        report(targets <= files, f"{path.name} links to tracked files on main",
+               repr(targets - files))
+        if name == "configuration-guide":
+            report("plugin/crew/CONFIG.md" in targets,
+                   "Configuration Guide links to CONFIG.md", repr(targets))
+
+
+def table_problems(html):
+    """Tables too wide for a printed page, and key tables (first header
+    `Setting`) with a column that has no width."""
+    found = []
+    for number, head in enumerate(re.findall(r"<thead>(.*?)</thead>", html, re.S), 1):
+        cells = re.findall(r"<th\b([^>]*)>([^<]*)", head)
+        if len(cells) > 4:
+            found.append(f"table {number}: {len(cells)} columns")
+        if cells and cells[0][1] == "Setting" and not all("width=" in c[0] for c in cells):
+            found.append(f"table {number}: a column has no width")
+    return found
+
+
+def check_tables(report):
+    def table(*cells):
+        return f"<table><thead><tr>{''.join(cells)}</tr></thead></table>"
+    sized, plain = '<th width="32%">Setting</th>', "<th>Summary</th>"
+    report(table_problems(table(*[plain] * 5)), "must-block: a five-column table")
+    report(table_problems(table(sized, plain)), "must-block: a key table column with no width")
+    report(not table_problems(table(*[plain] * 4)), "must-allow: a four-column table")
+    report(not table_problems(table(sized, sized)), "must-allow: a key table with every width")
+    for name in guide_names():
+        html = (Path(SRC).parent / f"crew-{name}.html").read_bytes().decode("utf-8")
+        found = table_problems(html)
+        report(not found, f"crew-{name}.html tables fit a page", "; ".join(found))
 
 
 def check_release_guides(report, files):
@@ -409,7 +446,8 @@ def main():
     code, out = run_build_check(SRC)
     report(code == 0, "build.py --check exits 0 on the tree", f"exit {code}: {out}")
     check_sources(report)
-    check_config_links(report, files)
+    check_links(report, files)
+    check_tables(report)
     check_release_guides(report, files)
     # C-0006: built guides carry no version in their names.
     guides_dir = os.path.dirname(SRC)
