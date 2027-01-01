@@ -142,8 +142,6 @@ READERS = (
     # suites build with solomon-doc-builder's brand, logos and template.
     ("*assets/brand.json", "doc_builder"),
     ("skills/solomon-doc-builder/*", "doc_builder"),
-    # obsidian-vault's probe test compares its resolver with crew-hook.ps1's.
-    ("plugin/crew/hooks/scripts/crew-hook.ps1", "obsidian_vault"),
 )
 
 LINT_SUFFIXES = (".py", ".pyi", ".ipynb")
