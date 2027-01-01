@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **doc-builder 1.7.8**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
-- **crew 2.0.332**: The troubleshooting guide's tables fit the page; three more scripts accept the longer commit ids of a SHA-256 repository.
+- **crew 2.0.337**: The audit's kill test no longer signals in the middle of an exec.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

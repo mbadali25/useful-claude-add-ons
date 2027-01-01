@@ -536,7 +536,8 @@ paths (`_resolved_vars`: set unconditionally, at the top level, before use, by n
 `_known_value`: a path to a program that runs nothing else); any other command word made at run
 time, decided by 1.2.35's `_verb_on_line` whatever follows it (`_made_at_run_time`, fail closed
 since review round 2); interpreter code (`python -c`, `node -e`, a heredoc into one) that can
-start a process and names the tool or builds its name (`_code_verdict`, narrowed by L-0871: python and node with no
+start a process and names the tool or builds its name (`_code_verdict`; since CLDDEV-381 nothing passes as "only prints", all
+PHP code is refused, and `_extra_readings` judges option words a second time; narrowed by L-0871: python and node with no
 mention and no built name pass, whatever they import; see the L-0871 note at the end of this file; `_interpreter_names`, which the precise
 path also asks through `_TerraformTool.interpreted`); awk and sed programs that can start a
 process (`_stream_editor_names`, fallback only, review round 3; `command_trigger` lets a line of a
