@@ -169,6 +169,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.348: stricter checks around a Codex developer run (CLDDEV-200)
+
+- **Summary.** Before a Codex developer run, crew now starts Codex only with the exact options crew builds itself, and a very large ignored file is named for you to check instead of being read whole.
+- Ignored files up to 64 MiB are still hashed before and after the run. A larger one is compared by size and time: a difference is `ignored-changed:`, and no difference is the new `ignored-unchecked:` line, because crew could not tell. Inspect or delete both kinds before running anything in the worktree.
+- A new test kills a run while it holds the Stop gate's lock and checks that the next Stop takes the lock back and runs the checks.
+
 ### Fixed - crew 2.0.345: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
 
 - **Summary.** On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
