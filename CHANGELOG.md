@@ -169,6 +169,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Security - crew 2.0.350: the cloud guard reads quoted words more strictly (CLDDEV-425)
+
+- **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
+- A line without such a word is judged once, as before. No config key.
+
 ### Fixed - crew 2.0.345: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
 
 - **Summary.** On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.

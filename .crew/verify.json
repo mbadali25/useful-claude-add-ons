@@ -308,6 +308,7 @@
                 "plugin/crew/tests/cloud_only_prints_*",
                 "plugin/crew/hooks/scripts/crew_phpinert.py",
                 "plugin/crew/tests/cloud_php_inert_*",
+                "plugin/crew/tests/cloud_clddev425_mutations.py",
                 "plugin/crew/hooks/scripts/crew_guards.py",
                 "plugin/crew/hooks/scripts/crew_dispatch.py",
                 "plugin/crew/hooks/scripts/cloud-guard.sh",
@@ -318,7 +319,7 @@
                 "plugin/crew/tests/test_crew_tfplan.py"],
       "seconds": 47,
       "coveredBy": "crew-suite",
-      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_cloud_guard.py plugin/crew/tests/test_cloud_guard_environments.py plugin/crew/tests/test_cloud_guard_deploy.py plugin/crew/tests/test_cloud_guard_reread.py plugin/crew/tests/test_cloud_guard_reread_corpus.py plugin/crew/tests/test_cloud_guard_reread_rows.py plugin/crew/tests/test_cloud_guard_sed.py plugin/crew/tests/test_cloud_guard_awk.py plugin/crew/tests/test_cloud_guard_find.py plugin/crew/tests/test_cloud_guard_only_prints.py plugin/crew/tests/test_cloud_guard_php_inert.py plugin/crew/tests/test_cloud_guard_clddev178.py plugin/crew/tests/test_cloud_guard_srl2344.py plugin/crew/tests/test_crew_tfplan.py -q"],
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_cloud_guard.py plugin/crew/tests/test_cloud_guard_environments.py plugin/crew/tests/test_cloud_guard_deploy.py plugin/crew/tests/test_cloud_guard_reread.py plugin/crew/tests/test_cloud_guard_reread_corpus.py plugin/crew/tests/test_cloud_guard_reread_rows.py plugin/crew/tests/test_cloud_guard_sed.py plugin/crew/tests/test_cloud_guard_awk.py plugin/crew/tests/test_cloud_guard_find.py plugin/crew/tests/test_cloud_guard_only_prints.py plugin/crew/tests/test_cloud_guard_php_inert.py plugin/crew/tests/test_cloud_guard_clddev178.py plugin/crew/tests/test_cloud_guard_clddev425.py plugin/crew/tests/test_cloud_guard_srl2344.py plugin/crew/tests/test_crew_tfplan.py -q"],
       "reach": "local",
       "why": "40.5s measured on 2026-09-25 (T-0005, crew 1.0.36): 512 passed in the default run - every cloud-guard case through the python driver plus the bash and pwsh parity samples, the environment layer's must-block/must-allow tables, and... Full rationale: docs/crew/verify-rationale.md#cloud-guard" },
 

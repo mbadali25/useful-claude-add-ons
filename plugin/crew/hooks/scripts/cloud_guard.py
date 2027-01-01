@@ -136,6 +136,7 @@ import crew_arith
 import crew_common
 import crew_config
 import crew_gitallow
+import crew_guards
 import crew_preprod
 import crew_psreread
 import crew_selflimit
@@ -491,18 +492,28 @@ def _read_bash_double(text, i, subs, doubt=None):
     return "".join(buf), j + 1
 
 
-def _read_ansi_c(text, i):
-    """A $'...' word starting at `text[i]` (the `$`)."""
-    buf, j, n = [], i + 2, len(text)
+def _earlier_ansi_c(text):
+    buf, j, n = [], 0, len(text)
     simple = {"n": "\n", "t": "\t", "r": "\r", "'": "'", "\\": "\\", '"': '"'}
-    while j < n and text[j] != "'":
+    while j < n:
         if text[j] == "\\" and j + 1 < n:
             buf.append(simple.get(text[j + 1], text[j + 1]))
             j += 2
             continue
         buf.append(text[j])
         j += 1
-    return "".join(buf), j + 1
+    return "".join(buf)
+
+
+def _read_ansi_c(text, i, doubt=None):
+    """Keep the earlier end index even for an open word."""
+    end = _skip_ansi_c(text, i)
+    if end is None:
+        if doubt is not None:
+            doubt("a $'...' that never closes", i + 2)
+        end = len(text) + 1
+    body = text[i + 2:end - 1]
+    return crew_guards.ansi_reading(body, _earlier_ansi_c(body)), end
 
 
 def _expansion_subs(text, subs):
@@ -686,9 +697,7 @@ def _lex_bash(text, unsure=None, unended=None):
             i = j + 1
             continue
         if text.startswith("$'", i):
-            if _skip_ansi_c(text, i) is None:
-                doubt("a $'...' that never closes", i + 2)
-            value, i = _read_ansi_c(text, i)
+            value, i = _read_ansi_c(text, i, doubt)
             add(value, quoted=True)
             continue
         if c == '"':
@@ -4079,19 +4088,29 @@ def _read_again(judge, command, seen, started):
 
 
 def evaluate(root, tool_name, command, data=None, mode="block"):
-    """The verdict on one tool call: the stricter of the one without CLDDEV-377's
-    additions and the one with them, so an addition can only tighten. A command
-    that names none of them is read once."""
-    _ADDED.update(on=True, seen=False)
-    full = _evaluate_read(root, tool_name, command, data, mode)
-    if not _ADDED["seen"]:
-        return full
-    _ADDED["on"] = False
+    """Read quoted words as bash does and keep the earlier reading too."""
+    def judge():
+        # CLDDEV-377's additions may be seen in just one reading.
+        _ADDED.update(on=True, seen=False)
+        full = _evaluate_read(root, tool_name, command, data, mode)
+        if not _ADDED["seen"]:
+            return full
+        _ADDED["on"] = False
+        try:
+            base = _evaluate_read(root, tool_name, command, data, mode)
+        finally:
+            _ADDED["on"] = True
+        return _stricter(base, full)
+
+    crew_guards.set_ansi_reading(False)
     try:
-        base = _evaluate_read(root, tool_name, command, data, mode)
+        earlier = judge()
+        if not crew_guards._ANSI["differs"]:
+            return earlier
+        crew_guards.set_ansi_reading(True)
+        return _stricter(earlier, judge())
     finally:
-        _ADDED["on"] = True
-    return _stricter(base, full)
+        crew_guards.set_ansi_reading(False)
 
 
 def _stricter(base, full):
