@@ -140,6 +140,18 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
+
+- **Summary.** When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
+- **Refused now, allowed before.** The gate no longer reads its own failed git question as "no map" on a PowerShell call, and it reads the map that git's index still lists when HEAD does not show one. A deploy that copy declares is refused until the map is back and committed.
+- **Refused now, allowed before, for Bash and PowerShell.** A map that is present but that git cannot compare with HEAD counts as changed, so a deploy it declares is refused.
+- After a merge conflict the index holds several copies of the map; a deploy that any readable copy declares is refused. With no readable copy the call is refused, and the message says how to put the map back.
+- On Windows a `/c/...` project folder is translated for a PowerShell call, as it already was for Bash.
+- Not changed: the hook dispatcher still passes, with a message, when git answers its own check with an error, and the launcher on a machine with no Python still does not ask the index.
+- `/crew:status` names a generated `.codex/hooks.json` that still starts the old `crew-hook.ps1`.
+- Repository tools: `scripts/measure-crew-hooks.py` works with and without the `CREW_HOOK_DIRECT` switch and the ps1 launcher, and `scripts/ci-select.py` no longer runs the obsidian-vault tests for a change to `crew-hook.ps1`.
+- No config key.
+
 ### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
 
 - **Summary.** Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
