@@ -123,6 +123,7 @@ event (without it a terminating error ended the script with no exit code, and th
 `exit $LASTEXITCODE` said 0). The bash watchdog originally used a TERM trap to stop its sleeper.
 On bash 3.2 TERM could arrive as the watchdog entered `wait`, delaying the trap for the whole sleep.
 The watchdog now uses `read -t` on a pipe. The launcher writes `done` to stop it (CLDDEV-289).
+An unconditional `echo` to `/dev/null` flushes any `done` left in stdout's buffer after EPIPE on macOS bash 3.2.
 If the launcher dies, the watchdog sleeps the time left so the dispatcher can end its children.
 
 Noted, not fixed: a watchdog can signal a pid its script has already reaped, only at the deadline; the

@@ -234,8 +234,10 @@ _watchdog() {
 }
 
 _unwatch() {
+  # On macOS bash 3.2, EPIPE can leave done buffered on stdout. Flush it to /dev/null.
   trap '' PIPE
   echo done 2>/dev/null >&4
+  echo >/dev/null 2>&1
   exec 4>&-
   trap - PIPE
 }

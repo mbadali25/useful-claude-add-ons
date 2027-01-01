@@ -72,6 +72,15 @@ done
         assert result.returncode == 0, result.stderr
 
 
+def test_unwatch_flushes_buffered_done_to_dev_null():
+    assert """  trap '' PIPE
+  echo done 2>/dev/null >&4
+  echo >/dev/null 2>&1
+  exec 4>&-
+  trap - PIPE
+""" in _function("_unwatch")
+
+
 def test_unwatch_neither_signals_nor_waits(world):
     result = _drive(world, r"""
 true &
@@ -292,13 +301,14 @@ if not WINDOWS:
     @pytest.mark.parametrize("state", ["17a", "normal"])
     def test_no_watchdog_or_sleeper_remains(world, state, namespace):
         marker = "CREW_WATCH_" + uuid.uuid4().hex
+        before = {proc.name for proc in Path("/proc").iterdir() if proc.name.isdigit()}
         code, _, err, took = _run(world, state, namespace, LS, "reads-2", marker=marker)
         assert code == 2 and took < 10, err
         time.sleep(0.3)  # let a child that read done finish exiting
         left = []
         uid = Path("/proc/self").stat().st_uid
         for proc in Path("/proc").iterdir():
-            if not proc.name.isdigit():
+            if not proc.name.isdigit() or proc.name in before:
                 continue
             try:
                 environ = (proc / "environ").read_bytes()
