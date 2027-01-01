@@ -1,7 +1,7 @@
 """Section 3 mutations for sabotage.py."""
 import os
 
-MARKS = ("`", "#", "//", "/*", "<<<", "<?", "?>", "$$", "$"+"{", "{$", "->$", "_ENV", "_SERVER", "GLOBALS")
+MARKS = ("`", "#", "//", "/*", "<<<", "<?", "?>", "<%", "%>", "$$", "$"+"{", "{$", "->$", "_ENV", "_SERVER", "GLOBALS")
 _ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
 _TEST = "tests/test_cloud_guard_php_inert.py::test_"
 

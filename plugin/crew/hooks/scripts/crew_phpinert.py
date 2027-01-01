@@ -19,7 +19,7 @@ _CALLS = _FILES.union("""strlen implode explode trim ltrim rtrim strtoupper strt
 _OPEN = set("echo print if elseif foreach for while exit die isset empty array list and or xor".split())
 _WORDS = _OPEN.union("else as true false null break continue int string float bool".split())
 _CONST = re.compile(r"(?:PHP|JSON|M|DATE|LC|ENT|SORT|COUNT|PREG|STR|FILE)_[A-Z0-9_]+")
-_MARKS = ('`', '#', '//', '/*', '<<<', '<?', '?>', '$$', '${', '{$', '->$', '_ENV', '_SERVER', 'GLOBALS', )
+_MARKS = ('`', '#', '//', '/*', '<<<', '<?', '?>', '<%', '%>', '$$', '${', '{$', '->$', '_ENV', '_SERVER', 'GLOBALS', )
 _STDIN = '"php://stdin"'
 _TOKEN = re.compile(
     r'(?P<space>[ \t\r\n]+)|(?P<string>"(?:[^"\\]|\\.)*")|(?P<variable>\$[a-zA-Z_]\w*)'
