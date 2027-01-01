@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -158,6 +159,33 @@ read entries under any `## [` heading.
 - **Summary.** A test that could fail on Windows by chance now waits for the right moment. Nothing a user runs changes.
 - `test_killing_shell_entry_leaves_no_python` kills the CLAUDE.md audit by its shell pid and expects Python to end with it. On Git Bash, a kill sent while bash is still handing over to Python is accepted and then lost, so Python ran on and the test failed. The test now waits, for at most 3 seconds, until `/proc/<pid>/exename` names the new program. Its assertions and timeouts are the same, and it still fails when `exec` is taken out of the script (CLDDEV-400).
 - Not explained: the one CI failure on record, where the test's own bash ended with status 2304 (signal 9). It did not happen again in more than 13,000 local runs.
+
+### Security - crew 2.0.333: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
+
+- **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
+- All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
+- Perl and Ruby code holding a shell value crew cannot resolve is refused, and so is Node code where a regex, a comment or JSX sits next to a word that can reach a process.
+- Interpreter options are read a second time, so code is found behind long options, joined options and options crew did not know. Perl and Ruby code split over several options is judged joined, and Perl's file operands are checked, whatever option stands in front.
+- It only adds refusals: of 2,115 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
+- No config key.
+- crew 2.0.324: re-bump only - the review fix came after this number was set, so this ships as 2.0.333 (CLDDEV-381)
+- crew 2.0.326: re-bump only - a second review fix and a merge of main came after it, so this ships as 2.0.333 (CLDDEV-381)
+- crew 2.0.330: re-bump only - open PRs took the next numbers first, so this ships as 2.0.333 (CLDDEV-381)
+
+### Fixed - crew 2.0.332 - batch: CLDDEV-277, CLDDEV-280
+
+#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
+
+- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
+- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
+- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
+
+#### Fixed - crew: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
+- `crew_ghdeploy.py` reads HEAD, `crew_actions.py` reads `ref` and `revision`, and `crew_reference.py` reads the Generated header. Each takes a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are refused as before, and the header still takes a short id.
+- Not changed yet: the promote gate still accepts only a 40-character sha input, so it refuses such a deploy command in a SHA-256 repository.
+- No config key.
 
 ### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
 

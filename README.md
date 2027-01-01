@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.331**: The audit's kill test no longer signals in the middle of an exec.
-- **crew 2.0.327**: Why a copy to `"$S"/` is refused. Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- **crew 2.0.333**: The cloud guard no longer trusts interpreter code that looks as if it only prints. The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
+- **crew 2.0.332**: The troubleshooting guide's tables fit the page; three more scripts accept the longer commit ids of a SHA-256 repository.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

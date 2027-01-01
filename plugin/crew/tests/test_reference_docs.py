@@ -80,6 +80,11 @@ def test_lint_accepts_a_well_formed_integrations_doc(tmp_path):
     assert _lint(tmp_path, _doc()) == {"problems": [], "undocumented": 0}
 
 
+@pytest.mark.parametrize("length", [7, 40, 64])
+def test_lint_accepts_generated_id(tmp_path, length):
+    assert not _problems(tmp_path, _doc(header=HEADER.replace("502cb13", "a" * length)))
+
+
 def test_lint_allows_credential_source_names(tmp_path):
     entry = ENTRY.replace(
         "Auth: basic, key from env `SHIPSTATION_API_KEY`",
@@ -103,6 +108,12 @@ def test_lint_accepts_auth_none(tmp_path):
 
 
 # --- must-block ----------------------------------------------------------------
+
+@pytest.mark.parametrize("length", [6, 41, 63, 65])
+def test_lint_refuses_generated_id(tmp_path, length):
+    problems = _problems(tmp_path, _doc(header=HEADER.replace("502cb13", "a" * length)))
+    assert any(":1: " in p and "Generated from" in p for p in problems), problems
+
 
 def test_lint_refuses_a_doc_without_the_generated_header(tmp_path):
     problems = _problems(tmp_path, _doc(header="> Written by hand.\n"))

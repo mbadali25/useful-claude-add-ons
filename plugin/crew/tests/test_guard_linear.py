@@ -139,6 +139,25 @@ def test_the_reported_lines_are_judged_well_inside_the_hook_timeout(name, lines)
     assert units < 8, units
 
 
+@pytest.mark.wallclock
+@pytest.mark.parametrize("head,part", [
+    ("php -r", "echo 1;"), ("perl -e", "print 1;"), ("ruby -e", "puts 1;"),
+    ("node -e", "console.log(1);"), ("python -c", "print(1);"),
+    ("perl", " -e 'print 1;'"), ("ruby", " -e 'puts 12;'"),
+    ("node -e", '/a/.test("a");'), ("php a.php", " -dsetting=abc"),
+])
+def test_interpreter_size(head, part):
+    """CLDDEV-381. About 98 KB, including 7,000 separate code options.
+
+    Windows 3.14 measured up to 10.24 calibration units and 3 s against
+    the 15 s guard limit. Allow twice the measured CPU cost.
+    """
+    body = part * (98000 // len(part))
+    text = head + body if part.startswith(" ") else head + " '" + body + "'"
+    units = cpu_units(lambda: _judge(text), 21)[1]
+    assert units < 21, units
+
+
 @pytest.mark.parametrize("name", ["substitutions", "run-time-words", "python", "distinct-assignments"])
 def test_the_dispatch_gate_costs_linear_work(name):
     def work(n):
