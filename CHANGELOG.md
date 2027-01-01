@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.348: re-bump only - a line count in BUDGETS.md was corrected after this number was set, so this ships as 2.0.349 (CLDDEV-200)
 - crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.342: re-bump only - a test fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
@@ -168,6 +169,12 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - crew 2.0.349: stricter checks around a Codex developer run (CLDDEV-200)
+
+- **Summary.** Before a Codex developer run, crew now starts Codex only with the exact options crew builds itself, and a very large ignored file is named for you to check instead of being read whole.
+- Ignored files up to 64 MiB are still hashed before and after the run. A larger one is compared by size and time: a difference is `ignored-changed:`, and no difference is the new `ignored-unchecked:` line, because crew could not tell. Inspect or delete both kinds before running anything in the worktree.
+- A new test kills a run while it holds the Stop gate's lock and checks that the next Stop takes the lock back and runs the checks.
 
 ### Fixed - obsidian-vault 0.5.22: vault recall finishes before its time limit on a large vault (CLDDEV-129)
 
