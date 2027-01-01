@@ -15,6 +15,7 @@ import subprocess
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_fixtures
 import crew_hook
 import crew_hook_harness as h
 import crew_instructions
@@ -62,7 +63,8 @@ def _launch(event, payload, root, home, env, scripts=SCRIPTS):
     data = payload if isinstance(payload, bytes) else rgh._encode(payload, "", root)  # pylint: disable=protected-access
     full = {name: value for name, value in full.items() if value is not None}
     argv = [h.BASH, (pathlib.Path(scripts) / "crew-hook.sh").as_posix(), event]
-    done = subprocess.run(argv, input=data, capture_output=True, env=full, cwd=root, timeout=180, check=False)
+    done = subprocess.run(crew_fixtures.bash_command(argv), input=data, capture_output=True, env=full, cwd=root,
+                          timeout=180, check=False)
     return done.returncode, (done.stderr + done.stdout).decode("utf-8", "replace")
 
 
@@ -203,9 +205,9 @@ def test_the_users_own_site_folder_is_not_read(tmp_path, seam_python):
 @ROUTES
 def test_an_awkward_but_ordinary_setup_judges_as_before(direct, tmp_path):
     """A plugin folder with a space, CJK letters and an apostrophe, a CJK file name, PYTHONSAFEPATH, and a PYTHONPATH
-    that holds nothing of ours. No apostrophe on Windows: Git Bash hands native programs such a path unconverted."""
+    that holds nothing of ours, on Windows and POSIX alike."""
     root, home = rgh.build_repo(str(tmp_path), True)
-    scripts = _copied_plugin(tmp_path / ("a \u65e5\u672c folder" if h.WINDOWS else "it's a \u65e5\u672c folder"))
+    scripts = _copied_plugin(tmp_path / "it's a \u65e5\u672c folder")
     env = {"PYTHONSAFEPATH": "1", "PYTHONPATH": str(tmp_path), "CREW_HOOK_DIRECT": direct}
 
     def write(path):
@@ -403,7 +405,8 @@ def test_every_python_start_in_the_hook_files_has_the_flags_or_a_reason():
 # A start by variable: the interpreter, its flags, then a crew file, `-` or `-c`. gate_record_* take both as arguments
 # and start them as `"$1" ... "$2"`, which is matched there.
 SHELL_START = re.compile(r'(?<!gate_record_sync )(?<!gate_record_report )"\$(?:1|\w*PY)"'
-                         r'((?: -\w+| utf8| \$\{PYTHONDONTWRITEBYTECODE:\+-B\})*?) (?="\$(?:\w+/\w+\.py|2)"|- |-c )')
+                         r'((?: -\w+| utf8| \$\{PYTHONDONTWRITEBYTECODE:\+-B\})*?) '
+                         r'(?="\$(?:\w+/\w+\.py|GUARD_PY|2)"|- |-c )')
 
 
 @pytest.mark.parametrize("name,least", [("verify-gate.sh", 8), ("crew-hook.sh", 1), ("scope-guard.sh", 1),

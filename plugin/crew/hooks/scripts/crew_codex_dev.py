@@ -17,7 +17,8 @@ The exit code says which of five things happened:
      gitignored file the run added, changed or removed (a `__pycache__/*.pyc`,
      `node_modules/`, `.venv/`: code a later gate may run outside the sandbox,
      so the dispatcher inspects or deletes each one before running anything in
-     the worktree), then Codex's final message (secrets
+     the worktree), an optional `speed:` line when fast mode was requested
+     or declined, then Codex's final message (secrets
      redacted). Codex does NOT commit: its sandbox cannot write the shared
      `.git` directory a linked worktree commits into, and it is told not to
      try. The dispatcher reviews every `changed:` file (`git diff` alone
@@ -27,7 +28,8 @@ The exit code says which of five things happened:
      so QA's family guard knows a `gpt` model wrote the diff.
   3  `CODEX DEV UNAVAILABLE: <state> - <reason>`. Codex wrote nothing the
      dispatcher can rely on; a `timed-out` or `failed` run may leave PARTIAL
-     edits in the worktree (inspect `git status`, never assume clean). States:
+     edits in the worktree (inspect `git status`, never assume clean). After
+     launch the reason ends with the same speed note when present. States:
      not-routed, not-installed, model-missing, model-unavailable, timed-out,
      failed, too-large, gate-busy (the Stop gate's lock stayed held, see
      THE STOP GATE below; nothing launched). This is could-not-tell, and the dispatcher STOPS and
@@ -67,11 +69,11 @@ The exit code says which of five things happened:
      files changed; a protected remote-tracking ref moved and `git
      ls-remote` could not confirm the remote holds the new tip). These checks
      run even on failure or timeout. The dispatcher stops and reports.
-  2  usage: no task, an unreadable crew config.
+  2  usage: no task, an unreadable crew config, invalid or misplaced fastMode.
 
 THE LAUNCH (`build_command`): `codex exec --json --sandbox workspace-write
 --skip-git-repo-check -C <worktree> [--model M] [-c model_reasoning_effort=E]
--c sandbox_workspace_write.network_access=false` and the prompt. `--sandbox
+-c sandbox_workspace_write.network_access=false [-c service_tier=fast]` and the prompt. `--sandbox
 workspace-write` lets Codex write under `-C` and nowhere else; the network is
 off; `/tmp` and `$TMPDIR` are not writable roots. Never passed:
 `--dangerously-bypass-approvals-and-sandbox`, `--full-auto`, `danger-full-access`,
@@ -81,6 +83,12 @@ every spelling of a sandbox override, so it is a best-effort check, not the
 control. Model and effort come from
 `dev.codex.model` / `dev.codex.reasoningEffort` (or the `dev.roles.developer`
 pin) through `crew_state.resolve_role`.
+
+Only machine `dev.codex.fastMode: true` requests fast mode. A repo false
+vetoes it. Crew checks `codex features list` first and builds at standard
+speed if support is unclear. "Requested" is all crew can know. A service_tier
+set in the user's own Codex config still applies to builds and reviews
+whatever this key says.
 
 ENVIRONMENT is an allow-list (`codex_env`), not the caller's whole environment.
 
@@ -130,6 +138,7 @@ import crew_common
 import crew_config
 import crew_state
 import crew_ticket
+import crew_value
 import kimi_probe
 import review_checks
 import review_run
@@ -142,6 +151,7 @@ EXIT_REFUSED = 4
 EXIT_TREE = 8
 
 DEFAULT_TIMEOUT = 1800
+FAST_CHECK_S = 15
 TASK_CAP = 64000
 STDIN_LIMIT = 4 * TASK_CAP + 4
 SETTLE_S = 2.0
@@ -178,7 +188,10 @@ INSTRUCTIONS = (
     "- Add no `Co-Authored-By` trailer and no 'Generated with' line anywhere.\n"
     "- Write the test first when the task names one, run what the task tells you to run, "
     "and finish with a short report: what you changed, what you ran, what you did NOT "
-    "verify.\n\nTASK\n\n")
+    "verify.\n"
+    f"- {crew_value.CORE}\n"
+    f"- {crew_value.DELETE}\n"
+    "\nTASK\n\n")
 
 
 def _one_line(text):
@@ -213,7 +226,7 @@ def codex_env(base=None):
             if k.upper() in ENV_ALLOW or k.upper().startswith(_ENV_PREFIXES)}
 
 
-def build_command(exe, root, prompt, model=None, effort=None):
+def build_command(exe, root, prompt, model=None, effort=None, *, fast=False):
     """The one `codex exec` argv for a dev run. Pure; no `--add-dir`, no bypass."""
     cmd = [exe, "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
            "-C", root, "-c", "sandbox_workspace_write.network_access=false",
@@ -223,6 +236,8 @@ def build_command(exe, root, prompt, model=None, effort=None):
         cmd += ["--model", model]
     if effort:
         cmd += ["-c", f"model_reasoning_effort={effort}"]
+    if fast:
+        cmd += ["-c", "service_tier=fast"]
     return cmd + [prompt]
 
 
@@ -521,6 +536,25 @@ def _config_problem(root):
     return None
 
 
+def fast_mode(root):
+    """Return (wanted, reason). A merged layer can hide an invalid value."""
+    def read(cfg, source):
+        dev = crew_state.dict_or_empty(cfg.get("dev"))
+        roles = crew_state.dict_or_empty(dev.get("roles"))
+        if "fastMode" in crew_state.dict_or_empty(roles.get("developer")):
+            raise ValueError(f"{source}: use dev.codex.fastMode instead of dev.roles.developer.fastMode")
+        value = crew_state.dict_or_empty(dev.get("codex")).get("fastMode")
+        if value is not None and value is not True and value is not False:
+            raise ValueError(f"{source}: dev.codex.fastMode must be null, true or false")
+        return value
+
+    repo = read(crew_state.load_config(root), "repo .crew/config.json")
+    machine = read(crew_config.read_global_config(), "machine ~/.claude/crew/config.json")
+    if repo is True and machine is not True:
+        return False, "only the machine config (~/.claude/crew/config.json) can turn it on"
+    return machine is True and repo is not False, None
+
+
 def route(root):
     """(row, problem). `row` is `resolve_role` for dev/developer; `problem` is
     (state, reason) when Codex must not run. Raises ValueError on a broken config."""
@@ -539,7 +573,28 @@ def route(root):
         return row, ("model-missing", "no model is pinned: set dev.codex.model (or "
                                       "dev.roles.developer.model); an unpinned Codex is not run "
                                       "for writing")
+    row["fast"], row["speed_reason"] = fast_mode(root)
     return row, None
+
+
+def fast_problem(stdout, stderr, code, timed_out):
+    """Why the CLI did not confirm support, or None for one enabled row."""
+    if timed_out:
+        return f"could not tell: `codex features list` gave no answer within {FAST_CHECK_S}s"
+    if code is None:
+        return "could not tell: " + stderr
+    if code != 0:
+        return next((line.strip() for stream in (stderr, stdout)
+                     for line in stream.splitlines() if line.strip()), f"exit {code}")
+    rows = [fields for line in stdout.splitlines()
+            if (fields := line.split()) and fields[0] == "fast_mode"]
+    if not rows:
+        return "this Codex does not list fast mode"
+    if len(rows) != 1 or len(rows[0]) < 3 or rows[0][-1] not in ("true", "false"):
+        return "could not tell: unexpected fast_mode rows in `codex features list`"
+    if rows[0][-1] == "false":
+        return "fast mode is switched off in Codex"
+    return None
 
 
 GENERATED_PREFIXES = ("graphify-out/",)
@@ -1106,6 +1161,20 @@ def run(args, task):  # pylint: disable=too-many-return-statements
         scope = _ticket_scope(root)
     except (OSError, ValueError, crew_ticket.TicketError) as exc:
         return refused(exc)
+    reason = row["speed_reason"]
+    if row["fast"]:
+        started = []
+        result = review_run.launch([exe, "-c", "service_tier=fast", "features", "list"],
+                                   root, FAST_CHECK_S, env=codex_env(), started=started)
+        _, unknown = review_run.stop_survivors(started)
+        if unknown:
+            return unavailable("failed", "the fast mode check may have left a process running "
+                               f"({unknown}); nothing was launched")
+        reason = fast_problem(*result)
+        row["fast"] = reason is None
+    row["speed"] = "fast requested" if row["fast"] else None
+    if reason:
+        row["speed"] = "standard, fast mode not used: " + _one_line(kimi_probe.redact(reason))[:200]
     held, busy = hold_gate(root, args.timeout)
     if busy:
         return busy()
@@ -1141,7 +1210,7 @@ def _launch_and_judge(args, task, root, branch, row, exe, scope):
         except OSError as exc:
             return unavailable("failed", f"the prompt could not be written: {exc}")
         argument = review_run.prompt_argument(prompt_path, exe)
-        cmd = build_command(exe, root, argument, row["model"], row.get("reasoningEffort"))
+        cmd = build_command(exe, root, argument, row["model"], row.get("reasoningEffort"), fast=row["fast"])
         why = command_problem(cmd, root)
         if why:
             _say(f"crew-codex-dev: refusing to launch: {why}")
@@ -1169,15 +1238,17 @@ def _launch_and_judge(args, task, root, branch, row, exe, scope):
     if survivor_unknown:
         _say(f"CODEX DEV TREE UNKNOWN: {survivor_unknown}")
         return EXIT_TREE
+    speed = row["speed"]
+    suffix = f"; speed: {speed}" if speed else ""
     if timed_out:
         return unavailable("timed-out", f"no answer within {args.timeout}s; the worktree may "
-                                        "hold partial edits")
+                                        f"hold partial edits{suffix}")
     message, error = review_verdict.codex_final_message(stdout)
     if code != 0 or error or not (message or "").strip():
         detail = error or (stderr or "").strip()[-300:] or "no final message"
         state = "model-unavailable" if _MODEL_GONE.search(f"{error or ''} {stderr or ''}") \
             else "failed"
-        return unavailable(state, f"exit {code}: {detail}; the worktree may hold partial edits")
+        return unavailable(state, f"exit {code}: {detail}; the worktree may hold partial edits{suffix}")
     if files is not None:
         files = [path for path in files if not path.startswith(GATE_LOCK + "/")]
     ignored_after = ignored_fingerprint(root)
@@ -1187,6 +1258,8 @@ def _launch_and_judge(args, task, root, branch, row, exe, scope):
     ignored = ignored_changes(before["ignored"], ignored_after)
     lines = ([f"changed: {path}" for path in files]
              + [f"ignored-changed: {path}" for path in ignored])
+    if speed:
+        lines.append(f"speed: {speed}")
     tail = f"; {len(ignored)} ignored file(s) added, changed or removed" if ignored else ""
     _say(f"CODEX DEV OK: ran on codex {row['model']}; changed {len(files)} file(s){tail}",
          "\n".join(lines + ["", kimi_probe.redact(message)]))

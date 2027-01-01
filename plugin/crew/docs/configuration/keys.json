@@ -341,6 +341,30 @@
       }
     },
     {
+      "key": "dev.codex.fastMode",
+      "family": "providers",
+      "layer": "machine-arms",
+      "kind": "branch",
+      "default": {
+        "repo": null,
+        "machine": null
+      },
+      "values": [
+        null,
+        true,
+        false
+      ],
+      "valuesByOs": null,
+      "type": null,
+      "source": "hooks/scripts/crew_codex_dev.py",
+      "summary": "Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off.",
+      "since": "2.0.319",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
       "key": "dev.copilot.model",
       "family": "providers",
       "layer": "both",

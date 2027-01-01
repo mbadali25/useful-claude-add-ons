@@ -139,6 +139,25 @@ def test_the_reported_lines_are_judged_well_inside_the_hook_timeout(name, lines)
     assert units < 8, units
 
 
+@pytest.mark.wallclock
+@pytest.mark.parametrize("head,part", [
+    ("php -r", "echo 1;"), ("perl -e", "print 1;"), ("ruby -e", "puts 1;"),
+    ("node -e", "console.log(1);"), ("python -c", "print(1);"),
+    ("perl", " -e 'print 1;'"), ("ruby", " -e 'puts 12;'"),
+    ("node -e", '/a/.test("a");'), ("php a.php", " -dsetting=abc"),
+])
+def test_interpreter_size(head, part):
+    """CLDDEV-381. About 98 KB, including 7,000 separate code options.
+
+    Windows 3.14 measured up to 10.24 calibration units and 3 s against
+    the 15 s guard limit. Allow twice the measured CPU cost.
+    """
+    body = part * (98000 // len(part))
+    text = head + body if part.startswith(" ") else head + " '" + body + "'"
+    units = cpu_units(lambda: _judge(text), 21)[1]
+    assert units < 21, units
+
+
 @pytest.mark.parametrize("name", ["substitutions", "run-time-words", "python", "distinct-assignments"])
 def test_the_dispatch_gate_costs_linear_work(name):
     def work(n):
@@ -409,14 +428,27 @@ def _golden():
         return handle.read().splitlines()
 
 
+def _golden_message(finding):
+    """Verify the new suffix separately from the pre-381 digest."""
+    what = finding.what
+    if "not a plain literal:" not in what or (finding.scope or {}).get("word") is None:
+        return what
+    name = finding.scope["named"]
+    shown = name if len(name) <= 40 else name[:37] + "..."
+    detail = ": code it could not show only reads and prints" if name == "php" else ""
+    suffix = f" (crew stopped on {shown!r}{detail})"
+    assert what.endswith(suffix)
+    return what[:-len(suffix)]
+
+
 def _answer(text):
     """`<rules refused or asked about> <digest>`: the digest covers all the guard decides from -- each
     finding, what it noted, and the terraform trigger's answers."""
     findings, ctx = _judge(text, dispatch=True)
     ctx.pop("dispatch")
     found = crew_guards.command_trigger(text, cloud_guard.GATE_HELPERS)
-    row = [[[f.rule, f.what, f.destructive, f.scope] for f in findings], ctx, found and list(map(str, found)),
-           crew_guards.command_word_names_tool(text)]
+    row = [[[f.rule, _golden_message(f), f.destructive, f.scope] for f in findings], ctx,
+           found and list(map(str, found)), crew_guards.command_word_names_tool(text)]
     digest = hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     return ",".join(sorted({f.rule for f in findings}) or ["-"]) + " " + digest[:12]
 
@@ -458,3 +490,12 @@ def test_every_mutation_anchor_is_present_exactly_once():
             text = fh.read().replace("\r\n", "\n")
         assert text.count(find) == 1, label
         assert test.split("::", 1)[1].split("[", 1)[0] in globals(), label
+
+
+def test_php_and_compile_sizes():
+    import crew_phpinert
+    for size in (2048, 4096, 8191):
+        assert crew_phpinert.inert("1;" * (size // 2))
+        assert crew_phpinert.proven("php -r '1;'" + " " * (size - 11))
+        code = "import re\n" + "re.compile()\n" * (size // 2)
+        assert "compile" not in crew_guards._blank_compile(code, code)

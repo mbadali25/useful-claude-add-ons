@@ -96,8 +96,8 @@ def _store(tmp_path, monkeypatch):
 def _run(root, *args, env=None):
     full = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
     full.update(env or {})
-    return crew_fixtures.run_gate([_BASH, _SH, *args], input="{}", cwd=str(root), env=full,
-                                  capture_output=True, text=True, check=False,
+    return crew_fixtures.run_gate(crew_fixtures.bash_command([_BASH, _SH, *args]), input="{}",
+                                  cwd=str(root), env=full, capture_output=True, text=True, check=False,
                                   timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S)
 
 

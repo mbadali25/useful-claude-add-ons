@@ -178,15 +178,19 @@ _resolve_role_write_python() {
     # alive; on Windows CI a SIGKILL sent there ended the hook's own bash.exe
     # (exit 2304, `9 << 8`, empty stderr), which PreToolUse reads as
     # non-blocking -- a guard that never judged, letting the command through.
+    # `{ } 2>/dev/null` around the start: bash 3.2 (macOS) writes `child setpgid
+    # (N to N): Operation not permitted` from the forked child, before the
+    # candidate's own redirections, and the probe works all the same. The kill
+    # above falls back to the pid alone when there is no such group.
     # stdin is /dev/null: the candidate must not read the hook payload or
     # this loop's own input.
     real=$(
       set -m
-      "$candidate" -I -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
+      { "$candidate" -I -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
         line=
         IFS= read -r -t "$_crew_py_strict_probe_timeout" line
         printf '%s\n' "$line"
-      ) &
+      ) & } 2>/dev/null
       pid=$!
       set +m
       exec 3> >(

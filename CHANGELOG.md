@@ -48,6 +48,36 @@ read entries under any `## [` heading.
 
 - crew 2.0.304: re-bump only - main was merged after this number was set, so this ships as 2.0.305
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.299.
+- crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
+- crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
+- crew 2.0.342: re-bump only - a test fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
+- crew 2.0.340: re-bump only - a test map fix and a merge of main came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
+- crew 2.0.340: re-bump only - main moved before this landed, so it ships as 2.0.341.
+- doc-builder 1.7.7: re-bump only - review fixes came after this number was set, so this ships as 1.7.8 (CLDDEV-410)
+- doc-builder 1.7.6: re-bump only - review fixes came after this number was set, so this ships as 1.7.7 (CLDDEV-410)
+- crew 2.0.338: re-bump only - main was merged after this number was set, so this ships as 2.0.339 (CLDDEV-280)
+- crew 2.0.336: re-bump only - main moved before this landed, so it ships as 2.0.338.
+- crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.321: re-bump only - 2.0.336 adds a fix found on macOS and the merge of main (CLDDEV-289)
+- crew 2.0.323: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.325: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.328: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.334: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.335: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.331: re-bump only - main moved before this landed, so it ships as 2.0.337.
+- crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
+- crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
+- crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.314: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.313: re-bump only - main was merged after this number was set, so this ships as 2.0.319 (CLDDEV-421)
+- crew 2.0.312: re-bump only - one line was trimmed from a skill after this number was set, so this ships as 2.0.313 (CLDDEV-421)
+- scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
+- docs/runbooks/run-a-workflow.md (no version): new. Do not switch claude.ai account while a workflow is running, and what to do if it happened (CLDDEV-236).
+- crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
+- crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.303.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
@@ -114,6 +144,7 @@ read entries under any `## [` heading.
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
+- .github/workflows/marketplace.yml (no version): a draft run can no longer cancel the required Marketplace check when you mark a PR ready just after a push. A new push still cancels the previous run of the same kind (CLDDEV-424).
 - crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
 - crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
 - crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
@@ -144,6 +175,152 @@ read entries under any `## [` heading.
 
 - **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - The allowance covers the whole command only, from the PowerShell tool only. A second statement, a comment, a script block or a double-quoted pattern beside it is judged as before.
+
+### Fixed - crew 2.0.345: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
+
+- **Summary.** On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
+- Brackets, a semicolon or braces in a folder name work too, and so does a session with `MSYS_NO_PATHCONV` set.
+- An approval of the verify map given before this update still counts. Other folders behave as before, and nothing changes on Linux or macOS.
+
+### Fixed - crew 2.0.341 - batch: CLDDEV-381
+
+#### Fixed - crew: the cloud guard allows harmless `php -r` one-liners again (CLDDEV-381)
+
+- **Summary.** A short `php -r` command that only reads, calculates or prints passes the cloud guard again, when crew can check every word of the code and of the line it is on.
+- Since crew 2.0.333 every piece of PHP code on a command line was refused. The code may now use 113 listed functions and a closed set of words and operators; anything else is refused as before, and so is the same code inside `bash -c`, behind `sudo`, `env` or `xargs`, or on the PowerShell tool.
+- Python code that calls `re.compile` next to code that builds a string is no longer refused, when `re` comes from a plain `import re` and is only read from.
+- The refusal "not a plain literal" now also names the program crew stopped on.
+- No config key. The list is in the configuration reference, "A short proven list for `php -r` passes again".
+
+### Security - doc-builder 1.7.8: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
+
+- **Summary.** When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
+- Rebuilding HTML removes remote addresses, including network shares, in element attributes and in `url()` and `@import` in style sheets and style attributes. Sheets that cannot be cleaned reliably are omitted.
+- Linked local style sheets and other local files are not rewritten. Removal skips addresses elsewhere in CSS, such as image functions that take a plain string, content embedded in `data:` addresses and non-HTML input such as `.docx`. Local file reads are unrestricted.
+- HTTP and HTTPS requests go to an unreachable proxy, without the caller's proxy variables; measured with HTML input on LibreOffice 26.2.7.3 on Linux. Network shares do not use the proxy. Windows, macOS and other input formats are untested. Word is outside these protections.
+
+### Fixed - crew 2.0.339: the promote gate works in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
+- The sha input, the committed map's id, the review waiver's train base and the reviewed head are each a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are still refused, and the sha input must still equal HEAD.
+- A commit id written in a deploy command is now also checked when it is 41 to 64 characters long. One that names a commit other than HEAD is refused. A 64-character digest that names no commit is still left alone.
+- No config key.
+
+### Fixed - crew 2.0.338: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+
+- **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
+- The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
+- No time limit changed, and nothing that was refused is now allowed, apart from the command that installs Python in the `POSIXLY_CORRECT` case below.
+- Where the system has no `/dev/fd`, a second kind of timer with the same limit is used, and the answers are as before.
+- **Refused now, let through before, only where bash's `errexit` is inherited** through `SHELLOPTS` or `BASH_ENV`. The launcher now switches it off for itself. With it on, a guarded repo with no Python, or with one that hangs, got no refusal; it gets one now.
+- With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
+- bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
+- No config key.
+
+### Fixed - crew 2.0.337 - batch: CLDDEV-400
+
+#### Fixed - crew: the audit's kill test no longer signals in the middle of an exec (CLDDEV-400)
+
+- **Summary.** A test that could fail on Windows by chance now waits for the right moment. Nothing a user runs changes.
+- `test_killing_shell_entry_leaves_no_python` kills the CLAUDE.md audit by its shell pid and expects Python to end with it. On Git Bash, a kill sent while bash is still handing over to Python is accepted and then lost, so Python ran on and the test failed. The test now waits, for at most 3 seconds, until `/proc/<pid>/exename` names the new program. Its assertions and timeouts are the same, and it still fails when `exec` is taken out of the script (CLDDEV-400).
+- Not explained: the one CI failure on record, where the test's own bash ended with status 2304 (signal 9). It did not happen again in more than 13,000 local runs.
+
+### Security - crew 2.0.333: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
+
+- **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
+- All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
+- Perl and Ruby code holding a shell value crew cannot resolve is refused, and so is Node code where a regex, a comment or JSX sits next to a word that can reach a process.
+- Interpreter options are read a second time, so code is found behind long options, joined options and options crew did not know. Perl and Ruby code split over several options is judged joined, and Perl's file operands are checked, whatever option stands in front.
+- It only adds refusals: of 2,115 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
+- No config key.
+- crew 2.0.324: re-bump only - the review fix came after this number was set, so this ships as 2.0.333 (CLDDEV-381)
+- crew 2.0.326: re-bump only - a second review fix and a merge of main came after it, so this ships as 2.0.333 (CLDDEV-381)
+- crew 2.0.330: re-bump only - open PRs took the next numbers first, so this ships as 2.0.333 (CLDDEV-381)
+
+### Fixed - crew 2.0.332 - batch: CLDDEV-277, CLDDEV-280
+
+#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
+
+- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
+- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
+- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
+
+#### Fixed - crew: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
+- `crew_ghdeploy.py` reads HEAD, `crew_actions.py` reads `ref` and `revision`, and `crew_reference.py` reads the Generated header. Each takes a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are refused as before, and the header still takes a short id.
+- Not changed yet: the promote gate still accepts only a 40-character sha input, so it refuses such a deploy command in a SHA-256 repository.
+- No config key.
+
+### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
+
+- **Summary.** Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- New tests hold the refusal for 21 ways a name can be empty or changed, such as an assignment inside a comment.
+- No config key.
+
+### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
+
+- **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
+- The same commands are refused as before. Only the explanation changed.
+- Below that it says to stop, because only the owner changes that setting. Two rarer refusals, when a program builds the name or git gives no answer, do not have these lines.
+- No such refusal offers another way. The troubleshooting guide and the guard reference no longer suggest saving the text with the Write tool, or a script or separate command, after one; they say to ask the owner.
+- No config key.
+
+### Added - crew 2.0.319: Codex developer builds can use Codex's fast mode (CLDDEV-421)
+
+- **Summary.** Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
+- Only the machine file turns it on. A repo file can turn it off with `false`; a repo `true` does nothing, and the result says so.
+- Crew checks `codex features list` first. If your Codex does not offer fast mode, the build runs at standard speed and the result says why.
+- The result says `speed: fast requested`, because Codex does not report the speed it used. A failed build is never retried without the flag.
+- A value other than `null`, `true` or `false`, or `fastMode` inside a role pin, stops the run before Codex starts.
+- Reviews and the other dev roles are unchanged. With the key unset, `null` or `false`, the Codex command is the same as before.
+- New config key: `dev.codex.fastMode` (default `null`).
+
+- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
+
+### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
+
+- **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
+- macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
+- Anything else bash says at that one moment, such as a failed fork, is silenced too, on every system. The check's answer and its time limit are unchanged.
+- It had failed the macOS hook tests twice, each time in a different test.
+
+### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
+
+- **Summary.** When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
+- **Refused now, allowed before.** The gate no longer reads its own failed git question as "no map" on a PowerShell call, and it reads the map that git's index still lists when HEAD does not show one. A deploy that copy declares is refused until the map is back and committed.
+- **Refused now, allowed before, for Bash and PowerShell.** A map that is present but that git cannot compare with HEAD counts as changed, so a deploy it declares is refused.
+- After a merge conflict the index holds several copies of the map; a deploy that any readable copy declares is refused. With no readable copy the call is refused, and the message says how to put the map back.
+- On Windows a `/c/...` project folder is translated for a PowerShell call, as it already was for Bash.
+- Not changed: the hook dispatcher still passes, with a message, when git answers its own check with an error, and the launcher on a machine with no Python still does not ask the index.
+- `/crew:status` names a generated `.codex/hooks.json` that still starts the old `crew-hook.ps1`.
+- Repository tools: `scripts/measure-crew-hooks.py` works with and without the `CREW_HOOK_DIRECT` switch and the ps1 launcher, and `scripts/ci-select.py` no longer runs the obsidian-vault tests for a change to `crew-hook.ps1`.
+- No config key.
+
+#### Fixed - crew: links between guides work in downloaded copies, and the configuration reference fits the page (CLDDEV-277)
+
+- **Summary.** Links from one crew guide to another now open on GitHub from a downloaded DOCX or PDF, and the configuration reference's tables no longer run off the page.
+- `docs/guides/crew/src/build.py` rewrites relative links in every guide, not only the Configuration Guide. 24 links in five guides pointed at a `.md` file that a download does not have.
+- The configuration reference's key tables go from six columns to three: the layer and arrival version sit under each key, and the default sits above its values. The facts are unchanged.
+- `scripts/_test/crew-guide.py` fails on a relative link in any built guide, and in the configuration reference on a table of more than four columns or a key table column with no width.
+- The files attached to release v1.2 keep both faults until the guides are built for a new release.
+
+### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
+
+- **Summary.** Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
+- The text lives once, in `crew_value.py`. The context hook, the wave lane prompt and the Codex developer's instructions all read it from there.
+- It takes no room from anything else: a message that carries it may be 657 characters longer (and one line longer at startup), and a long handoff is cut exactly where it was.
+- Not sent to Codex sessions, the reviewer or the session relay; what those receive is unchanged. Claude Code's own `web-fetch` agent runs no plugin start hooks, so it does not get it either.
+- Specs, handoffs, developer dispatches and the explorer, researcher and security agents ask for the same split, and `crew-best-practices` has the steps for deleting a folder safely.
+- It is wording, not a guard. `validate-prompts.py` fails when the text or one of its readers drops out; nothing checks that a session follows it.
+- No config key.
+
+### Fixed - crew 2.0.307: the scope guard no longer refuses two kinds of harmless command (ANEWINF-3331)
+
+- **Summary.** The scope guard now lets you save a note that names its trust settings with `cat > notes.md <<'EOF'` beside plain commands, and read `ci.yml` with common reading commands.
+- The note must go to a `.md` or `.txt` file, and everything else in the command must be a short list of plain commands; otherwise the text is checked as before.
+- `ci.yml` and `ci.yaml` given to `cat`, `grep`, `head`, `ls`, `sed -n`, `tail` or `wc` are read as files, not as the copy command `ci`, except in a command that names `.claude`, `crew`, `apply`, `patch` or `am`.
+- No config key.
 
 ### Fixed - crew 2.0.303 - batch: CLDDEV-419
 

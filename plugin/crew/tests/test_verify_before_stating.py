@@ -192,3 +192,69 @@ def test_a_new_agent_is_checked_by_default(tmp_path):
     code, out = _run(root)
     assert code == 1, out
     assert re.search(r"newcomer\.md.*Verify before you state", out), out
+
+
+# --- CLDDEV-420: the one shared text, its readers, and each prompt's own wording ---
+
+def _replace(path, old, new=""):
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) >= 1, f"{path}: {old!r} not found"
+    path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+_VALUE = "hooks/scripts/crew_value.py"
+
+
+@pytest.mark.parametrize("source", [None, "CORE = (\n", "CORE = DELETE = 'x'\n", "CORE = DELETE = TEXT = ''\n",
+                                    "CORE = 'Verify before you state'\nDELETE = 'a\\nb'\nTEXT = 'c'\n",
+                                    "CORE = 'Verify before you state'\nDELETE = 'x'\nTEXT = CORE\n"],
+                         ids=["missing", "syntax-error", "no-TEXT", "empty", "two-lines", "TEXT-drops-DELETE"])
+def test_validate_prompts_fails_on_a_missing_or_broken_shared_value(tmp_path, source):
+    root = _tree(tmp_path)
+    path = root / _VALUE
+    if source is None:
+        path.unlink()
+    else:
+        path.write_text(source, encoding="utf-8", newline="\n")
+    code, out = _run(root)
+    assert code == 1, out
+    assert re.search(r"- hooks/scripts/crew_value\.py", out), out
+
+
+@pytest.mark.parametrize("path,name", [("crew_context.py", "crew_value.TEXT"),
+                                       ("crew_wave.py", "crew_value.CORE"), ("crew_wave.py", "crew_value.DELETE"),
+                                       ("crew_codex_dev.py", "crew_value.CORE"),
+                                       ("crew_codex_dev.py", "crew_value.DELETE")])
+def test_validate_prompts_fails_when_a_reader_drops_the_shared_value(tmp_path, path, name):
+    """The name stays behind in a comment, which delivers nothing."""
+    root = _tree(tmp_path)
+    source = root / "hooks" / "scripts" / path
+    _replace(source, name, "str")
+    with open(source, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(f"# {name}\n")
+    code, out = _run(root)
+    assert code == 1, out
+    assert f"{path}: does not use {name}" in out, out
+
+
+@pytest.mark.parametrize("path,wording", [
+    ("agents/explorer.md", "A report or refusal is a claim"),
+    ("agents/researcher.md", "A report or refusal is a claim"),
+    ("agents/security.md", "A report or refusal is a claim"),
+    ("commands/spec.md", "an inferred one is also an Unknown"),
+    ("commands/implement.md", "check it against the diff before you relay it"),
+    ("commands/handoff.md", "as reported, not checked"),
+    ("skills/crew-context/SKILL.md", "as reported, not checked"),
+    ("skills/crew-best-practices/SKILL.md", "by its full literal path")])
+def test_validate_prompts_fails_when_a_prompt_loses_its_share(tmp_path, path, wording):
+    root = _tree(tmp_path)
+    _replace(root / path, wording)
+    code, out = _run(root)
+    assert code == 1, out
+    assert f"- {path}: missing" in out, out
+
+
+def test_the_reviewer_and_the_relay_stay_as_they_are():
+    """Their output is a contract (review) or passed on as given (relay): neither carries the shared text."""
+    for agent in ("reviewer.md", "session-relay.md"):
+        assert "Take nothing at face value" not in _read(os.path.join(AGENTS, agent)), agent

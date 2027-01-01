@@ -78,23 +78,23 @@ a path is still a deny). An `UNKNOWN` line is a refusal because crew could not t
 no: retry the call, and free memory or processes if it repeats. A real deny never carries the label. Setting
 `CREW_HOOK_TIMING_FILE` to a path ending `.crew-trace` records each guard's start, end and milliseconds.
 
-| Event | Script | What it does | Switch | Default |
-|---|---|---|---|---|
-| `SessionStart` | `handoff-read.sh` | resets its once-per-session markers; reads back `.work/HANDOFF.md` only if the context hook did not inject it | — (always runs) | on |
-| `SessionStart` | `platform-sync.sh` | detects/repairs `platform.{os,wsl,shell,windowsHostIp}` | — (always runs) | on |
-| `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `SubagentStart` | `crew-context.sh` | injects code-map slices and vault recall, tracks the token budget | `context.enabled` (whole hook; injection itself has no separate switch since 1.0.0) | `context.enabled: true` |
-| `UserPromptSubmit` | `approval-hook.sh` | records or refuses a `/crew:approve <id>` receipt | always records; enforcement depends on `scope.mode` | n/a |
-| `PreToolUse` (`Bash`/`PowerShell`) | `promote-gate.sh` | the six command/production guards plus `mergeGate` | `guards.profile`, or `guards.overrides.<guard>` for `terraformApply`, `forcePush`, `adminMerge`, `mergeGate`, `cloudDestructive`, `sqlDestructive`, `prodDatabase`, `prodServer` | `block` / `none` (the strictest tier) |
-| `PreToolUse` (`Write`\|`Edit`) | `role-write-guard.sh` | refuses a write outside the dispatched role's declared scope | `guards.overrides.roleWrites` (`block`/`report`/`off`), or `guards.profile` | `off` |
-| `PreToolUse` (`Bash`\|`PowerShell`) | `cloud-guard.sh` | destructive `aws`/`az` commands, wrong-identity commands, and dispatches of workflows listed in `environments.workflows` (`guards.overrides.deployWorkflow`) — judged only when every word on the line is a plain literal or a single-quoted word; anything else asks, and is refused unattended | `guards.overrides.cloudGuard` (`block`/`report`/`off`), or `guards.profile` | `off` |
-| `PreToolUse` (`Bash`\|`PowerShell`) | `env-guard.sh` | a command that prints the whole environment or a credential-named variable into the agent's context; a command it cannot read is could-not-tell (L-0772) | `guards.overrides.envGuard` (`block`/`report`/`off`), or `guards.profile` | `off` |
-| `PreToolUse` (`Bash`\|`PowerShell`) | `cloud-guard.sh`, environment layer (T-0005) | a terraform apply judged by its target environment, and a destroy never applied unattended | `environments.nonProd` (repo only; globs naming non-production workspaces), `environments.prodUnattended` (both layers; true only when **both** say `true`) | `[]`, `false` |
-| `PreToolUse` (`Write`\|`Edit`\|`MultiEdit`\|`NotebookEdit`\|`Bash`\|`PowerShell`) | `scope-guard.sh` | plan-approval + ticket scope guard | `scope.mode` (`off`/`report`/`block`/`auto`), `scope.allowCliApproval` | `off`, `false` |
-| `PreCompact` | `handoff-write.sh` | writes the handoff note before compaction | — (always on; the handoff path is fixed at `.work/HANDOFF.md`) | on |
-| `Notification` | `notify.sh` (`crew_notify.py hook`) | a `Question` / `Needs permission` ping when Claude stopped on a permission prompt, an AskUserQuestion or an elicitation; never `idle_prompt`; once per waiting episode | `notify.provider` (`none` or null disables it), `notify.events` | off |
-| `Stop` | `verify-gate.sh` | runs `.crew/verify.json`'s checks | `verifyGate` (boolean) | `true` |
-| `Stop` | `context-watch.sh` | nags for a handoff near the context budget, drives auto-clear | `context.enabled`, `context.warnAt`, `context.reserveTokens`, `context.autoClear.*` | on, `warnAt: 0.4` |
-| `Stop` | `completion-audit.sh` | diffs the whole tree against the ticket's scope base | `scope.mode` | `off` |
+| Event and script | What it does | Switch and default |
+|---|---|---|
+| `SessionStart`<br>`handoff-read.sh` | resets its once-per-session markers; reads back `.work/HANDOFF.md` only if the context hook did not inject it | — (always runs)<br>Default: on |
+| `SessionStart`<br>`platform-sync.sh` | detects/repairs `platform.os`, `platform.wsl`, `platform.shell` and `platform.windowsHostIp` | — (always runs)<br>Default: on |
+| `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `SubagentStart`<br>`crew-context.sh` | injects code-map slices and vault recall, adds crew's shared rule at a session or subagent start, tracks the token budget | `context.enabled` (whole hook; injection itself has no separate switch since 1.0.0)<br>Default: `context.enabled: true` |
+| `UserPromptSubmit`<br>`approval-hook.sh` | records or refuses a `/crew:approve <id>` receipt | always records; enforcement depends on `scope.mode`<br>Default: n/a |
+| `PreToolUse` (`Bash`, `PowerShell`)<br>`promote-gate.sh` | the six command/production guards plus `mergeGate` | `guards.profile`, or `guards.overrides.<guard>` for `terraformApply`, `forcePush`, `adminMerge`, `mergeGate`, `cloudDestructive`, `sqlDestructive`, `prodDatabase`, `prodServer`<br>Default: `block` / `none` (the strictest tier) |
+| `PreToolUse` (`Write`, `Edit`)<br>`role-write-guard.sh` | refuses a write outside the dispatched role's declared scope | `guards.overrides.roleWrites` (`block` / `report` / `off`), or `guards.profile`<br>Default: `off` |
+| `PreToolUse` (`Bash`, `PowerShell`)<br>`cloud-guard.sh` | destructive `aws` / `az` commands, wrong-identity commands, and dispatches of workflows listed in `environments.workflows` — judged only when every word on the line is a plain literal or a single-quoted word; anything else asks, and is refused unattended | `guards.overrides.cloudGuard` (`block` / `report` / `off`), or `guards.profile`<br>Default: `off`<br>Workflow dispatches: `guards.overrides.deployWorkflow` |
+| `PreToolUse` (`Bash`, `PowerShell`)<br>`env-guard.sh` | a command that prints the whole environment or a credential-named variable into the agent's context; a command it cannot read is could-not-tell (L-0772) | `guards.overrides.envGuard` (`block` / `report` / `off`), or `guards.profile`<br>Default: `off` |
+| `PreToolUse` (`Bash`, `PowerShell`)<br>`cloud-guard.sh`, environment layer (T-0005) | a terraform apply judged by its target environment, and a destroy never applied unattended | `environments.nonProd` (repo only; globs naming non-production workspaces), `environments.prodUnattended` (both layers; true only when **both** say `true`)<br>Default: `[]`, `false` |
+| `PreToolUse` (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash`, `PowerShell`)<br>`scope-guard.sh` | plan-approval + ticket scope guard | `scope.mode` (`off` / `report` / `block` / `auto`), `scope.allowCliApproval`<br>Default: `off`, `false` |
+| `PreCompact`<br>`handoff-write.sh` | writes the handoff note before compaction | — (always on; the handoff path is fixed at `.work/HANDOFF.md`)<br>Default: on |
+| `Notification`<br>`notify.sh` (`crew_notify.py hook`) | a `Question` / `Needs permission` ping when Claude stopped on a permission prompt, an AskUserQuestion or an elicitation; never `idle_prompt`; once per waiting episode | `notify.provider` (`none` or null disables it), `notify.events`<br>Default: off |
+| `Stop`<br>`verify-gate.sh` | runs `.crew/verify.json`'s checks | `verifyGate` (boolean)<br>Default: `true` |
+| `Stop`<br>`context-watch.sh` | nags for a handoff near the context budget, drives auto-clear | `context.enabled`, `context.warnAt`, `context.reserveTokens`, `context.autoClear.*`<br>Default: on, `warnAt: 0.4` |
+| `Stop`<br>`completion-audit.sh` | diffs the whole tree against the ticket's scope base | `scope.mode`<br>Default: `off` |
 
 - **Blocker pings (`notify.events` has `blocker`).** `Stop gate refused` means the verify gate or the
   completion audit refused the same ticket at Stop twice in a row (`crew_notify.py stop` records it;
@@ -660,8 +660,14 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   means the second Python process that checks long commands failed. The command is refused.
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
-- “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand. In Bash, reading the file is not a change to it: `sha256sum`,
+- “May change `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.322 the lines
+  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it,
+  and then “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If it was
+  not meant to, ask the owner. Do not move the refused command into a script. Two rarer refusals lack these lines:
+  when a program builds the name, only the first line is shown, and when git gives no answer, a line with a git
+  command to run follows it. Neither allows the command: stop there too.
+  In Bash, reading the file is not a change to it: `sha256sum`,
   `cmp` and `diff` with their common read-only options may be given it, alone or piped to `head`. A redirect to a
   file, another option or another program on the line is judged as before.
   `jq` reads it too, with `-r`, `-c`, `-e`, `-S`, `-M`, `-j`, `-a` or their long names, one filter and at most one
@@ -679,13 +685,13 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
   The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
   `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
-  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The `\(` of a `find` is not such a `/` when every word of the command is plain and
-  none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
+  The guard cannot tell the two apart in a here-document: stop and ask the owner. The `\(` of a `find` is not
+  such a `/` when every word of the command is plain and none begins `-exec` or `-ok`. With any other word (`$x`,
+  `~`, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
-  An XML tag such as `<a />` in a `sed -i` script beside a `cp` may be refused as well: make that change with the
-  Edit tool. The next point is a command it does allow.
+  An XML tag such as `<a />` in a `sed -i` script beside a `cp` may be refused as well: stop and ask
+  the owner. The next point is a command it does allow.
 - In PowerShell, `robocopy SOURCE TARGET /L`, which only lists, with switches that choose or show what is
   listed, such as `/E`, `/XJ`, `/BYTES`, `/NFL`, `/R:0` and `/MAX:1000`. Write the
   switches without quotes and the paths with `\`. `/LOG:`, `/SAVE:`, `/JOB:`, `/XD` and `/XF` are judged as
@@ -801,7 +807,7 @@ the delimiter `EOF2`, so the guard judges such a body in full.
 The guard also judges the body in full when it cannot follow the command to the here-document.
 That covers an opener inside a comment, a quote or another here-document, and one that comes after
 backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
-refused, put the here-document in a command of its own, or save the file with the Write tool.
+refused, stop and ask the owner.
 
 In Bash, this plain command no longer counts as a change to the machine trust setting:
 
@@ -814,10 +820,10 @@ In Bash, this plain command no longer counts as a change to the machine trust se
 The only variables these commands may use are `$HOME` and ones set earlier in the same command
 to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
 pipe or inside a branch. A copy beside a listing of your home folder is judged as
-before: put the listing in a separate command.
+before.
 
-A saved note or script that names the setting can still trigger the guard. Save it with the
-Write tool instead.
+A saved note or script that names the setting can still trigger the guard. Stop and ask
+the owner.
 
 Two spellings inside Git's own arguments are not read as a change either:
 
@@ -852,14 +858,15 @@ or apostrophe inside. Everything before the message must be plain, as for a quot
 `GH_TOKEN="$(gh auth token)"` in front. Otherwise use `git commit -F FILE` or `gh pr create --body-file FILE`.
 
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
-guard. Save the program with the Write tool, and run the copy in a separate command.
+guard. Stop and ask the owner; do not save the program to a file to get it run.
 
 A copy of a folder, or an unpack, into `"$S/"` is refused when `S` is not set or is set to nothing: what is left
 is the root folder. Write the folder out: `cp -r a /g/out/`.
 
 In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
-every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too. Run the two separately.
-A copy to `"$d"/` is refused as well, because the `/` after the quotes is read as the root folder: write the folder out.
+every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too.
+A copy to `"$d"/` is refused as well, because the `/` after the quotes is read as the root folder. That holds even
+when the same command sets `d` to a folder first: write the folder out.
 
 A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
 `ci/speed` is not either when `git fetch`, `log`, `diff`, `ls-tree` or `rev-parse` names it, every program in the
@@ -1695,27 +1702,29 @@ Every switch named above, in one place. "Off" for a guard means the `PreToolUse`
 but returns immediately without judging anything; "off" for `verifyGate` means the
 `Stop` hook does nothing at all that turn.
 
-| Key | Lives in | Values | What "off"/floor means |
-|---|---|---|---|
-| `autopilot.mode` | repo only | `off`/`plan` | `off` (the default): `/crew:autopilot` runs no phase; only the exact string `plan` arms it |
-| `guards.profile` | both layers (expands per layer) | `off`/`standard`/`strict` | `off` (the default): the cloud, environment and role-write guards are off and the others sit at their narrowest tier. Set one guard away from the profile with `guards.overrides.<guard>`; the narrower layer wins per guard |
-| `guards.overrides.cloudGuard` | both layers, ratchets | `block`/`report`/`off` | `off`: the hook reads this key and exits |
-| `guards.overrides.envGuard` | both layers, ratchets | `block`/`report`/`off` | `off`: the hook reads this key and exits |
-| `guards.overrides.roleWrites` | both layers, ratchets | `block`/`report`/`off` | `off`: every Write/Edit is allowed unconditionally |
-| `guards.overrides.<guard>` for `terraformApply`, `forcePush`, `adminMerge`, `mergeGate`, `cloudDestructive`, `sqlDestructive` | both layers, ratchets | `block`/`ask`/`allow` | there is no "off" — `allow` is the most permissive tier, still logged |
-| `guards.overrides.deployWorkflow` | both layers, ratchets | `block`/`ask`/`allow` | `block` is default and floor; `allow` covers nonProd only — production without `environments.prodUnattended` in both layers, and an unknown environment, still ask (denied unattended) |
-| `environments.nonProd` | repo only | list of globs | `[]`: nothing is nonProd, so every terraform apply asks (denied unattended) |
-| `environments.preProduction` | repo only | object: exact name to `reason` (10+ characters) and optional exact `targets` | `{}`: nothing is exempt. A listed environment is judged non-production by the cloud guard (non-destroying apply and dispatch; `prodDatabase`/`prodServer` for its exact targets), with an audit line on screen, stderr and `.crew/guard.log`; a destroy, `block` policies and every unlisted target are unchanged |
-| `environments.prodUnattended` | both layers, ratchets (true only when both say `true`) | bool | `false` in either layer holds it down: production applies and dispatches ask |
-| `guards.overrides.prodDatabase`, `guards.overrides.prodServer` | both layers, ratchets | `none`/`read`/`full` | `none` is both the default and the floor |
-| `scope.mode` | repo only | `off`/`report`/`block`/`auto` | `off`: neither the edit guard nor the completion audit runs |
-| `scope.allowCliApproval` | repo only | bool | `false`: only a `/crew:approve` typed by the user counts (no `cli` or `autopilot` receipt) |
-| `verifyGate` | repo only | bool | `false`: the Stop verify gate does not run at all |
-| `context.enabled` | both layers | bool | `false`: `context-watch.sh` (the Stop nag) does nothing |
-| `context.autoClear.enabled` | both layers | bool | `false` disables the clear leg of the wrap-up/clear loop (the wrap-up itself is always on) |
-| `notify.provider` | both layers (a repo null inherits the global one) | `telegram`/`teams`/`none` | a repo `none` opts out even when the global file names a provider: no `question` ping, no `deploy` result (`crew_notify.py config --root .` says so) |
-| `change.requireForProduction` | both layers, ratchets (may only turn ON) | bool | `false`: promoting needs no approved change request |
-| `install.policy` | both layers, ratchets | see `docs/crew/config-rationale.md`, "install.policy" | narrowest tier refuses more install actions |
+| Key and layer | Values | What "off"/floor means |
+|---|---|---|
+| `autopilot.mode`<br>repo only | `off` / `plan` | `off` (the default): `/crew:autopilot` runs no phase; only the exact string `plan` arms it |
+| `guards.profile`<br>both layers (expands per layer) | `off` / `standard` / `strict` | `off` (the default): the cloud, environment and role-write guards are off and the others sit at their narrowest tier. Set one guard away from the profile with `guards.overrides.<guard>`; the narrower layer wins per guard |
+| `guards.overrides.cloudGuard`<br>both layers, ratchets | `block` / `report` / `off` | `off`: the hook reads this key and exits |
+| `guards.overrides.envGuard`<br>both layers, ratchets | `block` / `report` / `off` | `off`: the hook reads this key and exits |
+| `guards.overrides.roleWrites`<br>both layers, ratchets | `block` / `report` / `off` | `off`: every Write/Edit is allowed unconditionally |
+| `guards.overrides.<guard>` for `terraformApply`, `forcePush`, `adminMerge`, `mergeGate`, `cloudDestructive`, `sqlDestructive`<br>both layers, ratchets | `block` / `ask` / `allow` | there is no "off" — `allow` is the most permissive tier, still logged |
+| `guards.overrides.deployWorkflow`<br>both layers, ratchets | `block` / `ask` / `allow` | `block` is default and floor; `allow` covers nonProd only — production without `environments.prodUnattended` in both layers, and an unknown environment, still ask (denied unattended) |
+| `environments.nonProd`<br>repo only | list of globs | `[]`: nothing is nonProd, so every terraform apply asks (denied unattended) |
+| `environments.preProduction`<br>repo only | object: exact name to `reason` (10+ characters) and optional exact `targets` | `{}`: nothing is exempt. A listed environment is judged non-production by the cloud guard (non-destroying apply and dispatch; `prodDatabase` / `prodServer` for its exact targets), with an audit line on screen, stderr and `.crew/guard.log`; a destroy, `block` policies and every unlisted target are unchanged |
+| `environments.prodUnattended`<br>both layers, ratchets (true only when both say `true`) | bool | `false` in either layer holds it down: production applies and dispatches ask |
+| `guards.overrides.prodDatabase`, `guards.overrides.prodServer`<br>both layers, ratchets | `none` / `read` / `full` | `none` is both the default and the floor |
+| `scope.mode`<br>repo only | `off` / `report` / `block` / `auto` | `off`: neither the edit guard nor the completion audit runs |
+| `scope.allowCliApproval`<br>repo only | bool | `false`: only a `/crew:approve` typed by the user counts (no `cli` or `autopilot` receipt) |
+| `verifyGate`<br>repo only | bool | `false`: the Stop verify gate does not run at all |
+| `context.enabled`<br>both layers | bool | `false`: `context-watch.sh` (the Stop nag) does nothing |
+| `context.autoClear.enabled`<br>both layers | bool | `false` disables the clear leg of the wrap-up/clear loop (the wrap-up itself is always on) |
+| `notify.provider`<br>both layers (a repo null inherits the global one) | `telegram` / `teams` / `none` | a repo `none` opts out even when the global file names a provider: no `question` ping, no `deploy` result (`crew_notify.py config --root .` says so) |
+| `change.requireForProduction`<br>both layers, ratchets (may only turn ON) | bool | `false`: promoting needs no approved change request |
+| `install.policy`<br>both layers, ratchets | see below | narrowest tier refuses more install actions |
+
+For `install.policy` values, see `docs/crew/config-rationale.md`, "install.policy".
 
 **A destroy is never applied unattended**, at any setting: `destroy`, `apply -destroy`, `-replace`,
 `workspace delete`, a saved plan whose sidecar lists a delete, or an apply with no sidecar at all
@@ -1801,17 +1810,9 @@ runs but the visual rule never passes.
   then `py`, and fails loudly on stderr rather than silently standing down when none resolves (see
   "no-python fail-closed", above). If a hook you expect to run says nothing at all, check for a
   usable Python on `PATH` first.
-- **`can't open file 'D:\tmp\...\crew_autocycle.py'` (or any `.py` under `hooks/scripts`).** Git Bash
-  rewrites a POSIX-looking script argument (`/tmp/...`, `/d/...`) into a Windows path when it starts a
-  native `python.exe`, but only while `MSYS_NO_PATHCONV` is unset. Set, even to an empty string by a
-  shell profile, a CI runner or a parent process, the argument reaches Python as written and Windows
-  resolves it against the current drive. Since L-0868 every `.sh` hook except the review-harness ones
-  passes its script path and its path arguments (`--root` and config data paths) through `crew_native_path`
-  (`cygpath -m`, which needs no argument conversion), so the variable no longer matters for them.
-  The harness hooks (`verify-gate.sh`, `approval-hook.sh`, `scope-guard.sh`, `completion-audit.sh`,
-  `crew-hook.sh`) still depend on
-  conversion until a follow-up lands: if one fails this way, unset `MSYS_NO_PATHCONV` for the session (`env -u
-  MSYS_NO_PATHCONV claude`).
+- **`can't open file 'D:\tmp\...\crew_autocycle.py'` (or any `.py` under `hooks/scripts`).** Check that the script exists
+  at the reported path. The harness hooks pass Windows paths to Python even when `MSYS_NO_PATHCONV` is set.
+  A plugin or project folder name may contain an apostrophe, brackets, a semicolon or braces.
 - **Both flavours are always registered.** `hooks.json` pairs every bash command with a `shell:
   "powershell"` sibling on the same event, so a machine with both `bash` and `pwsh` present runs
   both. This is not double-firing to fix — it is how the same hook reaches both shells; each

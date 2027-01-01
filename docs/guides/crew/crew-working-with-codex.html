@@ -164,6 +164,14 @@ after the run is a <strong>best-effort tripwire</strong> that is meant to fail s
 needs an active ticket with a <code>## Touch</code> list, and a changed file outside that list stops it (exit 8).
 Protected refs, control files such as <code>.crew/</code> and <code>.claude/</code>, sibling worktrees and the main
 checkout are checked as well, whatever Touch says.</p>
+<h3 id="fast-mode">Fast Mode</h3>
+<p><code>dev.codex.fastMode: true</code> in <code>~/.claude/crew/config.json</code> asks Codex to run these builds in its fast mode, which
+Codex describes as faster with increased usage. It is off by default. Only the machine file can turn it on; a repo
+file can only turn it off with <code>false</code>. Crew first checks that your Codex lists fast mode as on. If it does not, the
+build runs at standard speed and the result says why. The <code>speed: fast requested</code> line means crew asked for it:
+Codex does not report the speed it used.</p>
+<p>Reviews never use this key. If you set <code>service_tier</code> in your own Codex config, Codex applies that to builds and
+reviews alike, and crew's <code>false</code> does not undo it.</p>
 <h3 id="known-limits">Known Limits</h3>
 <ul>
 <li>The command-line flag check does not cover every spelling of a sandbox override.</li>
@@ -305,7 +313,7 @@ UserPromptSubmit: configured, not proven
 <li>The probe changes an event's line from "configured, not proven" to "hook invoked Nx under Codex"
   only when the context log records an invocation under the <code>codex</code> harness. Even then it claims
   only that the hook ran, not that the model received the context. To prove delivery, rerun the
-  seeded-note test from <a href="memory-recall-proof.md">Confirming recall reaches your sessions</a> with
+  seeded-note test from <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/memory-recall-proof.md">Confirming recall reaches your sessions</a> with
   <code>codex exec</code> in place of <code>claude -p</code>.</li>
 </ul>
 <h2 id="when-codex-is-barred">When Codex Is Barred</h2>

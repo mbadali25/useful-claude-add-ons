@@ -548,7 +548,7 @@ watch` and `run view`.
 [--index N]` - rebuilds `.work/PROMOTIONS.md` whole (temp file, `os.replace`)
 with one detail line that holds no pipe character, so no gate reads it as a
 row:
-`- deploy <env> <sha40> github <workflow>@<ref> run <id|none>
+`- deploy <env> <full-sha> github <workflow>@<ref> run <id|none>
 <pass|FAIL|unknown|could-not-tell> <url|-> at <UTC> - <reason>`. On anything
 but pass it adds the previous all-pass sha, the last 40 lines of the
 failed-step log (pipes shown as `/`) and a `| ... | not-run | not-run |

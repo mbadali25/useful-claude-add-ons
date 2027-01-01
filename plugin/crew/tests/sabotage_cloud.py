@@ -696,7 +696,7 @@ _S8 = _E + "test_literal_must_block_python"
 
 CLOUD_GUARD_MUTATIONS += (
     ("cloud guard step 8: the allowlist gate dropped", GUARD,
-     "    gated = _literal_gate(shell, text) if depth == 0 else None\n",
+     "    gated = _literal_gate(shell, gate_text) if depth == 0 else None\n",
      "    gated = None\n", _S8 + "[s8-r4-heredoc-locale-delim]"),
     ("cloud guard step 8: `$` allowed in a plain literal", GUARDS,
      '_PLAIN_WORD_RE = re.compile(r"^[A-Za-z0-9_./:=@%+,-]+$")',
@@ -736,8 +736,8 @@ CLOUD_GUARD_MUTATIONS += (
      '        found = None if named is None else (named, False)\n',
      _S9A + "[s9a-commit-message]"),
     ("cloud guard step 9: the gate run at every depth again", GUARD,
-     "    gated = _literal_gate(shell, text) if depth == 0 else None\n",
-     "    gated = _literal_gate(shell, text)\n", _S9A + "[s9a-commit-heredoc]"),
+     "    gated = _literal_gate(shell, gate_text) if depth == 0 else None\n",
+     "    gated = _literal_gate(shell, gate_text)\n", _S9A + "[s9a-commit-heredoc]"),
     ("cloud guard step 9: wrapper stripping dropped", GUARDS,
      '    argv = unwrap(argv, {}, fed, {"cd": False})\n',
      "    argv = list(argv)\n", _S9 + "[s9-env-quoted-plan]"),

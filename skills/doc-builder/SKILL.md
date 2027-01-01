@@ -120,7 +120,7 @@ survives far better - the self-test renders correctly, borders included - but no
 render is evidence about how Word lays the same document out. Full detail, and the mirror-image
 list of what *Word* drops, in `references/word-traps.md`.
 
-`build_report.py`, `house_style.py`, `render_engine.py`, `resolve_brand.py` and `preflight.py`
+`build_report.py`, `house_style.py`, `local_html.py`, `render_engine.py`, `resolve_brand.py` and `preflight.py`
 are stdlib.
 
 ## Brand resolution - configuration, not a trigger
@@ -390,4 +390,4 @@ the brand pack's organisation is only a fallback. A report identifies its own su
 | A conversion that exits 0 produced a file | `soffice` exits 0 with a locked profile and writes nothing. **Both** engines re-check existence, size and mtime through `render_engine.conversion_problem` — `to_soffice` after each convert, `build_report.to_word` after each `SaveAs2`. Do not bypass either by shelling out to `soffice` or driving Word COM directly. |
 | Gate 2 cannot skip itself | It cannot skip itself **by accident**. Whether Word rendered the PDF is read from the PDF's own `/Producer`, which a text editor changes in one byte. The check catches converting with the wrong engine and forgetting; it does not stop an operator routing around their own gate. |
 | A PDF with no matching `.docx` can still pass Gate 2 | No. The `.docx` count is what catches a screenshot that lost **all four** edges — with no ink it reads as an unbordered decorative image. No `.docx`, a corrupt one, or no python-docx means `UNAVAILABLE`, exit 3. |
-| LibreOffice just reformats the file you hand it | Its HTML and OOXML importers resolve external references — a remote `<img>` is fetched during conversion. `to_soffice` seeds its throwaway profile to block that (measured: a loopback beacon is hit without it and not with it). It restricts the network, not the local filesystem. **Not complete:** LibreOffice 26.2.7 fetches a remote `<link rel="stylesheet">` even from the seeded profile (measured 2026-12-30), so do not convert untrusted HTML expecting no network traffic. |
+| LibreOffice just reformats the file you hand it | Rebuilding HTML removes remote addresses, including network shares, in element attributes and in `url()` and `@import` in style sheets and style attributes. Hyperlinks stay. Sheets that cannot be cleaned reliably are omitted. Linked local style sheets and other local files are not rewritten. Removal skips addresses elsewhere in CSS, such as image functions that take a plain string, content embedded in `data:` addresses and non-HTML input such as `.docx`. Local file reads are unrestricted. HTTP and HTTPS requests go to an unreachable proxy, without the caller's proxy variables; measured with HTML input on LibreOffice 26.2.7.3 on Linux. Network shares do not use the proxy. Windows, macOS and other input formats are untested. Word is outside these protections. |

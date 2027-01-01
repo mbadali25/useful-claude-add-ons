@@ -41,7 +41,9 @@ cleanly, clear, and pick up where it stopped.
    ticket, INDEX. One running goal resumes; two stop and list both; a goal file it cannot read stops
    (could not tell, so the active ticket is not driven); a stopped goal is named, never resumed.
 3. **Resume.** The new session starts with the handoff and its next action already in context,
-   within the 3,000-character resume budget. Nothing starts working unprompted: crew does not use
+   within the 3,000-character resume budget. Crew's shared start rule (verify before you state,
+   delete only your own temp folders) comes on top of that budget, never out of the handoff's share.
+   Nothing starts working unprompted: crew does not use
    `initialUserMessage`, so you press Enter to continue. Claude Code 2.1.282 drops it in an
    interactive session anyway (spike, 2026-09-25): it is honoured by `claude -p` only.
 
@@ -87,19 +89,20 @@ cleanly, clear, and pick up where it stopped.
 ## Turning it on and off
 
 Wrap-up and resume are on by default, and fixed that way: `context.autoWrapUp`, `context.autoResume` and `memory.inject` were removed, so the wrap-up instruction and the handoff injection cannot be switched off. Auto-clear is **off** by default. You turn it on per machine,
-in the machine-global config, because it drives this machine's keyboard:
+in the machine-global config, because it drives this machine's keyboard. On Windows,
+`~/.claude/crew/config.json` is `%USERPROFILE%\.claude\crew\config.json`.
 
-| Where | Key | Value | Effect |
-|---|---|---|---|
-| `~/.claude/crew/config.json` (Windows: `%USERPROFILE%\.claude\crew\config.json`) | `context.autoClear.enabled` | `true` | turns auto-clear on for every crew repo on this machine |
-| same | `context.autoClear.method` | `"auto"` (default), `"tmux"`, `"xdotool"`, `"notify"`, `"none"` (`"sendkeys"` was removed in crew 1.2.61 and is refused) | how the cycle acts — see "Which method, and what it does" below |
-| same | `context.autoClear.delaySeconds` | `3` | wait before typing, so the prompt exists |
-| same | `context.autoClear.minHandoffLines` | `5` | a shorter handoff counts as a stub |
-| `.crew/config.json` (the repo) | `context.autoClear.enabled` | `false` | switches auto-clear off in this repo. A repo can switch it off, but `true` here does not switch it on. |
-| `~/.claude/crew/config.json` | `resume.auto` | `true` | names the next command from the handoff's `resume:` line after `/clear` or a manual `/compact` (off by default) |
-| `.crew/crew.json` or `.crew/config.json` (the repo) | `resume.auto` | `false` | vetoes auto-resume in this repo. `true` here does not switch it on. |
-| `~/.claude/crew/config.json` | `context.autoClear.wrapUp` | `true` | turns the wrap-up into the wrap-up procedure and makes the clear wait for its results (off by default; acts only where `enabled` is armed). A repo `false` vetoes it; a repo `true` does nothing. |
-| `.crew/config.json` | `context.enabled` | `false` | turns off the whole context watcher, wrap-up included |
+| Key and file | Value | Effect |
+|---|---|---|
+| `context.autoClear.enabled`<br>`~/.claude/crew/config.json` | `true` | turns auto-clear on for every crew repo on this machine |
+| `context.autoClear.method`<br>`~/.claude/crew/config.json` | `"auto"` (default), `"tmux"`, `"xdotool"`, `"notify"`, `"none"` (`"sendkeys"` was removed in crew 1.2.61 and is refused) | how the cycle acts — see "Which method, and what it does" below |
+| `context.autoClear.delaySeconds`<br>`~/.claude/crew/config.json` | `3` | wait before typing, so the prompt exists |
+| `context.autoClear.minHandoffLines`<br>`~/.claude/crew/config.json` | `5` | a shorter handoff counts as a stub |
+| `context.autoClear.enabled`<br>`.crew/config.json` (the repo) | `false` | switches auto-clear off in this repo. A repo can switch it off, but `true` here does not switch it on. |
+| `resume.auto`<br>`~/.claude/crew/config.json` | `true` | names the next command from the handoff's `resume:` line after `/clear` or a manual `/compact` (off by default) |
+| `resume.auto`<br>`.crew/crew.json` or `.crew/config.json` (the repo) | `false` | vetoes auto-resume in this repo. `true` here does not switch it on. |
+| `context.autoClear.wrapUp`<br>`~/.claude/crew/config.json` | `true` | turns the wrap-up into the wrap-up procedure and makes the clear wait for its results (off by default; acts only where `enabled` is armed). A repo `false` vetoes it; a repo `true` does nothing. |
+| `context.enabled`<br>`.crew/config.json` | `false` | turns off the whole context watcher, wrap-up included |
 
 `/crew:config --show` shows where each value comes from. `/crew:config` with no argument (or
 `/crew:config-setup`) opens a menu that sets either file from a list of values, with a dry run
