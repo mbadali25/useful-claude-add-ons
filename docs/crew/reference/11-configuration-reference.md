@@ -343,7 +343,7 @@ allow is gone for every language. What changes:
 That change only added refusals. It does not close every way round the guard: see
 "What the guard does not catch" below. No config key.
 
-**A short proven list for `php -r` passes again (CLDDEV-381, crew 2.0.340).** On the
+**A short proven list for `php -r` passes again (CLDDEV-381, crew 2.0.341).** On the
 Bash tool, `php -r '<code>'` passes when crew can check every word of both the code
 and the line. Anything it does not know is refused.
 
