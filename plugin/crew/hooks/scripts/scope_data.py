@@ -595,6 +595,13 @@ def ps_only_reads(command):
     return bool(stages)
 
 
+def _listed(words):
+    """True when the raw `words` of one command are a reader's, by `_READING_COMMANDS` or `_CONFIG_READERS`."""
+    stage = _Stage()
+    stage.words = words
+    return _stage_reads(stage, _CONFIG_READERS)
+
+
 def without_reads(command):
     """`command` without its pipelines that only read and print, for the machine-config check:
     a search pattern that spells the auto-owner key is not a change to it. Beside any other
@@ -602,15 +609,9 @@ def without_reads(command):
     Whole-line comments are read past (CLDDEV-370): a quote may not cross a line here."""
     read = command if "\r" in command else _COMMENT_LINE_RE.sub("", command)
     pipelines = _plain_pipelines(read) or ()
-
-    def listed(words):
-        stage = _Stage()
-        stage.words = words
-        return _stage_reads(stage, _CONFIG_READERS)
-
     out, pos = [], 0
     for pipeline in pipelines:
-        if all(listed(s.words) or _config_reads(s.words, listed) for s in pipeline):
+        if all(_listed(s.words) or _config_reads(s.words, _listed) for s in pipeline):
             out.append(read[pos:pipeline[0].start])
             pos = pipeline[-1].end
         elif not all(_stage_runs_nothing(stage) for stage in pipeline):
@@ -920,9 +921,10 @@ def runs_only_tests(command):
     return True
 
 
-# A git date format of placeholders and punctuation alone: the `ci` in `%ci` is no `Copy-Item`. Not on a line that
-# names crew's folder, a patch, or what `_NO_CI_BRANCH_RE` names: there the stray `ci` may be all that stops a write
-# into that folder.
+# A git date format of placeholders and punctuation alone: the `ci` in `%ci` is no `Copy-Item`. Only where every
+# command on the line reads or prints (`_only_prints`): beside any other program the stray `ci` may be all that stops
+# a write into crew's folder (`tar`, `git init --template`, `wget -P`), and no list of such programs is complete. Not
+# on a line that names that folder, a patch, or what `_NO_CI_BRANCH_RE` names, either.
 _NO_DATE_MASK_RE = re.compile(r"\.claude|crew|clone|checkout|submodule|\b(?:apply|patch|am)\b", re.I)
 # Linear: each word before the option starts at its own space and holds none, so there is one way to split them;
 # a match starts only where a `git` word starts and no later word is `git`, so no two starts read the same words.
@@ -930,6 +932,28 @@ _DATE_FORMAT_RE = re.compile(
     r"""((?<![\w./=-])git(?: -C [\w./:-]+)? (?:log|show)"""
     r"""(?: (?!--(?:format|pretty)=|git(?![\w./=-]))[\w./=-]+)* --(?:format|pretty)=)"""
     r"""'((?:%[A-Za-z]{1,2}|[ :|,._-])+)'""", re.ASCII)
+
+
+# Programs the lists of `without_reads` do not hold and that write no file, whatever their words. A line with one of
+# them is not emptied there, so the format on it is what this mask is for.
+_PRINT_ONLY = frozenset(("basename", "df", "dirname", "du", "pwd", "realpath", "uname", "whoami"))
+
+
+def _only_prints(command):
+    """True when every command of the Bash text `command` is on a list of programs that only read and print: those of
+    `without_reads`, `_PRINT_ONLY`, and a `date` that shows the time and sets nothing."""
+    read = command if "\r" in command else _COMMENT_LINE_RE.sub("", command)
+    stages = [stage for pipeline in _plain_pipelines(read) or () for stage in pipeline]
+
+    def prints(stage):
+        words = stage.words
+        if _listed(words) or _config_reads(words, _listed) or _stage_runs_nothing(stage):
+            return True
+        if words[:1] == ["date"]:
+            return all(word == "-u" or _bare_value(word)[:1] == "+" for word in words[1:])
+        return "".join(words[:1]) in _PRINT_ONLY
+
+    return bool(stages) and all(map(prints, stages))
 
 
 def without_date_formats(command):
@@ -941,7 +965,8 @@ def without_date_formats(command):
         date = _COMMIT_DATE_RE.sub(r"\1_", hit[2])
         return f"{hit[1]}'{date}'"
 
-    return _DATE_FORMAT_RE.sub(masked, command)
+    out = _DATE_FORMAT_RE.sub(masked, command)
+    return out if out != command and _only_prints(command) else command
 
 
 # The same operand beside a program that is not inert (`python`, `git worktree add`, `while read`), which may

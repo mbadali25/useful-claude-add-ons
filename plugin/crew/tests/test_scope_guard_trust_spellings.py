@@ -10,6 +10,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_data
 import scope_guard
+import verify_trust
 
 CREW = "~/.claude/crew"
 LOG = "git log -1 --format='%h %ci'"
@@ -19,10 +20,18 @@ def refusal(command):
     return scope_guard.trust_refusal({"tool_name": "Bash", "tool_input": {"command": command}})
 
 
+@pytest.fixture(autouse=True)
+def _one_home(monkeypatch):
+    """The guard finds the machine config under the account home the OS names, and `~` is HOME. Make them one folder,
+    as they are for a session: a write into `~/` is then a write over that config."""
+    home = os.path.expanduser("~")  # conftest's `_isolated_home`, never the operator's
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: home)
+
+
 @pytest.mark.parametrize("command", [
-    pytest.param(f"{LOG}; python x.py /", id="beside-a-program"),
-    pytest.param("git -C /g/repo log -1 --format='%h %ci %s'; awk '{print}' f; ls /", id="elsewhere"),
-    pytest.param("git show -s --pretty='%cI' HEAD; python x.py /", id="show-pretty"),
+    pytest.param(f"{LOG}; pwd; ls /", id="beside-a-printer"),
+    pytest.param("git -C /g/repo log -1 --format='%h %ci %s'; date -u +%F; awk '{print}' f; ls /", id="elsewhere"),
+    pytest.param("git show -s --pretty='%cI' HEAD; du -s /", id="show-pretty"),
 ])
 def test_a_date_format_is_allowed(command):
     assert refusal(command) is None
@@ -38,6 +47,26 @@ def test_a_date_format_is_allowed(command):
 ])
 def test_look_alike_is_still_refused(command):
     assert refusal(command) is not None
+
+
+@pytest.mark.parametrize("command", [
+    # Beside a program that is not on the list of readers, the format is judged as before: each of these can fill
+    # the home folder, and with it crew's.
+    pytest.param(f"{LOG}; python -m tarfile -e a.tar ~/", id="tar-into-home"),
+    pytest.param(f"{LOG}; python -m zipfile -e a.zip ~/", id="zip-into-home"),
+    pytest.param(f"{LOG}; git init --template=d ~/", id="template-into-home"),
+    pytest.param(f"{LOG}; wget -P ~/ u", id="download-into-home"),
+    pytest.param(f"{LOG}; python x.py /", id="any-other-program"),
+    pytest.param(f"{LOG}; date -s 2020-01-01; ls /", id="date-that-sets"),
+    # The word list, each word on a line that is otherwise only reading.
+    pytest.param(f"{LOG}; pwd; ls ~/.claude", id="names-the-claude-folder"),
+    pytest.param(f"{LOG}; pwd; echo am /", id="names-am"),
+    # Past the size limit nothing is rewritten, however short the line is without its comment.
+    pytest.param(f"{LOG}; pwd; ls /\n# " + "x" * scope_data.TEXT_ONLY_LIMIT, id="past-the-size-limit"),
+])
+def test_a_format_beside_anything_else_is_refused(command):
+    assert refusal(command) is not None
+    assert scope_data.without_date_formats(command) == command
 
 
 @pytest.mark.parametrize("command", [

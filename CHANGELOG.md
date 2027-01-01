@@ -175,7 +175,7 @@ read entries under any `## [` heading.
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
 - Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
-- A quoted `%ci` or `%cI` in a `git log` or `git show` format made of placeholders and punctuation alone is a date, no longer read as the `ci` copy command, unless the line names crew's folder, a patch, `clone`, `checkout` or `submodule`. The format is matched in one pass, so a long line cannot stall the guard.
+- A quoted `%ci` or `%cI` in a `git log` or `git show` format made of placeholders and punctuation alone is a date, no longer read as the `ci` copy command, only when every command on the line reads or prints, and the line does not name crew's folder, a patch, `clone`, `checkout` or `submodule`. Beside any other program, `python` included, it is judged as before. The format is matched in one pass, so a long line cannot stall the guard.
 - crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it was set to 2.0.297
 - crew 2.0.297: re-bump only - #1148 landed as 2.0.297, so it was set to 2.0.298
 - crew 2.0.298: re-bump only - main reached 2.0.302 and #1151 claims 2.0.303, so it was set to 2.0.304
