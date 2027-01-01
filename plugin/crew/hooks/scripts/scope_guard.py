@@ -2893,7 +2893,6 @@ def _machine_config_refusal(command, written, tool, cwd):
     note = tool == "Bash" and scope_data.only_writes_text(written, cwd)  # lifts the bare-key rule
     message =tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
-        command = scope_data.without_date_formats(command)
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and scope_data.variable_destination(command.replace("\\", "/"), _TRANSFER)
