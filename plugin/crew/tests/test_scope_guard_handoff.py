@@ -11,7 +11,6 @@ allowlist (`crew_ticket.is_handoff_path`): `.work/HANDOFF.md` and
 out-of-Touch path stays refused and listed by the completion audit.
 """
 import os
-import sys
 
 import pytest
 
@@ -25,10 +24,7 @@ NOT_HANDOFFS = [".work/HANDOFF.md.bak", ".work/HANDOFFX.md", ".work/notes/HANDOF
 
 
 @pytest.fixture(name="repo")
-def _repo(tmp_path, request, monkeypatch):
-    # The dispatcher already picked Python before it ran the guard.
-    if "flavour" in request.fixturenames and request.getfixturevalue("flavour") == "sh":
-        monkeypatch.setenv("CREW_PYTHON", sys.executable)
+def _repo(tmp_path):
     return make_repo(tmp_path, mode="block")
 
 
