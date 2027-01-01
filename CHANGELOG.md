@@ -46,6 +46,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
+- crew 2.0.314: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.313: re-bump only - main was merged after this number was set, so this ships as 2.0.319 (CLDDEV-421)
 - crew 2.0.312: re-bump only - one line was trimmed from a skill after this number was set, so this ships as 2.0.313 (CLDDEV-421)
 - scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
@@ -144,11 +149,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-- crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.323 (CLDDEV-289)
+- crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.325 (CLDDEV-289)
 
-- crew 2.0.321: re-bump only - 2.0.323 adds a fix found on macOS and the merge of main (CLDDEV-289)
+- crew 2.0.321: re-bump only - 2.0.325 adds a fix found on macOS and the merge of main (CLDDEV-289)
 
-### Fixed - crew 2.0.323: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+- crew 2.0.323: re-bump only - main was merged after this number was set, so this ships as 2.0.325 (CLDDEV-289)
+
+### Fixed - crew 2.0.325: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 
 - **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
@@ -156,6 +163,14 @@ read entries under any `## [` heading.
 - **Refused now, allowed before, only where the system has no `/dev/fd`.** The timer cannot start there, so a call that Python would have allowed in a guarded repo is refused. So is a call outside one when no Python works either. The command that installs Python still passes.
 - With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
 - bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
+- No config key.
+
+### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
+
+- **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
+- The same commands are refused as before. Only the explanation changed.
+- Below that it says to stop, because only the owner changes that setting. Two rarer refusals, when a program builds the name or git gives no answer, do not have these lines.
+- No such refusal offers another way. The troubleshooting guide and the guard reference no longer suggest saving the text with the Write tool, or a script or separate command, after one; they say to ask the owner.
 - No config key.
 
 ### Added - crew 2.0.319: Codex developer builds can use Codex's fast mode (CLDDEV-421)
