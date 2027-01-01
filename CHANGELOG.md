@@ -152,6 +152,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.338: the promote gate works in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
+- The sha input, the committed map's id, the review waiver's train base and the reviewed head are each a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are still refused, and the sha input must still equal HEAD.
+- A commit id written in a deploy command is now also checked when it is 41 to 64 characters long. One that names a commit other than HEAD is refused. A 64-character digest that names no commit is still left alone.
+- No config key.
+
 ### Security - crew 2.0.333: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
 
 - **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
