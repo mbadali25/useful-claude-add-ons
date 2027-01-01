@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.353.
 - crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.352 (CLDDEV-425)
 - crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
@@ -174,7 +175,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.352: the cloud guard reads quoted words more strictly (CLDDEV-425)
+### Security - crew 2.0.353: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 - A line without such a word is judged once, as before. No config key.
