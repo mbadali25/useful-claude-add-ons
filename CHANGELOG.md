@@ -46,7 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.351: re-bump only - main moved before this landed, so it ships as 2.0.352.
+- crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.352 (CLDDEV-425)
 - crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
