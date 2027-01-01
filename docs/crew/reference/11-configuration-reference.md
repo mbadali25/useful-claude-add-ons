@@ -368,6 +368,11 @@ a string, when `re` comes from a plain `import re` and is only read from. The re
 "not a plain literal" now also names the program crew stopped on, for example
 `(crew stopped on 'sed')`. No config key.
 
+**The cloud guard reads quoted words more strictly (CLDDEV-425).** Where the shell
+reads a quoted word differently from how crew used to, the guard judges the command
+both ways and gives the stricter answer. This only adds refusals, and a line without
+such a word is judged once, as before. No config key.
+
 One older gap, found while testing this and not changed: `cp "$(command -v
 terraform)" ./tf; ./tf destroy` runs unjudged.
 

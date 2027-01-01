@@ -274,6 +274,8 @@ def test_sparse(tmp_path, monkeypatch):
     lose(root, "HEAD:.crew")
     result = subprocess.run([shutil.which("git"), "ls-files", "--cached", "-s", "--", MAP],
                             capture_output=True, timeout=10, check=False)
-    if result.returncode or result.stdout or b"error:" not in result.stderr:
-        pytest.skip("git does not give a sparse index error on success")
+    if b"error:" not in result.stderr:
+        pytest.skip("git does not give a sparse index error")
+    assert result.returncode in (0, 128)
+    assert not result.stdout
     assert gate.index_maps() is None
