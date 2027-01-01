@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.347 (CLDDEV-409)
 - crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.342: re-bump only - a test fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
@@ -169,7 +170,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.346: in-place edits of build and repository control files are refused (CLDDEV-409)
+### Security - crew 2.0.347: in-place edits of build and repository control files are refused (CLDDEV-409)
 
 - **Summary.** In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
 - The files are project and solution files and what MSBuild reads beside them, make, CMake and Ninja files, the package and settings files of npm, pnpm, Yarn, Maven, Gradle and Cargo, and `.git`, `.husky` and `.githooks`.
