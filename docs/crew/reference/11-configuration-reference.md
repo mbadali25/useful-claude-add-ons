@@ -317,7 +317,7 @@ anchor, and no `(?{`. Still refused as before: PHP code on a command
 line (see the next paragraph), and a `sed` script built from a shell
 variable on a line the guard cannot split.
 
-**No interpreter code counts as "only prints" any more (CLDDEV-381, crew 2.0.322).** The guard used to let
+**No interpreter code counts as "only prints" any more (CLDDEV-381, crew 2.0.324).** The guard used to let
 code through unread when it judged that the code could only print. It guessed
 where strings and comments end, and that guess could be wrong, so the early
 allow is gone for every language. What changes:

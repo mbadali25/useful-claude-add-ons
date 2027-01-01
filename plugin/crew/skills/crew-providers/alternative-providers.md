@@ -146,6 +146,15 @@ any Copilot `kimi-*` pin, and the reverse.
   extra writable roots, the hook-trust bypass. `command_problem` checks the built command before every launch for the
   spellings it knows: also any `-s`, `--sandbox=`, a second `--sandbox`, and a `sandbox_mode` or `approval_policy`
   override. It is a best-effort check: it does not cover every spelling of a sandbox override.
+- **Fast mode (`dev.codex.fastMode`, off by default, CLDDEV-421):** adds `-c service_tier=fast` to this call only.
+  Codex lists it as "2x speed, increased usage", so only `true` in the machine file turns it on; a repo `false` turns it
+  off there, and a repo `true` turns nothing on. Crew first asks `codex features list` (15 s limit). If Codex does not
+  list `fast_mode` as on, or cannot say, the build runs at standard speed. The result says `speed: fast requested` or
+  `speed: standard, fast mode not used: <why>`, in the body when the run is OK and at the end of the reason when it
+  failed. "Requested" is all crew can know: Codex does not report the speed it used. A failed run is never retried
+  without the flag. Any value but `null`, `true` or `false`, or `fastMode` inside a role pin, is exit 2 and nothing is
+  launched. Reviews and the other dev roles never read the key. A `service_tier` in your own Codex config still applies
+  to builds and reviews alike, whatever this key says.
 - **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
   development or trunk. The main checkout, a subdirectory, a detached HEAD, a non-repo and a `.crew` that is not a plain
   directory are `CODEX DEV REFUSED` (exit 4) and nothing is launched.

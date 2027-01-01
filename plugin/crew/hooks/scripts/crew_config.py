@@ -4132,6 +4132,7 @@ REPO_REFUSED.update({
 # (`false`) or clear its own veto (`null`), never arm them.
 REPO_VETO_ONLY = {"context.autoClear.enabled", "resume.auto"}
 REPO_VETO_ONLY.add("context.autoClear.wrapUp")  # T-0017: the same rule as `enabled`
+REPO_VETO_ONLY.add("dev.codex.fastMode")  # Only the machine can spend the extra allowance.
 
 
 def is_repo_veto(value):
