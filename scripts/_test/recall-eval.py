@@ -24,6 +24,7 @@ moved) fails the suite, so the sabotage cannot silently become a no-op.
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import json
 import os
 import shutil
@@ -174,15 +175,22 @@ def test_latency_block_reports_the_numbers_a_baseline_needs():
     for key in ("p50_ms", "p95_ms", "max_ms", "interpreter_start_p50_ms",
                 "p50_over_interpreter_start", "deadline_hits", "deadline_ms", "samples"):
         assert key in block, key
-    assert block["path"] == "crew" and block["deadline_ms"] == 1500
+    assert block["path"] == "crew" and block["deadline_ms"] == EVAL.DEADLINE_MS
     assert block["samples"] == 3 and block["deadline_hits"] is None
     assert block["misses"] == 0, block["reason_counts"]
     assert block["status_counts"] == {"hit": 3}
-    assert block["p95_over_deadline"] is (block["p95_ms"] > 1500)
+    assert block["p95_over_deadline"] is (block["p95_ms"] > EVAL.DEADLINE_MS)
     assert EVAL.latency_line(block).startswith("latency (crew path): p50 ")
     args = EVAL.parser().parse_args(["--fail-on-deadline"])
-    assert EVAL.gate(EVAL.aggregate([]), dict(block, p95_ms=1501), args)
-    assert not EVAL.gate(EVAL.aggregate([]), dict(block, p95_ms=1499), args)
+    assert EVAL.gate(EVAL.aggregate([]), dict(block, p95_ms=EVAL.DEADLINE_MS + 1), args)
+    assert not EVAL.gate(EVAL.aggregate([]), dict(block, p95_ms=EVAL.DEADLINE_MS - 1), args)
+
+
+def test_deadline_is_the_recall_codes_own_default():
+    """CLDDEV-129: the tool kept 1500 ms after recall moved to 2500 (CLDDEV-193)."""
+    vr = EVAL.load_recall(PLUGIN_SCRIPTS)
+    default = inspect.signature(vr.recall).parameters["timeout_ms"].default
+    assert EVAL.DEADLINE_MS == default, f"eval {EVAL.DEADLINE_MS} ms, recall {default} ms"
 
 
 def test_missing_cli_is_a_miss_even_when_fast():
