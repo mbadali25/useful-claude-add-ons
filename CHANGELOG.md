@@ -142,7 +142,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.316: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
+### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
 
 - **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
 - macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
