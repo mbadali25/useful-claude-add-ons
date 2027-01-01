@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **github 1.0.1**: Merge_gate.sh refuses when it cannot read the gate in full. The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
-- **crew 2.0.358**: The scope guard is stricter about programs that fill a folder. The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
+- **crew 2.0.359**: The cloud guard reads quoted words more strictly. The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
