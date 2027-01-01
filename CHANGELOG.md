@@ -176,7 +176,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.346: the cloud guard allows a PowerShell process listing that looks for terraform by name
+### Fixed - crew 2.0.351: the cloud guard allows a PowerShell process listing that looks for terraform by name
 
 - **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - The allowance covers the whole command only, from the PowerShell tool only. A second statement, a comment, a script block or a double-quoted pattern beside it is judged as before.
