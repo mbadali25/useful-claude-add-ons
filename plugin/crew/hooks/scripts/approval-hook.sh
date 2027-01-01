@@ -15,7 +15,7 @@
 # recorded. A plain-text "approve T-1" passes through unrecorded instead:
 # blocking it would block every prompt that uses the word. Python that runs
 # and does not reach a decision blocks, as before.
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && { pwd -W 2>/dev/null || pwd; })"
 . "$DIR/_common.sh"
 
 INPUT=$(cat)

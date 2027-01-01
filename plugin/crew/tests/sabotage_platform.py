@@ -34,6 +34,7 @@ import xml.etree.ElementTree as ET
 
 import sabotage_bound
 import sabotage_encoding
+import sabotage_awkward_paths
 import sabotage_python_launch
 import sabotage_root
 
@@ -59,7 +60,15 @@ _ZERO_WHY = ("the mutation reads /dev/zero unbounded; only Linux bounds the "
 # one entry of sabotage.MUTATIONS (test_sabotage_harness.py asserts it).
 _LOOKUP_WHY = ("only Windows looks a program up in the working directory, or starts one through "
                "a .cmd launcher")
+_WATCHDOG_WHY = "its target cases need /dev/fd hidden, which the tests do only on Linux"
 PLATFORM_ONLY = {
+    "the watchdog starts in POSIX mode": (_LINUX, _WATCHDOG_WHY),
+    "a failed watchdog redirection kills python immediately": (_LINUX, _WATCHDOG_WHY),
+    "a failed watchdog redirection starts no poller": (_LINUX, _WATCHDOG_WHY),
+    "the watchdog poller never kills": (_LINUX, _WATCHDOG_WHY),
+    "the watchdog poller kills immediately": (_LINUX, _WATCHDOG_WHY),
+    "a sleeper stays behind after done": (_LINUX, "its target reads /proc"),
+    "the watchdog sleeps after the launcher could not open /dev/fd": (_LINUX, _WATCHDOG_WHY),
     "provider launch: the child looks in its working directory": (_WIN, _LOOKUP_WHY),
     "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),
     "kimi launch: a missing node does not stop the launcher": (_WIN, _LOOKUP_WHY),
@@ -100,6 +109,8 @@ PLATFORM_ONLY = {
     ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
     **dict.fromkeys((entry[0] for entry in sabotage_root.ROOT_MUTATIONS),
                     (_WIN, "only Git Bash on Windows shows the drives in `/`")),
+    **dict.fromkeys((entry[0] for entry in sabotage_awkward_paths.WINDOWS_ENTRIES),
+                    (_WIN, "Linux cannot show Git Bash's Windows path handling")),
     **dict.fromkeys((entry[0] for entry in sabotage_python_launch.WINDOWS_ENTRIES),
                     (_WIN, "crew-hook.ps1 and Codex's Windows command run on Windows")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.WINDOWS_ENTRIES),

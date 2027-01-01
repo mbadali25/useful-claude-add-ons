@@ -23,8 +23,9 @@ exceptions, each named in the Layer column below:
   `guards.overrides` expand to, `change.requireForProduction`,
   `environments.prodUnattended`) resolves to the narrower of the two values, so
   a cloned repo cannot widen what your machine allows.
-- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`) can be
-  turned on only in the machine file. A repo can only switch it off.
+- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`,
+  `dev.codex.fastMode`) can be turned on only in the machine file. A repo can
+  only switch it off.
 - A **personal** key (the five `autopilot.*` keys) resolves per key to the
   stricter of the layers that set it; a layer that says nothing imposes
   nothing. A machine value is your default for every repo, which a repo may
@@ -507,9 +508,9 @@ by tier (R-01, R-35, R-A1, R-36) calls `crew_tiers.resolve`.
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand:
 `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-**128 keys**: 89 settable in the machine-global file, 39 repo-only.
+**129 keys**: 90 settable in the machine-global file, 39 repo-only.
 
-Columns:
+Each row gives:
 
 - **Layer**: which file may set the key.
 - **Default**: what `default_config()` returns. Where the machine default differs, both are shown.
@@ -529,301 +530,302 @@ Columns:
 
 ### Top-level keys
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `schema` | repo | `8` | not validated - read by `plugin/crew/hooks/scripts/crew_state.py` (expects integer) | 0.11.0 or earlier | Config schema version; `/crew:migrate` upgrades an older one. |
-| `mode` | both, ratchet | `null` (repo), `"guided"` (machine) | `guided` \| `directive` | 1.3.277 | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
-| `tracker` | repo | `"files"` | `files` \| `obsidian` \| `jira` \| `sdp` | 0.11.0 or earlier | Where tickets live; `crew_tracker.resolve` answers `could not tell` when two configs disagree. |
-| `verifyGate` | repo | `true` | not validated - read by `plugin/crew/hooks/scripts/verify-gate.sh` (expects boolean) | 0.11.0 or earlier | Run the Stop verify gate. |
-| `tiers` | both, ratchet | `{}` | object of `<kind>:<name>` to {tier} (checked in `plugin/crew/hooks/scripts/crew_tiers.py`) | 1.3.190 | Machine-owned tier per target (`<kind>:<name>` -> `{"tier": "dev"\|"qa"\|"prod"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value; report-only until R-01. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `schema`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `8`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_state.py` (expects integer) | Config schema version; `/crew:migrate` upgrades an older one. |
+| `mode`<br>Layer: both, ratchet<br>Since: 1.3.277 | Default: `null` (repo), `"guided"` (machine)<br>Values: `guided` \| `directive` | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
+| `tracker`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `"files"`<br>Values: `files` \| `obsidian` \| `jira` \| `sdp` | Where tickets live; `crew_tracker.resolve` answers `could not tell` when two configs disagree. |
+| `verifyGate`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `true`<br>Values: not validated - read by `plugin/crew/hooks/scripts/verify-gate.sh` (expects boolean) | Run the Stop verify gate. |
+| `tiers`<br>Layer: both, ratchet<br>Since: 1.3.190 | Default: `{}`<br>Values: object of `<kind>:<name>` to {tier} (checked in `plugin/crew/hooks/scripts/crew_tiers.py`) | Machine-owned tier per target (`<kind>:<name>` -> `{"tier": "dev"\|"qa"\|"prod"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value; report-only until R-01. |
 
 ### `qa`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `qa.provider` | both | `"auto"` | `auto` \| `claude` \| `codex` \| `copilot` \| `kimi` | 0.11.0 or earlier | Who reviews: `auto` walks `qa.order`; a named provider is used as-is. |
-| `qa.order` | both | `["codex", "kimi", "copilot", "claude"]` | list of: `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | The reviewers `auto` tries, in order. A list is one leaf, replaced wholesale. |
-| `qa.fallback` | both | `"claude-sonnet-5-6"` | not validated - read by `plugin/crew/commands/review.md` (expects model id) | 0.16.6 | Model a gone pin falls back to, on its family's provider (L-0712). |
-| `qa.codex.model` | both | `"gpt-6.2-sol"` | not validated - read by `plugin/crew/commands/review.md` (expects string or null) | 0.14.6 | Codex model for review; defaults to `gpt-6.2-sol` (1.3.166), null passes no flag. |
-| `qa.codex.reasoningEffort` | both | `null` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `plugin/crew/commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for review; null passes no flag. |
-| `qa.copilot.model` | both | `null` | not validated - read by `plugin/crew/commands/review.md` (expects string or null) | 0.14.6 | Copilot model for review; null uses the CLI default. |
-| `qa.kimi.model` | both | `null` | not validated - read by `plugin/crew/commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the `dev` keys. |
-| `qa.roles` | both | `{}` | object of role pins; each pin's provider is checked (checked in `plugin/crew/hooks/scripts/crew_config.py`) | 0.16.6 | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `qa.provider`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `"auto"`<br>Values: `auto` \| `claude` \| `codex` \| `copilot` \| `kimi` | Who reviews: `auto` walks `qa.order`; a named provider is used as-is. |
+| `qa.order`<br>Layer: both<br>Since: 0.14.6 | Default: `["codex", "kimi", "copilot", "claude"]`<br>Values: list of: `claude` \| `codex` \| `copilot` \| `kimi` | The reviewers `auto` tries, in order. A list is one leaf, replaced wholesale. |
+| `qa.fallback`<br>Layer: both<br>Since: 0.16.6 | Default: `"claude-sonnet-5-6"`<br>Values: not validated - read by `plugin/crew/commands/review.md` (expects model id) | Model a gone pin falls back to, on its family's provider (L-0712). |
+| `qa.codex.model`<br>Layer: both<br>Since: 0.14.6 | Default: `"gpt-6.2-sol"`<br>Values: not validated - read by `plugin/crew/commands/review.md` (expects string or null) | Codex model for review; defaults to `gpt-6.2-sol` (1.3.166), null passes no flag. |
+| `qa.codex.reasoningEffort`<br>Layer: both<br>Since: 0.14.6 | Default: `null`<br>Values: `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `plugin/crew/commands/review.md`; not validated) | Codex reasoning effort for review; null passes no flag. |
+| `qa.copilot.model`<br>Layer: both<br>Since: 0.14.6 | Default: `null`<br>Values: not validated - read by `plugin/crew/commands/review.md` (expects string or null) | Copilot model for review; null uses the CLI default. |
+| `qa.kimi.model`<br>Layer: both<br>Since: 1.0.39 | Default: `null`<br>Values: not validated - read by `plugin/crew/commands/review.md` (expects string or null) | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. Review only; crew's Kimi agents read the `dev` keys. |
+| `qa.roles`<br>Layer: both<br>Since: 0.16.6 | Default: `{}`<br>Values: object of role pins; each pin's provider is checked (checked in `plugin/crew/hooks/scripts/crew_config.py`) | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 
 ### `dev`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `dev.provider` | both | `"claude"` | `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | Who implements. |
-| `dev.fallback` | both | `"claude-sonnet-5-6"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | both | `"gpt-6.2-sol"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
-| `dev.codex.reasoningEffort` | both | `null` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `plugin/crew/commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
-| `dev.copilot.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
-| `dev.kimi.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
-| `dev.roles` | both | `{}` | object of role pins; each pin's provider is checked (checked in `plugin/crew/hooks/scripts/crew_config.py`) | 0.16.6 | Per-role dev pins, as `qa.roles`. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `dev.provider`<br>Layer: both<br>Since: 0.14.6 | Default: `"claude"`<br>Values: `claude` \| `codex` \| `copilot` \| `kimi` | Who implements. |
+| `dev.fallback`<br>Layer: both<br>Since: 0.16.6 | Default: `"claude-sonnet-5-6"`<br>Values: not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects model id) | Model a gone dev pin falls back to, on its family's provider. |
+| `dev.codex.model`<br>Layer: both<br>Since: 0.14.6 | Default: `"gpt-6.2-sol"`<br>Values: not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
+| `dev.codex.reasoningEffort`<br>Layer: both<br>Since: 0.14.6 | Default: `null`<br>Values: `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `plugin/crew/commands/review.md`; not validated) | Codex reasoning effort for implementation. |
+| `dev.codex.fastMode`<br>Layer: machine-arms<br>Since: 2.0.319 | Default: `null`<br>Values: `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_codex_dev.py`) | Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off. |
+| `dev.copilot.model`<br>Layer: both<br>Since: 0.14.6 | Default: `null`<br>Values: not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | Copilot model for implementation. |
+| `dev.kimi.model`<br>Layer: both<br>Since: 1.0.39 | Default: `null`<br>Values: not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
+| `dev.roles`<br>Layer: both<br>Since: 0.16.6 | Default: `{}`<br>Values: object of role pins; each pin's provider is checked (checked in `plugin/crew/hooks/scripts/crew_config.py`) | Per-role dev pins, as `qa.roles`. |
 
 ### `secondOpinion`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `secondOpinion.provider` | both | `"none"` | not validated - read by `plugin/crew/commands/plan.md` (expects string) | 0.11.0 or earlier | Second-opinion provider for plans; `none` is off. |
-| `secondOpinion.mode` | both | `"cli"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string) | 0.11.0 or earlier | How the second opinion is reached. |
-| `secondOpinion.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.11.0 or earlier | Second-opinion model. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `secondOpinion.provider`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `"none"`<br>Values: not validated - read by `plugin/crew/commands/plan.md` (expects string) | Second-opinion provider for plans; `none` is off. |
+| `secondOpinion.mode`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `"cli"`<br>Values: not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string) | How the second opinion is reached. |
+| `secondOpinion.model`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | Second-opinion model. |
 
 ### `jira`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `jira.project` | repo | `null` | not validated - read by `plugin/crew/commands/jira-sync.md` (expects string or null) | 0.11.0 or earlier | Jira project key. No consumer found (docs/crew/config-rationale.md). |
-| `jira.cloudId` | repo | `null` | not validated - read by `plugin/crew/commands/jira-sync.md` (expects string or null) | 0.19.10 | Jira cloud id, cached by `/crew:jira-sync`; read by nothing. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `jira.project`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/commands/jira-sync.md` (expects string or null) | Jira project key. No consumer found (docs/crew/config-rationale.md). |
+| `jira.cloudId`<br>Layer: repo<br>Since: 0.19.10 | Default: `null`<br>Values: not validated - read by `plugin/crew/commands/jira-sync.md` (expects string or null) | Jira cloud id, cached by `/crew:jira-sync`; read by nothing. |
 
 ### `obsidian`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `obsidian.vaultPath` | repo | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_tracker.py` (expects path or null) | 0.11.0 or earlier | Vault holding the board; falls back to `memory.vaultPath` and must hold `.obsidian/`. |
-| `obsidian.boardDir` | repo | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_tracker.py` (expects path or null) | 0.11.0 or earlier | Board folder inside the vault (relative, no `..`). |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `obsidian.vaultPath`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_tracker.py` (expects path or null) | Vault holding the board; falls back to `memory.vaultPath` and must hold `.obsidian/`. |
+| `obsidian.boardDir`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_tracker.py` (expects path or null) | Board folder inside the vault (relative, no `..`). |
 
 ### `memory`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `memory.mode` | both | `"repo"` | not validated - read by `plugin/crew/skills/crew-memory/SKILL.md` (expects string) | 0.11.0 or earlier | Where memory lives (`repo`, or a vault). |
-| `memory.vaultPath` | both | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_recall.py` (expects path or null) | 0.11.0 or earlier | The Obsidian vault used for memory. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `memory.mode`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `"repo"`<br>Values: not validated - read by `plugin/crew/skills/crew-memory/SKILL.md` (expects string) | Where memory lives (`repo`, or a vault). |
+| `memory.vaultPath`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_recall.py` (expects path or null) | The Obsidian vault used for memory. |
 
 ### `context`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `context.enabled` | repo | `true` | not validated - read by `plugin/crew/hooks/scripts/crew_context_watch.py` (expects boolean) | 0.11.0 or earlier | Run the context watcher. |
-| `context.warnAt` | repo | `0.4` | not validated - read by `plugin/crew/hooks/scripts/crew_context_watch.py` (expects number) | 0.11.0 or earlier | Fraction of the budget at which the watcher warns, wraps up and auto-clears; default 0.4 since 1.2.40 (was 0.5), an explicit value is kept. |
-| `context.reserveTokens` | repo | `0` | not validated - read by `plugin/crew/hooks/scripts/crew_context_watch.py` (expects integer or null) | 0.11.0 or earlier | Tokens held back from the budget; `null` means off. |
-| `context.autoClear.enabled` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_autocycle.py`) | 0.19.10 | Auto-clear after a wrap-up. Only the machine file can arm it (exactly `true`); a repo `false` vetoes it. |
-| `context.autoClear.method` | both | `"auto"` | `auto` \| `none` \| `notify` \| `tmux` \| `xdotool` \| `wtype`; per OS: linux: auto, none, notify, tmux, xdotool, wtype; macos: auto, none, notify, tmux; windows: auto, none, notify; windows-bash: auto, none, notify, tmux | 0.19.10 | How `/clear` is typed. `auto` picks per platform; a method this OS lacks stands auto-clear down. |
-| `context.autoClear.delaySeconds` | both | `3` | number (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | 0.19.10 | Delay before typing; an unusable value warns and reads as 3. |
-| `context.autoClear.minHandoffLines` | both | `5` | number (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | 0.19.10 | Shortest handoff that may be cleared after; a non-number reads as 5. |
-| `context.autoClear.onlyRepos` | machine-only | `null` | list of absolute repo paths, or null (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | 1.0.25 | Narrowing only, machine file only: null narrows nothing, a list arms only those repos, `[]` or a non-list arms nothing. |
-| `context.autoClear.onlySessions` | machine-only | `null` | list of session ids, or null (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | 1.0.25 | As `onlyRepos`, for session ids; with both set, both must match. |
-| `context.autoClear.wrapUp` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_autocycle.py`) | 1.0.334 | Auto wrap-up before auto-clear (T-0017): the warning becomes the wrap-up procedure and the clear waits for its results. Only the machine file arms it (exactly `true`), only where `enabled` is armed; a repo `false` vetoes it. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `context.enabled`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `true`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_context_watch.py` (expects boolean) | Run the context watcher. |
+| `context.warnAt`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `0.4`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_context_watch.py` (expects number) | Fraction of the budget at which the watcher warns, wraps up and auto-clears; default 0.4 since 1.2.40 (was 0.5), an explicit value is kept. |
+| `context.reserveTokens`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `0`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_context_watch.py` (expects integer or null) | Tokens held back from the budget; `null` means off. |
+| `context.autoClear.enabled`<br>Layer: machine-arms<br>Since: 0.19.10 | Default: `null`<br>Values: `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_autocycle.py`) | Auto-clear after a wrap-up. Only the machine file can arm it (exactly `true`); a repo `false` vetoes it. |
+| `context.autoClear.method`<br>Layer: both<br>Since: 0.19.10 | Default: `"auto"`<br>Values: `auto` \| `none` \| `notify` \| `tmux` \| `xdotool` \| `wtype`; per OS: linux: auto, none, notify, tmux, xdotool, wtype; macos: auto, none, notify, tmux; windows: auto, none, notify; windows-bash: auto, none, notify, tmux | How `/clear` is typed. `auto` picks per platform; a method this OS lacks stands auto-clear down. |
+| `context.autoClear.delaySeconds`<br>Layer: both<br>Since: 0.19.10 | Default: `3`<br>Values: number (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | Delay before typing; an unusable value warns and reads as 3. |
+| `context.autoClear.minHandoffLines`<br>Layer: both<br>Since: 0.19.10 | Default: `5`<br>Values: number (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | Shortest handoff that may be cleared after; a non-number reads as 5. |
+| `context.autoClear.onlyRepos`<br>Layer: machine-only<br>Since: 1.0.25 | Default: `null`<br>Values: list of absolute repo paths, or null (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | Narrowing only, machine file only: null narrows nothing, a list arms only those repos, `[]` or a non-list arms nothing. |
+| `context.autoClear.onlySessions`<br>Layer: machine-only<br>Since: 1.0.25 | Default: `null`<br>Values: list of session ids, or null (coerced in `plugin/crew/hooks/scripts/crew_autocycle.py`) | As `onlyRepos`, for session ids; with both set, both must match. |
+| `context.autoClear.wrapUp`<br>Layer: machine-arms<br>Since: 1.0.334 | Default: `null`<br>Values: `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_autocycle.py`) | Auto wrap-up before auto-clear (T-0017): the warning becomes the wrap-up procedure and the clear waits for its results. Only the machine file arms it (exactly `true`), only where `enabled` is armed; a repo `false` vetoes it. |
 
 ### `resume`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `resume.auto` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_resume.py`) | 1.0.40 | Auto-resume after `/clear` or a manual `/compact`. Only the machine file can arm it (exactly `true`); a repo `false` vetoes it. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `resume.auto`<br>Layer: machine-arms<br>Since: 1.0.40 | Default: `null`<br>Values: `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_resume.py`) | Auto-resume after `/clear` or a manual `/compact`. Only the machine file can arm it (exactly `true`); a repo `false` vetoes it. |
 
 ### `humanOnly`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `humanOnly.approve` | human-only opt-out | `null` | `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_humanonly.py`) | 1.3.9 | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |
-| `humanOnly.promoteMarker` | human-only opt-out | `null` | `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_humanonly.py`) | 1.3.9 | The same opt-out for the production promote marker `.crew/.approved-<env>-<sha>`, under the same rules. crew 1.3.9: no hook acts on it yet, and no hook today checks who created the marker. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `humanOnly.approve`<br>Layer: human-only opt-out<br>Since: 1.3.9 | Default: `null`<br>Values: `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_humanonly.py`) | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |
+| `humanOnly.promoteMarker`<br>Layer: human-only opt-out<br>Since: 1.3.9 | Default: `null`<br>Values: `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_humanonly.py`) | The same opt-out for the production promote marker `.crew/.approved-<env>-<sha>`, under the same rules. crew 1.3.9: no hook acts on it yet, and no hook today checks who created the marker. |
 
 ### `worktrees`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `worktrees.root` | both | `null` | absolute path or null (coerced in `plugin/crew/hooks/scripts/crew_worktrees.py`) | 1.3.19 | The base directory for this repo's git worktrees, OUTSIDE the repo: they go in `<root>/<repo>-<digest>/<name>`. null is `~/.claude/crew/worktrees`; `~` is expanded, a relative path or one inside the repo is refused (never replaced by the default). It places the worktrees crew places (`/crew:emergency`, `crew_worktrees.py path`) and, once the owner registers the opt-in `WorktreeCreate` hook, the ones Claude Code creates; without the hook Claude Code keeps using `.claude/worktrees/`. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `worktrees.root`<br>Layer: both<br>Since: 1.3.19 | Default: `null`<br>Values: absolute path or null (coerced in `plugin/crew/hooks/scripts/crew_worktrees.py`) | The base directory for this repo's git worktrees, OUTSIDE the repo: they go in `<root>/<repo>-<digest>/<name>`. null is `~/.claude/crew/worktrees`; `~` is expanded, a relative path or one inside the repo is refused (never replaced by the default). It places the worktrees crew places (`/crew:emergency`, `crew_worktrees.py path`) and, once the owner registers the opt-in `WorktreeCreate` hook, the ones Claude Code creates; without the hook Claude Code keeps using `.claude/worktrees/`. |
 
 ### `promote`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `promote.deadlineSeconds` | both | `null` | number of seconds, or null (coerced in `plugin/crew/hooks/scripts/_promote_gate.py`) | 1.3.41 | How many seconds the promote gate (`_promote_gate.py`) may run, counted from the moment its shell began, before it gives up and blocks (a hook that times out is not a block, so the gate stops itself first). null derives it from the guard's hook timeout less a 4 s margin: 16 s of the 20 s row. A number above the timeout less 2 s (18 s of 20) is clamped to that, so the setting can never let the gate outlive its hook; zero, a negative, a string or a boolean reads as null. The hook timeout is the guard's row in the dispatcher's table, not a setting. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `promote.deadlineSeconds`<br>Layer: both<br>Since: 1.3.41 | Default: `null`<br>Values: number of seconds, or null (coerced in `plugin/crew/hooks/scripts/_promote_gate.py`) | How many seconds the promote gate (`_promote_gate.py`) may run, counted from the moment its shell began, before it gives up and blocks (a hook that times out is not a block, so the gate stops itself first). null derives it from the guard's hook timeout less a 4 s margin: 16 s of the 20 s row. A number above the timeout less 2 s (18 s of 20) is clamped to that, so the setting can never let the gate outlive its hook; zero, a negative, a string or a boolean reads as null. The hook timeout is the guard's row in the dispatcher's table, not a setting. |
 
 ### `verify`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `verify.stopBudgetSeconds` | repo | `60` | whole number of seconds, 1 to 540, or null (coerced in `plugin/crew/hooks/scripts/verify-gate.sh`) | 1.3.158 | How many seconds the Stop row of the verify gate (`verify-gate.sh`) may spend running rules, cheapest first, before it defers the rest to CI and names them. Default 60, which is what the gate used before the key was settable. A write must be a whole number from 1 to 540 (the Stop hook's timeout less the gate's 60 s margin); anything else is refused, never stored as a value the gate would quietly replace with 60. null removes the setting. Repo file only: what a rule costs is a fact about the checkout. `--all` and `--ci` ignore it. A hand-edited string, boolean or negative reads as 60, never as no limit (a number the writer would refuse, such as 0 or 1e9, is still taken as written). |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `verify.stopBudgetSeconds`<br>Layer: repo<br>Since: 1.3.158 | Default: `60`<br>Values: whole number of seconds, 1 to 540, or null (coerced in `plugin/crew/hooks/scripts/verify-gate.sh`) | How many seconds the Stop row of the verify gate (`verify-gate.sh`) may spend running rules, cheapest first, before it defers the rest to CI and names them. Default 60, which is what the gate used before the key was settable. A write must be a whole number from 1 to 540 (the Stop hook's timeout less the gate's 60 s margin); anything else is refused, never stored as a value the gate would quietly replace with 60. null removes the setting. Repo file only: what a rule costs is a fact about the checkout. `--all` and `--ci` ignore it. A hand-edited string, boolean or negative reads as 60, never as no limit (a number the writer would refuse, such as 0 or 1e9, is still taken as written). |
 
 ### `reaper`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `reaper.enabled` | both | `false` | boolean (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | Whether scheduled and session-start passes of the orphan reaper (`crew_reaper.py --scheduled`) do anything. false by default; a manual `crew_reaper.py` run always works and is a dry run unless given `--apply`. Read from the machine file only: a repo value is ignored, because the reaper ends processes on this machine. |
-| `reaper.dryRun` | both | `true` | boolean (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | When true (the default) a scheduled or session-start pass only logs what it would end to `~/.claude/crew/reaper.log`; set false to let it end processes. Only a scheduled pass reads it; a manual run ends processes only with `--apply`. |
-| `reaper.spinCpuPct` | both | `50` | percent of one core (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | An orphan is SPINNING when it used at least this percentage of one core over the reaper's short sample (5 s) and is older than `spinMinAgeMin`. A number above 0; anything else reads as 50. |
-| `reaper.spinMinAgeMin` | both | `15` | number of minutes (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | Minutes an orphan must be running before the spinning rule (and the self-matching `until pgrep -f` watcher rule) may end it. A number above 0; anything else reads as 15. |
-| `reaper.blockedMinAgeHours` | both | `2` | number of hours (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | Hours an orphan using under 1% of a core must be running before it counts as BLOCKED and may be ended. A number above 0; anything else reads as 2. |
-| `reaper.protectedRegex` | both | `null` | regular expression, or null (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | A regular expression; a process whose image name or command line matches is never ended, it REPLACES the built-in list (claude, node, MCP servers, ai-connect, psmux/tmux, tailscale, language servers, obsidian, perplexity, vscode, wsl/docker/vm, Defender, ssh). null keeps the built-in list; an invalid expression reads as null. |
-| `reaper.intervalMin` | both | `10` | whole number of minutes (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | Minutes between runs of the scheduled task `crew_reaper.py --install-task` creates, and the least gap between two session-start passes. A whole number from 1; anything else reads as 10. The task is never installed by default. |
-| `reaper.onSessionStart` | both | `false` | boolean (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | 1.3.50 | When true and `reaper.enabled` is true, the SessionStart context hook starts one detached reaper pass (at most one per `intervalMin`) and does not wait for it. false by default. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `reaper.enabled`<br>Layer: both<br>Since: 1.3.50 | Default: `false`<br>Values: boolean (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | Whether scheduled and session-start passes of the orphan reaper (`crew_reaper.py --scheduled`) do anything. false by default; a manual `crew_reaper.py` run always works and is a dry run unless given `--apply`. Read from the machine file only: a repo value is ignored, because the reaper ends processes on this machine. |
+| `reaper.dryRun`<br>Layer: both<br>Since: 1.3.50 | Default: `true`<br>Values: boolean (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | When true (the default) a scheduled or session-start pass only logs what it would end to `~/.claude/crew/reaper.log`; set false to let it end processes. Only a scheduled pass reads it; a manual run ends processes only with `--apply`. |
+| `reaper.spinCpuPct`<br>Layer: both<br>Since: 1.3.50 | Default: `50`<br>Values: percent of one core (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | An orphan is SPINNING when it used at least this percentage of one core over the reaper's short sample (5 s) and is older than `spinMinAgeMin`. A number above 0; anything else reads as 50. |
+| `reaper.spinMinAgeMin`<br>Layer: both<br>Since: 1.3.50 | Default: `15`<br>Values: number of minutes (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | Minutes an orphan must be running before the spinning rule (and the self-matching `until pgrep -f` watcher rule) may end it. A number above 0; anything else reads as 15. |
+| `reaper.blockedMinAgeHours`<br>Layer: both<br>Since: 1.3.50 | Default: `2`<br>Values: number of hours (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | Hours an orphan using under 1% of a core must be running before it counts as BLOCKED and may be ended. A number above 0; anything else reads as 2. |
+| `reaper.protectedRegex`<br>Layer: both<br>Since: 1.3.50 | Default: `null`<br>Values: regular expression, or null (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | A regular expression; a process whose image name or command line matches is never ended, it REPLACES the built-in list (claude, node, MCP servers, ai-connect, psmux/tmux, tailscale, language servers, obsidian, perplexity, vscode, wsl/docker/vm, Defender, ssh). null keeps the built-in list; an invalid expression reads as null. |
+| `reaper.intervalMin`<br>Layer: both<br>Since: 1.3.50 | Default: `10`<br>Values: whole number of minutes (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | Minutes between runs of the scheduled task `crew_reaper.py --install-task` creates, and the least gap between two session-start passes. A whole number from 1; anything else reads as 10. The task is never installed by default. |
+| `reaper.onSessionStart`<br>Layer: both<br>Since: 1.3.50 | Default: `false`<br>Values: boolean (coerced in `plugin/crew/hooks/scripts/crew_reaper.py`) | When true and `reaper.enabled` is true, the SessionStart context hook starts one detached reaper pass (at most one per `intervalMin`) and does not wait for it. false by default. |
 
 ### `emergency`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `emergency.standDown` | repo | `true` | not validated - read by `plugin/crew/hooks/scripts/_common.sh` (expects boolean) | 0.11.0 or earlier | Whether a declared incident may stand gates down; `false` forbids it. |
-| `emergency.maxTtlMinutes` | repo | `480` | integer (coerced in `plugin/crew/hooks/scripts/crew_incident.py`) | 0.11.0 or earlier | Longest incident lifetime; never below `ttlMinutes`. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `emergency.standDown`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `true`<br>Values: not validated - read by `plugin/crew/hooks/scripts/_common.sh` (expects boolean) | Whether a declared incident may stand gates down; `false` forbids it. |
+| `emergency.maxTtlMinutes`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `480`<br>Values: integer (coerced in `plugin/crew/hooks/scripts/crew_incident.py`) | Longest incident lifetime; never below `ttlMinutes`. |
 
 ### `relay`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `relay.transport` | both | `"auto"` | `auto` \| `ai-connect` \| `internal` | 1.3.272 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `relay.transport`<br>Layer: both<br>Since: 1.3.272 | Default: `"auto"`<br>Values: `auto` \| `ai-connect` \| `internal` | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 
 ### `notify`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `notify.provider` | both | `null` | telegram, teams, none or null; any other value sends nothing (coerced in `plugin/crew/hooks/scripts/crew_notify.py`) | 0.11.0 or earlier | Where notifications go: `telegram`, `teams` or `none` (off). A repo null inherits the machine provider; a repo `none` opts this repo out. |
-| `notify.tokenEnv` | machine-only | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_notify.py` (expects string or null) | 0.11.0 or earlier | Name of the environment variable holding the Telegram bot token; null may be filled from the notify skill's `bot_token_env`. Honoured from the machine file only. |
-| `notify.chatId` | both | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_notify.py` (expects string or null) | 0.11.0 or earlier | Telegram chat id; null may be filled from the notify skill's `chat_id`, and the skill's example value counts as unset. |
-| `notify.events` | both | `["blocker", "deploy", "question"]` | list of event names; an unknown name is dropped with a notice (coerced in `plugin/crew/hooks/scripts/crew_notify.py`) | 0.11.0 or earlier | Events that notify: `deploy`, `question`, and `blocker` (T-0060's four blocker reasons). The pre-1.0 names `gate`, `waiting`, `phase`, `review` and `done` are mapped with a notice. A list is one leaf. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `notify.provider`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: telegram, teams, none or null; any other value sends nothing (coerced in `plugin/crew/hooks/scripts/crew_notify.py`) | Where notifications go: `telegram`, `teams` or `none` (off). A repo null inherits the machine provider; a repo `none` opts this repo out. |
+| `notify.tokenEnv`<br>Layer: machine-only<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_notify.py` (expects string or null) | Name of the environment variable holding the Telegram bot token; null may be filled from the notify skill's `bot_token_env`. Honoured from the machine file only. |
+| `notify.chatId`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_notify.py` (expects string or null) | Telegram chat id; null may be filled from the notify skill's `chat_id`, and the skill's example value counts as unset. |
+| `notify.events`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `["blocker", "deploy", "question"]`<br>Values: list of event names; an unknown name is dropped with a notice (coerced in `plugin/crew/hooks/scripts/crew_notify.py`) | Events that notify: `deploy`, `question`, and `blocker` (T-0060's four blocker reasons). The pre-1.0 names `gate`, `waiting`, `phase`, `review` and `done` are mapped with a notice. A list is one leaf. |
 
 ### `platform`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `platform.os` | repo | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects string or null) | 0.11.0 or earlier | Detected OS, stamped by platform-sync. |
-| `platform.wsl` | repo | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects boolean or null) | 0.11.0 or earlier | Detected WSL, stamped by platform-sync. |
-| `platform.shell` | repo | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects string or null) | 0.11.0 or earlier | Detected shell, stamped by platform-sync. |
-| `platform.windowsHostIp` | repo | `null` | not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects string or null) | 0.11.0 or earlier | Windows host IP seen from WSL. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `platform.os`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects string or null) | Detected OS, stamped by platform-sync. |
+| `platform.wsl`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects boolean or null) | Detected WSL, stamped by platform-sync. |
+| `platform.shell`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects string or null) | Detected shell, stamped by platform-sync. |
+| `platform.windowsHostIp`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `null`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_platform.py` (expects string or null) | Windows host IP seen from WSL. |
 
 ### `pm`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `pm.authority` | both, widening warned | `"report-only"` | `report-only` \| `act` \| `autonomous` | 0.11.0 or earlier | How much the PM may do unasked. A widening is warned about; the two layers combine by precedence. |
-| `pm.maxDispatches` | both | `3` | integer (coerced in `plugin/crew/hooks/scripts/crew_state.py`) | 0.11.0 or earlier | Roles the PM may dispatch in one pass. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `pm.authority`<br>Layer: both, widening warned<br>Since: 0.11.0 or earlier | Default: `"report-only"`<br>Values: `report-only` \| `act` \| `autonomous` | How much the PM may do unasked. A widening is warned about; the two layers combine by precedence. |
+| `pm.maxDispatches`<br>Layer: both<br>Since: 0.11.0 or earlier | Default: `3`<br>Values: integer (coerced in `plugin/crew/hooks/scripts/crew_state.py`) | Roles the PM may dispatch in one pass. |
 
 ### `graph`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `graph.out` | repo | `"graphify-out"` | not validated - read by `plugin/crew/hooks/scripts/crew_state.py` (expects path) | 0.11.0 or earlier | Where the code graph is written. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `graph.out`<br>Layer: repo<br>Since: 0.11.0 or earlier | Default: `"graphify-out"`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_state.py` (expects path) | Where the code graph is written. |
 
 ### `install`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `install.policy` | both, ratchet | `"manual"` | `manual` \| `ask` \| `auto` (ratchet: narrower layer wins; listed narrowest first) | 0.19.18 | Whether crew may install a missing prerequisite. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `install.policy`<br>Layer: both, ratchet<br>Since: 0.19.18 | Default: `"manual"`<br>Values: `manual` \| `ask` \| `auto` (ratchet: narrower layer wins; listed narrowest first) | Whether crew may install a missing prerequisite. |
 
 ### `guards`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `guards.profile` | both, ratchet | `"off"` | `off` \| `standard` \| `strict` | 1.2.62 | One word for the twelve guards: `off` (today's defaults), `standard` or `strict`. Expands per layer; each guard's ratchet then runs on the expanded values. |
-| `guards.overrides` | both, ratchet | `{}` | object of guard name to tier (checked in `plugin/crew/hooks/scripts/crew_guards.py`) | 1.2.62 | `guards.overrides.<guard>`: one guard's tier, replacing the profile's value for it. Each entry is checked against that guard's own tiers; a bad one reads as the floor. |
-| `guards.git.allow` | both | `null` | null, `"off"`, `"all"` or a list of git subcommand names (coerced in `plugin/crew/hooks/scripts/crew_gitallow.py`) | 1.3.125 | The owner's switch that stops crew's command guards blocking or asking on git commands: `"all"` lets a line of only plain git commands past the force-push rule and the promote gate (unless a declared deploy is itself a git command); a list of subcommands (`["commit", "push"]`) lets only those through, with every option they take (listing `push` lets `push --force` through). null or `"off"` changes nothing. Machine file only, and only after `/crew:confirm-config` twice (`crew_confirm_config.py propose --key guards.git.allow --value ...`); a value written any other way, or any later change to the machine file outside crew's config writer, reads as off, and a repo `"off"` or unreadable repo file vetoes it. FAIL-CLOSED ALLOWLIST: a line is exempt only when it is ONE command, exactly `git` with plain literal words (no `$`, backtick, glob, brace, leading `~`, parenthesis, PowerShell expression or `%NAME%`; no separator, redirection, heredoc, continuation or comment, so a chain is judged as before); a git command carrying `-c`, a command to run (`rebase --exec`, `push --receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `guards.profile`<br>Layer: both, ratchet<br>Since: 1.2.62 | Default: `"off"`<br>Values: `off` \| `standard` \| `strict` | One word for the twelve guards: `off` (today's defaults), `standard` or `strict`. Expands per layer; each guard's ratchet then runs on the expanded values. |
+| `guards.overrides`<br>Layer: both, ratchet<br>Since: 1.2.62 | Default: `{}`<br>Values: object of guard name to tier (checked in `plugin/crew/hooks/scripts/crew_guards.py`) | `guards.overrides.<guard>`: one guard's tier, replacing the profile's value for it. Each entry is checked against that guard's own tiers; a bad one reads as the floor. |
+| `guards.git.allow`<br>Layer: both<br>Since: 1.3.125 | Default: `null`<br>Values: null, `"off"`, `"all"` or a list of git subcommand names (coerced in `plugin/crew/hooks/scripts/crew_gitallow.py`) | The owner's switch that stops crew's command guards blocking or asking on git commands: `"all"` lets a line of only plain git commands past the force-push rule and the promote gate (unless a declared deploy is itself a git command); a list of subcommands (`["commit", "push"]`) lets only those through, with every option they take (listing `push` lets `push --force` through). null or `"off"` changes nothing. Machine file only, and only after `/crew:confirm-config` twice (`crew_confirm_config.py propose --key guards.git.allow --value ...`); a value written any other way, or any later change to the machine file outside crew's config writer, reads as off, and a repo `"off"` or unreadable repo file vetoes it. FAIL-CLOSED ALLOWLIST: a line is exempt only when it is ONE command, exactly `git` with plain literal words (no `$`, backtick, glob, brace, leading `~`, parenthesis, PowerShell expression or `%NAME%`; no separator, redirection, heredoc, continuation or comment, so a chain is judged as before); a git command carrying `-c`, a command to run (`rebase --exec`, `push --receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt. |
 
 ### `production`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `production.databases` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 0.19.30 | Globs naming production databases. |
-| `production.hosts` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 0.19.30 | Globs naming production hosts. |
-| `production.hours` | machine-only | `null` | null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | 1.3.271 | Protected business hours. Machine file only. Report-only until R-45 wires it. |
-| `production.windows` | machine-only | `[]` | list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | 1.3.271 | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `production.databases`<br>Layer: repo<br>Since: 0.19.30 | Default: `[]`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | Globs naming production databases. |
+| `production.hosts`<br>Layer: repo<br>Since: 0.19.30 | Default: `[]`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | Globs naming production hosts. |
+| `production.hours`<br>Layer: machine-only<br>Since: 1.3.271 | Default: `null`<br>Values: null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows`<br>Layer: machine-only<br>Since: 1.3.271 | Default: `[]`<br>Values: list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 
 ### `cloud`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `cloud.awsProfiles` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/cloud_guard.py` (expects list of names) | 1.0.25 | AWS profiles this repo may use. |
-| `cloud.awsRegions` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/cloud_guard.py` (expects list of names) | 1.0.25 | AWS regions this repo may use. |
-| `cloud.azureSubscriptions` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/cloud_guard.py` (expects list of names) | 1.0.25 | Azure subscriptions this repo may use. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `cloud.awsProfiles`<br>Layer: repo<br>Since: 1.0.25 | Default: `[]`<br>Values: not validated - read by `plugin/crew/hooks/scripts/cloud_guard.py` (expects list of names) | AWS profiles this repo may use. |
+| `cloud.awsRegions`<br>Layer: repo<br>Since: 1.0.25 | Default: `[]`<br>Values: not validated - read by `plugin/crew/hooks/scripts/cloud_guard.py` (expects list of names) | AWS regions this repo may use. |
+| `cloud.azureSubscriptions`<br>Layer: repo<br>Since: 1.0.25 | Default: `[]`<br>Values: not validated - read by `plugin/crew/hooks/scripts/cloud_guard.py` (expects list of names) | Azure subscriptions this repo may use. |
 
 ### `environments`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `environments.nonProd` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 1.0.37 | Terraform targets that are not production and may run unattended. |
-| `environments.prodUnattended` | both, ratchet | `false` | `false` \| `true` (ratchet: narrower layer wins; listed narrowest first) | 1.0.37 | Whether production terraform may run unattended; `true` only when both layers say so. |
-| `environments.workflows` | repo | `{}` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects object of glob to string) | 1.1.16 | Deploy workflow globs, each mapped to its environment or `input:<name>`. |
-| `environments.preProduction` | repo | `{}` | not validated - read by `plugin/crew/hooks/scripts/crew_preprod.py` (expects object of exact name to {reason, targets}) | 1.3.20 | Environments labelled production that are not live yet: exact name -> `reason` (+ optional exact `targets`); judged non-production by the cloud guard, with an audit line. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `environments.nonProd`<br>Layer: repo<br>Since: 1.0.37 | Default: `[]`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | Terraform targets that are not production and may run unattended. |
+| `environments.prodUnattended`<br>Layer: both, ratchet<br>Since: 1.0.37 | Default: `false`<br>Values: `false` \| `true` (ratchet: narrower layer wins; listed narrowest first) | Whether production terraform may run unattended; `true` only when both layers say so. |
+| `environments.workflows`<br>Layer: repo<br>Since: 1.1.16 | Default: `{}`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects object of glob to string) | Deploy workflow globs, each mapped to its environment or `input:<name>`. |
+| `environments.preProduction`<br>Layer: repo<br>Since: 1.3.20 | Default: `{}`<br>Values: not validated - read by `plugin/crew/hooks/scripts/crew_preprod.py` (expects object of exact name to {reason, targets}) | Environments labelled production that are not live yet: exact name -> `reason` (+ optional exact `targets`); judged non-production by the cloud guard, with an audit line. |
 
 ### `change`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `change.requireForProduction` | both, ratchet | `false` | `true` \| `false` (ratchet: narrower layer wins; listed narrowest first) | 0.19.31 | Require an approved change request before `/crew:promote production`: a repo may turn it on, never off. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `change.requireForProduction`<br>Layer: both, ratchet<br>Since: 0.19.31 | Default: `false`<br>Values: `true` \| `false` (ratchet: narrower layer wins; listed narrowest first) | Require an approved change request before `/crew:promote production`: a repo may turn it on, never off. |
 
 ### `git`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `git.forbiddenTrailers` | both | `[]` | list of trailer tokens (letters, digits and `-`, no `:`) (checked in `plugin/crew/hooks/scripts/crew_trailers.py`) | 1.0.328 | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `git.forbiddenTrailers`<br>Layer: both<br>Since: 1.0.328 | Default: `[]`<br>Values: list of trailer tokens (letters, digits and `-`, no `:`) (checked in `plugin/crew/hooks/scripts/crew_trailers.py`) | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
 
 ### `scope`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `scope.mode` | repo | `"off"` | `off` \| `report` \| `block` \| `auto` | 1.0.25 | Whether the scope guard enforces a ticket's Touch list; a value outside these fails closed to `block`. |
-| `scope.allowCliApproval` | repo | `false` | `false` \| `true` (checked in `plugin/crew/hooks/scripts/crew_ticket.py`) | 1.0.25 | Whether a CLI-written approval receipt counts; only exactly `true` allows it. `autopilot.approval: self` or `risk` needs it, and `autopilot.mode: plan` or `backlog`, to approve anything. A hand edit by the owner in the repo's `.crew/config.json` (`"scope": {"allowCliApproval": true}`); `crew_config.py --set` refuses it. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `scope.mode`<br>Layer: repo<br>Since: 1.0.25 | Default: `"off"`<br>Values: `off` \| `report` \| `block` \| `auto` | Whether the scope guard enforces a ticket's Touch list; a value outside these fails closed to `block`. |
+| `scope.allowCliApproval`<br>Layer: repo<br>Since: 1.0.25 | Default: `false`<br>Values: `false` \| `true` (checked in `plugin/crew/hooks/scripts/crew_ticket.py`) | Whether a CLI-written approval receipt counts; only exactly `true` allows it. `autopilot.approval: self` or `risk` needs it, and `autopilot.mode: plan` or `backlog`, to approve anything. A hand edit by the owner in the repo's `.crew/config.json` (`"scope": {"allowCliApproval": true}`); `crew_config.py --set` refuses it. |
 
 ### `load`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `load.caps.idle.agents` | both, ratchet | `null` (repo), `20` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum agents at idle load. A repo can only lower it. Reported only. |
-| `load.caps.idle.lanes` | both, ratchet | `null` | nonnegative integer or null (maxLanes) (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum lanes at idle load. A repo can only lower it. Applies to new work in enforce mode. |
-| `load.caps.idle.suites` | both, ratchet | `null` (repo), `2` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum suites at idle load. A repo can only lower it. Applies to new work in enforce mode. |
-| `load.caps.idle.landers` | both, ratchet | `null` (repo), `1` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum landers at idle load. A repo can only lower it. Reported only. |
-| `load.caps.idle.watchers` | both, ratchet | `null` (repo), `4` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum watchers at idle load. A repo can only lower it. Reported only. |
-| `load.caps.busy.agents` | both, ratchet | `null` (repo), `8` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum agents at busy load. A repo can only lower it. Reported only. |
-| `load.caps.busy.lanes` | both, ratchet | `null` (repo), `2` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum lanes at busy load. A repo can only lower it. Applies to new work in enforce mode. |
-| `load.caps.busy.suites` | both, ratchet | `null` (repo), `1` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum suites at busy load. A repo can only lower it. Applies to new work in enforce mode. |
-| `load.caps.busy.landers` | both, ratchet | `null` (repo), `1` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum landers at busy load. A repo can only lower it. Reported only. |
-| `load.caps.busy.watchers` | both, ratchet | `null` (repo), `2` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum watchers at busy load. A repo can only lower it. Reported only. |
-| `load.caps.overloaded.agents` | both, ratchet | `null` (repo), `3` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum agents at overloaded load. A repo can only lower it. Reported only. |
-| `load.caps.overloaded.lanes` | both, ratchet | `null` (repo), `0` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum lanes at overloaded load. A repo can only lower it. Applies to new work in enforce mode. |
-| `load.caps.overloaded.suites` | both, ratchet | `null` (repo), `0` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum suites at overloaded load. A repo can only lower it. Applies to new work in enforce mode. |
-| `load.caps.overloaded.landers` | both, ratchet | `null` (repo), `0` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum landers at overloaded load. A repo can only lower it. Reported only. |
-| `load.caps.overloaded.watchers` | both, ratchet | `null` (repo), `1` (machine) | nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Maximum watchers at overloaded load. A repo can only lower it. Reported only. |
-| `load.mode` | machine-only | `"warn"` | `off` \| `warn` \| `enforce` | 1.3.337 | Report limits with warn, apply wave and suite limits with enforce, or disable sampling with off. |
-| `load.busyCpuPct` | machine-only | `60` | percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | CPU use reaches this percentage for busy load. |
-| `load.overloadedCpuPct` | machine-only | `85` | percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | CPU use reaches this percentage for overloaded load. |
-| `load.busyFreeMemPct` | machine-only | `25` | percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Free memory falls below this percentage for busy load. |
-| `load.overloadedFreeMemPct` | machine-only | `10` | percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.337 | Free memory falls below this percentage for overloaded load. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `load.caps.idle.agents`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `20` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum agents at idle load. A repo can only lower it. Reported only. |
+| `load.caps.idle.lanes`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null`<br>Values: nonnegative integer or null (maxLanes) (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum lanes at idle load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.idle.suites`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `2` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum suites at idle load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.idle.landers`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `1` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum landers at idle load. A repo can only lower it. Reported only. |
+| `load.caps.idle.watchers`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `4` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum watchers at idle load. A repo can only lower it. Reported only. |
+| `load.caps.busy.agents`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `8` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum agents at busy load. A repo can only lower it. Reported only. |
+| `load.caps.busy.lanes`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `2` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum lanes at busy load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.busy.suites`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `1` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum suites at busy load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.busy.landers`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `1` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum landers at busy load. A repo can only lower it. Reported only. |
+| `load.caps.busy.watchers`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `2` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum watchers at busy load. A repo can only lower it. Reported only. |
+| `load.caps.overloaded.agents`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `3` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum agents at overloaded load. A repo can only lower it. Reported only. |
+| `load.caps.overloaded.lanes`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `0` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum lanes at overloaded load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.overloaded.suites`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `0` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum suites at overloaded load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.overloaded.landers`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `0` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum landers at overloaded load. A repo can only lower it. Reported only. |
+| `load.caps.overloaded.watchers`<br>Layer: both, ratchet<br>Since: 1.3.337 | Default: `null` (repo), `1` (machine)<br>Values: nonnegative integer (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Maximum watchers at overloaded load. A repo can only lower it. Reported only. |
+| `load.mode`<br>Layer: machine-only<br>Since: 1.3.337 | Default: `"warn"`<br>Values: `off` \| `warn` \| `enforce` | Report limits with warn, apply wave and suite limits with enforce, or disable sampling with off. |
+| `load.busyCpuPct`<br>Layer: machine-only<br>Since: 1.3.337 | Default: `60`<br>Values: percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | CPU use reaches this percentage for busy load. |
+| `load.overloadedCpuPct`<br>Layer: machine-only<br>Since: 1.3.337 | Default: `85`<br>Values: percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | CPU use reaches this percentage for overloaded load. |
+| `load.busyFreeMemPct`<br>Layer: machine-only<br>Since: 1.3.337 | Default: `25`<br>Values: percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Free memory falls below this percentage for busy load. |
+| `load.overloadedFreeMemPct`<br>Layer: machine-only<br>Since: 1.3.337 | Default: `10`<br>Values: percentage from 0 to 100 (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Free memory falls below this percentage for overloaded load. |
 
 ### `autopilot`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `autopilot.mode` | both, stricter wins | `"off"` | `off` \| `plan` \| `backlog` (checked in `plugin/crew/hooks/scripts/crew_autopilot.py`); personal: listed strictest first, the stricter wins | 1.0.41 | Only the exact strings `plan` (one ticket per run) and `backlog` (L-0541: a goal's tickets in dependency order, inside the caps) arm `/crew:autopilot`; anything else reads as off, with a warning. |
-| `autopilot.maxPhases` | both, stricter wins | `12` | positive integer (checked in `plugin/crew/hooks/scripts/crew_autopilot.py`); personal: the smaller wins | 1.0.41 | Phases one run may take; anything but a positive integer reads as 12, with a warning. |
-| `autopilot.deploy` | both, stricter wins | `"none"` | `none` \| `nonprod` \| `all`; personal: listed strictest first, the stricter wins | 1.0.42 | Where a deploy may run without asking; anything else reads as `none`. |
-| `autopilot.approval` | both, stricter wins | `"risk"` | `human` \| `risk` \| `self`; personal: listed strictest first, the stricter wins | 1.0.42 | Who approves a ticket under autopilot; anything else reads as `human`. `risk` and `self` also need `autopilot.mode: plan` (or `backlog`) and `scope.allowCliApproval: true` (a hand edit of the repo's `.crew/config.json`); a refused `approve` lists each unmet one, with its value as written, the file that holds it and, under `risk`, the spec risk that blocks. |
-| `autopilot.questions` | both, stricter wins | `"risk"` | `human` \| `risk` \| `self`; personal: listed strictest first, the stricter wins | 1.0.42 | Who answers a ticket's open questions under autopilot; anything else reads as `human`. |
-| `autopilot.maxAutoReplans` | repo | `0` | non-negative integer (checked in `plugin/crew/hooks/scripts/crew_autopilot.py`) | 1.0.339 | Successor plans autopilot may start by rejecting an out-of-rounds BLOCK review itself; 0 is off, and anything but a non-negative integer reads as 0, and above 5 as 5, with a warning. |
-| `autopilot.ship` | repo | `"merge"` | `pr` \| `merge` | 1.0.349 | After `/crew:done`: `pr` pushes and opens the PR; `merge` also merges it (a merge commit) once the required checks allow. Anything else reads as `pr`, with a warning. |
-| `autopilot.sleep.schedule` | repo | `null` | HH:MM-HH:MM or null (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | 1.0.332 | A nightly window, `HH:MM-HH:MM` in machine local time (may cross midnight); inside it the two sleep overrides apply. Anything else is could not tell: only a stricter override applies. |
-| `autopilot.sleep.approval` | repo | `null` | `null` \| `human` \| `self` \| `risk` (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | 1.0.332 | `autopilot.approval` inside the sleep window; null keeps the day value; anything else counts as human, the strictest, with a warning. |
-| `autopilot.sleep.questions` | repo | `null` | `null` \| `human` \| `self` \| `risk` (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | 1.0.332 | `autopilot.questions` inside the sleep window; null keeps the day value; anything else counts as human, the strictest, with a warning. |
-| `autopilot.sleep.deploy` | repo | `null` | `null` \| `nonprod` \| `none` (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | 1.1.21 | `autopilot.deploy` inside the sleep window (L-0654): null keeps the day value, `nonprod` or `none` replaces it; anything else, `all` included, is refused with a warning. Asleep, an effective `all` reads as `nonprod`: production never runs unattended asleep. |
-| `autopilot.maxTicketsPerRun` | repo | `3` | positive integer (checked in `plugin/crew/hooks/scripts/crew_autopilot_backlog.py`) | 1.1.21 | Tickets one goal run (one session) may start; the next one stops the run. Anything but a positive integer reads as 3, with a warning. |
-| `autopilot.maxTokensPerSession` | repo | `2000000` | positive integer (checked in `plugin/crew/hooks/scripts/crew_autopilot_backlog.py`) | 1.1.21 | Input plus output tokens one goal session may spend, each assistant message counted once, before the run stops; a transcript that cannot be read stops too. Anything but a positive integer reads as 2000000, with a warning. |
-| `autopilot.maxLanes` | repo | `null` | positive integer or null (checked in `plugin/crew/hooks/scripts/crew_wave.py`) | 1.1.6 | Lanes one `/crew:autopilot wave` runs at once; null is the resolved `pm.maxDispatches`, a larger value is capped to it and anything but a positive integer reads as it, each with a warning. |
-| `autopilot.reviewPolicy` | repo | `"stop"` | `stop` \| `clean-only` \| `fix-and-rereview` | 1.1.6 | What autopilot does with a review verdict. A wave lane: `stop` ends at the first verdict, `clean-only` takes a CLEAN round on to the done checks, `fix-and-rereview` fixes within the ledger's rounds. A single-ticket run (T-0067): only `fix-and-rereview` acts, fixing a non-final FINDINGS round's BLOCK and FIX lines itself (the `fix` phase) and re-reviewing. Anything else reads as `stop`, with a warning; no setting accepts a review. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `autopilot.mode`<br>Layer: both, stricter wins<br>Since: 1.0.41 | Default: `"off"`<br>Values: `off` \| `plan` \| `backlog` (checked in `plugin/crew/hooks/scripts/crew_autopilot.py`); personal: listed strictest first, the stricter wins | Only the exact strings `plan` (one ticket per run) and `backlog` (L-0541: a goal's tickets in dependency order, inside the caps) arm `/crew:autopilot`; anything else reads as off, with a warning. |
+| `autopilot.maxPhases`<br>Layer: both, stricter wins<br>Since: 1.0.41 | Default: `12`<br>Values: positive integer (checked in `plugin/crew/hooks/scripts/crew_autopilot.py`); personal: the smaller wins | Phases one run may take; anything but a positive integer reads as 12, with a warning. |
+| `autopilot.deploy`<br>Layer: both, stricter wins<br>Since: 1.0.42 | Default: `"none"`<br>Values: `none` \| `nonprod` \| `all`; personal: listed strictest first, the stricter wins | Where a deploy may run without asking; anything else reads as `none`. |
+| `autopilot.approval`<br>Layer: both, stricter wins<br>Since: 1.0.42 | Default: `"risk"`<br>Values: `human` \| `risk` \| `self`; personal: listed strictest first, the stricter wins | Who approves a ticket under autopilot; anything else reads as `human`. `risk` and `self` also need `autopilot.mode: plan` (or `backlog`) and `scope.allowCliApproval: true` (a hand edit of the repo's `.crew/config.json`); a refused `approve` lists each unmet one, with its value as written, the file that holds it and, under `risk`, the spec risk that blocks. |
+| `autopilot.questions`<br>Layer: both, stricter wins<br>Since: 1.0.42 | Default: `"risk"`<br>Values: `human` \| `risk` \| `self`; personal: listed strictest first, the stricter wins | Who answers a ticket's open questions under autopilot; anything else reads as `human`. |
+| `autopilot.maxAutoReplans`<br>Layer: repo<br>Since: 1.0.339 | Default: `0`<br>Values: non-negative integer (checked in `plugin/crew/hooks/scripts/crew_autopilot.py`) | Successor plans autopilot may start by rejecting an out-of-rounds BLOCK review itself; 0 is off, and anything but a non-negative integer reads as 0, and above 5 as 5, with a warning. |
+| `autopilot.ship`<br>Layer: repo<br>Since: 1.0.349 | Default: `"merge"`<br>Values: `pr` \| `merge` | After `/crew:done`: `pr` pushes and opens the PR; `merge` also merges it (a merge commit) once the required checks allow. Anything else reads as `pr`, with a warning. |
+| `autopilot.sleep.schedule`<br>Layer: repo<br>Since: 1.0.332 | Default: `null`<br>Values: HH:MM-HH:MM or null (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | A nightly window, `HH:MM-HH:MM` in machine local time (may cross midnight); inside it the two sleep overrides apply. Anything else is could not tell: only a stricter override applies. |
+| `autopilot.sleep.approval`<br>Layer: repo<br>Since: 1.0.332 | Default: `null`<br>Values: `null` \| `human` \| `self` \| `risk` (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | `autopilot.approval` inside the sleep window; null keeps the day value; anything else counts as human, the strictest, with a warning. |
+| `autopilot.sleep.questions`<br>Layer: repo<br>Since: 1.0.332 | Default: `null`<br>Values: `null` \| `human` \| `self` \| `risk` (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | `autopilot.questions` inside the sleep window; null keeps the day value; anything else counts as human, the strictest, with a warning. |
+| `autopilot.sleep.deploy`<br>Layer: repo<br>Since: 1.1.21 | Default: `null`<br>Values: `null` \| `nonprod` \| `none` (checked in `plugin/crew/hooks/scripts/crew_sleep.py`) | `autopilot.deploy` inside the sleep window (L-0654): null keeps the day value, `nonprod` or `none` replaces it; anything else, `all` included, is refused with a warning. Asleep, an effective `all` reads as `nonprod`: production never runs unattended asleep. |
+| `autopilot.maxTicketsPerRun`<br>Layer: repo<br>Since: 1.1.21 | Default: `3`<br>Values: positive integer (checked in `plugin/crew/hooks/scripts/crew_autopilot_backlog.py`) | Tickets one goal run (one session) may start; the next one stops the run. Anything but a positive integer reads as 3, with a warning. |
+| `autopilot.maxTokensPerSession`<br>Layer: repo<br>Since: 1.1.21 | Default: `2000000`<br>Values: positive integer (checked in `plugin/crew/hooks/scripts/crew_autopilot_backlog.py`) | Input plus output tokens one goal session may spend, each assistant message counted once, before the run stops; a transcript that cannot be read stops too. Anything but a positive integer reads as 2000000, with a warning. |
+| `autopilot.maxLanes`<br>Layer: repo<br>Since: 1.1.6 | Default: `null`<br>Values: positive integer or null (checked in `plugin/crew/hooks/scripts/crew_wave.py`) | Lanes one `/crew:autopilot wave` runs at once; null is the resolved `pm.maxDispatches`, a larger value is capped to it and anything but a positive integer reads as it, each with a warning. |
+| `autopilot.reviewPolicy`<br>Layer: repo<br>Since: 1.1.6 | Default: `"stop"`<br>Values: `stop` \| `clean-only` \| `fix-and-rereview` | What autopilot does with a review verdict. A wave lane: `stop` ends at the first verdict, `clean-only` takes a CLEAN round on to the done checks, `fix-and-rereview` fixes within the ledger's rounds. A single-ticket run (T-0067): only `fix-and-rereview` acts, fixing a non-final FINDINGS round's BLOCK and FIX lines itself (the `fix` phase) and re-reviewing. Anything else reads as `stop`, with a warning; no setting accepts a review. |
 
 ### `tickets`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `tickets.baseBranch` | repo | `null` | branch name or null (checked in `plugin/crew/hooks/scripts/scope_base.py`) | 1.0.158 | The branch ticket branches are cut from; null tries origin/HEAD's target, then origin/main, then main. A value that is not a branch name, or names no commit, makes the scope base could not tell. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `tickets.baseBranch`<br>Layer: repo<br>Since: 1.0.158 | Default: `null`<br>Values: branch name or null (checked in `plugin/crew/hooks/scripts/scope_base.py`) | The branch ticket branches are cut from; null tries origin/HEAD's target, then origin/main, then main. A value that is not a branch name, or names no commit, makes the scope base could not tell. |
 
 ### `route`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `route.enabled` | both | `false` | `false` \| `true` (checked in `plugin/crew/hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `route.enabled`<br>Layer: both<br>Since: 1.0.42 | Default: `false`<br>Values: `false` \| `true` (checked in `plugin/crew/hooks/scripts/crew_route.py`) | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
 
 ### `unattendedCloud`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `unattendedCloud.aws.readOnly.profile` | machine-only | `null` | profile name, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS profile an unattended run exports credentials from (`aws configure export-credentials`); it must yield temporary credentials. Machine file only. |
-| `unattendedCloud.aws.readOnly.identity` | machine-only | `null` | ARN prefix ending in `/`, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
-| `unattendedCloud.aws.readOnly.region` | machine-only | `null` | region, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
-| `unattendedCloud.aws.nonProd` | machine-only | `{}` | object: environment name -> {profile, identity, region?} (checked in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `unattendedCloud.aws.readOnly.profile`<br>Layer: machine-only<br>Since: 1.1.10 | Default: `null`<br>Values: profile name, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | The AWS profile an unattended run exports credentials from (`aws configure export-credentials`); it must yield temporary credentials. Machine file only. |
+| `unattendedCloud.aws.readOnly.identity`<br>Layer: machine-only<br>Since: 1.1.10 | Default: `null`<br>Values: ARN prefix ending in `/`, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
+| `unattendedCloud.aws.readOnly.region`<br>Layer: machine-only<br>Since: 1.1.10 | Default: `null`<br>Values: region, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
+| `unattendedCloud.aws.nonProd`<br>Layer: machine-only<br>Since: 1.1.10 | Default: `{}`<br>Values: object: environment name -> {profile, identity, region?} (checked in `plugin/crew/hooks/scripts/crew_unattended.py`) | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
 
 ### `verifyTrust`
 
-| Setting | Layer | Default | Values | Since | Summary |
-|---|---|---|---|---|---|
-| `verifyTrust.autoOwners` | machine-only | `[]` | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `verifyTrust.autoOwners`<br>Layer: machine-only<br>Since: 1.3.279 | Default: `[]`<br>Values: list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
 ## Coming (not in code yet)
 
@@ -831,13 +833,13 @@ Keys from approved tickets that have not landed. Each moves into the table above
 
 ### T-0030
 
-| Setting | Change | Layer | Default | Values | Summary |
-|---|---|---|---|---|---|
-| `coord.ttlMinutes` | new key | set when T-0030 lands | 30 |  | Lifetime of a cross-session coordination claim (1-10080). |
-| `coord.channel` | new key | set when T-0030 lands | set when T-0030 lands |  | Where sessions coordinate. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `coord.ttlMinutes`<br>Change: new key<br>Layer: set when T-0030 lands | Default: 30 | Lifetime of a cross-session coordination claim (1-10080). |
+| `coord.channel`<br>Change: new key<br>Layer: set when T-0030 lands | Default: set when T-0030 lands | Where sessions coordinate. |
 
 ### T-0050
 
-| Setting | Change | Layer | Default | Values | Summary |
-|---|---|---|---|---|---|
-| `scope.allowCliApproval` | changes layer | both, stricter wins | false |  | Becomes settable in the global file, the stricter layer winning, once its reader (`crew_ticket.cli_approval_allowed`) reads the global layer in a harness-only follow-up to T-0050. |
+| Setting | Default and values | Summary |
+|---|---|---|
+| `scope.allowCliApproval`<br>Change: changes layer<br>Layer: both, stricter wins | Default: false | Becomes settable in the global file, the stricter layer winning, once its reader (`crew_ticket.cli_approval_allowed`) reads the global layer in a harness-only follow-up to T-0050. |

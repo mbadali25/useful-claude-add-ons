@@ -9,8 +9,8 @@
 --as-wrapper (CLDDEV-338) is promote-gate.sh's whole answer for a Bash call, its
 shell checks included: it enters CLAUDE_PROJECT_DIR (else `.`), and a folder it
 cannot enter is exit 0; a map that is not a regular file or a directory is
-refused; no map in the checkout and none at HEAD is exit 0; a map deleted but
-committed is judged and reported dirty; and every status below is answered with
+refused. A missing map is sought at HEAD, then in the index. A recovered map
+is judged and reported dirty. Every status below is answered with
 0 or 2 and the wrapper's lines. The one exception is crew_selflimit's 124, which
 ends the process with no BLOCKED line: it is no decision, and a caller must
 refuse on it. It is stricter in three places: a repository git cannot read, a
@@ -182,17 +182,23 @@ _GIT = shutil.which("git")
 def git(args, cwd=None, timeout=None, data=None):
     """(status, stdout text) of one git run; (127, '') when git cannot run, 124
     on a timeout. stdout loses its trailing newlines, as `$(...)` did."""
+    code, out, _ = git_answer(args, timeout, None, cwd, data)
+    return code, out.rstrip("\n")
+
+
+def git_answer(args, timeout, env, cwd=None, data=None):
+    """Keep stderr: git can exit successfully after failing to expand a sparse index."""
     if _GIT is None:
-        return 127, ""
+        return 127, "", ""
     try:
         done = subprocess.run([_GIT] + list(args), cwd=cwd, capture_output=True, check=False,
-                              timeout=timeout, input=data,
+                              timeout=timeout, input=data, env=env,
                               stdin=None if data is not None else subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return 124, ""
+        return 124, "", ""
     except OSError:
-        return 127, ""
-    return done.returncode, done.stdout.decode("utf-8", errors="replace").rstrip("\n")
+        return 127, "", ""
+    return done.returncode, done.stdout.decode("utf-8", errors="replace"), done.stderr.decode("utf-8", errors="replace")
 
 
 def git_parallel(jobs, timeout=None):
@@ -384,6 +390,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         self.cmd = ""
         self.run_cwd = ""
         self.head_map = os.environ.get("CREW_HEAD_MAP", "")
+        self.index_copies = []
         self.map_dirty = os.environ.get("CREW_MAP_DIRTY", "")
         self.envname = ""
         self.sha = ""
@@ -423,13 +430,16 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         self.run_cwd = clean(payload_field(doc, "cwd"))
 
     def opted_out(self):
-        """No map at all is an opt-out: none in the working copy AND none
-        committed. A map deleted from the working copy but committed at HEAD is
-        not (T-0505): it is matched as the committed one, and reported dirty."""
+        """Respect the shell's HEAD answer, otherwise ask HEAD and the index."""
         if os.path.exists(MAP):
             return False
         if not self.head_map:
-            _, self.head_map = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP])
+            answer = self.index_copies or committed_map()
+            if isinstance(answer, list):
+                self.index_copies = answer
+                self.map_dirty = "is not in the checkout. This copy is from git's index, not the committed state"
+                return False
+            self.head_map = answer
         if not self.head_map:
             return True
         self.map_dirty = "deleted, and committed at HEAD"
@@ -441,8 +451,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         blob. The exact git answer is the arbiter, never a re-implementation."""
         if not os.path.exists(MAP):
             return
+        status = 0
         if not self.head_map:
-            _, self.head_map = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP])
+            status, blob = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP], timeout=WRAPPER_GIT_SECONDS)
+            self.head_map = blob if status == 0 else ""
         if self.head_map:
             code, work = git(["hash-object", "--", MAP])
             if code != 0 or not work:
@@ -450,8 +462,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             elif work != self.head_map:
                 self.map_dirty = "differs from HEAD"
         else:
-            code, out = git(["ls-files", "--others", "--exclude-standard", "--", MAP])
-            if out:
+            code, out = git(["ls-files", "--others", "--exclude-standard", "--", MAP], timeout=WRAPPER_GIT_SECONDS)
+            if in_checkout() and (code != 0 or status != 1 or not map_absent_from_head()):
+                self.map_dirty = "could not be compared with HEAD"
+            elif out:
                 self.map_dirty = "untracked - in no commit"
 
     # -- step 0: is it a deploy at all? -------------------------------------
@@ -507,6 +521,8 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         if self.provably_no_deploy():
             return 0
         self.hash_dirt()
+        if self.index_copies:
+            return self.judge_index()
         if self.git_allowed():
             return 0
 
@@ -515,6 +531,41 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         if not names:
             return 0
         return self.judge(names)
+
+    def judge_index(self):
+        """Only unanimous git exemptions can skip dispatch across conflict stages."""
+        import _promote_match  # pylint: disable=import-outside-toplevel
+        readings = []
+        for stage, blob in self.index_copies:
+            self.head_map = blob
+            if blob:
+                try:
+                    names = self.match_environments()
+                except (_promote_match.Unreadable, RecursionError):
+                    pass
+                else:
+                    readings.append((blob, names, self.git_allowed()))
+                    continue
+            say(f"Could not read {MAP} from git's index at stage {stage}.")
+        if not readings:
+            repair_map()
+        if all(exempt for _, _, exempt in readings):
+            return 0
+        environments = []
+        for self.head_map, names, _ in readings:
+            os.environ["CREW_HEAD_MAP"] = self.head_map
+            os.environ["CREW_MAP_DIRTY"] = self.map_dirty
+            environments.extend(self.add_dispatched(names or []))
+        return self.judge(list(dict.fromkeys(environments))) if environments else 0
+
+    def check_missing_blob(self):
+        """Offer repair advice only when the index lists the missing map.
+
+        Otherwise leave the original diagnostic to the map reader.
+        """
+        if self.head_map and not os.path.exists(MAP) and index_maps():
+            if git(["cat-file", "-t", self.head_map], timeout=WRAPPER_GIT_SECONDS) != (0, "blob"):
+                repair_map()
 
     def judge(self, names):
         """Every check of a command that deploys to `names`."""
@@ -566,8 +617,13 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         try:
             names = _promote_match.names(self.cmd, self.head_map, self.map_dirty)
         except _promote_match.Unreadable as exc:
+            if self.index_copies:
+                raise
+            self.check_missing_blob()
             names, status, why = [], exc.status, exc.why
-        except Exception:  # pylint: disable=broad-except
+        except Exception as exc:  # pylint: disable=broad-except
+            if self.index_copies and isinstance(exc, RecursionError):
+                raise
             names, status, why = [], 1, traceback.format_exc().rstrip("\n")
         if status != 0:
             if why:
@@ -716,7 +772,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             kind, oid, rest = (fields + ["", "", ""])[1:4]
             if not re.fullmatch(r"[0-9a-f]+", oid or ""):
                 kind = "bad"
-            if not (kind == "blob" and len(oid) == 40 and rest):
+            if not (kind == "blob" and len(oid) in (40, 64) and rest):
                 self.block(f".crew/verify.json in the deployed sha {full} is not a file, so it "
                            "cannot be read as the deployment map. This is not a pass.")
             blob = oid
@@ -894,7 +950,7 @@ class PowerShellGate(Gate):
         # getcwd() is physical on POSIX, so the name the project dir was given is kept
         self.location = os.getcwd()
         with contextlib.suppress(OSError):
-            wanted = os.path.abspath(os.environ.get("CLAUDE_PROJECT_DIR") or ".")
+            wanted = os.path.abspath(project_path())
             os.chdir(wanted)
             self.location = wanted
         super().__init__()
@@ -977,6 +1033,8 @@ class PowerShellGate(Gate):
             self.deny("PROMOTION BLOCKED: the hook payload names a tool input and does not parse as "
                       "JSON, so crew cannot tell whether this command deploys. This is not a pass.")
         self.hash_dirt()
+        if self.index_copies:
+            return self.judge_index()
         # The map is read and validated before the git-only switch is asked: a
         # malformed map blocks every command.
         names = self.match_environments()
@@ -993,6 +1051,9 @@ class PowerShellGate(Gate):
         try:
             return _promote_ps.environments(self.raw, self.head_map, self.map_dirty)
         except _promote_match.Unreadable as exc:
+            if self.index_copies:
+                raise
+            self.check_missing_blob()
             self.deny(f"PROMOTION BLOCKED: {exc.why}",
                       "  This is NOT a pass. Crew cannot tell whether this command deploys, so it",
                       "  cannot tell whether a pre-deploy gate applies to it. Fix .crew/verify.json,",
@@ -1257,14 +1318,17 @@ WRAPPER_GIT_SECONDS = 5
 WINDOWS = os.name == "nt"   # a name, so the Windows refusal is tested everywhere
 
 
+def project_path():
+    wanted = os.environ.get("CLAUDE_PROJECT_DIR") or "."
+    return re.sub(r"^/([A-Za-z])(?:/|$)", r"\1:/", wanted) if WINDOWS else wanted
+
+
 def enter_project():
     """The wrapper's `cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0`: False where it
     exits 0. On Windows the wrapper's bash also takes `/c/...` and its own mount
     paths: the drive form is translated, and another POSIX path python cannot
     enter is refused, never read as a folder that is not there."""
-    wanted = os.environ.get("CLAUDE_PROJECT_DIR") or "."
-    if WINDOWS:
-        wanted = re.sub(r"^/([A-Za-z])(?:/|$)", r"\1:/", wanted)
+    wanted = project_path()
     try:
         os.chdir(wanted)
     except (OSError, ValueError):
@@ -1299,14 +1363,64 @@ def map_absent_from_head():
     return code == 0 and git(["show-ref", "--verify", "-q", ref], timeout=WRAPPER_GIT_SECONDS)[0] == 1
 
 
+EMPTY_BLOBS = {"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+               "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"}
+
+
+def index_maps():
+    """(stage, blob) pairs, [] for absent, None for unknown. A blank blob is unreadable."""
+    env = {k: v for k, v in os.environ.items() if k != "GIT_INDEX_FILE" and not k.startswith("GIT_TRACE")}
+    env["LC_ALL"] = "C"
+    code, out, err = git_answer(["ls-files", "--cached", "-s", "--", MAP], WRAPPER_GIT_SECONDS, env)
+    if code:
+        return None
+    if not out:
+        if err and any(not line.startswith("hint:") for line in err.removesuffix("\n").split("\n")):
+            return None
+        return []
+    copies = []
+    for line in out.removesuffix("\n").split("\n"):
+        row = re.fullmatch(r"(100644|100755|120000|160000) ([a-f0-9]{40}(?:[a-f0-9]{24})?) ([0-3])\t(.+)", line)
+        if not row:
+            return None
+        mode, blob, stage, path = row.groups()
+        if path != MAP and not path.startswith(MAP + "/"):
+            return None
+        copies.append((stage, blob if path == MAP and mode.startswith("100") else ""))
+    return copies
+
+
+def repair_map(empty=False):
+    say(f"PROMOTION BLOCKED: no readable copy of {MAP}. Put it back with the file editing tool, "
+        "which this gate does not stop.")
+    if empty:
+        say(f"In your own terminal run git rm --cached {MAP} if this repository has no deployment map, "
+            "otherwise repair HEAD.")
+    else:
+        say(f"In your own terminal run git fetch, or restore a good copy and run git add {MAP}.")
+    raise Stop(2)
+
+
 def committed_map():
-    """The blob HEAD holds for the map, or "" for none. None is git's "no such
-    object" borne out by map_absent_from_head, or any failure where there is no
-    checkout at all; a checkout git cannot read is refused."""
+    """HEAD blob, index copies, or an empty string when there is no map to judge."""
     code, blob = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP], timeout=WRAPPER_GIT_SECONDS)
     if code == 0 and blob:
         return blob
+    absent = False
     if (code == 1 and map_absent_from_head()) or not in_checkout():
+        if not in_checkout():
+            return ""
+        absent = True
+    copies = index_maps() if code not in (0, 124, 127) else None
+    if copies and all(blob in EMPTY_BLOBS for _, blob in copies):
+        if absent:
+            return ""
+        repair_map(empty=True)
+    if copies:
+        if not absent:
+            say(f"No {MAP} here. git could not tell whether one is committed. Checking the index.")
+        return [(stage, "" if blob in EMPTY_BLOBS else blob) for stage, blob in copies]
+    if absent:
         return ""
     say(f"PROMOTION BLOCKED: there is no .crew/verify.json here and git could not tell whether one is "
         f"committed (git rev-parse exit {code}), so crew cannot tell whether this command deploys. "
@@ -1359,9 +1473,12 @@ def wrapper_checks(raw):
         say("PROMOTION BLOCKED: _promote_gate.py --as-wrapper reads a Bash command only, and this is a "
             "PowerShell call. This is not a pass.")
         return 2
-    os.environ["CREW_HEAD_MAP"] = head
+    os.environ["CREW_HEAD_MAP"] = head if isinstance(head, str) else ""
     os.environ["CREW_MAP_DIRTY"] = dirty
-    return Gate().run(raw)
+    gate = Gate()
+    if isinstance(head, list):
+        gate.index_copies = head
+    return gate.run(raw)
 
 
 def wrapper_entry(payload):

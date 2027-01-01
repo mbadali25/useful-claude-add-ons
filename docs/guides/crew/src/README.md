@@ -67,8 +67,15 @@ than shipped as separate linked files:
 A `GUIDES` source entry containing `/` is relative to the repository root.
 The builder reads it in place so the plugin and all three formats share one
 hand-written Configuration Guide, as specified in the [revamp plan](../../../plans/crew-revamp-2026-11-18.md#L598).
-For sources outside `src/`, it checks relative links and rewrites them to
-GitHub URLs so readers can follow them from downloaded documents.
+For every source, it checks relative links and rewrites them to GitHub URLs on
+`main` so readers can follow them from downloaded documents. Write a link to
+another guide as its `.md` name, as it works on GitHub. The
+configuration reference's tables stay at four columns or fewer, which is what a
+printed page holds. For all other guides, `scripts/_test/crew-guide.py` checks
+that the widest unbreakable text in each column, plus 15 points per column
+for padding and borders, adds up to at most 480 points. Aim for 460 or less.
+Text without a space or hyphen counts as one run even across code formatting,
+so put spaces between listed values.
 
 `build.py --check` rebuilds every guide's HTML in memory and exits 1 naming any
 committed HTML that differs (2 when it cannot run). DOCX and PDF are not

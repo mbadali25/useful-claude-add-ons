@@ -46,13 +46,13 @@ and every environment the gates apply to it) and runs nothing else.
 One detail line, always, with no pipe character:
 
 ```
-- deploy <env> <sha40> github <workflow>@<ref> run <id|none> <pass|FAIL|unknown|could-not-tell> <url|-> at <UTC> - <reason>
+- deploy <env> <full-sha> github <workflow>@<ref> run <id|none> <pass|FAIL|unknown|could-not-tell> <url|-> at <UTC> - <reason>
 ```
 
 On anything but pass, also: `previous all-pass sha for <env>: <sha|none>`,
 the last 40 lines of `gh run view <id> --log-failed` (colour codes removed,
 every `|` shown as `/`, each line clipped to 300 characters, indented), and
-the row `| <UTC> | <env> | <sha40> | not-run | not-run | not-run | <actor> |`.
+the row `| <UTC> | <env> | <full-sha> | not-run | not-run | not-run | <actor> |`.
 The file is rebuilt whole and replaced, never written in place. `.work/` is
 gitignored, so the excerpt is never committed; it relies on GitHub's secret
 masking and is bounded to 40 short lines.
@@ -64,7 +64,7 @@ masking and is bounded to 40 short lines.
   promote-gate (T-0062: the declared deploy's `requires`, `rollback`,
   `requireHuman`, the clean tree at the sha) judge it like any deploy, and
   promote-gate holds the sha rule (L-0648): with `shaInput` set, the dispatch
-  must give `-f <shaInput>=<sha>` exactly once, 40 lowercase hex, equal to the
+  must give `-f <shaInput>=<sha>` exactly once, 40 or 64 lowercase hex, equal to the
   full HEAD of the tree it runs from - a substitution, a short or uppercase
   sha, a branch name, or another commit blocks. A
   `not-run` row never satisfies `requires`, and nothing `record` writes can be

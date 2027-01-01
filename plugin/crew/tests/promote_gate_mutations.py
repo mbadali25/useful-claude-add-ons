@@ -25,8 +25,24 @@ _NAMES = "tests/test_promote_gate_match.py::test_names_equal_under_windows_case_
 _CORPUS = _P + "test_the_corpus_decides_as_the_old_gate_did[{}]"
 
 _AW = "tests/test_promote_gate_as_wrapper.py::test_"
+_INDEX = "tests/test_promote_gate_index_map.py::test_"
+_SHA256 = "tests/test_promote_gate_sha256.py::test_"
+_GITHUB = os.path.join(_SCRIPTS, "_promote_github.py")
+_FULL_ID = "[0-9a-f]{40}(?:[0-9a-f]{24})?"
 
 PROMOTE_GATE_MUTATIONS = (
+    # --- full ids and literal abbreviations (CLDDEV-280) ----------------------
+    ("sha input admits intermediate lengths", _GITHUB,
+     _FULL_ID, "[0-9a-f]{40,64}", _SHA256 + "sha_input[41]"),
+    ("sha input refuses SHA-256", _GITHUB,
+     _FULL_ID, "[0-9a-f]{40}", _SHA256 + "sha_input[64]"),
+    # A mutant of another size: one of the same size and second leaves a .pyc Python keeps using.
+    ("literal check misses long abbreviations", os.path.join(_SCRIPTS, "_promote_tree.py"),
+     "[0-9a-fA-F]{7,64}", "[0-9a-f]{7,40}",_SHA256 + "literal[sha256-other50-sh]"),
+    ("policy_blob refuses SHA-256", GATE,
+     "len(oid) in (40, 64)", "len(oid) == 40", _SHA256 + "dispatch[head-sh]"),
+    ("review refuses SHA-256", os.path.join(_SCRIPTS, "_promote_review.py"),
+     _FULL_ID, "[0-9a-f]{40}", _SHA256 + "reviewed_head[64]"),
     # --- --as-wrapper, each a refusal turned into an allow (CLDDEV-338) -------
     ("--as-wrapper allows a map that is no file and no directory", GATE,
      '            "the map file.")\n        return 2\n',
@@ -43,7 +59,37 @@ PROMOTE_GATE_MUTATIONS = (
     ("--as-wrapper takes git's 1 alone as no committed map", GATE,
      "    if (code == 1 and map_absent_from_head()) or not in_checkout():\n",
      "    if code == 1 or not in_checkout():\n",
-     _AW + "a_missing_object_in_a_checkout_refuses"),
+     _INDEX + "missing_commit[False]"),
+    ("never asks the index", GATE,
+     "copies = index_maps() if code", "copies = None if code", _INDEX + "index[commit]"),
+    ("ignores the index after HEAD shows absence", GATE,
+     "copies = index_maps() if code not in", "copies = index_maps() if not absent and code not in",
+     _INDEX + "index[staged]"),
+    ("reads an index error as no map", GATE,
+     "if err and any(not line.startswith", "if False and any(not line.startswith", _INDEX + "index_error"),
+    ("judges only the first conflict stage", GATE,
+     "for stage, blob in self.index_copies:", "for stage, blob in self.index_copies[:1]:",
+     _INDEX + "conflict[both]"),
+    ("judges only the first conflict stage that names an environment", GATE,
+     "            environments.extend(self.add_dispatched(names or []))",
+     "            environments.extend(self.add_dispatched(names or []))\n"
+     "            if environments:\n                return self.judge(environments)",
+     _INDEX + "conflict[distinct]"),
+    ("reads unreadable stages as no map", GATE,
+     "if not readings:\n            repair_map()", "if not readings:\n            return 0", _INDEX + "conflict[none]"),
+    ("reads an empty index copy after a HEAD error as no map", GATE,
+     "        repair_map(empty=True)", '        return ""', _INDEX + "missing_commit[True]"),
+    *((f"reads git exit {status} as no map", GATE,
+       "    absent = False\n    if (code == 1", f'    if code == {status}:\n        return ""\n'
+       "    absent = False\n    if (code == 1", _INDEX + f"git_failure[{status}]") for status in (124, 127, 128)),
+    ("leaves a failed HEAD comparison clean", GATE,
+     'self.map_dirty = "could not be compared with HEAD"', 'self.map_dirty = ""', _INDEX + "present[bash]"),
+    ("keeps GIT_INDEX_FILE for the index probe", GATE,
+     'if k != "GIT_INDEX_FILE" and not k.startswith', "if not k.startswith", _INDEX + "index[alternate]"),
+    ("PowerShell skips drive translation", GATE,
+     "wanted = os.path.abspath(project_path())",
+     'wanted = os.path.abspath(os.environ.get("CLAUDE_PROJECT_DIR") or ".")',
+     _INDEX + "drive"),
     ("--as-wrapper allows what the shell's framing refused", GATE,
      'Its reason is above.")\n    return 2\n\n\ndef wrapper_checks',
      'Its reason is above.")\n    return 0\n\n\ndef wrapper_checks',

@@ -32,7 +32,7 @@ the top of `keys.json`; each key's `layer` field names its class. In short:
 - `both, widening warned`: either file, the repo wins, and a widening write is flagged
   (`pm.authority`).
 - `machine-arms`: only the machine file can turn it on with `true`; a repo may only veto it with
-  `false` (for example `resume.auto`, `context.autoClear.enabled`).
+  `false` (for example `resume.auto`, `context.autoClear.enabled`, `dev.codex.fastMode`).
 - `human-only opt-out`: the protected keys of section 4.
 
 A **blank** is a complete file for one layer with every key at its default. Copying a blank into a
@@ -177,9 +177,22 @@ python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.codex.mod
 ```
 
 A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX DEV UNAVAILABLE`; crew does not
-quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
-the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
-best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
+quietly write the code on Claude instead. `dev.codex.reasoningEffort` sets the effort. Codex's sandbox is what
+keeps the run in the worktree; crew's checks after the run are a best-effort tripwire with known limits, listed
+under "Codex dev run" in that skill file.
+
+To have those builds run in Codex's fast mode, set `dev.codex.fastMode` in the machine file:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.codex.fastMode=true --global
+```
+
+- It is off by default because Codex describes it as faster with increased usage.
+- Only the machine file can turn it on. `false` in a repo file turns it off for that repo; a repo `true` does nothing.
+- If the installed Codex does not offer fast mode, the build runs at standard speed and the result says why.
+- It applies to Codex developer builds only, never to reviews. A `service_tier` in your own Codex config still applies
+  to both, whatever this key says.
+- To turn it off again, set it to `false` or `null`.
 
 **Operating mode** ([machine example](examples/machine-mode-guided.json)).
 With your approval, `/crew:init` adds `mode: guided` to the machine file when the key is absent.

@@ -15,12 +15,14 @@ on:
   schedule:
     - cron: '17 7 * * *'
 
-# One run per PR at a time: a new push to the PR cancels the superseded run.
+# Keep pending and full runs apart so a draft run queued after the PR is
+# marked ready cannot cancel the required check (CLDDEV-424). A new push
+# still cancels the superseded run of the same kind on that PR.
 # Every non-PR run (push to main, schedule, workflow_dispatch) gets its own
 # group via run_id, so nothing on main is ever cancelled or queued behind
 # another run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}-${{ (github.event.pull_request.draft || (github.event_name == 'pull_request' && github.base_ref != 'main')) && 'pending' || 'full' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

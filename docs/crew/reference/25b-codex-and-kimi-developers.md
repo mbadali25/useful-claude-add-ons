@@ -13,7 +13,9 @@ touched (`ignored-changed:`, a `.pyc` or `node_modules/` file a later gate would
 back to Claude), `REFUSED` (4) or a moved ref or changed main checkout (8). QA independence is unchanged: the
 dispatch is recorded as codex, a `gpt` family, which bars a `gpt` reviewer. Codex's sandbox is the real
 control; the exit-8 checks after the run are a best-effort tripwire, not a complete one. Since CLDDEV-200 the run
-needs an active ticket with a `## Touch` list (else `REFUSED`), and a changed file outside it is exit 8. Details
+needs an active ticket with a `## Touch` list (else `REFUSED`), and a changed file outside it is exit 8. Since
+CLDDEV-421 `dev.codex.fastMode: true` in the machine file asks Codex for its fast mode on these builds (faster, more
+usage); a repo file can only turn it off, and the result's `speed:` line says what was asked for. Details
 and known limits: `skills/crew-providers/alternative-providers.md`, "Codex dev run".
 
 ### Agents on Kimi (since L-0777)

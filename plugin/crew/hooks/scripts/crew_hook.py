@@ -443,6 +443,22 @@ def _pump(stream, sink):
         pass
 
 
+def _command_line(argv, windows=None):
+    """Python quotes only for a space or tab. Git Bash reads an unquoted
+    apostrophe, bracket or brace itself, so quote every Windows .sh argument."""
+    if windows is None:
+        windows = _windows()
+    if not windows or len(argv) < 2 or not argv[1].endswith(".sh"):
+        return argv
+    quoted = []
+    for arg in argv:
+        if '"' in arg:
+            raise ValueError('double quote in Git Bash argument')
+        trailing = len(arg) - len(arg.rstrip("\\"))
+        quoted.append('"' + arg + "\\" * trailing + '"')
+    return " ".join(quoted)
+
+
 def run_child(argv, raw, timeout, env, cwd=None):
     """Run one child with `raw` on stdin, killed with its tree at `timeout`
     seconds. Returns {exit, stdout, stderr, timed_out, error, pid}; stdout and
@@ -451,9 +467,10 @@ def run_child(argv, raw, timeout, env, cwd=None):
     flags = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if _windows() \
         else {"start_new_session": True}
     try:
-        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,  # pylint: disable=consider-using-with
-                                stderr=subprocess.PIPE, env=env, cwd=cwd, **flags)
-    except OSError as exc:
+        proc = subprocess.Popen(  # pylint: disable=consider-using-with
+            _command_line(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, env=env, cwd=cwd, **flags)
+    except (OSError, ValueError) as exc:
         return {"exit": None, "stdout": b"", "stderr": b"", "timed_out": False, "pid": 0,
                 "error": f"could not start {argv[0]}: {exc}"}
     out, err = [], []

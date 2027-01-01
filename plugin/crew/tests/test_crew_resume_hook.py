@@ -18,6 +18,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import context_fixtures
 import crew_fixtures
 import crew_resume
+import crew_value
 
 _SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
 _PLUGIN = context._ROOT  # pylint: disable=protected-access
@@ -475,12 +476,14 @@ def test_decide_raising_becomes_an_internal_error_wait_and_keeps_the_handoff(tmp
 # {HEAD8} (`git rev-parse --short=8 HEAD`) and {HEAD7} (the handoff's head:).
 # `test_unarmed_output_matches_base_code_live` re-captures it from the base
 # code itself wherever that commit is reachable (skipped in a shallow clone).
+# The one line added since is CLDDEV-420's shared rule, after the git line.
 
 _BASE = "768a747a"
 _GOLDEN_HANDOFF = ("# Handoff\nticket: T-0001\nbranch: golden\nhead: {HEAD7}\nresume: /crew:done T-0001\n\n"
                    "## Done\n- the spec\n\n## Next action\nClose T-0001 with /crew:done.\n")
 _GOLDEN_RESUMED = (
     "crew context ({SOURCE}): branch golden @ {{HEAD8}}.\n"
+    f"{crew_value.TEXT}\n"
     "Code map: 2 subsystems in .crew/codemap/; a slice arrives when you name a subsystem or touch its files.\n"
     "## Handoff from the previous session (.work/HANDOFF.md)\n"
     "Next action: Close T-0001 with /crew:done.\n"
@@ -491,6 +494,7 @@ _GOLDEN = {
     "clear": _GOLDEN_RESUMED.format(SOURCE="clear"),
     "compact": _GOLDEN_RESUMED.format(SOURCE="compact"),
     "startup": ("crew context (startup): branch golden @ {HEAD8}.\n"
+                f"{crew_value.TEXT}\n"
                 "Code map: 2 subsystems in .crew/codemap/; a slice arrives when you name a subsystem or "
                 "touch its files.\n"
                 "Handoff note at .work/HANDOFF.md. Next action: Close T-0001 with /crew:done."),
@@ -570,9 +574,12 @@ def test_unarmed_output_matches_base_code_live(tmp_path, source, kwargs):
     before = _context_py(base, root, source)
     shutil.rmtree(root / ".git" / "crew")
 
-    after = _context_py(_SCRIPTS, root, source)
+    after = _context_py(_SCRIPTS, root, source).split("\n")
 
-    assert (after, bool(before)) == (before, True)
+    # Exactly one line is new since the base (CLDDEV-420); without it, byte for byte.
+    assert after.count(crew_value.TEXT) == 1, after
+    after.remove(crew_value.TEXT)
+    assert ("\n".join(after), bool(before)) == (before, True)
 
 
 # --- round 1 review fixes, through the hooks --------------------------------

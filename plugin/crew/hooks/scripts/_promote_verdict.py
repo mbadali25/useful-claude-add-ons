@@ -111,8 +111,8 @@ def verdict(tree, blob, deadline, sha, full, envs, language="bash"):
         with open(".work/PROMOTIONS.md", encoding="utf-8", errors="replace") as handle:
             rows = handle.read()
 
-    # L-0703: a row is THIS commit's only when its sha cell is the full 40-hex
-    # sha (case ignored). `startswith(sha[:7])` admitted a PASS row for any other
+    # L-0703: a row is THIS commit's only when its sha cell is the full sha (40 or 64 characters),
+    # case ignored. `startswith(sha[:7])` admitted a PASS row for any other
     # commit sharing the first 7 characters. A strict prefix of the full sha is a
     # short row: never counted (no back-compat - resolving it re-opens the hole
     # whenever the row's own commit is gone from the object store), but named, so
@@ -176,7 +176,7 @@ def verdict(tree, blob, deadline, sha, full, envs, language="bash"):
             verdict = passed(upstream, full)
             if verdict is None:
                 short = "".join(f" (.work/PROMOTIONS.md records the short sha {s} for '{upstream}': "
-                                "a row counts only with the full 40-character sha - re-run the "
+                                "a row counts only with the full sha (40 or 64 characters) - re-run the "
                                 "promotion, or rewrite the row with the full sha after checking it)"
                                 for s in shorts.get(upstream, [])[:1])
                 out.append(f"'{upstream}' has no all-pass row for sha {full} in .work/PROMOTIONS.md"

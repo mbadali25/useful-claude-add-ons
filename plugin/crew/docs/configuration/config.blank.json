@@ -14,7 +14,8 @@
   },
   "dev": {
     "codex": {
-      "reasoningEffort": null
+      "reasoningEffort": null,
+      "fastMode": null
     },
     "copilot": {
       "model": null
