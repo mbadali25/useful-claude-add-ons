@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.346**: The cloud guard allows a PowerShell process listing that looks for terraform by name. A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - **crew 2.0.345**: Crew works on Windows from a folder with an apostrophe in its name. On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
-- **crew 2.0.341**: The cloud guard allows harmless `php -r` one-liners again.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
