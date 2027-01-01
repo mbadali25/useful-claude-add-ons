@@ -1,6 +1,7 @@
 """CLDDEV-418. Hook launches from folders with punctuation in their names."""
 # pylint: disable=protected-access
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -38,7 +39,8 @@ def _writes(base, scripts, direct, armed=True, powershell=False):
             return _launch("PreToolUse", payload, root, home, env, scripts)
         done = subprocess.run([h.PWSH, "-NoProfile", "-File", str(scripts / "crew-hook.ps1"), "PreToolUse"],
                               input=rgh._encode(payload, "", root), capture_output=True, cwd=root,
-                              env=dict(rgh.env_for(root, home), **env), timeout=180, check=False)
+                              env=dict(rgh.env_for(root, home), XDG_CACHE_HOME=os.environ["XDG_CACHE_HOME"], **env),
+                              timeout=180, check=False)
         return done.returncode, (done.stderr + done.stdout).decode("utf-8", "replace")
 
     write = rgh._tool("Write", file_path="{ROOT}/src/app.py", content="pass")
