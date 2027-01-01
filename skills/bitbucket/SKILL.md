@@ -198,7 +198,8 @@ What to tell the user before touching any of it:
   `branching_model: production` can govern `main` with no glob matching it, so
   `disable` stops and asks rather than guessing which branch types cover your
   branch. Answer with `--branch-type production,development` or
-  `--branch-type none`.
+  `--branch-type none`. If `disable` cannot read an object's `id`, `kind` or
+  scope, it exits with code 3 and deletes nothing.
 - **Three kinds are Premium-only**: `reset_pullrequest_approvals_on_change`,
   `smart_reset_pullrequest_approvals`, `enforce_merge_checks`. Below Premium
   they come back as `not-available-on-this-plan` in the summary. That is not

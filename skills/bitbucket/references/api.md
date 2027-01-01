@@ -278,6 +278,8 @@ scripts/merge_gate.sh enable  <ws> <repo> [--branch NAME] [--from-export FILE]
   cannot be determined, rather than guessing. Resolve it with `--branch-type
   production,development` (the types that cover your target branch) or
   `--branch-type none`.
+- `disable` also exits with code 3 and deletes nothing if it cannot read an
+  object's `id`, `kind` or scope.
 - `enable` applies a preset by default: `require_approvals_to_merge` 1,
   `require_tasks_to_be_completed`, `require_passing_builds_to_merge` 1,
   `enforce_merge_checks`. Everything else is left absent.

@@ -37,8 +37,8 @@ else
   BB=(bash "$HERE/bb.sh")
 fi
 
-# Exit codes: 1 API/IO failure, 2 usage, 3 scope undetermined (nothing deleted),
-# 4 one or more writes failed.
+# Exit codes: 1 API/IO failure, 2 usage, 3 plan undetermined (nothing deleted),
+# 4 one or more entries failed.
 E_FAIL=1
 E_USAGE=2
 E_UNDETERMINED=3
@@ -163,27 +163,34 @@ MAX_PAGES="${MERGE_GATE_MAX_PAGES:-1000}"
 fetch_restrictions() { # <ws> <repo> -> $WORK/values.json (a JSON array)
   local ws="$1" repo="$2"
   local path="repositories/$ws/$repo/branch-restrictions?pagelen=100"
-  local first=1 next pages=0
-  : > "$WORK/pages.jsonl"
-  : > "$WORK/pages-seen.txt"
+  local first=1 next pages=0 seen_rc
+  : > "$WORK/pages.jsonl" || die "could not start the page list."
+  : > "$WORK/pages-seen.txt" || die "could not start the pagination log."
   HAD_NEXT=0
   while : ; do
     pages=$((pages + 1))
     if [ "$pages" -gt "$MAX_PAGES" ]; then
       die "pagination exceeded $MAX_PAGES page(s) fetching $path - refusing to follow 'next' further."
     fi
-    if grep -qxF "$path" "$WORK/pages-seen.txt" 2>/dev/null; then
+    seen_rc=0
+    grep -qxF "$path" "$WORK/pages-seen.txt" || seen_rc=$?
+    if [ "$seen_rc" -eq 0 ]; then
       die "pagination looped: $path was already fetched - the API's 'next' link is cyclic."
+    elif [ "$seen_rc" -ne 1 ]; then
+      die "could not check the pagination log."
     fi
-    printf '%s\n' "$path" >> "$WORK/pages-seen.txt"
+    printf '%s\n' "$path" >> "$WORK/pages-seen.txt" || die "could not record the page."
     bb_call GET "$path" || die "GET $path failed - $(api_error_text)"
-    printf '%s' "$BB_BODY" | jq -c '.' >> "$WORK/pages.jsonl" \
-      || die "the response to GET $path is not JSON."
+    printf '%s' "$BB_BODY" | jq -ces 'select(length == 1) | .[0] | select(.values | type == "array")' \
+      >> "$WORK/pages.jsonl" || die "GET $path returned an empty or invalid page, or no .values array."
     if [ "$first" -eq 1 ]; then
-      DECLARED_SIZE="$(printf '%s' "$BB_BODY" | jq -r 'if has("size") then (.size|tostring) else "" end')"
+      DECLARED_SIZE="$(printf '%s' "$BB_BODY" | jq -er '
+        if has("size") then .size | numbers | select(. >= 0 and . == floor) else "" end')" \
+        || die "could not read size from GET $path."
       first=0
     fi
-    next="$(printf '%s' "$BB_BODY" | jq -r '.next // empty')"
+    next="$(printf '%s' "$BB_BODY" | jq -er 'if .next == null then "" else .next | strings end')" \
+      || die "could not read next from GET $path."
     [ -n "$next" ] || break
     case "$next" in
       "$API_BASE"/*) path="${next#"$API_BASE"/}" ;;
@@ -191,7 +198,8 @@ fetch_restrictions() { # <ws> <repo> -> $WORK/values.json (a JSON array)
     esac
     HAD_NEXT=1
   done
-  jq -s '[.[] | .values[]?]' "$WORK/pages.jsonl" > "$WORK/values.json" \
+  jq -es --argjson pages "$pages" 'select(length == $pages) | [.[] | .values[]]' \
+    "$WORK/pages.jsonl" > "$WORK/values.json" \
     || die "could not assemble the paginated response."
 }
 
@@ -206,23 +214,38 @@ expected_count() { # what the export must hold for it to be complete
   if [ "$HAD_NEXT" -eq 1 ]; then
     return 1
   fi
-  jq 'length' "$WORK/values.json"
+  jq -e 'arrays | length' "$WORK/values.json"
 }
 
 resolve_branch() { # <ws> <repo> -> the repo's main branch name
   bb_call GET "repositories/$1/$2" || die "GET repositories/$1/$2 failed - $(api_error_text)"
   local name
-  name="$(printf '%s' "$BB_BODY" | jq -r '.mainbranch.name // empty')"
+  name="$(printf '%s' "$BB_BODY" | jq -er '.mainbranch.name | strings')" \
+    || die "could not read .mainbranch.name - pass --branch explicitly."
   [ -n "$name" ] || die "the repo has no .mainbranch.name - pass --branch explicitly."
   printf '%s' "$name"
+}
+
+# Optional fields may be null. Emit an explicit empty string for those so
+# jq -e still distinguishes them from a failed read or no input at all.
+read_field() { # <object> <field>
+  printf '%s' "$1" | jq -er --arg field "$2" '
+    .[$field] |
+    if $field == "id" then numbers | select(. >= 0 and . == floor)
+    elif . == null then ""
+    elif $field == "value" then numbers | select(. == floor)
+    else strings | select(test("[[:cntrl:]]") | not)
+    end'
 }
 
 # ------------------------------------------------------------------ export --
 
 build_export_doc() { # the whole document, as text, before anything is opened
+  local ts
+  ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || return 1
   jq -n \
     --arg ws "$WS" --arg repo "$REPO" \
-    --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg ts "$ts" \
     --arg size "${DECLARED_SIZE:-}" \
     --slurpfile v "$WORK/values.json" \
     '{tool: "merge_gate.sh", format: 1, exported_at: $ts,
@@ -244,7 +267,8 @@ write_validated_export() { # <destination> <expected count>
   printf '%s\n' "$doc" > "$tmp" || { echo "ERROR: could not write the temporary export." >&2; return 1; }
   # Re-read what actually landed on disk, not what we think we wrote.
   jq -e . "$tmp" >/dev/null 2>&1 || { echo "ERROR: the export did not re-read as JSON." >&2; return 1; }
-  actual="$(jq '.values | length' "$tmp")"
+  actual="$(jq -e '.values | arrays | length' "$tmp")" \
+    || { echo "ERROR: could not count the exported restrictions." >&2; return 1; }
   if [ "$actual" != "$expected" ]; then
     echo "ERROR: the export holds $actual restriction(s) but the API reported $expected." >&2
     echo "       Refusing to continue: nothing was written and nothing was deleted." >&2
@@ -325,7 +349,11 @@ cmd_disable() {
       --export-to) export_to="${2:?--export-to needs a value}"; shift 2 ;;
       --branch-type)
         BRANCH_TYPES_DECLARED=1
-        BRANCH_TYPES="$(printf '%s' "${2:?--branch-type needs a value}" | tr ',' ' ')"
+        BRANCH_TYPES="$(printf '%s' "${2:-}" | tr ',' ' ')" || die "could not read --branch-type."
+        if [ -z "${BRANCH_TYPES//[[:space:]]/}" ]; then
+          echo "ERROR: --branch-type needs a list of branch types or none." >&2
+          exit "$E_USAGE"
+        fi
         [ "$BRANCH_TYPES" = "none" ] && BRANCH_TYPES=""
         shift 2 ;;
       --dry-run) dry_run=1; shift ;;
@@ -333,8 +361,9 @@ cmd_disable() {
     esac
   done
 
-  [ -n "$branch" ] || branch="$(resolve_branch "$WS" "$REPO")"
-  [ -n "$export_to" ] || export_to="branch-restrictions-${WS}-${REPO}-$(date -u +%Y%m%dT%H%M%SZ).json"
+  [ -n "$branch" ] || branch="$(resolve_branch "$WS" "$REPO")" || exit "$E_FAIL"
+  [ -n "$export_to" ] || export_to="branch-restrictions-${WS}-${REPO}-$(date -u +%Y%m%dT%H%M%SZ).json" \
+    || die "could not generate the backup filename."
 
   fetch_restrictions "$WS" "$REPO"
   local expected
@@ -344,17 +373,31 @@ cmd_disable() {
   printf 'backup: %s restriction(s) exported and re-verified at %s\n\n' "$expected" "$export_to"
 
   # Plan the whole thing before deleting anything.
-  : > "$WORK/plan.delete"
-  local undetermined=0 skipped=0 obj id kind pattern bmk btype
+  jq -c '.[]' "$WORK/values.json" > "$WORK/objects.jsonl" \
+    || { echo "ERROR: could not list restrictions. Nothing was deleted." >&2; exit "$E_UNDETERMINED"; }
+  : > "$WORK/plan.delete" || die "could not create the delete plan."
+  local undetermined=0 unreadable=0 skipped=0 to_delete=0 obj id kind pattern bmk btype reason scope
   printf 'plan:\n'
   while IFS= read -r obj; do
     [ -n "$obj" ] || continue
-    id="$(printf '%s' "$obj" | jq -r '.id // empty')"
-    kind="$(printf '%s' "$obj" | jq -r '.kind // empty')"
-    pattern="$(printf '%s' "$obj" | jq -r '.pattern // empty')"
-    bmk="$(printf '%s' "$obj" | jq -r '.branch_match_kind // empty')"
-    btype="$(printf '%s' "$obj" | jq -r '.branch_type // empty')"
-    local scope; scope="$(scope_label "$bmk" "$pattern" "$btype")"
+    reason=""
+    id="$(read_field "$obj" id)" || reason="missing or invalid id"
+    kind="$(read_field "$obj" kind)" || reason="could not read kind"
+    pattern="$(read_field "$obj" pattern)" || reason="could not read pattern"
+    bmk="$(read_field "$obj" branch_match_kind)" || reason="could not read branch_match_kind"
+    btype="$(read_field "$obj" branch_type)" || reason="could not read branch_type"
+    if [ -z "$id" ]; then
+      reason="missing or invalid id"
+    elif [ -z "$kind" ]; then
+      reason="missing or invalid kind"
+    elif [ "$bmk" = "branching_model" ] && [ -z "$btype" ]; then
+      reason="branching_model scope with no branch_type"
+    fi
+    if [ -n "$reason" ]; then
+      printf "  UNDETERMINED id=%-8s %-40s %s\n" "${id:-?}" "${kind:-?}" "$reason"
+      unreadable=$((unreadable + 1)); continue
+    fi
+    scope="$(scope_label "$bmk" "$pattern" "$btype")"
 
     if in_list "$kind" "$KINDS_WRITE_PROTECTION"; then
       printf "  skip   id=%-8s %-46s %-28s kind '%s' is branch write protection, not a merge check\n" \
@@ -371,27 +414,40 @@ cmd_disable() {
     case "$COVER" in
       yes)
         printf "  delete id=%-8s %-46s %-28s %s\n" "$id" "$kind" "$scope" "$COVER_WHY"
-        printf '%s\t%s\t%s\n' "$id" "$kind" "$scope" >> "$WORK/plan.delete" ;;
+        printf '%s\t%s\t%s\n' "$id" "$kind" "$scope" >> "$WORK/plan.delete" \
+          || die "could not write the delete plan. Nothing was deleted."
+        to_delete=$((to_delete + 1)) ;;
       no)
         printf "  skip   id=%-8s %-46s %-28s %s\n" "$id" "$kind" "$scope" "$COVER_WHY"
         skipped=$((skipped + 1)) ;;
       *)
         printf "  UNDETERMINED id=%-8s %-40s %-28s %s\n" "$id" "$kind" "$scope" "$COVER_WHY"
-        undetermined=$((undetermined + 1)) ;;
+        if [ "$bmk" = "branching_model" ]; then
+          undetermined=$((undetermined + 1))
+        else
+          unreadable=$((unreadable + 1))
+        fi ;;
     esac
-  done < <(jq -c '.[]' "$WORK/values.json")
+  done < "$WORK/objects.jsonl"
 
-  local to_delete
-  to_delete="$(jq -R -s 'split("\n") | map(select(length > 0)) | length' < "$WORK/plan.delete")"
-
+  local plan_lines
+  if ! plan_lines="$(jq -Rs 'indices("\n") | length' < "$WORK/plan.delete")" ||
+     [ "$plan_lines" != "$to_delete" ] ||
+     [ "$((to_delete + skipped + undetermined + unreadable))" != "$expected" ]; then
+    echo "ERROR: the plan does not account for every restriction. Nothing was deleted." >&2
+    exit "$E_UNDETERMINED"
+  fi
+  if [ "$unreadable" -gt 0 ]; then
+    printf '\nERROR: could not read the id, kind or scope of %s restriction(s). Nothing was deleted.\n' "$unreadable" >&2
+  fi
   if [ "$undetermined" -gt 0 ]; then
     printf '\nERROR: %s restriction(s) above could not be resolved against branch %s.\n' "$undetermined" "$branch" >&2
     printf '       Nothing was deleted. Re-run with --branch-type listing the branch types\n' >&2
     printf '       that cover this branch in your branching model, or --branch-type none if\n' >&2
     printf '       none of them do. Your branching model is visible in repo Settings.\n' >&2
-    printf '       The export at %s is complete and valid.\n' "$export_to" >&2
-    exit "$E_UNDETERMINED"
+    printf '       The export is at %s.\n' "$export_to" >&2
   fi
+  [ "$((undetermined + unreadable))" -eq 0 ] || exit "$E_UNDETERMINED"
 
   if [ "$dry_run" -eq 1 ]; then
     printf '\ndry run: would delete %s restriction(s), skip %s. Nothing was deleted.\n' "$to_delete" "$skipped"
@@ -399,7 +455,7 @@ cmd_disable() {
   fi
 
   printf '\n'
-  local deleted=0 failed=0 line
+  local deleted=0 failed=0
   while IFS=$'\t' read -r id kind scope; do
     [ -n "$id" ] || continue
     if bb_call DELETE "repositories/$WS/$REPO/branch-restrictions/$id"; then
@@ -410,6 +466,7 @@ cmd_disable() {
       failed=$((failed + 1))
     fi
   done < "$WORK/plan.delete"
+  [ "$((deleted + failed))" -eq "$to_delete" ] || die "could not read the whole delete plan."
 
   printf '\ndisable: removed %s branch restriction(s) of the merge-gate kinds this script\n' "$deleted"
   printf '         manages, covering branch %s in %s/%s. Skipped %s; failed %s.\n' "$branch" "$WS" "$REPO" "$skipped" "$failed"
@@ -419,15 +476,15 @@ cmd_disable() {
 
 # ------------------------------------------------------------------ enable --
 
-find_existing() { # <desired obj> -> the matching live object, or empty
+find_existing() { # <desired obj> -> the matching live object, or JSON null
   jq -c --argjson d "$1" '
-    map(select(
+    arrays | map(select(
       .kind == $d.kind
       and ((.branch_match_kind // "glob") == (($d.branch_match_kind // "glob")))
       and (if (($d.branch_match_kind // "glob") == "branching_model")
            then (.branch_type // null) == ($d.branch_type // null)
            else (.pattern // null) == ($d.pattern // null) end)
-    )) | .[0] // empty' "$WORK/values.json"
+    )) | .[0]' "$WORK/values.json"
 }
 
 post_body() { # <desired obj> -> the POST payload, built from scratch, never an id
@@ -454,17 +511,19 @@ cmd_enable() {
   done
 
   # Build the desired set.
-  local desired="$WORK/desired.json"
+  local desired="$WORK/desired.json" desired_count
   if [ -n "$from_export" ]; then
     [ -f "$from_export" ] || die "no such export file: $from_export"
     jq -e . "$from_export" >/dev/null 2>&1 || die "$from_export is not valid JSON."
     # A missing .values key is a malformed/foreign export, not an empty one. An
     # unknown must never collapse into the safe-looking "0 restored, rc 0".
-    jq -e 'has("values")' "$from_export" >/dev/null 2>&1 \
+    jq -se 'length == 1 and (.[0].values | type == "array")' "$from_export" >/dev/null 2>&1 \
       || die "$from_export has no top-level .values array - refusing to silently restore nothing."
     local exp_ws exp_repo
-    exp_ws="$(jq -r '.workspace // empty' "$from_export")"
-    exp_repo="$(jq -r '.repository // empty' "$from_export")"
+    exp_ws="$(jq -er 'if .workspace == null then "" else .workspace | strings end' "$from_export")" \
+      || die "could not read workspace from $from_export."
+    exp_repo="$(jq -er 'if .repository == null then "" else .repository | strings end' "$from_export")" \
+      || die "could not read repository from $from_export."
     if [ -n "$exp_ws" ] && [ -n "$exp_repo" ] && { [ "$exp_ws" != "$WS" ] || [ "$exp_repo" != "$REPO" ]; }; then
       printf 'WARNING: %s was exported from %s/%s, not the target %s/%s - proceeding anyway.\n' \
         "$from_export" "$exp_ws" "$exp_repo" "$WS" "$REPO" >&2
@@ -472,32 +531,52 @@ cmd_enable() {
     # Ids are not stable across delete/recreate, so they are dropped here rather
     # than trusted: a restore POSTs fresh objects. users/groups are carried
     # through as-is - they cannot be reconstructed from kind/scope alone.
-    jq -c '[.values[] | {kind, value, branch_match_kind, pattern, branch_type, users, groups}]' \
+    jq -c '[.values[] | if type == "object" then
+      {kind, value, branch_match_kind, pattern, branch_type, users, groups} else null end]' \
       "$from_export" > "$desired" || die "could not read .values[] from $from_export"
     if [ -n "$branch" ]; then
       printf 'note: --branch is ignored with --from-export - each exported object carries its own scope.\n'
     fi
-    printf 'restoring %s object(s) from %s\n\n' "$(jq 'length' "$desired")" "$from_export"
+    desired_count="$(jq -e '.values | length' "$from_export")" \
+      || die "could not count .values in $from_export."
+    printf 'restoring %s object(s) from %s\n\n' "$desired_count" "$from_export"
   else
-    [ -n "$branch" ] || branch="$(resolve_branch "$WS" "$REPO")"
+    [ -n "$branch" ] || branch="$(resolve_branch "$WS" "$REPO")" || exit "$E_FAIL"
     printf '%s' "$PRESET" | jq -c --arg b "$branch" \
       '[.[] | {kind, value: (.value // null), branch_match_kind: "glob", pattern: $b, branch_type: null}]' \
       > "$desired" || die "could not build the preset."
+    desired_count="$(jq -e 'length' "$desired")" || die "could not count the preset entries."
     printf 'applying the preset to glob %s in %s/%s\n\n' "'$branch'" "$WS" "$REPO"
   fi
+
+  # Read the entire list before writing. A process substitution hides jq's
+  # status, and read alone cannot distinguish a short read from EOF.
+  jq -c '.[]' "$desired" > "$WORK/desired.jsonl" || die "could not list the desired entries."
+  local -a entries
+  local listed=0 i obj
+  while IFS= read -r obj; do
+    [ -n "$obj" ] || die "empty entry in the desired list."
+    entries[listed]="$obj"
+    listed=$((listed + 1))
+  done < "$WORK/desired.jsonl"
+  [ "$listed" = "$desired_count" ] || die "read $listed desired entries, expected $desired_count."
 
   # What is already there, so a re-run does not POST duplicates.
   fetch_restrictions "$WS" "$REPO"
 
-  local applied=0 present=0 noplan=0 failed=0 obj kind value existing body
-  while IFS= read -r obj; do
-    [ -n "$obj" ] || continue
-    kind="$(printf '%s' "$obj" | jq -r '.kind // empty')"
-    value="$(printf '%s' "$obj" | jq -r 'if .value == null then "" else (.value|tostring) end')"
-    local label scope bmk pat btype
-    bmk="$(printf '%s' "$obj" | jq -r '.branch_match_kind // "glob"')"
-    pat="$(printf '%s' "$obj" | jq -r '.pattern // empty')"
-    btype="$(printf '%s' "$obj" | jq -r '.branch_type // empty')"
+  local applied=0 present=0 noplan=0 failed=0 kind value existing body
+  local label scope bmk pat btype live_value live_id
+  for ((i = 0; i < listed; i++)); do
+    obj="${entries[i]}"
+    if ! kind="$(read_field "$obj" kind)" ||
+       ! value="$(read_field "$obj" value)" ||
+       ! bmk="$(read_field "$obj" branch_match_kind)" ||
+       ! pat="$(read_field "$obj" pattern)" ||
+       ! btype="$(read_field "$obj" branch_type)"; then
+      printf '  %-28s could not read kind, value or scope of desired entry %s\n' "failed" "$((i + 1))" >&2
+      failed=$((failed + 1)); continue
+    fi
+    bmk="${bmk:-glob}"
     scope="$(scope_label "$bmk" "$pat" "$btype")"
     label="$kind$([ -n "$value" ] && printf ' (value %s)' "$value") on $scope"
 
@@ -523,11 +602,16 @@ cmd_enable() {
       failed=$((failed + 1)); continue
     fi
 
-    existing="$(find_existing "$obj")"
-    if [ -n "$existing" ]; then
-      local live_value live_id
-      live_id="$(printf '%s' "$existing" | jq -r '.id // empty')"
-      live_value="$(printf '%s' "$existing" | jq -r 'if .value == null then "" else (.value|tostring) end')"
+    if ! existing="$(find_existing "$obj")" || [ -z "$existing" ]; then
+      printf '  %-28s %s - could not look up the live restriction\n' "failed" "$label" >&2
+      failed=$((failed + 1)); continue
+    fi
+    if [ "$existing" != "null" ]; then
+      if ! live_id="$(read_field "$existing" id)" || [ -z "$live_id" ] ||
+         ! live_value="$(read_field "$existing" value)"; then
+        printf '  %-28s %s - could not read live id or value\n' "failed" "$label" >&2
+        failed=$((failed + 1)); continue
+      fi
       if in_list "$kind" "$KINDS_WITH_VALUE" && [ -n "$value" ] && [ "$live_value" != "$value" ]; then
         # The one sanctioned use of PUT: change `value` on an existing object.
         if bb_call PUT "repositories/$WS/$REPO/branch-restrictions/$live_id" "{\"value\":$value}"; then
@@ -547,8 +631,7 @@ cmd_enable() {
       continue
     fi
 
-    body="$(post_body "$obj")"
-    if [ -z "$body" ]; then
+    if ! body="$(post_body "$obj")" || [ -z "$body" ]; then
       printf '  %-28s %s - could not build a POST body\n' "failed" "$label" >&2
       failed=$((failed + 1)); continue
     fi
@@ -562,7 +645,7 @@ cmd_enable() {
       printf '  %-28s %s - %s\n' "failed" "$label" "$(api_error_text)" >&2
       failed=$((failed + 1))
     fi
-  done < <(jq -c '.[]' "$desired")
+  done
 
   printf '\nenable: applied %s, already-present %s, not-available-on-this-plan %s, failed %s\n' \
     "$applied" "$present" "$noplan" "$failed"

@@ -369,6 +369,238 @@ want_nonzero_rc "exits non-zero once the page cap is exceeded"
 want_count "stopped after MAX_PAGES fetches, not before and not after" "$(calls_of GET)" "5"
 want_contains "names the page cap as the cause" "$ERR" "exceeded 5 page"
 
+# Keep the suspect object between two matches: even a late refusal must
+# leave both of the good restrictions in place.
+APPROVAL='{"id":101,"kind":"require_approvals_to_merge","value":2,"branch_match_kind":"glob","pattern":"main"}'
+PRODUCTION='{"id":104,"kind":"enforce_merge_checks","branch_match_kind":"branching_model","branch_type":"production"}'
+PUSH='{"id":105,"kind":"push","branch_match_kind":"glob","pattern":"main"}'
+COMMENTS='{"id":151,"kind":"require_all_comments_resolved","branch_match_kind":"glob","pattern":"main"}'
+
+three_restrictions() {
+  printf '{"size":3,"values":[%s,%s,%s]}' "$APPROVAL" "$1" "$COMMENTS" > "$CASE_DIR/stub/1.body"
+}
+
+want_refusal() { # rc, diagnostic, methods that must never reach the stub
+  local method diagnostic
+  want_count "exits $1" "$RC" "$1"
+  diagnostic="$OUT"$'\n'"$ERR"
+  if [ "$1" = 3 ]; then
+    # A normal plan line includes id= and may also mention a kind.
+    # Require the field in the refusal itself, apart from the row label.
+    diagnostic="$(grep -F UNDETERMINED <<< "$diagnostic" | sed 's/id=[^[:space:]]*//g')"
+  fi
+  if grep -iwF -- "$2" <<< "$diagnostic" >/dev/null; then
+    pass "names the cause ($2)"
+  else
+    fail "no diagnostic naming '$2'"
+  fi
+  shift 2
+  for method in "$@"; do
+    want_count "no $method was issued" "$(calls_of "$method")" "0"
+  done
+}
+
+refuse_object() { # description, object, field, optional disable arguments
+  echo "== disable: $1 =="
+  new_case
+  three_restrictions "$2"
+  local field="$3"
+  shift 3
+  run_gate disable ws repo --branch main "$@" --export-to "$CASE_DIR/backup.json"
+  want_refusal 3 "$field" DELETE
+}
+
+refuse_object "missing kind" '{"id":104,"branch_match_kind":"branching_model","branch_type":"production"}' kind
+refuse_object "null kind" '{"id":104,"kind":null,"branch_match_kind":"branching_model","branch_type":"production"}' kind
+refuse_object "empty kind" '{"id":104,"kind":"","branch_match_kind":"branching_model","branch_type":"production"}' kind
+refuse_object "missing id on a delete candidate" \
+  '{"kind":"enforce_merge_checks","branch_match_kind":"branching_model","branch_type":"production"}' id --branch-type production
+refuse_object "missing id on write protection" '{"kind":"push","branch_match_kind":"glob","pattern":"main"}' id
+refuse_object "missing branch_type even with --branch-type none" \
+  '{"id":104,"kind":"enforce_merge_checks","branch_match_kind":"branching_model"}' branch_type --branch-type none
+
+for action in disable enable; do
+  for cause in "HTTP 500" "mainbranch"; do
+    echo "== $action: main branch lookup failed ($cause) =="
+    new_case
+    if [ "$cause" = "HTTP 500" ]; then
+      echo 500 > "$CASE_DIR/stub/1.status"
+    else
+      printf '%s' '{"name":"repo"}' > "$CASE_DIR/stub/1.body"
+    fi
+    # A swallowed lookup failure lets '*' match the empty branch.
+    printf '%s' '{"size":1,"values":[{"id":102,"kind":"require_passing_builds_to_merge",
+      "value":1,"branch_match_kind":"glob","pattern":"*"}]}' > "$CASE_DIR/stub/2.body"
+    if [ "$action" = disable ]; then
+      run_gate disable ws repo --export-to "$CASE_DIR/backup.json"
+      want_refusal 1 "$cause" DELETE
+    else
+      run_gate enable ws repo
+      want_refusal 1 "$cause" POST PUT
+    fi
+  done
+done
+
+echo "== fetch: an empty HTTP 200 body is not an empty collection =="
+new_case
+: > "$CASE_DIR/stub/1.body"
+run_gate disable ws repo --branch main --export-to "$CASE_DIR/backup.json"
+want_refusal 1 "empty" DELETE
+
+echo "== fetch: a page without values =="
+new_case
+printf '%s' '{"page":1,"size":0}' > "$CASE_DIR/stub/1.body"
+run_gate disable ws repo --branch main --export-to "$CASE_DIR/backup.json"
+want_refusal 1 "values" DELETE
+
+echo "== scope: a comma alone declares no usable branch type =="
+new_case
+three_restrictions "$PRODUCTION"
+run_gate disable ws repo --branch main --branch-type , --export-to "$CASE_DIR/backup.json"
+want_refusal 2 "--branch-type" DELETE
+
+echo "== restore: a live match with a different value but no id =="
+new_case
+printf '{"count":1,"values":[%s]}' "$APPROVAL" > "$CASE_DIR/export.json"
+printf '%s' '{"size":1,"values":[
+  {"kind":"require_approvals_to_merge","value":5,"branch_match_kind":"glob","pattern":"main"}]}' \
+  > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --from-export "$CASE_DIR/export.json"
+want_refusal 4 "id" POST PUT
+
+echo "== restore: .values must be an array even when its contents look valid =="
+new_case
+printf '{"count":1,"values":{"one":%s}}' "$COMMENTS" > "$CASE_DIR/export.json"
+printf '%s' '{"size":0,"values":[]}' > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --from-export "$CASE_DIR/export.json"
+want_refusal 1 ".values" POST PUT
+
+echo "== disable: an empty collection is valid =="
+new_case
+printf '%s' '{"size":0,"values":[]}' > "$CASE_DIR/stub/1.body"
+run_gate disable ws repo --branch main --export-to "$CASE_DIR/backup.json"
+want_count "exits 0" "$RC" "0"
+want_count "no DELETE was issued" "$(calls_of DELETE)" "0"
+want_contains "reports removed 0" "$OUT" "removed 0"
+
+echo "== disable: a single page needs no size =="
+new_case
+printf '{"values":[%s]}' "$COMMENTS" > "$CASE_DIR/stub/1.body"
+run_gate disable ws repo --branch main --export-to "$CASE_DIR/backup.json"
+want_count "exits 0" "$RC" "0"
+want_count "one DELETE" "$(calls_of DELETE)" "1"
+want_contains "deleted the matching glob" "$(cat "$LOG")" "branch-restrictions/151"
+
+echo "== restore: comments-resolved keeps its scope and drops its old id =="
+new_case
+printf '{"count":1,"values":[%s]}' "$COMMENTS" > "$CASE_DIR/export.json"
+printf '%s' '{"size":0,"values":[]}' > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --from-export "$CASE_DIR/export.json"
+want_count "exits 0" "$RC" "0"
+want_count "one POST" "$(calls_of POST)" "1"
+want_count "no PUT" "$(calls_of PUT)" "0"
+want_contains "restored comments-resolved" "$(cat "$LOG")" '"kind":"require_all_comments_resolved"'
+want_contains "restored its glob scope" "$(cat "$LOG")" '"branch_match_kind":"glob","pattern":"main"'
+want_missing "no recorded id on the POST" "$(cat "$LOG")" '"id"'
+
+echo "== failed jq reads: sweep every call made on the clean path =="
+# Count one byte per invocation, without consuming jq's stdin. Each run
+# has its own counter and a marker proving that the selected call failed.
+jq_path="$(type -P jq)" || exit 1
+case "$jq_path" in /*) ;; *) jq_path="$PWD/$jq_path" ;; esac
+mkdir "$TMP/shim" || exit 1
+cat > "$TMP/shim/jq" <<'SHIM'
+#!/usr/bin/env bash
+set -u
+printf . >> "$JQ_COUNTER" || exit 1
+calls="$(<"$JQ_COUNTER")"
+if [ "${#calls}" -eq "$JQ_FAIL_AT" ]; then
+  : > "$JQ_COUNTER.failed"
+  exit 5
+fi
+exec "$REAL_JQ" "$@"
+SHIM
+chmod +x "$TMP/shim/jq" || exit 1
+
+run_sweep_case() { # fixture, failing call (0 for a clean run)
+  new_case
+  local args=(disable ws repo --branch main --export-to "$CASE_DIR/backup.json")
+  case "$1" in
+    determinable) three_restrictions "$PUSH" ;;
+    undetermined) three_restrictions "$PRODUCTION" ;;
+    restore)
+      # Tasks are already present, approvals need a PUT, only comments
+      # are absent. Neither live kind may ever be POSTed.
+      printf '%s' '{"size":2,"values":[
+        {"id":601,"kind":"require_tasks_to_be_completed","branch_match_kind":"glob","pattern":"main"},
+        {"id":602,"kind":"require_approvals_to_merge","value":5,"branch_match_kind":"glob","pattern":"main"}]}' \
+        > "$CASE_DIR/stub/1.body"
+      printf '{"workspace":"ws","repository":"repo","count":3,"values":[
+        {"id":600,"kind":"require_tasks_to_be_completed","branch_match_kind":"glob","pattern":"main"},%s,%s]}' \
+        "$APPROVAL" "$COMMENTS" > "$CASE_DIR/export.json"
+      args=(enable ws repo --from-export "$CASE_DIR/export.json") ;;
+  esac
+  PATH="$TMP/shim:$PATH" REAL_JQ="$jq_path" JQ_COUNTER="$CASE_DIR/jq.calls" JQ_FAIL_AT="$2" \
+    run_gate "${args[@]}"
+}
+
+# Compare the whole set, independent of delete order.
+deleted_ids() {
+  awk -F '\t' '$1 == "DELETE" {print $2}' "$LOG" |
+    sed 's|^repositories/ws/repo/branch-restrictions/||' | sort | paste -sd, -
+}
+
+only_comments_posted() {
+  awk -F '\t' '$1 == "POST" {print $3}' "$LOG" |
+    jq -se 'all(.[]; .kind == "require_all_comments_resolved" and
+      .branch_match_kind == "glob" and .pattern == "main")' >/dev/null
+}
+
+sweep_jq() {
+  local fixture="$1" calls="" n bad=""
+  run_sweep_case "$fixture" 0
+  case "$fixture" in
+    determinable)
+      want_count "clean disable exits 0" "$RC" "0"
+      want_count "clean disable deletes exactly 101 and 151" "$(deleted_ids)" "101,151" ;;
+    undetermined)
+      want_count "clean undetermined plan exits 3" "$RC" "3"
+      want_count "clean undetermined plan issues no DELETE" "$(calls_of DELETE)" "0"
+      want_contains "production is undetermined" "$OUT" "UNDETERMINED id=104" ;;
+    restore)
+      want_count "clean restore exits 0" "$RC" "0"
+      want_contains "one entry already present" "$OUT" "already-present 1"
+      want_count "clean restore issues one PUT" "$(calls_of PUT)" "1"
+      want_contains "PUT updates the live approvals restriction" "$(cat "$LOG")" "branch-restrictions/602"
+      want_count "clean restore issues one POST" "$(calls_of POST)" "1"
+      if only_comments_posted; then pass "only comments were POSTed"; else fail "wrong POST on clean restore"; fi ;;
+  esac
+  if [ -f "$CASE_DIR/jq.calls" ]; then calls="$(<"$CASE_DIR/jq.calls")"; fi
+  if [ "${#calls}" -eq 0 ]; then
+    fail "$fixture: jq shim counted no calls"
+    return
+  fi
+  for ((n = 1; n <= ${#calls}; n++)); do
+    run_sweep_case "$fixture" "$n"
+    if [ ! -f "$CASE_DIR/jq.calls.failed" ] || [ "$RC" -eq 0 ]; then
+      bad+=" $n"
+    elif [ "$fixture" = restore ]; then
+      only_comments_posted || bad+=" $n"
+    elif [ "$(calls_of DELETE)" != 0 ]; then
+      bad+=" $n"
+    fi
+  done
+  if [ -z "$bad" ]; then
+    pass "$fixture: safe on all ${#calls} jq failures"
+  else
+    fail "$fixture: unsafe or missed jq failures at calls$bad (of ${#calls})"
+  fi
+}
+
+sweep_jq determinable
+sweep_jq undetermined
+sweep_jq restore
+
 echo "== transport: the shipped bb.sh is invocable the way it is actually invoked =="
 # Everything above stubs the transport with a 755 fixture, so none of it can see
 # a defect in the real bb.sh. It was shipped 100644 and exec'd as a program at
