@@ -164,6 +164,37 @@ class Case(unittest.TestCase):
 
 
 class Runs(Case):
+    def test_tar_round_trip(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        _, out, result = self.run_it()
+        self.assertEqual(self.host(result)["tar-round-trip"]["state"], "PASS", out)
+        self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_tar_round_trip_needs_force_local(self):
+        script = preflight.TAR_ROUND_TRIP
+        self.assertIn("--force-local ", script)
+        env = preflight.leg_env()
+        bash = shutil.which("bash", path=env["PATH"])
+        self.assertIsNotNone(bash)
+        # GNU tar only treats a colon before the first slash as a remote host.
+        folder = pathlib.Path(self.tmp, "archive").as_posix() if os.name == "nt" else "a:b"
+        for command in (script, script.replace("--force-local ", "")):
+            done = subprocess.run([bash, "-c", command, "tar-round-trip", folder],
+                                  env=env, cwd=self.repo.work, capture_output=True, timeout=30)
+            if command == script:
+                self.assertEqual(done.returncode, 0, done.stderr)
+            else:
+                self.assertNotIn(done.returncode, (0, 77), done.stderr)
+
+    def test_missing_tar_is_not_run(self):
+        write(self.repo.work, "scripts/tool.py", "x = 1\n")
+        self.repo.commit("tool")
+        script = preflight.TAR_ROUND_TRIP.replace("tar ", "no-such-preflight-tar ")
+        with mock.patch.object(preflight, "TAR_ROUND_TRIP", script):
+            _, out, result = self.run_it()
+        self.assertEqual(self.host(result)["tar-round-trip"]["state"], "NOT RUN", out)
+
     def test_clean_change_runs_and_reports_the_other_platform_as_not_run(self):
         write(self.repo.work, "scripts/tool.py", "x = 1\n")
         self.repo.commit("tool")

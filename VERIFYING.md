@@ -97,6 +97,8 @@ throwaway checkout and leaves the branch alone. On Windows it also runs the test
   beside it. That is a note only: the step stays `FAIL` and the exit code 1. It says that the same test or suite
   fails on main, not that it fails for the same reason. The quick checks are not run on main.
 - A Linux run that is stopped or times out is still a `FAIL` when a step had already failed.
+- `tar-round-trip` unpacks an archive in the scratch folder by its full path, as `tar --force-local -xf G:/...`. Git
+  Bash's tar takes `G:` for a remote host without that flag. It runs on this machine only, not in the WSL part.
 - A script suite may take four times the `seconds` of its `.crew/verify.json` rule, and at least 15 minutes.
 - `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
 - Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but
