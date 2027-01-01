@@ -113,15 +113,49 @@ def download(target, tool="curl"):
 
 
 def case(says, gives=None, *, on, has=(), asked=(), never=(), left="", twice=False, elevated=False,
-         preference="Continue"):
+         preference="Continue", absent=()):
     return {"says": says, "gives": gives or {}, "on": on, "has": has, "asked": asked, "never": never,
-            "left": left, "twice": twice, "elevated": elevated, "preference": preference}
+            "left": left, "twice": twice, "elevated": elevated, "preference": preference, "absent": absent}
 
 
 INSTALLS = ("install ", "rustup-init", "rustup default", "apk add", "pacman")
 # A logged command line starting with ~: a program in cargo/bin ran. A "~" inside a path is not that.
 HIDDEN_RAN = "\n~"
+DOWNLOADS = "https://www.python.org/downloads/"
+DISTROS = ("dnf install python3.12", "zypper install python311", "~/.local/bin/python3")
+
+
+def old_python(version):
+    return (f"python3 {version} is older than Python 3.8", "This script does not replace it",
+            DOWNLOADS, "ahead of the old one on PATH", "re-run", "Stopping:", "Missing: Python.")
+
+
+def python_cases(style):
+    base = {**RUST, **USER, **CC, "dnf": 0} if style == "sh" else {**RUST, "winget": 0, "vswhere": "C:/VS"}
+    install = "dnf install -y python3" if style == "sh" else "winget install --id Python.Python.3.13"
+    tips = DISTROS if style == "sh" else ()
+    return {
+        **{f"Python {v}": case({**base, "python3": v}, on=False, asked=(install,), has=old_python(v) + tips)
+           for v in ("3.7.17", "3.6.8")},
+        "Python 2.7 has no -I": case({**base, "python3": 2}, on=False, asked=(install,),
+                                     has=("Stopping:", "Missing: Python.", DOWNLOADS), absent=("older than",)),
+        "Python garbage": case({**base, "python3": "garbage"}, on=False, has=("Missing: Python.", DOWNLOADS),
+                               absent=("older than",)),
+        **{f"Python {v}": case({**base, "python3": v}, on=True, never=INSTALLS,
+                              has=(f"SKIP: Python already installed (python3 {v})",))
+           for v in ("3.8.0", "3.10.0", "4.0.0")},
+        "old python3 beside python": case({**base, "python3": "3.6.8", "python": "3.8.0"}, on=True,
+                                          has=("SKIP: Python already installed (python 3.8.0)",), never=INSTALLS),
+    }
+
+
 CASES = {"sh": {
+    **python_cases("sh"),
+    "dnf upgrades python3": case({**USER, **RUST, **CC, "python3": "3.6.8", "dnf": 0},
+                                 {"dnf install -y python3": PYTHON}, on=True, twice=True,
+                                 has=("OK: Python installed (python3 3.12.1)",), absent=("older than",)),
+    "old Python without a package manager": case({**USER, **RUST, **CC, "python3": "3.6.8"}, on=False,
+                                                  has=old_python("3.6.8") + DISTROS),
     "all present": case({**USER, **PYTHON, **RUST, **CC, "apt-get": 0}, on=True, never=INSTALLS, left="installed=0",
                         has=("SKIP: Python already installed (python3 3.12.1)",
                              "SKIP: Rust already installed (1.101.0)", "SKIP: C linker already installed")),
@@ -207,6 +241,7 @@ CASES = {"sh": {
         {**USER, **PYTHON, **RUST, **CC, "uname -s": "Darwin", "xcode-select": 2, "brew": ""}, on=True,
         left="note=Rust cannot", has=("xcode-select --install",), never=("brew install",)),
 }, "ps1": {
+    **python_cases("ps1"),
     "all present": case({**PYTHON, **RUST, "winget": 0, "vswhere": "C:/VS"}, on=True, never=INSTALLS,
                         left="installed=0 note=|",
                         has=("SKIP: Python already installed (python3 3.12.1)",
@@ -266,6 +301,10 @@ CASES = {"sh": {
 
 # (what breaks, script, the case that must go red, text in the section, its replacement)
 DEFECTS = [
+    ("Python floor lowered", "sh", "Python 3.7.17", 'REQUIRED_PYTHON="3.8"', 'REQUIRED_PYTHON="3.6"'),
+    ("Python floor lowered", "ps1", "Python 3.7.17", "RequiredPython = '3.8'", "RequiredPython = '3.6'"),
+    ("old Python not explained", "sh", "Python 3.6.8", 'if [ -z "$1" ]; then', "if true; then"),
+    ("old Python not explained", "ps1", "Python 3.6.8", "if ($script:OldPython)", "if ($false)"),
     ("a missing requirement does not stop", "sh", "no package manager", "  exit 1\n", "  :\n"),
     ("another Rust is replaced", "sh", "a Rust from elsewhere is not replaced",
      "if have rustc || have cargo; then", "if false; then"),
@@ -428,6 +467,7 @@ def run(style, shell, wanted, body):
         if (code == 0) != wanted["on"] and wanted["preference"] == "Continue":
             wrong.append(f"exit {code}")
         wrong += [f"not printed: {part}" for part in wanted["has"] + (wanted["left"],) if part not in flat]
+        wrong += [f"unexpected output: {part}" for part in wanted["absent"] if part in flat]
         wrong += [f"not asked for: {part}" for part in wanted["asked"] if part not in log]
         wrong += [f"asked for: {part.strip()}" for part in wanted["never"] if part in "\n" + log]
         # PowerShell keeps files of its own in there while it starts.
@@ -490,6 +530,15 @@ def pair_problems():
         text = section(style)
         values[style] = [find(rf"^{name} ?= ?[\"']([^\"']+)", text, f"{name.lstrip(chr(92))} in the .{style}")
                          for name in names[style]]
+        probe = ('ver="$("$p" -I -c ' if style == "sh" else "$ver = Invoke-Probe $name @('-I', '-c', ")
+        find(rf"^[ \t]*{re.escape(probe)}[^\n]*sys\.version_info", text,
+             f"section 1b Python version probe with -I in the .{style}")
+        start = r"shared_core\(\)" if style == "sh" else "function Find-SharedCore"
+        lookup = find(rf"^{start} \{{(?s:.*?)^\}}$", source(style), f"shared core in the .{style}")
+        floor = find(r"^[ \t]*[^#\n]*sys\.version_info < \(([0-9]+, [0-9]+)\)", lookup,
+                     f"shared core Python floor in the .{style}")
+        if floor and floor.replace(", ", ".") != values[style][0]:
+            unread.append(f"shared core Python floor ({floor}) differs from {values[style][0]} in the .{style}")
         titles[style] = [title.split(" $")[0] for title in
                          re.findall(r'^(?:run_step|Invoke-Step) "([^"]+)"', text, re.M)]
         stop = find(r"Stopping: .*? re-run\.", text, f"the stop message in the .{style}")

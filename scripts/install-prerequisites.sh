@@ -614,7 +614,7 @@ shared_core() {
   [ -n "$SHARED_PYTHON" ] && return 0
   for candidate in python3 python py; do
     have "$candidate" \
-      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
+      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 8))' </dev/null >/dev/null 2>&1 \
       && { SHARED_PYTHON="$candidate"; return 0; }
   done
   return 1
@@ -2781,7 +2781,7 @@ fi
 # from rustup's own installer, pinned below (rustup then fetches the toolchain itself,
 # checked against its own manifest); no download is piped into a shell. The .ps1 has the
 # same steps in the same order with the same wording.
-REQUIRED_PYTHON="3.6"
+REQUIRED_PYTHON="3.8"
 REQUIRED_RUST="1.85"      # the first release that builds edition 2024
 RUST_TOOLCHAIN="1.101.0"  # the channel in rust-toolchain.toml, in rust/crew-hook or plugin/crew/hooks/native/crew-hook
 # rustup's installer, for when the package manager has no rustup. To move the pin: take
@@ -2838,27 +2838,41 @@ version_at_least() {
 
 working_python() {
   # Runs each candidate: a name on PATH is not proof that it starts or is new enough.
-  local p ver
+  local p ver old=""
   for p in python3 python py; do
     have "$p" || continue
     ver="$("$p" -I -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' </dev/null 2>/dev/null)" || continue
+    ver="${ver%$'\r'}"
+    [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
     version_at_least "$ver" "$REQUIRED_PYTHON" && { printf '%s %s' "$p" "$ver"; return 0; }
+    [ -n "$old" ] || old="$p $ver"
   done
+  printf '%s' "$old"
   return 1
+}
+
+python_failure() {
+  if [ -z "$1" ]; then
+    warn "$2 Get Python from https://www.python.org/downloads/."
+    return
+  fi
+  warn "$1 is older than Python $REQUIRED_PYTHON. This script does not replace it."
+  warn "On RHEL, Rocky or Alma 8, run 'dnf install python3.12'. On openSUSE Leap 15, run 'zypper install python311'. Otherwise get Python from https://www.python.org/downloads/."
+  warn "Make the new Python available as python3 ahead of the old one on PATH (for example, symlink it as ~/.local/bin/python3 with ~/.local/bin first on PATH) and re-run."
 }
 
 ensure_python() {
   local found mgr pkg=python3
   if found="$(working_python)"; then skip "Python already installed ($found)"; return 0; fi
   if ! mgr="$(required_manager)"; then
-    warn "no supported package manager found - install Python $REQUIRED_PYTHON or later yourself."
+    python_failure "$found" "no supported package manager found - install Python $REQUIRED_PYTHON or later yourself."
     return 1
   fi
   [ "$mgr" = pacman ] && pkg=python
   required_install "$mgr" "$pkg"
   hash -r 2>/dev/null || true
   if ! found="$(working_python)"; then
-    warn "no Python $REQUIRED_PYTHON or later runs after trying to install it with $mgr."
+    python_failure "$found" "no Python $REQUIRED_PYTHON or later runs after trying to install it with $mgr."
     return 1
   fi
   COUNT_INSTALLED=$((COUNT_INSTALLED+1))
