@@ -177,6 +177,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - github 1.0.1: merge_gate.sh refuses when it cannot read the gate in full
+
+- **Summary.** The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
+- `disable` checks every ruleset's id, name, rules and branch conditions, and checks its plan against what it read, before the first delete.
+- `status` exits 3 when it cannot tell whether a ruleset covers the branch.
+- `status`, `export` and `disable` stop when the repository's default branch cannot be read, even with `--branch`, because a ruleset can refer to it.
+- `enable` checks the whole export first and reads every page of the live rulesets, so it no longer reports success after restoring nothing or adds a ruleset that is already there.
+- Tested offline only, against a stub in place of `gh`.
+
 ### Security - crew 2.0.358: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
 
 - **Summary.** The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.

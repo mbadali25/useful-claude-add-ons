@@ -56,13 +56,14 @@ one document, with a per-surface state** — not "whichever the repo uses", and 
                 "values": [...], "unreadable": [...] } }
 ```
 
-`unreadable` is a third value, never folded into `absent`. It stops `disable`
-before anything is deleted (exit 3) and makes `enable --from-export` refuse the
-file outright.
+`unreadable` stops `disable` before anything is deleted (exit 3) and makes
+`enable --from-export` refuse the file. A missing HTTP status, an incomplete
+list, a detail with the wrong id or missing rules, and a signed-commits
+response without a boolean `enabled` all count as failed reads.
 
 The export is re-read from disk and checked against what the API declared before
 a single `DELETE` is sent: the ruleset count must account for every row the list
-returned, and `classic.state: "present"` must carry an actual protection object.
+returned, and `classic.state: "present"` must carry a non-empty protection object.
 Either mismatch aborts with nothing written and nothing deleted — an export that
 validates clean and then cannot be restored is the worst of the failure modes,
 because the delete has already happened by the time anyone finds out.
@@ -101,23 +102,29 @@ scripts/merge_gate.sh disable myorg my-repo --branch main --export-to gate-backu
 scripts/merge_gate.sh enable  myorg my-repo --from-export gate-backup.json
 ```
 
-With no `--branch`, the target is resolved from the repo's `.default_branch`; if
-the API does not return one the script stops and asks for `--branch` rather than
-guessing.
+With no `--branch`, the target is resolved from the repo's `.default_branch`.
+An unreadable default branch stops the run even with an explicit target,
+because a ruleset can refer to `~DEFAULT_BRANCH`.
 
 | Exit | Meaning |
 |---|---|
 | 0 | did what was asked |
-| 1 | an API or IO failure; the message quotes what the API said |
+| 1 | API or IO failure, invalid backup, or failed restore preflight |
 | 2 | usage |
-| 3 | **nothing was deleted** — see the three causes below |
-| 4 | **partial writes** — the summary names exactly what landed |
+| 3 | a read, scope decision or delete plan was incomplete, or an inherited gate blocked removal. **Nothing was deleted** |
+| 4 | a write or restore entry failed, or fewer deletes ran than planned. Some writes may have succeeded |
 
-Exit 3 has three causes, all of them "this run cannot tell, so it refuses":
+Both `status` and `disable` exit 3 when a surface cannot be read in full or a
+ruleset's scope is undetermined. This includes missing target, enforcement or
+source information and malformed branch conditions. Active branch rulesets
+need both `include` and `exclude` arrays of strings. An empty `include` matches
+no branch. An unknown selector can leave scope undetermined.
 
-1. A ruleset whose `conditions.ref_name` entries the script cannot evaluate — a
-   selector GitHub added after this was written. It will not guess.
-2. A ruleset that gates the branch but whose `source_type` is `Organization` or
+`disable` also exits 3 in two cases.
+
+1. The plan cannot account for the classic entry and every listed ruleset,
+   or its delete count differs from the number of queued deletes.
+2. A ruleset gates the branch and its `source_type` is `Organization` or
    `Enterprise`. `DELETE` on the repo endpoint cannot remove it, so disabling
    everything else would leave the gate partly on while reporting success.
    Turn it off where it is defined, or pass `--allow-inherited` to remove what
@@ -125,10 +132,17 @@ Exit 3 has three causes, all of them "this run cannot tell, so it refuses":
    that refusal into exit 0 on a branch that is still gated**, so the run also
    prints a `WARNING:` on stderr naming how many stand. Never report such a run
    as "the gate is off" on the exit code alone.
-3. A gate surface that could not be read at all.
 
-In every case the export is still written, because it is the evidence for what
-could and could not be read.
+`export` and `disable` keep a validated backup as evidence even when a surface
+is unreadable (exit 3). If the backup itself fails validation, including an
+empty protection object, they exit 1 without replacing the destination.
+
+`enable` checks the export before any request. It requires a known classic
+state, a complete ruleset array consistent with any declared count, and a
+recorded boolean for signed commits whenever classic protection is present.
+It then checks every page of live ruleset names and sources before writing.
+Either preflight failure leaves the gate unchanged. A later field or name
+lookup failure skips that entry and makes the run exit 4.
 
 ### There is no preset — `enable` restores or does nothing
 

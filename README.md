@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **github 1.0.1**: Merge_gate.sh refuses when it cannot read the gate in full. The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
 - **crew 2.0.358**: The scope guard is stricter about programs that fill a folder. The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
-- **crew 2.0.350**: In-place edits of build and repository control files are refused. In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

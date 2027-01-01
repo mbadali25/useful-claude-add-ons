@@ -630,5 +630,326 @@ run_gate status o r --branch main
 want_count "exits 3 when a surface is unreadable" "$RC" "3"
 want_contains "says so rather than reporting an empty gate" "$ERR" 'not "nothing configured"'
 
+echo "== failed reads block even an otherwise valid delete plan =="
+both_surfaces() {
+  new_case
+  stub 1 "$REPO_BODY"
+  stub 2 "$CLASSIC"
+  stub 3 "$SIGNATURES"
+  stub 4 "$LIST_TWO"
+  stub 5 "$DETAIL_11"
+  stub 6 "$DETAIL_22"
+}
+
+want_refusal() { # expected exit, diagnostic
+  want_count "$2: exit" "$RC" "$1"
+  want_count "$2: no writes" "$(writes)" ""
+  want_contains "names $2" "$OUT$ERR" "$2"
+}
+
+disable_case() {
+  run_gate disable o r --export-to "$CASE_DIR/backup.json"
+}
+
+bad_detail() { # jq edit, cause
+  both_surfaces
+  stub 6 "$(printf '%s' "$DETAIL_22" | jq -c "$1")"
+  disable_case
+  want_refusal 3 "$2"
+}
+
+bad_detail 'del(.id)' "requested id"
+bad_detail '.id = 11' "requested id"
+want_count "the requested id stays in the unreadable list" \
+  "$(jq '.rulesets.unreadable[0].id' "$CASE_DIR/backup.json")" "22"
+want_contains "the backup explains the mismatch" "$(jq -r '.rulesets.unreadable[0].detail' "$CASE_DIR/backup.json")" "requested id"
+bad_detail 'del(.rules)' ".rules"
+bad_detail '.rules = {}' ".rules"
+bad_detail '.name = ""' ".name"
+bad_detail '., .' "one JSON object"
+bad_detail 'del(.target)' "target"
+bad_detail '.source_type = 42' "source_type"
+bad_detail '.enforcement = null' "enforcement"
+bad_detail '.conditions = {}' "ref_name"
+bad_detail '.conditions = null' "ref_name"
+bad_detail 'del(.conditions.ref_name.include)' "include"
+bad_detail '.conditions.ref_name.include = [false]' "include"
+bad_detail '.conditions.ref_name |= (.include = ["~ALL"] | .exclude = "refs/heads/main")' "exclude"
+bad_detail 'del(.conditions.ref_name.exclude)' "exclude"
+
+both_surfaces
+stub 2 '{}'
+disable_case
+want_refusal 1 "present but holds no protection object"
+want_no_file "no empty protection backup" "$CASE_DIR/backup.json"
+
+both_surfaces
+stub 2 '{}'
+run_gate status o r
+want_refusal 3 "non-empty classic protection"
+
+both_surfaces
+stub 3 '{"enabled":null}'
+disable_case
+want_refusal 3 "enabled"
+
+for page in '[{"id":11},{}]' '[{"id":0}]' '[{"id":1.5}]' '[{"id":"11"}]'; do
+  both_surfaces
+  stub 4 "$page"
+  disable_case
+  want_refusal 3 "positive integer"
+done
+both_surfaces
+stub 4 '[] []'
+disable_case
+want_refusal 3 "JSON array"
+
+both_surfaces
+printf 'Link: <>; rel="next"\r\n' > "$CASE_DIR/stub/4.headers"
+disable_case
+want_refusal 3 "next"
+
+both_surfaces
+stub 4 '[{"name":"Lost"}]'
+run_gate status o r --branch main
+want_refusal 3 "positive integer"
+want_missing "never claims a complete read" "$OUT" "read in full"
+
+both_surfaces
+stub 6 '{"id":22,"name":"Lost","rules":[],"source_type":"Repository","target":"branch","enforcement":"active"}'
+run_gate status o r
+want_refusal 3 "undetermined"
+want_contains "identifies the missing condition" "$OUT" "ref_name"
+
+echo "== an empty 200 is never an empty surface =="
+both_surfaces
+stub 1 ''
+disable_case
+want_refusal 1 "default branch"
+both_surfaces
+stub 1 '{"default_branch":false}'
+run_gate disable o r --branch main --export-to "$CASE_DIR/backup.json"
+want_refusal 1 "default branch"
+both_surfaces
+stub 2 ''
+stub 3 "$LIST_TWO"
+stub 4 "$DETAIL_11"
+stub 5 "$DETAIL_22"
+disable_case
+want_refusal 3 "classic protection"
+both_surfaces
+stub 3 ''
+disable_case
+want_refusal 3 "enabled"
+both_surfaces
+stub 4 ''
+disable_case
+want_refusal 3 "JSON array"
+both_surfaces
+stub 6 ''
+disable_case
+want_refusal 3 "one JSON object"
+
+echo "== transport: suppress the stub's output after it logs the call =="
+cat > "$TMP/silent" <<'SHIM'
+#!/usr/bin/env bash
+case " $* " in
+  *" -X $SILENT_METHOD "*) bash "$REAL_STUB" "$@" >/dev/null; exit 0 ;;
+  *) exec bash "$REAL_STUB" "$@" ;;
+esac
+SHIM
+chmod +x "$TMP/silent" || exit 1
+both_surfaces
+REAL_STUB="$HERE/stub_gh.sh" STUB="$TMP/silent" SILENT_METHOD=GET disable_case
+want_refusal 1 "HTTP unknown"
+both_surfaces
+REAL_STUB="$HERE/stub_gh.sh" STUB="$TMP/silent" SILENT_METHOD=DELETE disable_case
+want_count "missing status fails the writes" "$RC" 4
+want_count "the stub saw both attempts" "$(calls_of DELETE)" 2
+want_contains "no confirmed deletes" "$OUT" "removed 0 of 2"
+want_contains "missing DELETE status" "$ERR" "HTTP unknown"
+both_surfaces
+stub_status 4 302
+disable_case
+want_refusal 3 "HTTP 302"
+
+echo "== empty surfaces and an empty include list are determinate =="
+new_case
+stub 1 "$REPO_BODY"
+stub 2 "$NOT_PROTECTED"; stub_status 2 404
+stub 3 '[]'
+disable_case
+want_count "empty gate exits 0" "$RC" 0
+want_count "empty gate sends no DELETE" "$(calls_of DELETE)" 0
+want_contains "nothing to remove" "$OUT" "removed 0 of 0"
+
+both_surfaces
+stub 3 '{"enabled":true}'
+stub 6 "$(printf '%s' "$DETAIL_22" | jq -c '.conditions.ref_name.include = []')"
+disable_case
+want_count "empty include exits 0" "$RC" 0
+want_count "classic and main removed" "$(calls_of DELETE)" 2
+want_missing "the empty include did not match" "$(deletes)" "rulesets/22"
+backup="$CASE_DIR/backup.json"
+new_case
+stub 1 '[{"id":22,"name":"Release gate","source_type":"Repository"}]'
+run_gate enable o r --from-export "$backup"
+want_count "restores the just-written backup" "$RC" 0
+want_count "restores classic" "$(calls_of PUT)" 1
+want_count "restores signatures and the removed ruleset" "$(calls_of POST)" 2
+want_contains "signatures on their own endpoint" "$(writes)" "required_signatures"
+
+echo "== enable validates the entire export before its first request =="
+restore_fixture() {
+  new_case
+  stub 1 '[]'
+  printf '{"branch":"main","classic":{"state":"present","protection":%s,
+    "required_signatures":{"state":"read","enabled":true}},
+    "rulesets":{"state":"read","declared":1,"values":[%s],"unreadable":[]}}' \
+    "$CLASSIC" "$DETAIL_11" > "$CASE_DIR/export.json"
+}
+
+bad_export() {
+  restore_fixture
+  jq -c "$1" "$CASE_DIR/export.json" > "$CASE_DIR/bad.json"
+  run_gate enable o r --from-export "$CASE_DIR/bad.json"
+  want_refusal 1 "$2"
+  want_count "no request for $1" "$(total_calls)" 0
+  want_contains "explicit refusal" "$ERR" "Nothing was changed"
+}
+bad_export '., .' "one JSON object"
+bad_export '.classic.state = "unknown"' ".classic.state"
+bad_export '.classic.protection = {}' ".classic.protection"
+bad_export '.classic.required_signatures = null' "required_signatures"
+bad_export '.classic.required_signatures.enabled = "true"' "enabled"
+bad_export '.rulesets.values = null' ".rulesets.values"
+bad_export '.rulesets.declared = 2' ".rulesets.declared"
+bad_export 'del(.rulesets.state)' ".rulesets.state"
+bad_export '.rulesets.unreadable = [{}]' ".rulesets.unreadable"
+bad_export '.rulesets.unreadable = null' ".rulesets.unreadable"
+
+echo "== enable needs every page of live names before even a classic PUT =="
+for page in '' 'not JSON' '[{"id":11,"source_type":"Repository"}]' '[{"id":11,"name":"Main gate"}]'; do
+  restore_fixture
+  printf 'Link: <https://api.github.com/repos/o/r/rulesets?page=2>; rel="next"\r\n' > "$CASE_DIR/stub/1.headers"
+  stub 2 "$page"
+  run_gate enable o r --from-export "$CASE_DIR/export.json"
+  case "$page" in
+    *id*) want_refusal 1 "name and source_type" ;;
+    *) want_refusal 1 "JSON array" ;;
+  esac
+  want_contains "explicit refusal" "$ERR" "Nothing was changed"
+done
+restore_fixture
+printf 'Link: <https://api.github.com/repos/o/r/rulesets?page=2>; rel="next"\r\n' > "$CASE_DIR/stub/1.headers"
+stub 2 "$LIST_TWO"
+run_gate enable o r --from-export "$CASE_DIR/export.json"
+want_count "page two checked" "$(calls_of GET)" 2
+want_count "page two match succeeds" "$RC" 0
+want_contains "found the existing gate" "$OUT" "already-present"
+want_missing "no duplicate POST" "$(writes)" "repos/o/r/rulesets"
+
+echo "== enable checks each exported source and treats a leading dash literally =="
+new_case
+printf '{"branch":"main","classic":{"state":"absent"},"rulesets":{"state":"read","values":[{"name":"G","rules":[]}]}}' \
+  > "$CASE_DIR/export.json"
+stub 1 '[]'
+run_gate enable o r --from-export "$CASE_DIR/export.json"
+want_refusal 4 "source_type"
+
+new_case
+printf '{"branch":"main","classic":{"state":"absent"},"rulesets":{"state":"read","values":[{"name":"-n","source_type":"Repository","rules":[]}]}}' \
+  > "$CASE_DIR/export.json"
+stub 1 '[{"id":22,"name":"-n","source_type":"Repository"}]'
+run_gate enable o r --from-export "$CASE_DIR/export.json"
+want_count "literal name lookup succeeds" "$RC" 0
+want_contains "leading dash matches" "$OUT" "already-present"
+want_count "no duplicate with a leading dash" "$(calls_of POST)" 0
+
+# Git Bash can return a drive-letter temp path. A colon would split PATH
+# and leave these tests running the real jq without injecting a failure.
+shim="$TMP/shim"
+if command -v cygpath >/dev/null 2>&1; then shim="$(cygpath -u "$shim")" || exit 1; fi
+mkdir -p "$shim/sweep" || exit 1
+jq_path="$(type -P jq)" || exit 1
+grep_path="$(type -P grep)" || exit 1
+cat > "$shim/grep" <<'SHIM'
+#!/usr/bin/env bash
+case "$*" in *existing-names.txt*) exit 2 ;; esac
+exec "$REAL_GREP" "$@"
+SHIM
+chmod +x "$shim/grep" || exit 1
+new_case
+printf '{"branch":"main","classic":{"state":"absent"},"rulesets":{"state":"read","values":[%s]}}' \
+  "$DETAIL_11" > "$CASE_DIR/export.json"
+stub 1 '[]'
+PATH="$shim:$PATH" REAL_GREP="$grep_path" run_gate enable o r --from-export "$CASE_DIR/export.json"
+want_refusal 4 "look up"
+
+echo "== fail each jq call on the clean path, including the list producers =="
+cat > "$shim/sweep/jq" <<'SHIM'
+#!/usr/bin/env bash
+printf . >> "$JQ_COUNTER" || exit 1
+calls="$(<"$JQ_COUNTER")"
+if [ "${#calls}" -eq "$JQ_FAIL_AT" ]; then
+  : > "$JQ_COUNTER.failed"
+  exit 5
+fi
+exec "$REAL_JQ" "$@"
+SHIM
+chmod +x "$shim/sweep/jq" || exit 1
+
+run_sweep_case() {
+  local args
+  if [ "$1" = enable ]; then
+    restore_fixture
+    jq --argjson existing "$DETAIL_22" '.rulesets |= (.declared = 2 | .values += [$existing])' \
+      "$CASE_DIR/export.json" > "$CASE_DIR/both.json" || exit 1
+    stub 1 '[{"id":22,"name":"Release gate","source_type":"Repository"}]'
+    args=(enable o r --from-export "$CASE_DIR/both.json")
+  else
+    both_surfaces
+    stub 4 '[{"id":11}]'
+    args=("$1" o r)
+    if [ "$1" = disable ]; then args+=(--export-to "$CASE_DIR/backup.json"); fi
+  fi
+  PATH="$shim/sweep:$PATH" REAL_JQ="$jq_path" JQ_COUNTER="$CASE_DIR/jq.calls" JQ_FAIL_AT="$2" \
+    run_gate "${args[@]}"
+}
+
+sweep_jq() {
+  local mode="$1" calls="" clean n bad=""
+  run_sweep_case "$mode" 0
+  want_count "clean $mode exit" "$RC" 0
+  clean="$(writes)"
+  case "$mode" in
+    disable) want_count "clean deletes" "$(calls_of DELETE)" 2 ;;
+    status) want_count "clean status writes" "$clean" "" ;;
+    enable) want_count "clean PUT" "$(calls_of PUT)" 1
+            want_contains "clean restore skips the live ruleset" "$OUT" "already-present"
+            want_count "clean POSTs" "$(calls_of POST)" 2 ;;
+  esac
+  if [ -s "$CASE_DIR/jq.calls" ]; then calls="$(<"$CASE_DIR/jq.calls")"; else
+    fail "$mode: jq shim counted no calls"; return
+  fi
+  for ((n = 1; n <= ${#calls}; n++)); do
+    run_sweep_case "$mode" "$n"
+    if [ ! -f "$CASE_DIR/jq.calls.failed" ]; then
+      bad+=" $n"
+    elif [ "$mode" = enable ]; then
+      if { [ "$RC" -eq 0 ] && [ "$(writes)" != "$clean" ]; } || grep -Fq 'Release gate' "$LOG"; then
+        bad+=" $n"
+      fi
+    elif [ "$RC" -eq 0 ] || [ -n "$(writes)" ]; then
+      bad+=" $n"
+    fi
+  done
+  if [ -z "$bad" ]; then pass "$mode: safe on all ${#calls} jq failures"
+  else fail "$mode: missed or unsafe failures at$bad (of ${#calls})"; fi
+}
+sweep_jq disable
+sweep_jq status
+sweep_jq enable
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
