@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.316**: A working Python check no longer prints "child setpgid" on macOS.
+- **crew 2.0.316**: A working Python check no longer prints "child setpgid" on macOS; links between guides work in downloaded copies, and the configuration reference fits the page.
 - **crew 2.0.308**: Every session and subagent is told to verify, and to delete only its own folders. Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

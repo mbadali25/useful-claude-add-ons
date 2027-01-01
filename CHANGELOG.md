@@ -142,7 +142,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.316 - batch: CLDDEV-289
+### Fixed - crew 2.0.316 - batch: CLDDEV-289, CLDDEV-277
 
 #### Fixed - crew: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
 
@@ -150,6 +150,14 @@ read entries under any `## [` heading.
 - macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
 - Anything else bash says at that one moment, such as a failed fork, is silenced too, on every system. The check's answer and its time limit are unchanged.
 - It had failed the macOS hook tests twice, each time in a different test.
+
+#### Fixed - crew: links between guides work in downloaded copies, and the configuration reference fits the page (CLDDEV-277)
+
+- **Summary.** Links from one crew guide to another now open on GitHub from a downloaded DOCX or PDF, and the configuration reference's tables no longer run off the page.
+- `docs/guides/crew/src/build.py` rewrites relative links in every guide, not only the Configuration Guide. 24 links in five guides pointed at a `.md` file that a download does not have.
+- The configuration reference's key tables go from six columns to three: the layer and arrival version sit under each key, and the default sits above its values. The facts are unchanged.
+- `scripts/_test/crew-guide.py` fails on a relative link in any built guide, and in the configuration reference on a table of more than four columns or a key table column with no width.
+- The files attached to release v1.2 keep both faults until the guides are built for a new release.
 
 ### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
 
