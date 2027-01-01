@@ -89,11 +89,16 @@ its producer determined, **2** a named PDF could not be read, **3** a named PDF 
 its producer could not be determined. It returned 0 unconditionally until 2026-09-22, so
 `render_engine.py /nonexistent.pdf && something` ran `something`.
 
-**LibreOffice is run restricted.** Before conversion, `to_soffice` removes remote
-references from a copy of the HTML beside the original. Reader hyperlinks and
-relative links stay intact. The private profile disables macros and active content
-and gives HTTP and HTTPS no working network route for any input format.
-Local file reads remain unrestricted. These protections do not cover Word.
+**LibreOffice conversion.** `to_soffice` puts the HTML copy beside the original
+so relative links still work. The private profile disables macros and active content.
+Rebuilding HTML removes remote addresses, including network shares, from
+elements, style sheets and style attributes. Hyperlinks stay. Sheets that
+cannot be cleaned reliably are omitted. LibreOffice uses an unreachable
+proxy without the caller's proxy variables, so HTTP and HTTPS requests
+fail. This was measured with LibreOffice 26.2.7.3 on Linux. Windows and
+macOS are untested. Other formats such as .docx pass through unchanged.
+Only the proxy applies to them and it does not cover network shares.
+Local file reads are unrestricted. Word is outside these protections.
 
 `render_engine.pdf_producer` reads a PDF's `/Producer` with the stdlib alone (literal and
 UTF-16 hex strings both), so the question "what rendered this?" can be answered on a machine

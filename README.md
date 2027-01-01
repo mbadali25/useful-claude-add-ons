@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **doc-builder 1.7.6**: LibreOffice conversion no longer follows remote references. LibreOffice converts HTML without downloading remote images or stylesheets.
+- **doc-builder 1.7.6**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
 - **crew 2.0.327**: Why a copy to `"$S"/` is refused. Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

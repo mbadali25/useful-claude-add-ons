@@ -151,11 +151,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - doc-builder 1.7.6: LibreOffice conversion no longer follows remote references (CLDDEV-410)
+### Security - doc-builder 1.7.6: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
 
-- **Summary.** LibreOffice converts HTML without downloading remote images or stylesheets.
-- Conversion uses a copy that keeps reader hyperlinks and local resources.
-- The private LibreOffice profile blocks HTTP and HTTPS for all input formats.
+- **Summary.** When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
+- It removes remote addresses, including network shares, from elements, style sheets and style attributes. It omits sheets it cannot clean reliably.
+- LibreOffice uses an unreachable proxy without the caller's proxy variables, so HTTP and HTTPS requests fail. This was measured with LibreOffice 26.2.7.3 on Linux. Windows and macOS are untested.
+- Other formats such as `.docx` pass through unchanged. Only the proxy applies to them and it does not cover network shares. Local file reads are unrestricted. Word is outside these protections.
 
 ### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
 

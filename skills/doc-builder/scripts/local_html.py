@@ -14,14 +14,6 @@ _BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"),
          (codecs.BOM_UTF16_BE, "utf-16"))
 
 
-def html_prefix(data):
-    """Decode a short sample for type detection."""
-    for mark, encoding in _BOMS:
-        if data.startswith(mark):
-            return data.decode(encoding, errors="replace")
-    return data.decode("ascii", errors="replace")
-
-
 def is_remote(value):
     """Classify a resource address, allowing local drives and inline data."""
     value = re.sub(r"[\x00- ]", "", html.unescape(value)).replace("\\", "/").lower()
@@ -42,7 +34,9 @@ def is_remote(value):
 _ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\r\n|[\r\n\f]|(.))")
 _STRING = r"""(?:"([^"]*)(?:"|\Z)|'([^']*)(?:'|\Z))"""
 _URL = rf"url\s*\(\s*(?:{_STRING}|([^)]*))\s*(?:\)|\Z)"
-_TARGET = re.compile(rf"(?P<import>@import\s*(?:{_STRING}|{_URL})[^;]*;?)|{_URL}", re.I)
+_TARGET = re.compile(rf"(?P<import>@import\s*(?:{_STRING}|{_URL})[^;{{}}]*;?)|{_URL}", re.I)
+_ADDRESS = re.compile(r"""(?=(?:url\s*\(|@import)\s*['"]?([^'");]*))""", re.I)
+_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
 
 def _escape(match):
@@ -54,7 +48,7 @@ def _escape(match):
 
 def local_css(css):
     """Preserve original CSS unless a resource or style boundary needs removal."""
-    normal = _ESCAPE.sub(_escape, re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    normal = _ESCAPE.sub(_escape, _COMMENT.sub("", css))
     removed = 0
 
     def replace(match):
@@ -72,7 +66,12 @@ def local_css(css):
     second = _TARGET.sub(replace, decoded)
     if any("</style" in text.lower() for text in (css, normal, cleaned, decoded, second)):
         return "", removed
-    return second if removed > first_count else chosen, removed
+    result = second if removed > first_count else chosen
+    # Check every address independently in both readings of the final sheet.
+    for view in (result, _COMMENT.sub("", result)):
+        if any(is_remote(match[1]) for match in _ADDRESS.finditer(_ESCAPE.sub(_escape, view))):
+            return "", removed + 1
+    return result, removed
 
 
 def _charset(attrs):
@@ -106,8 +105,9 @@ class _Encoding(HTMLParser):
 
 
 def _decode(data):
-    if data.startswith(tuple(mark for mark, _ in _BOMS)):
-        return html_prefix(data)
+    for mark, encoding in _BOMS:
+        if data.startswith(mark):
+            return data.decode(encoding, errors="replace")
     probe = _Encoding()
     probe.feed(data[:4096].decode("latin1", errors="replace"))
     probe.close()
@@ -137,6 +137,9 @@ def _attribute(tag, name, value):
 
 
 class _Document(HTMLParser):
+    CDATA_CONTENT_ELEMENTS = ("script", "style", "xmp")
+    RCDATA_CONTENT_ELEMENTS = ("title",)
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
@@ -150,10 +153,14 @@ class _Document(HTMLParser):
             self.doctype = "<!DOCTYPE html>"
 
     def handle_startendtag(self, tag, attrs):
-        self._start(tag, attrs, "/>")
+        if tag in ("style", "title", "textarea", "xmp", "iframe", "noembed", "noframes"):
+            self.handle_starttag(tag, attrs)
+            self.handle_endtag(tag)
+        else:
+            self._start(tag, attrs, "/>")
 
     def handle_starttag(self, tag, attrs):
-        self._start(tag, attrs, ">")
+        self._start("pre" if tag == "xmp" else tag, attrs, ">")
 
     def _start(self, tag, attrs, ending):
         if tag == "script" or not _NAME.fullmatch(tag):
@@ -189,7 +196,7 @@ class _Document(HTMLParser):
             return
         if tag == "style":
             self._flush_style()
-        self.parts.append(f"</{tag}>")
+        self.parts.append("</pre>" if tag == "xmp" else f"</{tag}>")
 
     def handle_data(self, data):
         if self.cdata_elem == "style":

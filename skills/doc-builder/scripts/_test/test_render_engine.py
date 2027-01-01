@@ -47,10 +47,13 @@ Word-rendered PDF, which is Gate 2 itself, on Windows.
 """
 
 import contextlib
+import io
+import itertools
 import os
 import subprocess
 import sys
 import types
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -341,8 +344,6 @@ def _write_docx(path, bordered=0, plain=0):
     by hand keeps the WRITE side free of python-docx; reading it still needs it,
     which is what the cross-check needs anyway.
     """
-    import zipfile  # pylint: disable=import-outside-toplevel
-
     def inline(has_border):
         ln = ('<a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>'
               if has_border else "")
@@ -751,6 +752,71 @@ def test_the_soffice_profile_is_seeded_with_the_restrictions(tmp_path):
                 f'oor:op="fuse"><value>{value}</value>') in text
 
 
+def test_conversion_environment(monkeypatch, tmp_path):
+    parent = dict.fromkeys("http_proxy HTTPS_PROXY all_proxy ftp_proxy no_proxy NO_PROXY".split(), "*")
+    parent["LANG"] = "C"
+    monkeypatch.setattr(os, "environ", parent)
+    src = tmp_path / "report.html"
+    target = src.with_suffix(".pdf")
+
+    def run(cmd, **kwargs):
+        assert kwargs.get("env") == {"LANG": "C"}
+        assert kwargs["env"] is not parent
+        target.write_bytes(b"pdf")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert render_engine._convert_one(["soffice", str(src)], src, target, target) == 0
+    assert len(parent) == 7
+
+
+def test_html_element_names():
+    tags = """
+        html head body title base link meta style script img table div p span a br
+        h1 h2 h3 h4 h5 h6 ul ol font center frameset iframe object embed form
+        frame applet video audio source track picture input textarea select option button label
+        fieldset td th tr tbody thead tfoot caption col colgroup li dl dt dd dir menu pre xmp
+        listing plaintext b i u s em strong small big sub sup strike tt code kbd samp var cite q
+        hr address blockquote area map bgsound marquee multicol spacer noembed noframes noscript
+        section article header footer nav main aside figure figcaption details summary svg basefont
+    """.split()
+    source = Path("report.txt")
+    for tag in tags:
+        assert render_engine._is_html(source, f"<{tag.upper()}>".encode("ascii"))
+        assert not render_engine._is_html(source, f"<{tag}:node/>".encode("ascii"))
+
+
+def test_html_inputs(tmp_path):
+    extensions = ".html .HTM .xHtml .XHT .shtml .Shtm .txt .bin".split()
+    prefixes = [("", "utf-8"), ("<!--" + "a" * 8192 + "-->", "utf-8"),
+                ("\n\n", "utf-8"), ('<?xml version="1.0"?>', "utf-8"),
+                ("", "utf-8-sig"), ("\ufeff", "utf-16-le"), ("\ufeff", "utf-16-be")]
+    tags = ("html head body title base link meta style script img table div p span a br "
+            "h1 h2 h3 h4 h5 h6 ul ol font center frameset iframe object embed form").split()
+    starts = ["<!DOCTYPE html>"] + [f"<{tag.upper()}>" for tag in tags]
+    for ext, (prefix, encoding), start in itertools.product(extensions, prefixes, starts):
+        src = tmp_path / ("report" + ext)
+        src.write_bytes((prefix + start).encode(encoding))
+        with contextlib.ExitStack() as cleanup:
+            copy = render_engine._conversion_input(src, cleanup)
+            assert copy != src and b"charset=utf-8" in copy.read_bytes()
+    for ext in extensions[:6]:
+        assert render_engine._is_html(Path("report" + ext), b"%PDF")
+
+
+def test_native_inputs(tmp_path):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as package:
+        package.writestr("content.xml", "<html>")
+    for data in (archive.getvalue(), bytes.fromhex("D0CF11E0A1B11AE1") + b"<p>",
+                 br"{\rtf <html>}", b"%PDF<html>", b"<office:text><text:p/></office:text>"):
+        src = tmp_path / "report.bin"
+        src.write_bytes(data)
+        with contextlib.ExitStack() as cleanup:
+            assert render_engine._conversion_input(src, cleanup) == src
+            assert src.read_bytes() == data
+
+
 @pytest.mark.parametrize("case", ["ok", "exit", "missing", "timeout", "exception", "replace"])
 @pytest.mark.parametrize("suffix", [".html", ".HTM", ".xhtml", ".txt", ".bin", ".docx"])
 def test_soffice_input(tmp_path, monkeypatch, capsys, case, suffix):
@@ -758,7 +824,7 @@ def test_soffice_input(tmp_path, monkeypatch, capsys, case, suffix):
     target = src.with_suffix(".pdf")
     html = suffix != ".docx"
     prefix = {".txt": b'\xef\xbb\xbf<?xml version="1.0"?> <HTML>'}
-    data = prefix.get(suffix, b"") + (b'<img src="//remote">' if html else b"PK<html>")
+    data = prefix.get(suffix, b"") + (b'<img src="//remote">' if html else b"document")
     if suffix == ".bin":
         data = '<?xml version="1.0"?><!DOCTYPE html><img src="//remote">'.encode("utf-16")
     src.write_bytes(data)
@@ -873,14 +939,19 @@ def _direct_conversion(src, profile, out):
     subprocess.run([render_engine.soffice_exe(), "-env:UserInstallation=" + profile.as_uri(),
                     "--headless", "--norestore", "--convert-to", "pdf",
                     "--outdir", str(out), str(src)],
-                   capture_output=True, timeout=600, check=True)
+                   capture_output=True, timeout=600, check=True, env=render_engine.soffice_env())
     assert (out / "remote.pdf").stat().st_size > 0
 
 
 @pytest.mark.skipif(render_engine.soffice_exe() is None, reason="LibreOffice is not installed")
-def test_a_remote_reference_is_not_fetched_during_conversion(remote_document):
+@pytest.mark.parametrize("suffix", [".html", ".txt"])
+def test_a_remote_reference_is_not_fetched_during_conversion(remote_document, monkeypatch, suffix):
     """Images, backgrounds and stylesheets stay offline during HTML conversion."""
     src, hits = remote_document
+    if src.suffix != suffix:
+        src = src.rename(src.with_suffix(suffix))
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.setenv(name, "*")
     assert render_engine.to_soffice(str(src), want_pdf=True, quiet=True) == 0
     assert src.with_suffix(".pdf").stat().st_size > 0
     assert hits == []

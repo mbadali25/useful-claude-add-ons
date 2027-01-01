@@ -1,5 +1,7 @@
 """Local HTML conversion preserves reader links and local resources."""
 
+import html
+import itertools
 import sys
 from pathlib import Path
 
@@ -38,6 +40,48 @@ def test_remote(value, expected):
 ])
 def test_css(css, expected, count):
     assert local_css(css) == (expected, count)
+
+
+def test_stylesheets():
+    fragments = ("@import 'a';", "@import 'a'", "@import url(a);", "@import url(a)",
+                 "p{a:url(b)}", '"url(a) (b)"', "/* url(c) */", r"u\72 l(d)", "'text", "url(")
+    host = "resource.example.invalid"
+    resources = [form.format(f"{scheme}//{host}/a")
+                 for scheme in ("", "http:", "file:", "smb:")
+                 for form in ("url({})", 'url("{}")', "@import '{}';")]
+    for size in (2, 3):
+        for parts in itertools.product(fragments, repeat=size):
+            css = "".join(parts)
+            assert local_css(css) == (css, 0)
+            for pos in range(size + 1):
+                left, right = "".join(parts[:pos]), "".join(parts[pos:])
+                for resource in resources:
+                    sheet = left + resource + right
+                    result, count = local_css(sheet)
+                    assert host not in result and count >= 1, sheet
+
+
+def test_element_boundaries():
+    for tag in "style title textarea xmp iframe noembed noframes".split():
+        name = "pre" if tag == "xmp" else tag
+        source = f'<{tag} class="a"/><p>A &amp; B</p>'
+        expected = f'{META}<{name} class="a"></{name}><p>A &amp; B</p>'
+        result, count = localise(source.encode())
+        assert (result, count) == (expected.encode(), 0)
+        assert localise(result) == (result, 0)
+
+
+def test_document_text():
+    text = "<b>A & B &amp;</b>"
+    for tag in "xmp textarea iframe noembed noframes".split():
+        source = f'<{tag} class="a">{text}</{tag}>'
+        result, count = localise(source.encode())
+        assert count == 0
+        if tag == "xmp":
+            assert html.unescape(result.decode()) == f'{META}<pre class="a">{text}</pre>'
+        else:
+            assert b"<b>A &amp; B &amp;</b>" in result
+        assert localise(result) == (result, 0)
 
 
 @pytest.mark.parametrize("source, expected, count", [

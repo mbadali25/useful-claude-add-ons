@@ -29,12 +29,14 @@ and `pdf_producer` has to work on a machine with no PyMuPDF.
 TWO LIMITS, stated here because both were once written down as guarantees they
 are not.
 
-1. LibreOffice converts a rebuilt HTML copy without remote resources. Reader
-   hyperlinks stay intact. Its private profile also blocks HTTP and HTTPS for
-   every input format. We omit --safe-mode because it discards the profile
-   containing those settings. Both layers cover the remote stylesheet request measured
-   on LibreOffice 26.2.7.3 on Ubuntu 26.04. Local file reads remain unrestricted.
-   These protections do not apply to Word.
+1. Rebuilding HTML removes remote addresses, including network shares, from
+   elements, style sheets and style attributes. Hyperlinks stay. Sheets that
+   cannot be cleaned reliably are omitted. LibreOffice uses an unreachable
+   proxy without the caller's proxy variables, so HTTP and HTTPS requests
+   fail. This was measured with LibreOffice 26.2.7.3 on Linux. Windows and
+   macOS are untested. Other formats such as .docx pass through unchanged.
+   Only the proxy applies to them and it does not cover network shares.
+   Local file reads are unrestricted. Word is outside these protections.
 
 2. The /Producer check is ADVISORY. `classify_producer` reads a string the PDF
    declares about itself, and a text editor turns "LibreOffice" into "Microsoft
@@ -50,6 +52,7 @@ are not.
 from __future__ import annotations
 
 from contextlib import ExitStack
+import io
 import os
 import pathlib
 import re
@@ -57,6 +60,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 import local_html
 
@@ -95,8 +99,7 @@ _FILTERS = {"docx": "docx:MS Word 2007 XML", "pdf": "pdf"}
 # (/usr/lib/libreoffice/share/registry/main.xcd); see limit 1 in the module
 # docstring for what was measured.
 _HARDENING = (
-    # Manual proxy on the discard port. Nothing listens there, so HTTP and HTTPS
-    # requests from any format fail. Measured 2027-01-01, LibreOffice 26.2.7.3.
+    # Direct HTTP and HTTPS to the local discard port.
     ("/org.openoffice.Inet/Settings", "ooInetProxyType", "2"),
     ("/org.openoffice.Inet/Settings", "ooInetNoProxy", ""),
     ("/org.openoffice.Inet/Settings", "ooInetHTTPProxyName", "127.0.0.1"),
@@ -224,16 +227,36 @@ def _targets(src, want_docx, want_pdf):
     return out
 
 
+_HTML_ELEMENTS = b"""
+    html head body title base link meta style script img table div p span a br
+    h1 h2 h3 h4 h5 h6 ul ol font center frameset iframe object embed form
+    frame applet video audio source track picture input textarea select option button label
+    fieldset td th tr tbody thead tfoot caption col colgroup li dl dt dd dir menu pre xmp
+    listing plaintext b i u s em strong small big sub sup strike tt code kbd samp var cite q
+    hr address blockquote area map bgsound marquee multicol spacer noembed noframes noscript
+    section article header footer nav main aside figure figcaption details summary svg basefont
+"""
+_HTML_START = re.compile(
+    rb"<!doctype\s+html|<(?:" + b"|".join(_HTML_ELEMENTS.split()) + rb")[\s/>]", re.I)
+
+
+def _is_html(source, data):
+    """Recognise HTML by extension or markup anywhere in the document."""
+    if source.suffix.lower() in (".html", ".htm", ".xhtml", ".xht", ".shtml", ".shtm"):
+        return True
+    if data.startswith(b"PK") and zipfile.is_zipfile(io.BytesIO(data)):
+        return False
+    if data.startswith((bytes.fromhex("D0CF11E0A1B11AE1"), br"{\rtf", b"%PDF")):
+        return False
+    return _HTML_START.search(data.replace(b"\0", b"")) is not None
+
+
 def _conversion_input(source, cleanup):
     """Keep relative links working by placing the HTML copy beside its source."""
-    with source.open("rb") as stream:
-        prefix = stream.read(1024)
-        start = local_html.html_prefix(prefix).lower()
-        if prefix.startswith(b"PK") or (
-                source.suffix.lower() not in (".html", ".htm", ".xhtml")
-                and "<!doctype html" not in start and "<html" not in start):
-            return source
-        data, removed = local_html.localise(prefix + stream.read())
+    data = source.read_bytes()
+    if not _is_html(source, data):
+        return source
+    data, removed = local_html.localise(data)
     fd, name = tempfile.mkstemp(dir=source.parent, prefix="doc-builder-", suffix=".html")
     copy = pathlib.Path(name)
     cleanup.callback(copy.unlink, missing_ok=True)
@@ -259,12 +282,19 @@ def _diagnostics(cmd, source, result):
     return details
 
 
+def soffice_env():
+    """Return a copy of the conversion environment without proxy variables."""
+    # The profile's proxy settings are the only ones soffice may use.
+    return {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
+
+
 def _convert_one(cmd, source, target, produced):
     """Check the converter's own output before publishing a converted HTML copy."""
     temporary = produced != target
     before = -1.0 if temporary or not target.exists() else target.stat().st_mtime
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False,
+                                env=soffice_env())
     except subprocess.TimeoutExpired as exc:
         print(f"soffice timed out converting to {target.suffix[1:]}. Nothing written for {target}."
               f"{_diagnostics(cmd, source, exc)}",
@@ -309,9 +339,14 @@ def _convert_targets(exe, version, source, targets):
 def to_soffice(src, want_docx=False, want_pdf=False, quiet=False):
     """Convert `src` next to itself with LibreOffice. Returns a process exit code.
 
-    HTML is rebuilt without remote resources. The private profile blocks HTTP
-    and HTTPS for all formats. Both cover the stylesheet request measured on
-    LibreOffice 26.2.7.3. Local file reads are unrestricted. Word is separate.
+    Rebuilding HTML removes remote addresses, including network shares, from
+    elements, style sheets and style attributes. Hyperlinks stay. Sheets that
+    cannot be cleaned reliably are omitted. LibreOffice uses an unreachable
+    proxy without the caller's proxy variables, so HTTP and HTTPS requests
+    fail. This was measured with LibreOffice 26.2.7.3 on Linux. Windows and
+    macOS are untested. Other formats such as .docx pass through unchanged.
+    Only the proxy applies to them and it does not cover network shares.
+    Local file reads are unrestricted. Word is outside these protections.
 
     soffice exits 0 on failures it considers nonfatal, so the exit code alone
     is insufficient. We check each output for content and freshness.
