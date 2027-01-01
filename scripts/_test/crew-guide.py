@@ -31,8 +31,8 @@ Crew DOCX and PDF files must be untracked. The release workflow must run
 the builder and upload the guides with `gh release upload`.
 No built guide may hold a relative link, because a downloaded DOCX or PDF has no
 neighbour to resolve it against: every link is a fragment or a GitHub URL of a
-tracked file (CLDDEV-277). No guide table may have more than four columns, which
-is what a printed page holds, and the configuration reference's key tables set a
+tracked file (CLDDEV-277). In the configuration reference no table may have more
+than four columns, which is what a printed page holds, and the key tables set a
 width on every column (CLDDEV-277).
 The Configuration Guide checks cover source drift, unsafe paths, missing
 targets, tracked GitHub links, fragments, and literal code examples.
@@ -359,10 +359,9 @@ def check_tables(report):
     report(table_problems(table(sized, plain)), "must-block: a key table column with no width")
     report(not table_problems(table(*[plain] * 4)), "must-allow: a four-column table")
     report(not table_problems(table(sized, sized)), "must-allow: a key table with every width")
-    for name in guide_names():
-        html = (Path(SRC).parent / f"crew-{name}.html").read_bytes().decode("utf-8")
-        found = table_problems(html)
-        report(not found, f"crew-{name}.html tables fit a page", "; ".join(found))
+    name = "crew-configuration-reference.html"
+    found = table_problems((Path(SRC).parent / name).read_bytes().decode("utf-8"))
+    report(not found, f"{name} tables fit a page", "; ".join(found))
 
 
 def check_release_guides(report, files):

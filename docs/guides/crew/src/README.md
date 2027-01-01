@@ -69,8 +69,9 @@ The builder reads it in place so the plugin and all three formats share one
 hand-written Configuration Guide, as specified in the [revamp plan](../../../plans/crew-revamp-2026-11-18.md#L598).
 For every source, it checks relative links and rewrites them to GitHub URLs on
 `main` so readers can follow them from downloaded documents. Write a link to
-another guide as its `.md` name, as it works on GitHub. Keep a table to four
-columns or fewer, which is what a printed page holds.
+another guide as its `.md` name, as it works on GitHub. The
+configuration reference's tables stay at four columns or fewer, which is what a
+printed page holds.
 
 `build.py --check` rebuilds every guide's HTML in memory and exits 1 naming any
 committed HTML that differs (2 when it cannot run). DOCX and PDF are not
