@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.336: re-bump only - main moved before this landed, so it ships as 2.0.338.
 - crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
 - crew 2.0.321: re-bump only - 2.0.336 adds a fix found on macOS and the merge of main (CLDDEV-289)
 - crew 2.0.323: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
@@ -160,7 +161,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.336: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+### Fixed - crew 2.0.338: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 
 - **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.

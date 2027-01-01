@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.338**: A hook on macOS no longer waits up to 27 seconds when no Python works. On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - **crew 2.0.337**: The audit's kill test no longer signals in the middle of an exec.
-- **crew 2.0.333**: The cloud guard no longer trusts interpreter code that looks as if it only prints. The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
