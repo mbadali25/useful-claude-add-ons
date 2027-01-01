@@ -173,6 +173,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - bitbucket 1.2.4: the skill matches Bitbucket Cloud as it is in January 2027
+
+- **Summary.** The Bitbucket skill no longer points to removed endpoints, an old scope name or the old SSH host, and it warns where its request script returns nothing or an error.
+- Sign-in: the scope is `read:user:bitbucket`, write scopes do not include read, and SSH remotes use `ssh.bitbucket.org`. A 410 is no longer explained only as an old app password.
+- API: `GET workspaces` is replaced by `GET user/workspaces`, all six merge strategies are listed, and uuid braces must be URL-encoded. The old text said curl accepts them as they are, which answers 400.
+- Warnings for what `bb.sh` does not handle yet: PR diffs redirect and print nothing, and step logs answer 406. Variable lists hold 10 per page, so a later one reads as absent.
+- `merge_gate.sh disable` now also removes `require_all_comments_resolved`, which Atlassian's API description now lists. It is tested offline only.
+
 ### Security - crew 2.0.350: in-place edits of build and repository control files are refused (CLDDEV-409)
 
 - **Summary.** In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.

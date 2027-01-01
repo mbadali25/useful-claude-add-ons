@@ -59,9 +59,13 @@ reset_pullrequest_approvals_on_change
 smart_reset_pullrequest_approvals
 reset_pullrequest_changes_requested_on_change
 require_all_dependencies_merged
+require_all_comments_resolved
 enforce_merge_checks
 allow_auto_merge_when_builds_pass
 "
+# `require_review_group_approvals_to_merge` is left out on purpose: Atlassian's
+# schema lists the kind but documents no field naming the review group, so this
+# script cannot show that an export restores it. `disable` skips it and says so.
 KINDS_WRITE_PROTECTION="push force delete"
 # Atlassian documents these three as Premium-only. The script does not rely on
 # this list to decide anything - it reports what the API answered - but names
@@ -568,8 +572,7 @@ cmd_enable() {
   fi
   if [ -z "$from_export" ]; then
     printf '        Preset only creates the four kinds listed in references/api.md; every\n'
-    printf '        other check stays as it was. "No unresolved pull request comments" has\n'
-    printf '        no API kind at all and cannot be set either way from here.\n'
+    printf '        other check stays as it was, require_all_comments_resolved included.\n'
   fi
   [ "$failed" -eq 0 ] || exit "$E_WRITE"
 }

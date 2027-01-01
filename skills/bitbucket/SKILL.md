@@ -7,7 +7,7 @@ description: >
   variables, comments, branches, repos). Use this skill whenever the user mentions Bitbucket,
   bitbucket.org, a Bitbucket workspace/repo, pull requests on Bitbucket, Bitbucket Pipelines,
   a pipeline or deployment variable that reads as absent, adding reviewers to a Bitbucket PR,
-  a repository access token, or hits authentication errors (401/403/410) pushing or cloning from bitbucket.org — even if they only say "push my code" and the git remote points at bitbucket.org.
+  a repository access token, an SSH remote on bitbucket.org that stopped working, or hits authentication errors (401/403/410) pushing or cloning from bitbucket.org — even if they only say "push my code" and the git remote points at bitbucket.org.
 ---
 
 # Bitbucket Cloud
@@ -18,8 +18,8 @@ Interact with Bitbucket Cloud: git operations (clone/commit/push) and the REST A
 
 ## Critical: authentication (2026 rules)
 
-App passwords are **dead** (removed July 28, 2026; brownouts before that cause
-intermittent HTTP 410 errors). Use **Atlassian API tokens with scopes** instead.
+App passwords are **dead** (removed July 28, 2026). Use **Atlassian API tokens
+with scopes** instead.
 
 The confusing part — the same token uses a **different username** depending on context:
 
@@ -27,6 +27,11 @@ The confusing part — the same token uses a **different username** depending on
 |---|---|---|
 | Git over HTTPS | `x-bitbucket-api-token-auth` | API token |
 | REST API (Basic auth) | Atlassian account **email** | API token |
+
+Git also accepts `x-token-auth` or your Bitbucket username, which is case
+sensitive. The REST API also accepts the token alone, as `Authorization: Bearer`
+([Atlassian](https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/)).
+`scripts/bb.sh` uses Basic.
 
 ### Required environment variables
 
@@ -40,13 +45,24 @@ export BITBUCKET_WORKSPACE="my-workspace"      # default workspace slug (optiona
 ```
 
 If missing, tell the user how to create a token:
-Bitbucket → Settings → Atlassian account settings → Security →
-**Create and manage API tokens** → **Create API token with scopes** → select app
-**Bitbucket**. Minimum scopes for this skill: `read:account`,
-`read:repository:bitbucket` + `write:repository:bitbucket` (git push),
-`read:pullrequest:bitbucket` + `write:pullrequest:bitbucket` (PRs),
-`read:pipeline:bitbucket` (+ `write:pipeline:bitbucket` to trigger runs).
-The token is shown once — copy it immediately.
+profile menu → **Account settings** → **Security** → **Create and manage API
+tokens** → **Create API token with scopes** → name and expiry date → select app
+**Bitbucket** → pick scopes
+([Atlassian](https://support.atlassian.com/bitbucket-cloud/docs/create-an-api-token/)).
+The token is shown once — copy it immediately. Scopes:
+
+| For | Scopes |
+|---|---|
+| `GET user` (the auth check) | `read:user:bitbucket` |
+| Workspaces and members | `read:workspace:bitbucket` |
+| Clone, push | `read:repository:bitbucket`, `write:repository:bitbucket` |
+| PRs | `read:pullrequest:bitbucket`, `write:pullrequest:bitbucket` |
+| Pipelines; starting a run | `read:pipeline:bitbucket`; `write:pipeline:bitbucket` |
+| Variable and environment writes | `admin:pipeline:bitbucket` |
+| Branch restrictions, read or write | `admin:repository:bitbucket` |
+
+Write and admin scopes do **not** include read: select both
+([Atlassian](https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/)).
 
 ### Git credential setup (do once per machine)
 
@@ -66,7 +82,20 @@ Quick-and-dirty alternative (leaks token into `.git/config` — warn the user):
 git remote set-url origin "https://x-bitbucket-api-token-auth:${BITBUCKET_API_TOKEN}@bitbucket.org/<workspace>/<repo>.git"
 ```
 
-SSH keys also still work and sidestep token expiry entirely — offer as an option.
+SSH keys also work and sidestep token expiry — offer as an option. The SSH host
+is now **`ssh.bitbucket.org`**; `bitbucket.org` is for HTTPS only
+([Atlassian](https://support.atlassian.com/bitbucket-cloud/docs/configure-ssh-and-two-step-verification/)).
+Change an old remote:
+
+```bash
+git remote set-url origin git@ssh.bitbucket.org:my-workspace/my-repo.git
+```
+
+Atlassian gives 10 December 2026 as the date the old host starts refusing SSH
+([Atlassian](https://support.atlassian.com/bamboo/kb/prepare-bamboo-data-center-repositories-for-bitbucket-cloud-ssh-hostname-change/)).
+On 2027-01-01 it still answered on port 22; whether it accepted a login was not
+tested. The first connection to the new host asks about its host key: compare it
+with the fingerprints on Atlassian's page, do not accept it blindly.
 
 ## Commit and push workflow
 
@@ -82,7 +111,17 @@ Standard git; only the auth is Bitbucket-specific.
 - **HTTP 410 + "CHANGE-3222 / app passwords deprecated"** → stored credential is an
   app password. Replace it with an API token (setup above), then retry. Clear the
   stale credential first: `git credential reject` with the host, or the OS keychain.
-- **401** → wrong username for the context (see table above) or expired token.
+- **Any other 410** → read the message before blaming the credential. Atlassian
+  also answers 410 for retired endpoints, and on 17-29 January 2027 in brownouts
+  for environment create, change and delete calls without an admin scope; that
+  scope is required from 29 January
+  ([changelog](https://developer.atlassian.com/cloud/bitbucket/changelog/)).
+- **401 / "Authentication failed"** → wrong username for the context (see table
+  above) or expired token.
+- **Git Credential Manager signing in with OAuth** → versions before 3.0.0 are
+  blocked since 30 November 2026. Upgrade it, or use an API token
+  ([changelog](https://developer.atlassian.com/cloud/bitbucket/changelog/)).
+- **SSH refused** → the remote may still use `bitbucket.org` (see above).
 - **403** → token lacks the `write:repository:bitbucket` scope, or branch
   restrictions on the target branch — check with the API (see references/api.md,
   branch-restrictions section).
@@ -102,6 +141,24 @@ bash scripts/bb.sh POST "repositories/$BITBUCKET_WORKSPACE/my-repo/pullrequests"
   "close_source_branch": true
 }'
 ```
+
+What `bb.sh` does not handle (tested 2027-01-01):
+
+- **An empty body with no error can be a redirect, not an empty result.** A PR's
+  `diff` and `diffstat` answer 302 and `bb.sh` does not follow it, so it prints
+  nothing and exits 0. Never report "no changes" from that.
+- **Pipeline step logs answer 406**, because `bb.sh` asks for JSON. Without that
+  header the log redirects as well.
+- For those, call curl directly and let it follow the redirect:
+
+  ```bash
+  curl -sSL -u "$BITBUCKET_EMAIL:$BITBUCKET_API_TOKEN" \
+    "https://api.bitbucket.org/2.0/repositories/$BITBUCKET_WORKSPACE/my-repo/pullrequests/12/diff"
+  ```
+- **Write a uuid's braces as `%7B` and `%7D` in a path.** curl strips literal
+  `{...}`, and the API answers 400.
+- **Lists are paged**, 10 items by default on many endpoints. Add `pagelen=100`
+  and follow `next` before saying something is absent.
 
 For the endpoint catalogue (PRs, approve/merge, comments, pipelines, branches,
 commit statuses), read `references/api.md` before constructing any non-trivial
@@ -133,8 +190,9 @@ What to tell the user before touching any of it:
   target is the repo's main branch. A gate that lives on `release/*` needs
   `--branch release/*` — a run without it changes nothing and still reports
   success for what it did do.
-- **Reading requires `repository:admin`**, same as writing. There is no
-  read-only scope, so a token that lists PRs fine will 403 here.
+- **Reading requires `admin:repository:bitbucket`** (OAuth and access tokens:
+  `repository:admin`), same as writing. There is no read-only scope, so a token
+  that lists PRs fine will 403 here.
 - **Restrictions are scoped two different ways** — a glob `pattern`, or a
   `branch_type` from the repo's branching model. An object scoped
   `branching_model: production` can govern `main` with no glob matching it, so
@@ -145,10 +203,12 @@ What to tell the user before touching any of it:
   `smart_reset_pullrequest_approvals`, `enforce_merge_checks`. Below Premium
   they come back as `not-available-on-this-plan` in the summary. That is not
   "applied" and not "failed" — report it to the user as its own outcome.
-- **"No unresolved pull request comments" has no API representation at all.**
-  It is absent from the `kind` enum (BCLOUD-22614, open), so it cannot be read
-  or changed here. Never claim a run turned *every* merge check off; say which
-  kinds it removed.
+- **Two newer kinds.** `require_all_comments_resolved` is now in
+  [Atlassian's API description](https://developer.atlassian.com/cloud/bitbucket/swagger.v3.json), and `disable` removes it. Its
+  ticket, BCLOUD-22614, still reads unresolved and no write was tested, so
+  confirm the result. `require_review_group_approvals_to_merge` is left in
+  place, because no documented field names the group and a restore could lose it.
+  Never claim a run turned *every* merge check off; say which kinds it removed.
 
 `disable` always exports first and re-validates the file against the API's
 reported count before deleting anything — if that check fails, nothing is
@@ -169,7 +229,8 @@ Offline checks for the script: `scripts/_test/merge_gate.sh`.
 
 **"Did the pipeline pass?"**
 `GET repositories/{ws}/{repo}/pipelines?sort=-created_on&pagelen=5` — report
-`state.result.name` per run.
+`state.result.name` per run. While a run is going there is no `result`; read
+`state.stage.name` (`RUNNING`, `PAUSED`).
 
 **"Review comments on PR #12"**
 `GET repositories/{ws}/{repo}/pullrequests/12/comments` — summarize unresolved ones.
@@ -206,7 +267,11 @@ bash scripts/bb.sh GET "repositories/$BITBUCKET_WORKSPACE/my-repo/pipelines_conf
 bash scripts/bb.sh GET "repositories/$BITBUCKET_WORKSPACE/my-repo/deployments_config/environments/{environment_uuid}/variables/"
 ```
 
-Environment uuids come from `GET repositories/{ws}/{repo}/environments`.
+Environment uuids come from `GET repositories/{ws}/{repo}/environments`. Write
+the braces as `%7B` and `%7D`; literal ones get HTTP 400.
+
+**These lists return 10 variables per page.** Add `?pagelen=100`, or a variable
+on page 2 reads as absent. Compare `size` with the number of `values`.
 
 **An empty `values` from either path written WITHOUT the trailing slash is
 "could not tell", not "absent".** Confirm with the trailing-slash call, or the
@@ -218,10 +283,12 @@ them. Atlassian documents both paths without a slash
 ([repository variables](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/#api-repositories-workspace-repo-slug-pipelines-config-variables-get),
 [environment variables](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/#api-repositories-workspace-repo-slug-deployments-config-environments-environment-uuid-variables-get)),
 so this is a gap between the documented path and observed behaviour, and the
-slash costs nothing either way.
+slash costs nothing either way. Checked 2027-01-01 on four repositories and three environments: both
+forms returned the same list, so Atlassian may
+have fixed it.
 
-A `secured` variable is a different symptom: it is listed, but its `value`
-comes back empty by design — Atlassian's schema: "The value will never be
+A `secured` variable is a different symptom: it is listed, but with no `value`
+key at all (seen 2027-01-01), by design — Atlassian's schema: "The value will never be
 exposed in the logs or the REST API." Create and update payloads:
 `references/api.md`.
 
@@ -230,7 +297,7 @@ exposed in the logs or the REST API." Create and update payloads:
 Bitbucket Cloud's REST API has no endpoint to create, list or rotate access
 tokens: Atlassian's OpenAPI description of the Cloud API
 (`https://developer.atlassian.com/cloud/bitbucket/swagger.v3.json`) has no path
-containing "token" (checked 2026-09-29). Create a repository access token in
+containing "token" (checked 2027-01-01). Create a repository access token in
 the UI — Repository settings > Security > Access tokens > Create access token —
 and "The token is only displayed once and can't be retrieved later"
 ([Atlassian](https://support.atlassian.com/bitbucket-cloud/docs/create-a-repository-access-token/)).

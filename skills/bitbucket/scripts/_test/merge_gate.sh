@@ -125,6 +125,23 @@ want_contains "prints a reason for the skipped write-protection kind" "$OUT" "br
 want_contains "prints a reason for the unknown kind" "$OUT" "not exhaustive"
 want_contains "scopes its claim to the kinds it manages" "$OUT" "merge-gate kinds this script"
 
+echo "== kinds: comments-resolved is managed, review-group approvals are left alone =="
+new_case
+printf '%s' '{"pagelen":100,"page":1,"size":2,"values":[
+  {"id":151,"kind":"require_all_comments_resolved","branch_match_kind":"glob","pattern":"main"},
+  {"id":152,"kind":"require_review_group_approvals_to_merge","branch_match_kind":"glob","pattern":"main"}]}' \
+  > "$CASE_DIR/stub/1.body"
+run_gate disable ws repo --branch main --export-to "$CASE_DIR/backup.json"
+want_count "exits 0" "$RC" "0"
+want_count "one DELETE" "$(calls_of DELETE)" "1"
+want_contains "deleted id=151 (require_all_comments_resolved)" "$(cat "$LOG")" "branch-restrictions/151"
+want_missing "did not delete id=152 (its restore is unproven)" "$(cat "$LOG")" "branch-restrictions/152"
+want_contains "the skipped review-group kind is named" "$OUT" "require_review_group_approvals_to_merge"
+new_case
+printf '%s' '{"pagelen":100,"page":1,"size":0,"values":[]}' > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --branch main
+want_missing "the preset no longer claims the comments check has no API kind" "$OUT" "no API kind"
+
 echo "== scope: a declared branch type is deleted under the other scheme =="
 new_case
 printf '%s' "$RESTRICTIONS" > "$CASE_DIR/stub/1.body"
