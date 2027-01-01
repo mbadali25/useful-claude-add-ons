@@ -6,6 +6,7 @@ Rebuild it with the guard from that commit, never the guard under test.
 # pylint: disable=missing-function-docstring,protected-access
 import json
 import os
+import shlex
 import sys
 
 import pytest
@@ -64,7 +65,7 @@ def test_assembly(part):
     assert not crew_guards._node_ambiguous("/ " + part)
 
 
-@pytest.mark.parametrize("name", ["A4.1", "C2b.1", "O1.1"])
+@pytest.mark.parametrize("name", ["A4.1", "C2b.1", "O1.1", "A5.1", "C6.1"])
 @pytest.mark.parametrize("path", ["plain", "xargs"])
 def test_each_reader(monkeypatch, name, path):
     """Either reader can mask a missing check in the other."""
@@ -80,6 +81,28 @@ def test_each_reader(monkeypatch, name, path):
             if hasattr(value, "cache_clear"):
                 value.cache_clear()
     assert any(f.destructive for f in cloud_guard.scan("bash", line))
+
+
+@pytest.mark.parametrize("name", ["A6.1", "A6.2"])
+def test_exact_join(monkeypatch, name):
+    line = fill(PLAIN[name])
+    head, *words = shlex.split(line)
+    spec = crew_guards._interp_family(head)
+    codes, stdin = crew_guards._interp_codes(spec, words)
+    seen = []
+    monkeypatch.setattr(crew_guards, "_judge_code", lambda code, *_: seen.append(code))
+    crew_guards._extra_readings(spec, words, codes, set(), line, stdin)
+    assert "\n".join(words[-5::2]) in seen
+
+
+@pytest.mark.parametrize("family,bundle,letters", [
+    ("perl", "-0xFFl077CSIOEioADaLnE", "0lCnE"),
+    ("perl", "-077C123pe", "0Cpe"),
+    ("ruby", "-W2aT1b07e", "WaTb0e"),
+])
+def test_bundle(family, bundle, letters):
+    assert crew_guards._exact_options(family, [bundle, "K", "--", "-e", "f"], set()) == (
+        [(1, "K")], set(letters), range(3, 5))
 
 
 @pytest.mark.parametrize("name,target,find,_replace,_case", MUTATIONS)

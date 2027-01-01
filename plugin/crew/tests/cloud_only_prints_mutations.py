@@ -23,13 +23,24 @@ def _mutations():
                   "def _code_is_inert(code):\n    return True\n\n\ndef _node_ambiguous(code):", "test_shortcut_gone")
     for path, args, top in (("plain", "words", "line.top"), ("xargs", "args", "top")):
         for label, find, replacement, case in (
-                ("join", 'and len(codes) > 1:', 'and False:', "A4.1"),
+                ("join", 'if len(reading) > 1:', 'if False:', "A4.1"),
                 ("perl options", 'if family == "perl":\n        for index, word', 'if False:\n        for index, word',
                  "C2b.1"),
-                ("second reading", "in _possible_codes(spec, words, unknown, top):", "in ():", "O1.1")):
+                ("second reading", "top):\n        if index in judged:", "top):\n        if True:", "O1.1")):
             yield _change(path + " " + label, find, replacement, f"test_each_reader[{path}-{case}]")
+        yield _change(path + " first join only", "(codes, parts, combined)", "(codes,)",
+                      f"test_each_reader[{path}-A5.1]")
+        yield _change(path + " exact operands", 'if spec[7] == "perl" and parts:', "if False:",
+                      f"test_each_reader[{path}-C6.1]")
         yield _change(path + " helper", f"_extra_readings(spec, {args}, codes, unknown, {top}, stdin)",
                       "(None, stdin)", f"test_each_reader[{path}-O1.1]")
+    yield _change("exact join", "(codes, parts, combined)", "(codes, combined)", "test_exact_join[A6.1]")
+    yield _change("loose join", "(codes, parts, combined)", "(codes, parts)", "A6.3")
+    yield _change("late options", "else _bundle(family, word, letters)",
+                  "else _bundle(family, word, set() if parts else letters)", "C6.8")
+    for flag, case in (("i", "C6.9"), ("F", "C6.10")):
+        yield _change("tail " + flag, "iFMmxdDV", "iFMmxdDV".replace(flag, ""), case)
+    yield _change("runtime option", "if index in unknown and not parts and", "if False and", "C6.11")
     for family, other, case in (("perl", "ruby", "C1.1"), ("ruby", "perl", "C1.2")):
         yield _change("dynamic " + family, 'dynamic and family in ("perl", "ruby")', f'dynamic and family == "{other}"',
                       case)

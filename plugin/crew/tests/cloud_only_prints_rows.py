@@ -159,6 +159,30 @@ def _option(pattern, split):
 _HOSTILE.update({key: [_option(p, split) for split in (False, True) for p in patterns]
                  for key, patterns in _OPTIONS.items()})
 _HOSTILE["S1"].append("cat x | php --define a=b")
+_HOSTILE["A5"] = [
+    _HOSTILE["A4"][0].replace("perl ", f"perl {flags} ").replace("reverse(q(@REV@))", value)
+    for flags in ("-I lib", "-Fe", "-ie", "-I lib -w", "-CS -I lib")
+    for value in ("reverse(q(@REV@))", "q(@L@).q(@R@)")
+]
+_HOSTILE["A6"] = [
+    _HOSTILE["A4"][0].replace("perl ", """perl -Fe -I'"' """),
+    _HOSTILE["A2"][0].replace("ruby ", "ruby -ie "),
+    """perl -I lib -Mstrict -e "s/';@F@(reverse(q(@REV@)));'/x/;" """,
+]
+_HOSTILE["C6"] = [
+    f"perl {flags} 'print' '@X@|'" for flags in
+    ("-I lib -ne", "-I lib -pe", "-I lib -n -e", "-I lib -i -pe", "-w -I lib -ne")
+] + [
+    "perl -I lib -ne 'print' '@AWS@|'",
+    'read y; perl -I lib -ne print "$y"',
+    "perl -I lib -e print -n '@X@|'",
+    "perl -I lib -ne print -ie '@X@|'",
+    "perl -I lib -ne print -Fe '@X@|'",
+    "read o; perl $o -I lib -ne print '@X@|'",
+    "perl -I lib -ne print f -e '@X@|'",
+    "perl -I lib -e 'print <>' '@X@|'",
+    "perl -I lib -e 'print $ARGV[0]' '@X@|'",
+]
 
 _WRITES = [
     "@X@", "@T@ @D@", "@T@.exe @V@", "@G@ run-all @V@", "@U@ @D@", "bash -c '@X@'",
@@ -185,6 +209,10 @@ _ALLOW = [
     "node -C x a.js", "perl -I lib x.pl -v", "perl -I lib -ne 'print' f", "perl -ie -pe 's/a/b/'",
     "python a.py -c x.yml", "python -m pytest -c x.ini", "cat x | php a.php", "cat x | php --define a=b a.php",
     "cat x | perl -I lib a.pl",
+    "perl -I lib -ne 'print' f", "perl -I lib -pe 's/a|b/c/' f",
+    "perl -I lib -ne 'print' -e 'print if /a|b/' f",
+    "perl -I lib -F'|' -lane 'print' f", "perl -I lib -e 'print 1' -e 'print 2'",
+    "ruby -I lib -e 'puts 1' -e 'puts 2'",
 ]
 _EXTRA = [
     "php artisan x -r foo", "php a.php -user x", *(f"php a.php -{flag} foo" for flag in "BRE"),

@@ -317,7 +317,7 @@ anchor, and no `(?{`. Still refused as before: PHP code on a command
 line (see the next paragraph), and a `sed` script built from a shell
 variable on a line the guard cannot split.
 
-**No interpreter code counts as "only prints" any more (CLDDEV-381, crew 2.0.324).** The guard used to let
+**No interpreter code counts as "only prints" any more (CLDDEV-381, crew 2.0.326).** The guard used to let
 code through unread when it judged that the code could only print. It guessed
 where strings and comments end, and that guess could be wrong, so the early
 allow is gone for every language. What changes:
@@ -331,6 +331,10 @@ allow is gone for every language. What changes:
   a string. Perl option words are read as code too, so `perl x.pl -no-color` and
   `perl -I$LIB x.pl` are refused. So is `perl -v; echo $HOME`: Perl or Ruby
   given no code or script is taken to read its code from the line.
+- Perl and Ruby code split over several `-e` options is judged joined. With
+  `-n`, `-p` or `-i`, a Perl file operand that holds `|` or an unresolved shell
+  value is refused. An option in front, such as `-I lib`, no longer turns
+  either check off, so `perl -I lib -ne 'print' "$f"` is refused.
 - Node code that holds a regex, a comment or JSX next to a word that can reach
   a process is refused.
 - An option's value is also read as code when it follows a code option, even

@@ -2898,12 +2898,85 @@ def _possible_codes(spec, words, unknown, top):
             after_eval = True
 
 
+_BUNDLE_VALUES = {
+    "perl": {"0": re.compile(r"x[0-9a-fA-F]*|[0-7]*"), "l": re.compile(r"[0-7]*"),
+             "C": re.compile(r"[0-9]+|[SIOEioADaL]*")},
+    "ruby": {key: re.compile(r":[\s\S]*|[0-9]*" if key == "W" else r"[0-9]*")
+             for key in "WT0"},
+}
+
+
+def _bundle(family, word, letters):
+    """Collect flags and return the position of any code or required value."""
+    code, values, rest = ("eE", "I", "iFMmxdDV") if family == "perl" else ("e", "IrCE", "FiKx")
+    pos = 1
+    while pos < len(word):
+        flag = word[pos]
+        letters.add(flag)
+        pos += 1
+        if flag in code + values:
+            return flag in code, pos
+        if flag in rest:
+            break
+        pattern = _BUNDLE_VALUES[family].get(flag)
+        if pattern:
+            pos = pattern.match(word, pos).end()
+    return None
+
+
+def _exact_options(family, words, unknown):
+    """Read through the last option, leaving script and operand text opaque."""
+    parts, letters = [], set()
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if index in unknown and not parts and not word.startswith("-"):
+            index += 1
+            continue
+        if word == "--":
+            index += 1
+            break
+        if word == "-" or not word.startswith("-"):
+            break
+        value = None if word.startswith("--") else _bundle(family, word, letters)
+        if value:
+            is_code, pos = value
+            if pos == len(word):
+                index += 1
+                pos = 0
+            if is_code and index < len(words):
+                parts.append((index, words[index][pos:]))
+        index += 1
+    return parts, letters, range(index if parts else index + 1, len(words))
+
+
+def _joined_readings(spec, words, codes, unknown, top):
+    """Keep each reading separate. A spurious value can change quote boundaries."""
+    parts, letters, operands = _exact_options(spec[7], words, unknown)
+    loose = dict(codes)
+    for index, code in _possible_codes(spec, words, unknown, top):
+        loose.setdefault(index, code)
+    combined = [(i, loose[i]) for i in range(len(words)) if i in loose]
+    seen = set()
+    for reading in (codes, parts, combined):
+        if len(reading) > 1:
+            joined = "\n".join(code for _, code in reading)
+            runtime = any(i in unknown for i, _ in reading)
+            if (joined, runtime) not in seen:
+                seen.add((joined, runtime))
+                named = _judge_code(joined, spec, top, runtime)
+                if named is not None:
+                    return named
+    if spec[7] == "perl" and parts:
+        return _magic_operand(words, parts, unknown, letters, operands)
+    return None
+
+
 def _extra_readings(spec, words, codes, unknown, top, stdin):
     """Keep the original code list intact for Perl's operand check."""
     family = spec[7]
-    if family in ("perl", "ruby") and len(codes) > 1:
-        joined = "\n".join(code for _, code in codes)
-        named = _judge_code(joined, spec, top, any(i in unknown for i, _ in codes))
+    if family in ("perl", "ruby"):
+        named = _joined_readings(spec, words, codes, unknown, top)
         if named is not None:
             return named, stdin
     if family == "perl":
@@ -3633,10 +3706,15 @@ def _perl_magic(spec, words, codes, unknown):
     first = codes[0][0]
     opts = [w for w in words[:first + 1] if w.startswith("-")
             and not w.startswith("--")]
-    if not any(set(w[1:]) & set("npi") for w in opts) and \
-            not any("<>" in c or "ARGV" in c for _i, c in codes):
+    letters = {c for word in opts for c in word[1:]}
+    return _magic_operand(words, codes, unknown, letters, range(codes[-1][0] + 1, len(words)))
+
+
+def _magic_operand(words, codes, unknown, letters, operands):
+    """Check only operands of a reading that opens them."""
+    if not letters.intersection("npi") and not any("<>" in c or "ARGV" in c for _, c in codes):
         return None
-    for index in range(codes[-1][0] + 1, len(words)):
+    for index in operands:
         if index in unknown or "|" in words[index]:
             return words[index]
     return None
