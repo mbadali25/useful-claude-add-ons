@@ -15,7 +15,7 @@ import test_verify_gate_trust as trust
 from test_awkward_paths import WINDOWS, _posix
 from test_crew_hook_launch import Seen
 from test_crew_hook_launch_gate import _record_calls
-from test_verify_gate_trust import _approve, _git, _map, _repo, _run, _store  # pylint: disable=unused-import
+from test_verify_gate_trust import _approve, _git, _map, _repo, _run, _store  # noqa: F401  pylint: disable=unused-import
 
 pytestmark = [WINDOWS, pytest.mark.usefixtures("gate")]
 

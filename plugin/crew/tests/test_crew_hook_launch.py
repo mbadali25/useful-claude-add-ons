@@ -405,7 +405,8 @@ def test_every_python_start_in_the_hook_files_has_the_flags_or_a_reason():
 # A start by variable: the interpreter, its flags, then a crew file, `-` or `-c`. gate_record_* take both as arguments
 # and start them as `"$1" ... "$2"`, which is matched there.
 SHELL_START = re.compile(r'(?<!gate_record_sync )(?<!gate_record_report )"\$(?:1|\w*PY)"'
-                         r'((?: -\w+| utf8| \$\{PYTHONDONTWRITEBYTECODE:\+-B\})*?) (?="\$(?:\w+/\w+\.py|GUARD_PY|2)"|- |-c )')
+                         r'((?: -\w+| utf8| \$\{PYTHONDONTWRITEBYTECODE:\+-B\})*?) '
+                         r'(?="\$(?:\w+/\w+\.py|GUARD_PY|2)"|- |-c )')
 
 
 @pytest.mark.parametrize("name,least", [("verify-gate.sh", 8), ("crew-hook.sh", 1), ("scope-guard.sh", 1),
