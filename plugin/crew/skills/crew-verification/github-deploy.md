@@ -64,7 +64,7 @@ masking and is bounded to 40 short lines.
   promote-gate (T-0062: the declared deploy's `requires`, `rollback`,
   `requireHuman`, the clean tree at the sha) judge it like any deploy, and
   promote-gate holds the sha rule (L-0648): with `shaInput` set, the dispatch
-  must give `-f <shaInput>=<sha>` exactly once, 40 lowercase hex, equal to the
+  must give `-f <shaInput>=<sha>` exactly once, 40 or 64 lowercase hex, equal to the
   full HEAD of the tree it runs from - a substitution, a short or uppercase
   sha, a branch name, or another commit blocks. A
   `not-run` row never satisfies `requires`, and nothing `record` writes can be

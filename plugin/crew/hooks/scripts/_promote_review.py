@@ -147,7 +147,7 @@ GIT_SECONDS = 10
 # Killing and reaping a search that ran out of time; the gate's 16s deadline
 # leaves 4s of the 20s hook timeout for this and the hook's own exit.
 REAP_SECONDS = 2.0
-_FULL_SHA = re.compile(r"[0-9a-f]{40}")
+_FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
 class CouldNotTell(Exception):

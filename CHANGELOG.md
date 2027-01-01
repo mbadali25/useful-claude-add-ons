@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.338: re-bump only - main was merged after this number was set, so this ships as 2.0.339 (CLDDEV-280)
 - crew 2.0.336: re-bump only - main moved before this landed, so it ships as 2.0.338.
 - crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
 - crew 2.0.321: re-bump only - 2.0.336 adds a fix found on macOS and the merge of main (CLDDEV-289)
@@ -160,6 +161,13 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - crew 2.0.339: the promote gate works in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
+- The sha input, the committed map's id, the review waiver's train base and the reviewed head are each a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are still refused, and the sha input must still equal HEAD.
+- A commit id written in a deploy command is now also checked when it is 41 to 64 characters long. One that names a commit other than HEAD is refused. A 64-character digest that names no commit is still left alone.
+- No config key.
 
 ### Fixed - crew 2.0.338: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 

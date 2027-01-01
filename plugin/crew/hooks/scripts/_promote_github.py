@@ -5,7 +5,7 @@ GitHub Actions dispatch must be the reviewed HEAD.
 Both promote-gate flavours run this, after the environment match and once the
 tree the deploy runs from is known, so the two cannot drift apart:
 
-    python3 _promote_github.py --shell <bash|powershell> --full <sha40> \
+    python3 _promote_github.py --shell <bash|powershell> --full <full-sha> \
         --envs <name>[,<name>...] [--tree <dir> --deadline <t> --policy-blob <oid>] -
                                              (the command on stdin; cwd: the
                                               project dir)
@@ -23,7 +23,7 @@ command, ignoring case, may be being run. Each dispatch in the command is
 bound to the entries it fits; per environment, the one with the LONGEST
 prefix among them is the one that dispatch runs. If it sets `shaInput`, that
 dispatch must carry `-f|--raw-field|-F|--field <shaInput>=<value>` exactly once,
-the value must be 40 lowercase hex characters, and it must equal `--full`, the
+the value must be 40 or 64 lowercase hex characters, and it must equal `--full`, the
 full HEAD of the tree the gate judges. A substitution (`$(git rev-parse
 HEAD)`) is not a literal: the gate does not run the shell that would expand
 it. The command's inputs are read with T-0009's reader
@@ -51,7 +51,7 @@ import time
 
 import crew_dispatch
 
-_HEX40 = re.compile(r"[0-9a-f]{40}")
+_FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
 def fold(text):
@@ -221,8 +221,8 @@ def _scope_problem(scope, name, flag, full):
     if len(values) > 1:
         return f"the dispatch gives {flag} {len(values)} times; give it exactly once"
     value = values[0]
-    if value is None or not _HEX40.fullmatch(value):
-        return (f"the sha input {flag} is `{value}`, not 40 lowercase hex characters: "
+    if value is None or not _FULL_SHA.fullmatch(value):
+        return (f"the sha input {flag} is `{value}`, not 40 or 64 lowercase hex characters: "
                 "pass the full sha of HEAD, literally")
     if value != full:
         return (f"the sha input {flag} is {value}, but the tree the deploy runs from is at "
@@ -240,8 +240,8 @@ def _policy_doc(tree, blob, deadline=None):
     if not blob:
         with open(".crew/verify.json", encoding="utf-8-sig", errors="replace") as fh:
             return json.load(fh)
-    if not tree or not _HEX40.fullmatch(blob):
-        raise ValueError(f"--policy-blob {blob!r} needs --tree and a 40-hex blob id")
+    if not tree or not _FULL_SHA.fullmatch(blob):
+        raise ValueError(f"--policy-blob {blob!r} needs --tree and a blob id of 40 or 64 lowercase hex characters")
     git = shutil.which("git")
     if git is None:
         raise ValueError("git is not on PATH, so the deployed sha's map cannot be read")
@@ -294,8 +294,8 @@ def main(argv):
     args = dict(zip(argv[1:-1:2], argv[2:-1:2]))
     shell = args.get("--shell", "bash")
     if shell not in ("bash", "powershell") or argv[-1] != "-" or "--full" not in args:
-        print("usage: _promote_github.py --shell <bash|powershell> --full <sha40> "
-              "--envs <a,b> -", file=sys.stderr)
+        print("usage: _promote_github.py --shell <bash|powershell> --full <full-sha> "
+              "--envs <a,b> - (full-sha is 40 or 64 lowercase hex characters)", file=sys.stderr)
         return 2
     # Windows PowerShell can put one byte order mark in front of what it pipes.
     # Any other is the command's own, and is refused.
