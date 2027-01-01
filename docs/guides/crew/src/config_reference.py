@@ -103,6 +103,13 @@ def _cell(text):
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _guide_row(*cells):
+    """One table row of the guide's reference; each cell is a tuple of lines.
+    Six separate columns did not fit a printed page (CLDDEV-277), so short
+    facts are stacked in three."""
+    return "| " + " | ".join("<br>".join(_cell(line) for line in cell) for cell in cells) + " |"
+
+
 def _since(since):
     if since is None:
         return "unreleased"
@@ -741,7 +748,7 @@ def render_reference(model=None):
            f"**{total} keys**: {machine} settable in the machine-global file, "
            f"{repo_only} repo-only.",
            "",
-           "Columns:",
+           "Each row gives:",
            "",
            "- **Layer**: which file may set the key.",
            "- **Default**: what `default_config()` returns. Where the machine "
@@ -761,14 +768,14 @@ def render_reference(model=None):
         groups.setdefault(head, []).append(key)
     for head, members in groups.items():
         out += [f"### `{head}`" if head != "(top level)" else "### Top-level keys", "",
-                "| Setting | Layer | Default | Values | Since | Summary |",
-                "|---|---|---|---|---|---|"]
+                "| Setting | Default and values | Summary |", "|---|---|---|"]
         for key in members:
             row = keys.KEY_META[key]
-            out.append("| " + " | ".join(_cell(c) for c in (
-                f"`{key}`", keys.layer_of(key), model.default(key),
-                model.values(key, prefix="plugin/crew/"), _since(row["since"]),
-                row["summary"])) + " |")
+            out.append(_guide_row(
+                (f"`{key}`", f"Layer: {keys.layer_of(key)}", f"Since: {_since(row['since'])}"),
+                (f"Default: {model.default(key)}",
+                 f"Values: {model.values(key, prefix='plugin/crew/')}"),
+                (row["summary"],)))
         out.append("")
     out += ["## Coming (not in code yet)", "",
             "Keys from approved tickets that have not landed. Each moves into the "
@@ -779,13 +786,13 @@ def render_reference(model=None):
         tickets.setdefault(row["ticket"], []).append(row)
     for ticket in sorted(tickets):
         out += [f"### {ticket}", "",
-                "| Setting | Change | Layer | Default | Values | Summary |",
-                "|---|---|---|---|---|---|"]
+                "| Setting | Default and values | Summary |", "|---|---|---|"]
         for row in tickets[ticket]:
             vals = " | ".join(_code(v) for v in row["values"]) if row["values"] else ""
-            out.append("| " + " | ".join(_cell(c) for c in (
-                f"`{row['key']}`", row["change"], row["layer"], row["default"], vals,
-                row["summary"])) + " |")
+            out.append(_guide_row(
+                (f"`{row['key']}`", f"Change: {row['change']}", f"Layer: {row['layer']}"),
+                (f"Default: {row['default']}",) + ((f"Values: {vals}",) if vals else ()),
+                (row["summary"],)))
         out.append("")
     return "\n".join(out).rstrip("\n") + "\n"
 
