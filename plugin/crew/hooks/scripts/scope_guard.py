@@ -3205,7 +3205,7 @@ def decide(data):
         release, more = crew_runapproval.guard_trust(data, os.path.dirname(os.path.abspath(__file__)))
         if release:
             return 0
-        how = [] if trust == scope_moves.FETCH_REFUSAL else [
+        how = [] if trust == scope_moves.FETCH_REFUSAL or trust.startswith(scope_moves.EDIT_REFUSAL) else [
             "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`."]
         how = how if more else _explained(trust, data, how)  # `_deny` shows six lines, and `more` needs them
         return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *how, *more])

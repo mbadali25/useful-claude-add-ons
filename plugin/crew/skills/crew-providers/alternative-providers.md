@@ -143,9 +143,8 @@ any Copilot `kimi-*` pin, and the reverse.
   -c sandbox_workspace_write.network_access=false` (plus `exclude_slash_tmp` and `exclude_tmpdir_env_var`, so
   `/tmp` is not writable), `--model`, `-c model_reasoning_effort`, and the prompt. Never passed:
   `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--full-auto`, `danger-full-access`, `--add-dir`,
-  extra writable roots, the hook-trust bypass. `command_problem` checks the built command before every launch for the
-  spellings it knows: also any `-s`, `--sandbox=`, a second `--sandbox`, and a `sandbox_mode` or `approval_policy`
-  override. It is a best-effort check: it does not cover every spelling of a sandbox override.
+  extra writable roots, the hook-trust bypass. Before every launch, `command_problem` accepts only the options
+  crew builds. Codex's sandbox controls writes. The flag check cannot enforce that boundary.
 - **Fast mode (`dev.codex.fastMode`, off by default, CLDDEV-421):** adds `-c service_tier=fast` to this call only.
   Codex lists it as "2x speed, increased usage", so only `true` in the machine file turns it on; a repo `false` turns it
   off there, and a repo `true` turns nothing on. Crew first asks `codex features list` (15 s limit). If Codex does not
@@ -189,12 +188,12 @@ any Copilot `kimi-*` pin, and the reverse.
   worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
   protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is
   `CODEX DEV CHANGED A SIBLING WORKTREE` (8); a sibling switching to another feature branch is not.
-  Every gitignored file in the worktree (outside those control paths) is hashed before and after too, and each one
-  the run added, changed or removed is named on the OK body as `ignored-changed: <path>` (line 1 adds `; <k>
-  ignored file(s) added, changed or removed`): a `__pycache__/*.pyc`, `node_modules/.bin/` or `.venv/` file is code
-  a later gate runs outside the sandbox, and `git status` alone hides it. It is reported, not refused, because test
-  runs write caches all the time; the dispatcher inspects or deletes each `ignored-changed:` path before running
-  anything in the worktree.
+  Crew hashes gitignored files outside those control paths before and after the run up to 64 MiB per file.
+  The OK body lists additions, changes and removals as `ignored-changed: <path>`. Larger files with matching
+  size and modification time follow as `ignored-unchecked: <path>`. Line 1 adds each nonzero count as
+  `; <j> ignored file(s) added, changed or removed` and `; <k> ignored file(s) too large to compare`.
+  The dispatcher inspects or deletes every file in both lists before running anything in the worktree.
+  A later gate may execute a cached `.pyc`, `node_modules/.bin/` or `.venv/` file outside the sandbox.
   The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
   sees a `gpt` author and the reviewer is never the author.
@@ -230,8 +229,7 @@ any Copilot `kimi-*` pin, and the reverse.
 
 ### Known limits
 
-- The command-line flag check does not cover every spelling of a sandbox override.
-- The ignored-file hash has no size cap: a worktree with large gitignored files makes every run read them twice.
+- Crew compares ignored files over 64 MiB by size and modification time only.
 - `git update-index --assume-unchanged` can hide an edit from the main checkout's tracked-file compare.
 - The tests use a fake `codex`. One supervised live probe on Windows (codex-cli 0.179.0, 2026-12-24) gave exit 0
   for an edit inside Touch and exit 8 for one outside. Whether the Windows sandbox blocks a write outside the

@@ -69,11 +69,16 @@ checkout or a protected branch, and Codex does not commit. The flags, the exit c
 are in `skills/crew-providers/alternative-providers.md`, "Codex dev run". Review every `changed:`
 file it names before you commit, not only `git diff`, which does not show untracked files.
 
+The flag check accepts only the options crew builds. It cannot enforce write limits.
 Codex's sandbox is the real control on where a dev run can write. What `crew_codex_dev.py` checks
 after the run is a **best-effort tripwire** that is meant to fail safe, not a complete one. A run
 needs an active ticket with a `## Touch` list, and a changed file outside that list stops it (exit 8).
 Protected refs, control files such as `.crew/` and `.claude/`, sibling worktrees and the main
 checkout are checked as well, whatever Touch says.
+
+Crew hashes ignored files up to 64 MiB each. Larger files with matching size and modification time
+appear as `ignored-unchecked:`. Inspect or delete every `ignored-changed:` and `ignored-unchecked:`
+file before running anything in the worktree.
 
 ### Fast mode
 
@@ -88,8 +93,7 @@ reviews alike, and crew's `false` does not undo it.
 
 ### Known limits
 
-- The command-line flag check does not cover every spelling of a sandbox override.
-- The hash of the worktree's gitignored files has no size cap.
+- Crew compares ignored files over 64 MiB by size and modification time only.
 - `git update-index --assume-unchanged` can hide an edit from the main checkout's tracked-file compare.
 - The tests use a fake `codex`. One live probe on Windows (codex-cli 0.179.0, 2026-12-24) gave exit 0
   for an edit inside Touch and exit 8 for one outside. Sandbox enforcement was not probed.
