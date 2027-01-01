@@ -33,9 +33,9 @@ Three things this script adds to plain python-markdown:
    section (see `README.md`'s "Built artifacts" table): the appendix's own
    headings are demoted one level first, so its top-level heading lands as an
    H2 (or H3, folded under an H2) rather than a second, competing H1.
-3. **Cross-tree links.** The Configuration Guide comes directly from the
-   plugin. Its relative links must resolve inside the repository and become
-   GitHub URLs so they also work in downloaded documents.
+3. **Links.** Relative links must resolve inside the repository and become
+   GitHub URLs, in every guide: a downloaded DOCX or PDF has no neighbouring
+   `.md` to open, and neither has the built HTML (CLDDEV-277).
 
 The extra code-block CSS this script injects (`CODE_BLOCK_CSS`) uses only
 BARE element selectors (`pre`, never `pre code`) on purpose: LibreOffice's
@@ -85,8 +85,7 @@ house_style = resolve_brand = render_engine = None  # pylint: disable=invalid-na
 MD_EXTENSIONS = ["tables", "fenced_code", "sane_lists", "toc"]
 
 # name -> ordered list of source .md files folded into it (parent first).
-# Bare names live in src/. Entries with / are repo-relative and sources
-# outside src/ get their relative links rewritten.
+# Bare names live in src/. Entries with / are repo-relative.
 # Matches README.md's "Built artifacts" table exactly; keep the two in sync.
 GUIDES = {
     "quickstart": ["quickstart.md"],
@@ -238,9 +237,7 @@ def build_source(names: list[str]) -> str:
         source = source_path(name)
         with source.open(encoding="utf-8", errors="strict", newline=None) as stream:
             raw = stream.read()
-        text = dedent_fences(strip_frontmatter(raw))
-        if not source.is_relative_to(SRC):
-            text = rewrite_links(text, source)
+        text = rewrite_links(dedent_fences(strip_frontmatter(raw)), source)
         if i > 0:
             text = demote_headings(text, by=1)
         parts.append(text.strip("\n"))
@@ -283,16 +280,19 @@ def apply_house_style(html_text: str, pal: "house_style.Palette") -> str:
 # property) on the header cell does. Same family as `house_style.mark_page`'s
 # `bgcolor` attribute: a value CSS carries that this converter's importer does
 # not honour, restated in the one form it does.
-#
-# The configuration reference's six-column tables (T-0048) wrapped their short
-# columns mid-word the same way ("Laye"/"r"), so its `Setting`, `Layer` and
-# `Since` headers get the same attribute. Those three header words appear in
-# no other guide, so no other guide's HTML moves.
-_NARROW_HEADERS = {"Min": "8%", "Setting": "20%", "Layer": "11%", "Since": "9%"}
+_NARROW_HEADERS = {"Min": "8%"}
+
+# The configuration reference's tables (CLDDEV-277). Word does not wrap a key or
+# a source path, so long ones pushed the last column off the printed page. The
+# three columns get set shares, smaller text and a narrower page margin.
+_REFERENCE_HEADERS = {"Setting": "32%", "Default and values": "36%", "Summary": "32%"}
+_REFERENCE_CSS = (
+    "body { margin:1cm; }\nth, td { font-size:9pt; }\ncode { font-size:8pt; }\n"
+)
 
 
-def fix_narrow_columns(html_text: str) -> str:
-    for header, width in _NARROW_HEADERS.items():
+def fix_narrow_columns(html_text: str, headers: dict[str, str] | None = None) -> str:
+    for header, width in (headers or _NARROW_HEADERS).items():
         html_text = html_text.replace(
             f"<th>{header}</th>", f'<th width="{width}">{header}</th>')
     return html_text
@@ -306,11 +306,14 @@ def fenced_block_count(md_text: str) -> int:
     return len(fences) // 2
 
 
-def render_html(names: list[str], pal: "house_style.Palette") -> tuple[str, str]:
+def render_html(name: str, pal: "house_style.Palette") -> tuple[str, str]:
     """`(markdown, styled html)` for one guide, built in memory."""
-    md_text = build_source(names)
-    html_text = to_html_document(md_text)
-    return md_text, apply_house_style(html_text, pal)
+    md_text = build_source(GUIDES[name])
+    html_text = apply_house_style(to_html_document(md_text), pal)
+    if name == "configuration-reference":
+        html_text = fix_narrow_columns(html_text, _REFERENCE_HEADERS)
+        html_text = html_text.replace("</style>", _REFERENCE_CSS + "</style>", 1)
+    return md_text, html_text
 
 
 def convert_for_os(html_path: str, platform: str | None = None) -> int:
@@ -343,12 +346,11 @@ def convert_for_os(html_path: str, platform: str | None = None) -> int:
     return SKIPPED_RC
 
 
-def build_one(name: str, names: list[str], pal: "house_style.Palette",
-              html_only: bool) -> int:
+def build_one(name: str, pal: "house_style.Palette", html_only: bool) -> int:
     """Build one guide; return SKIPPED_RC if its DOCX/PDF was skipped, else 0."""
     # The whole text exists before the file is opened (root CLAUDE.md,
     # Landmines: `open(p, "w")` truncates at open time).
-    md_text, html_text = render_html(names, pal)
+    md_text, html_text = render_html(name, pal)
 
     out_html = GUIDES_DIR / html_name(name)
     out_html.write_text(html_text, encoding="utf-8", newline="\n")
@@ -372,7 +374,7 @@ def check(pal: "house_style.Palette") -> list[str]:
     """The guide names whose committed HTML differs from a fresh in-memory build."""
     stale = []
     for name in sorted(GUIDES):
-        _md, html_text = render_html(GUIDES[name], pal)
+        _md, html_text = render_html(name, pal)
         out_html = GUIDES_DIR / html_name(name)
         try:
             committed = out_html.read_text(encoding="utf-8")
@@ -430,7 +432,7 @@ def main(argv=None) -> int:
 
     names = [args.guide] if args.guide else sorted(GUIDES)
     skipped = [name for name in names
-               if build_one(name, GUIDES[name], pal, args.html_only) == SKIPPED_RC]
+               if build_one(name, pal, args.html_only) == SKIPPED_RC]
     if skipped:
         print(f"SKIPPED: DOCX/PDF NOT rebuilt for {', '.join(skipped)} - build local "
               "DOCX/PDF on Linux (LibreOffice) or Windows "

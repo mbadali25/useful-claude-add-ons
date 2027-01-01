@@ -89,6 +89,14 @@ NO_TESTS = "exit 5"  # gate-runner.py's reason when pytest or unittest had nothi
 SUITE_COMMAND = re.compile(r"^(?:python3|bash) (\S*_test/\S+\.(?:py|sh))$")
 # A check that says it left itself out for want of history, and then exits 0.
 NO_HISTORY = re.compile(r"\s*(?:note: )?(?:no history|not a git checkout)\b.*\bskipping\b")
+# Git Bash's GNU tar treats the drive letter in G:/scratch/main.tar as a remote host without --force-local.
+TAR_ROUND_TRIP = """\
+command -v tar >/dev/null || { echo "tar not found" >&2; exit 77; }
+mkdir -p "$1" || exit 1
+git archive -o "$1/main.tar" HEAD ruff.toml || exit 1
+tar --force-local -xf "$1/main.tar" -C "$1" || exit 1
+cmp ruff.toml "$1/ruff.toml" || exit 1
+"""
 
 
 class Refused(Exception):
@@ -508,6 +516,9 @@ def build_table(root: str, chosen: dict, job: dict, out: str) -> list:
             table[0]["argv"].append("--pending-bump")
         table.append({"name": "rules-fresh", "phase": "cheap", "argv": [
             "{python}", "plugin/crew/hooks/scripts/crew_instructions.py", "rules", "--root", ".", "--check"], **early})
+        folder = os.path.join(os.path.dirname(root), "tar-round-trip").replace("\\", "/")
+        table.append({"name": "tar-round-trip", "phase": "cheap", "needs": ["bash"], "timeout": 30,
+                      "argv": ["bash", "-c", TAR_ROUND_TRIP, "tar-round-trip", folder], **early})
         # run-pylint.py, not the table's step: Windows cannot start a command that long.
         table.append({"name": "pylint", "phase": "heavy", "group": "B", "timeout": 1200,
                       "argv": ["{python}", "scripts/run-pylint.py"], "needs": ["pylint"]})

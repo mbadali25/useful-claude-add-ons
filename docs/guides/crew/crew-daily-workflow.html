@@ -95,7 +95,7 @@ exactly the merge's). A rule too big for the Stop
 budget is deferred to CI, and a Stop turn where 0 rules ran proves nothing.</p>
 <p>For how the scope guard decides what a ticket may touch and what a report
 looks like when it refuses a write, see
-<a href="daily-workflow-scope.md"><code>daily-workflow-scope.md</code></a> (T3).</p>
+<a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/daily-workflow-scope.md"><code>daily-workflow-scope.md</code></a> (T3).</p>
 <h2 id="full-path-worked-example">Full Path — Worked Example</h2>
 <p><strong>1. Brainstorm.</strong> You type:</p>
 <pre><code class="language-text">/crew:brainstorm add a --dry-run flag to the migrate command
@@ -291,7 +291,7 @@ triggers on <code>playwright.config.*</code>, <code>@playwright/test</code>, or 
 <code>mcr.microsoft.com/playwright:v1.63.0-noble</code> — a baseline captured on a bare host does
 not match CI's font hinting and subpixel rendering, and fails every later run for
 reasons unrelated to the change under test. Outside that image the visual rule reports
-<strong>UNVERIFIED</strong>, not a pass; see <a href="troubleshooting.md">Troubleshooting</a>.</p>
+<strong>UNVERIFIED</strong>, not a pass; see <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a>.</p>
 <h2 id="what-is-waiting-on-me">What Is Waiting on Me</h2>
 <p><code>/crew:status</code> prints one <code>waiting</code> line: how many open tickets are stopped on
 you. <code>/crew:status --owner</code> lists them, one line per ticket with the command
@@ -367,7 +367,7 @@ is peer-written data; see the plugin README's "Versioned contracts".</p>
 </tr>
 </tbody>
 </table>
-<p>See <a href="troubleshooting.md">Troubleshooting</a> for the rest.</p>
+<p>See <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a> for the rest.</p>
 <h2 id="scope-and-approval">Scope and Approval</h2>
 <p>Every crew 1.0 ticket has a contract: the spec says which files it may touch, the plan says which
 of those each step changes, and you approve both. Two hooks then hold the session to that

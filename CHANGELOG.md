@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
+- docs/runbooks/run-a-workflow.md (no version): new. Do not switch claude.ai account while a workflow is running, and what to do if it happened (CLDDEV-236).
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.303.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
@@ -151,6 +153,14 @@ read entries under any `## [` heading.
 - `/crew:status` names a generated `.codex/hooks.json` that still starts the old `crew-hook.ps1`.
 - Repository tools: `scripts/measure-crew-hooks.py` works with and without the `CREW_HOOK_DIRECT` switch and the ps1 launcher, and `scripts/ci-select.py` no longer runs the obsidian-vault tests for a change to `crew-hook.ps1`.
 - No config key.
+
+#### Fixed - crew: links between guides work in downloaded copies, and the configuration reference fits the page (CLDDEV-277)
+
+- **Summary.** Links from one crew guide to another now open on GitHub from a downloaded DOCX or PDF, and the configuration reference's tables no longer run off the page.
+- `docs/guides/crew/src/build.py` rewrites relative links in every guide, not only the Configuration Guide. 24 links in five guides pointed at a `.md` file that a download does not have.
+- The configuration reference's key tables go from six columns to three: the layer and arrival version sit under each key, and the default sits above its values. The facts are unchanged.
+- `scripts/_test/crew-guide.py` fails on a relative link in any built guide, and in the configuration reference on a table of more than four columns or a key table column with no width.
+- The files attached to release v1.2 keep both faults until the guides are built for a new release.
 
 ### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
 
