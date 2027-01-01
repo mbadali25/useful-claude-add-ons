@@ -1058,7 +1058,7 @@ QA_DEFAULTS = {
 DEV_DEFAULTS = {
     "provider": "claude",
     "fallback": FALLBACK_DEFAULT,
-    "codex": {"model": CODEX_DEFAULT_MODEL, "reasoningEffort": None},
+    "codex": {"model": CODEX_DEFAULT_MODEL, "reasoningEffort": None, "fastMode": None},
     "copilot": {"model": None},
     "kimi": {"model": None},
     "roles": {},

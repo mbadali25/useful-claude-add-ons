@@ -648,8 +648,9 @@ exceptions, each named in the Layer column below:
   `guards.overrides` expand to, `change.requireForProduction`,
   `environments.prodUnattended`) resolves to the narrower of the two values, so
   a cloned repo cannot widen what your machine allows.
-- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`) can be
-  turned on only in the machine file. A repo can only switch it off.
+- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`,
+  `dev.codex.fastMode`) can be turned on only in the machine file. A repo can
+  only switch it off.
 - A **personal** key (the five `autopilot.*` keys) resolves per key to the
   stricter of the layers that set it; a layer that says nothing imposes
   nothing. A machine value is your default for every repo, which a repo may
@@ -820,8 +821,8 @@ column:
 - A ratcheted key resolves to the NARROWER of the two layers, so a cloned repo
   can tighten what your machine allows and never loosen it.
 - A machine-arms key (`resume.auto`, `context.autoClear.enabled`,
-  `context.autoClear.wrapUp`) is turned on only in the machine file; a repo can
-  only veto it with `false`.
+  `context.autoClear.wrapUp`, `dev.codex.fastMode`) is turned on only in the
+  machine file; a repo can only veto it with `false`.
 - A personal key (`crew_guards.PERSONAL_KEYS`) resolves per key to the stricter
   of the layers that set it; a layer that says nothing imposes nothing.
 - A human-only opt-out key (`humanOnly.*`) has its own rules, below.

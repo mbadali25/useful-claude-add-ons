@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-128 keys: 89 settable in the machine-global file, 39 repo-only.
+129 keys: 90 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -29,6 +29,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `dev.fallback` | both | `"claude-sonnet-5-6"` | `providers` | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for implementation. |
+| `dev.codex.fastMode` | machine-arms | `null` | `providers` | Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off. |
 | `dev.copilot.model` | both | `null` | `providers` | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | `providers` | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `dev.roles` | both | `{}` | `providers` | Per-role dev pins, as `qa.roles`. |

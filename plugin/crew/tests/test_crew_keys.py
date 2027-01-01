@@ -14,6 +14,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import l0725_keyset
 import crew_autocycle
 import crew_autopilot
+import crew_codex_dev
 import crew_config
 import crew_guards
 import crew_keys
@@ -352,8 +353,8 @@ def _machine(tmp_path, cfg):
     (False, True, False),    # a repo `false` vetoes
     ("true", "true", False),  # an undeclared value (a string) never arms
 ])
-def test_machine_armed_values_agree_with_the_readers(tmp_path, repo, machine, armed):
-    for key in ("resume.auto", "context.autoClear.enabled", "context.autoClear.wrapUp"):
+def test_machine_armed_values_agree_with_the_readers(tmp_path, monkeypatch, repo, machine, armed):
+    for key in ("resume.auto", "context.autoClear.enabled", "context.autoClear.wrapUp", "dev.codex.fastMode"):
         declared = crew_keys.values_of(key)
         assert crew_keys.layer_of(key) == "machine-arms"
         block, leaf = key.rsplit(".", 1)
@@ -365,7 +366,14 @@ def test_machine_armed_values_agree_with_the_readers(tmp_path, repo, machine, ar
             return out
         root = _repo(tmp_path, nest(repo) if repo is not None else {})
         gpath = _machine(tmp_path, nest(machine) if machine is not None else {})
-        if key == "resume.auto":
+        if key == "dev.codex.fastMode":
+            monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", gpath)
+            if isinstance(machine, str):
+                with pytest.raises(ValueError, match="fastMode"):
+                    crew_codex_dev.fast_mode(root)
+                continue
+            got, _ = crew_codex_dev.fast_mode(root)
+        elif key == "resume.auto":
             got = crew_resume.settings(root, global_path=gpath)["armed"]
         else:
             got = crew_autocycle.settings(root, global_path=gpath)[leaf]
@@ -477,7 +485,7 @@ def test_key_set_is_the_l0725_set_plus_machine_timing_and_trust():
     assert repo == l0725_keyset.L0725_REPO_KEYS | caps
     assert machine == l0725_keyset.L0725_MACHINE_KEYS | additions
     assert (len(l0725_keyset.L0725_KEYS), len(repo | machine), len(repo), len(machine)) == (
-        105, 128, 116, 89)
+        106, 129, 117, 90)
 
 
 def test_no_dropped_key_is_a_leaf():
@@ -505,6 +513,9 @@ _NOT_A_READER = {
     ('hooks/scripts/crew_actions.py',
      'tier = action.get("tier", _MISSING)'):
         "a field of a planned action in the Actions block (dev, qa or prod), not the retired config key",
+    ('hooks/scripts/crew_codex_dev.py',
+     'roles = crew_state.dict_or_empty(dev.get("roles"))'):
+        _ROLE_PINS,
     ('hooks/scripts/crew_config.py',
      'table = block.get("roles")'):
         _ROLE_PINS,

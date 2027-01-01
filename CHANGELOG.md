@@ -50,6 +50,8 @@ read entries under any `## [` heading.
 - crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
 - crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
 - crew 2.0.314: re-bump only - a review fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
+- crew 2.0.313: re-bump only - main was merged after this number was set, so this ships as 2.0.319 (CLDDEV-421)
+- crew 2.0.312: re-bump only - one line was trimmed from a skill after this number was set, so this ships as 2.0.313 (CLDDEV-421)
 - scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
 - docs/runbooks/run-a-workflow.md (no version): new. Do not switch claude.ai account while a workflow is running, and what to do if it happened (CLDDEV-236).
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
@@ -153,6 +155,16 @@ read entries under any `## [` heading.
 - Below that it says to stop, because only the owner changes that setting. Two rarer refusals, when a program builds the name or git gives no answer, do not have these lines.
 - No such refusal offers another way. The troubleshooting guide and the guard reference no longer suggest saving the text with the Write tool, or a script or separate command, after one; they say to ask the owner.
 - No config key.
+
+### Added - crew 2.0.319: Codex developer builds can use Codex's fast mode (CLDDEV-421)
+
+- **Summary.** Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
+- Only the machine file turns it on. A repo file can turn it off with `false`; a repo `true` does nothing, and the result says so.
+- Crew checks `codex features list` first. If your Codex does not offer fast mode, the build runs at standard speed and the result says why.
+- The result says `speed: fast requested`, because Codex does not report the speed it used. A failed build is never retried without the flag.
+- A value other than `null`, `true` or `false`, or `fastMode` inside a role pin, stops the run before Codex starts.
+- Reviews and the other dev roles are unchanged. With the key unset, `null` or `false`, the Codex command is the same as before.
+- New config key: `dev.codex.fastMode` (default `null`).
 
 - crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
 
