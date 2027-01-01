@@ -8,6 +8,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_data
 import scope_guard
+import scope_moves
 from complexity import cpu_units
 
 AUTO = scope_guard._AUTO_REFUSAL  # pylint: disable=protected-access
@@ -173,6 +174,317 @@ PROJECTS = {
     "to-root-by-a-variable": "D=/; sed -i 's|<a />|x|' y; cp -r a $D",
     "to-home-by-a-variable": "D=$HOME; sed -i 's|<a />|x|' y; cp -r a \"$D\"",
 }
+
+
+# -- an in-place edit of a build or repository control file (CLDDEV-409) ----------------------
+BOTH_TOOLS = pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+CONTROL_NAMES = (
+    "a.csproj", "a.vcxproj", "a.proj", "a.csproj.user", "a.props", "a.targets", "a.tasks", "a.overridetasks",
+    "a.sln", "a.slnx", "a.rsp", "a.nuspec", "nuget.config", "global.json",
+    "Makefile", "GNUmakefile", "makefile.inc", "a.mk", "CMakeLists.txt", "CMakePresets.json", "CMakeUserPresets.json",
+    "a.cmake", "build.ninja", "a.ninja", "package.json", ".npmrc", ".pnpmfile.cjs", ".yarnrc", ".yarnrc.yml",
+    "binding.gyp", "pom.xml", "a.gradle", "a.kts", "gradle.properties", ".mvn/x", "Cargo.toml", "build.rs",
+    ".cargo/config.toml", ".git", ".git/config", ".git/hooks/pre-commit", ".husky/x", ".githooks/x", ".gitconfig",
+    ".gitattributes", ".gitmodules", "Directory.Build.props", "Directory.Build.targets",
+)
+OTHER_NAMES = ("a.csproj.md", ".github/x.yml", "mypackage.json", "Cargo.toml.txt", ".gitignore")
+
+
+@pytest.mark.parametrize("name", CONTROL_NAMES + OTHER_NAMES, ids=lambda name: "control-name-" + name.lower())
+def test_control_name(name):
+    expected = name in CONTROL_NAMES
+    for path in (name, name.upper(), "src\\" + name.replace("/", "\\"), name + ".", name + " "):
+        assert scope_moves._control_name(path) is expected, path  # pylint: disable=protected-access
+
+
+CHANGE = "sed -i 's/old/new/' "
+PROJECT_EDITS = {
+    "control-" + name.lower(): CHANGE + name for name in CONTROL_NAMES
+}
+PROJECT_EDITS.update({
+    "two-files": CHANGE + "notes.txt a.csproj",
+    "capital-name": CHANGE + "A.CSPROJ",
+    "subfolder": CHANGE + "./src/a.csproj",
+    "windows-path": CHANGE + r"'src\a.csproj'",
+    "backup": "sed -i.bak 's/old/new/' a.csproj",
+    "long-option": "sed --in-place 's/old/new/' a.csproj",
+    "extended": "sed -Ei 's/old/new/' a.csproj",
+    "expression": "sed -i -e 's/old/new/' a.csproj",
+    "separate": "sed -s -i 's/old/new/' a.csproj",
+    "script": "sed -i -f s.sed a.csproj",
+    "empty-suffix": "sed -i '' 's/old/new/' a.csproj",
+    "line-length": "sed -l 5 -i 's/old/new/' a.csproj",
+    "long-expression": "sed -i --expression='s/old/new/' a.csproj",
+    "bsd": "sed -I '' 's/old/new/' a.csproj",
+    "binary": "sed -bi 's/old/new/' a.csproj",
+    "append": "sed -i '1a note' a.csproj",
+    "insert": "sed -i '1i note' a.csproj",
+    "change": "sed -i '1c note' a.csproj",
+    "read": "sed -i '1r step.txt' a.csproj",
+    "perl": "perl -pi -e 's/old/new/' a.csproj",
+    "perl-backup": "perl -i.bak -pe 's/old/new/' a.csproj",
+    "perl-record": "perl -0777 -i -pe 's/old/new/' a.csproj",
+    "perl-separate": "perl -p -i -e 's/old/new/' a.csproj",
+    "write": "sed 'w a.csproj' notes.txt",
+    "write-line": "sed 'W a.csproj' notes.txt",
+    "write-change": "sed 's/old/new/w a.csproj' notes.txt",
+    "awk": "awk -i inplace '{print}' a.csproj",
+})
+LITERAL_NAMES = {
+    "literal-makefile": CHANGE + '"$D/Makefile"',
+    "literal-package": CHANGE + '"$D/package.json"',
+    "literal-config": CHANGE + '"$D/.git/config"',
+}
+TICKET_EDITS = {  # the edit of PROJECTS with no copy in front of it
+    f"project-edit-{at}": project(element).partition("; ")[2] for at, element in enumerate((
+        '<Message Text="hi" />', '<Message Text="hi"/>', '<Message Text="hi"></Message>',
+        '<Exec Command="python3 tool.py" />', '<Import Project="b.targets" />'), 1)
+}
+CHANGED_TEXT = CHANGE + "a.txt; "
+
+
+def _nested_edit(level, target):
+    return "x=" + "$(echo " * (level - 1) + "$(" + CHANGE + target + ")" * level
+
+
+PLACED_EDITS = {
+    "find-as-a-user": "sudo -u me find . -name '*.csproj' -exec " + CHANGE + "{} +",
+    "find-in-wsl": "wsl find . -name '*.csproj' -exec " + CHANGE + "{} +",
+    "after-an-escaped-marker": "tee f.txt <<\\E\ndon't\nE\n" + CHANGE + "a.csproj",
+    "after-a-marker-with-a-dash": "tee f.txt <<'END-1'\ndon't\nEND-1\n" + CHANGE + "a.csproj",
+    "shell-body-after-a-body": "tee f.txt <<A\ndon't\nA\nbash <<B\n" + CHANGE + "a.csproj\nB\n",
+    "folder-pattern": "find .git -name config -exec " + CHANGE + "{} +",
+    "folder-any": "find .git -type f -exec " + CHANGE + "{} +",
+    "start-file": "find Makefile -exec " + CHANGE + "{} +",
+    "second-part": "find . -exec make -C {} \\; -exec " + CHANGE + "a.csproj \\;",
+    "two-patterns": "find . \\( -name '*.txt' -o -name '*.csproj' \\) -exec " + CHANGE + "{} +",
+    "short-expression": "sed -i --expr='s/a/b/' a.csproj",
+    "short-file": "sed -i --fil=x.sed a.csproj",
+    "times": CHANGE + "a.txt; rsync -t a.txt Makefile",
+    "folder-target": CHANGE + "a.txt; mv a.txt .husky/",
+    "action": CHANGE + "a.txt; Copy-Item a.txt Makefile -ErrorAction Stop",
+    "shell-options": 'bash -c -- "' + CHANGE + 'a.csproj"',
+    "shell-value": 'ls *.csproj | xargs -I{} sh -c "' + CHANGE + '{}"',
+    "previous": "cd .git; cd ..; cd -; " + CHANGE + "config",
+    "after-body": "tee f.txt <<E\ndon't\nE\n" + CHANGE + "a.csproj",
+    "between-bodies": "cat <<'A' > x\ndon't\nA\n" + CHANGE + "a.csproj\ncat <<'B' > y\ncan't\nB\n",
+    "short-target": CHANGE + "GIT~1/config; make",
+    "short-folder": "cd GIT~1; " + CHANGE + "config; make",
+    **{f"nested-{n}": _nested_edit(n, "a.csproj") for n in (4, 39)},
+    # where the edit stands
+    **{f"by-{name}": f"{tool} -i 's/old/new/' a.csproj" for name, tool in {
+        "gsed": "gsed", "path": "/usr/bin/sed", "exe": "sed.exe", "env": "env sed", "split": "s''ed",
+        "sudo": "sudo sed", "sudo-user": "sudo -u me sed", "timeout": "timeout 5 sed", "busybox": "busybox sed",
+        "capitals": "SED"}.items()},
+    "short-long-option": "sed --in-pl 's/old/new/' a.csproj",
+    "option-last": "sed 's/old/new/' a.csproj -i",
+    "if": "if " + CHANGE + "a.csproj; then :; fi",
+    "shell": 'bash -c "' + CHANGE + 'a.csproj"',
+    "shell-in-shell": "bash -c \"sh -c '" + CHANGE.replace("'", "") + "a.csproj'\"",
+    "eval": 'eval "' + CHANGE + 'a.csproj"',
+    "substitution": "x=$(" + CHANGE + "a.csproj)",
+    "quoted-substitution": 'echo "$(' + CHANGE + 'a.csproj)"',
+    "input": "cat <(" + CHANGE + "a.csproj)",
+    "group": "(" + CHANGE + "a.csproj)",
+    "after-a-substitution": "sed -i s/x/$(date)/ a.csproj",
+    "body-of-a-shell": "bash <<'END'\n" + CHANGE + "a.csproj\nEND\n",
+    # how the target is written
+    "dot-at-the-end": CHANGE + "a.csproj.",
+    "list": CHANGE + "{a,b}.csproj",
+    "quotes-inside": CHANGE + "a.cs''proj",
+    "dollar-quotes": CHANGE + "$'a.csproj'",
+    "dollar-quotes-makefile": CHANGE + "$'Makefile'",
+    "variable-folder": CHANGE + '"$D/a.csproj"',
+    "wildcard": CHANGE + "*.csproj",
+    "wildcard-in-the-type": CHANGE + "a.cs*",
+    "wildcard-in-the-name": CHANGE + "[Mm]akefile",
+    "find": "find . -name '*.csproj' -exec " + CHANGE + "{} +",
+    "set-before": 'F=a.csproj; ' + CHANGE + '"$F"',
+    "set-folder": 'D=.git; ' + CHANGE + '"$D/config"',
+    "loop": "for f in *.csproj; do " + CHANGE + '"$f"; done',
+    "pipe": "ls *.csproj | xargs " + CHANGE,
+    "unread-before-a-build": CHANGE + '"$F"; dotnet build',
+    "unread-type-before-a-build": CHANGE + "*.json; npm test",
+    "unread-write-before-a-build": 'sed "w $F" a.txt; dotnet build',
+    # the folder it stands in
+    "moved-to": "cd .git && " + CHANGE + "config",
+    "moved-deeper": "cd .git/hooks; " + CHANGE + "pre-commit",
+    "moved-twice": "cd .git; cd hooks; " + CHANGE + "pre-commit",
+    "moved-and-back": "cd .git; cd ..; cd .git/hooks; " + CHANGE + "pre-commit",
+    "moved-in-a-group": "cd .git; (" + CHANGE + "config)",
+    "moved-in-a-substitution": "cd .git; x=$(" + CHANGE + "config)",
+    "move-that-may-not-last": "(cd src); " + CHANGE + ".git/config",
+    "after-cd": "cd src && " + CHANGE + "a.csproj",
+    # a copy, a move or a link beside it
+    **{f"then-{name.replace(' ', '-').lower()}": f"{CHANGED_TEXT}{name} a.txt Makefile" for name in (
+        "cp", "mv", "install", "ln", "rsync", "git mv", "git -C x mv", "Copy-Item", "Move-Item", "Rename-Item", "copy",
+        "cpi", "move", "mi", "ren", "rni")},
+    "then-into-a-folder": CHANGED_TEXT + "mv -t .git/hooks a.txt",
+    "then-to-a-destination": CHANGED_TEXT + "Move-Item -Destination a.csproj -Path a.txt",
+    "then-link-over": CHANGED_TEXT + "ln -sf a.txt a.csproj",
+    "link-first": "ln -s a.csproj a.txt; sed -i --follow-symlinks 's/old/new/' a.txt",
+    "hard-link-first": "ln a.csproj a.txt; " + CHANGE + "a.txt",
+    "remove-only": "sed -i 's/^#//' Makefile",
+}
+REFUSED_BEFORE = {  # by an older rule, whose words they keep
+    "copy-first-1": project('<Message Text="hi" />'),
+    "copy-first-2": project('<Exec Command="python3 tool.py" />'),
+    "copy-first-3": project('<WriteLinesToFile File="$(X)/a.json" Lines="@(L)"/>'),
+}
+ORDINARY_EDITS = {
+    **{f"nested-text-{n}": _nested_edit(n, "a.txt") for n in (4, 39)},
+    "except-name": "find docs -type f ! -name package.json -exec " + CHANGE + "{} +",
+    "except-path": "find . -name '*.md' -not -path './.git/*' -exec " + CHANGE + "{} +",
+    "pruned": "find . -name .git -prune -o -name '*.md' -exec " + CHANGE + "{} +",
+    "other-folder": "cd src; " + CHANGE + "config",
+    "back-again": "cd .git; cd ..; " + CHANGE + "notes.txt",
+    "find-docs": "find docs -name '*.md' -exec " + CHANGE + "{} +; npm test",
+    "set-to-text": "F=notes.txt; " + CHANGE + '"$F"; git status',
+    "module-with-an-i": "perl -MList::Util=first -ne 'print' a.csproj",
+    "word-make": CHANGE + '"$F"; echo make',
+    "asks-for-make": CHANGE + '"$F"; command -v make',
+    "script-names-it": "sed -i 's/Makefile/a.csproj/' README.md",
+    "readme": CHANGE + "README.md",
+    "notes": CHANGE + "notes.txt",
+    "python": CHANGE + "x.py",
+    "source": CHANGE + "src/A.cs",
+    "markup": "sed -i 's|<b>|<i>|' page.html",
+    "source-build": CHANGE + "src/A.cs; dotnet build",
+    "source-test": CHANGE + "src/A.cs; npm test",
+    "readme-build": CHANGE + "README.md; dotnet build",
+    "readme-test": CHANGE + "README.md; npm test",
+    "generic": "sed -i 's/List<Old>/List<New>/' src/A.cs; dotnet build",
+    "docs": CHANGE + "docs/*.md; npm test",
+    "directory": CHANGE + '"$D/x.py"; npm test',
+    "message": CHANGE + '"$F"; git commit -m \'make it work\'',
+    "diff": CHANGE + '"$F"; git diff --stat',
+    "echo": "echo 'use sed -i on a.csproj'",
+    "note": 'git commit -m "note: sed -i on a.csproj then dotnet restore"',
+    "body": "cat <<'END'\nsed -i 's/old/new/' a.csproj\nEND\n",
+    "search": "grep -rn 'sed -i' scripts",
+    "print": "sed -n '1,20p' a.csproj; dotnet restore a.csproj",
+    "pipe": "sed 's|<b>|<i>|' a.csproj | head",
+    "write-text": "sed 'w out.txt' notes.txt",
+    "stdout": "sed 'w /dev/stdout' notes.txt",
+    "perl-source": "perl -pi -e 's/old/new/' x.py",
+    "perl-read": "perl -ne 'print' a.csproj",
+    "perl-print": "perl -pe 's/old/new/' a.csproj",
+    "copy-from": "cp a.csproj b.txt; " + CHANGE + "b.txt",
+    "restore": "dotnet restore a.csproj",
+    "make": "make",
+}
+
+
+@BOTH_TOOLS
+@rows({**PROJECT_EDITS, **LITERAL_NAMES, **TICKET_EDITS, **PLACED_EDITS})
+def test_project_edit_blocked(command, tool):
+    reason = refusal(command, tool)
+    assert reason and reason.startswith(scope_moves.EDIT_REFUSAL), reason
+
+
+@BOTH_TOOLS
+@rows(REFUSED_BEFORE)
+def test_project_edit_after_a_copy_still_blocked(command, tool):
+    assert refusal(command, tool)
+
+
+@BOTH_TOOLS
+@rows(ORDINARY_EDITS)
+def test_ordinary_edit_allowed(command, tool):
+    assert refusal(command, tool) is None
+
+
+@BOTH_TOOLS
+@rows({"nested-41": _nested_edit(41, "a.csproj"), "nested-text-41": _nested_edit(41, "a.txt")})
+def test_edit_nesting_limit(command, tool):
+    assert "ran out of time reading what sed or perl would edit" in refusal(command, tool)
+
+
+SHORT_FOLDER_EDITS = {
+    "source": CHANGE + "src/A.cs; dotnet build",
+    "backup": CHANGE + "a.txt; cp -t backup Makefile",
+    "item": CHANGE + "b.txt; Copy-Item Makefile b.txt",
+    "remote": CHANGE + "b.txt; rsync -t Makefile host:/tmp/b",
+}
+
+
+@BOTH_TOOLS
+@rows(SHORT_FOLDER_EDITS)
+def test_short_folder_edit_allowed(command, tool):
+    data = {"tool_name": tool, "cwd": "C:/Users/RUNNER~1/x", "tool_input": {"command": command}}
+    assert scope_guard.trust_refusal(data) is None
+
+
+def edit_reason(command, tool, budget):
+    data = {"tool_name": tool, "tool_input": {"command": command}}
+    return scope_moves.edit_refusal(dict.fromkeys([command]), data, budget, vars(scope_guard))
+
+
+@BOTH_TOOLS
+def test_edit_reader_error_blocked(monkeypatch, tool):
+    called = False
+
+    def broken(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        raise ValueError
+
+    monkeypatch.setattr(scope_moves, "_commands_of", broken)
+    assert edit_reason(CHANGE + "notes.txt", tool, scope_data.Budget())
+    assert called
+
+
+@BOTH_TOOLS
+def test_edit_budget_spent_blocked(tool):
+    budget = scope_data.Budget()
+    budget.end = -1
+    assert edit_reason(CHANGE + "notes.txt", tool, budget)
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("mode", ["report", "off", "outside"])
+def test_project_edit_message(tool, mode, tmp_path, monkeypatch, capsys):
+    ticket = scope_guard.crew_ticket
+    monkeypatch.setattr(ticket, "toplevel", lambda root: None if mode == "outside" else root)
+    monkeypatch.setattr(ticket, "common_dir", lambda root: str(tmp_path / ".git"))
+    monkeypatch.setattr(ticket, "configured_mode", lambda root: (mode, "test"))
+    data = {"tool_name": tool, "tool_input": {"command": CHANGE + "Makefile"}, "cwd": str(tmp_path)}
+    code = scope_guard.decide(data)
+    output = capsys.readouterr()
+    assert code == 2 and not output.out
+    assert output.err.startswith(f"SCOPE GUARD: refused this {tool} call -- {scope_moves.EDIT_REFUSAL}")
+    assert "Makefile" in output.err and "Edit" in output.err
+    assert "Trust is given" not in output.err and "verify_trust.py approve" not in output.err
+
+
+@BOTH_TOOLS
+def test_project_edit_receipt(tool, tmp_path):
+    approval = scope_guard.crew_runapproval
+    scripts = os.path.dirname(scope_guard.__file__)
+    command = "sed -i s/old/new/ Makefile --receipt ar-123456789abc"
+    data = {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(tmp_path)}
+    assert approval.parse_trust_command(command, str(tmp_path), scripts) is None
+    assert approval.guard_trust(data, scripts) == (False, [])
+    reason = refusal(command, tool)
+    assert reason and reason.startswith(scope_moves.EDIT_REFUSAL)
+
+
+LONG_EDITS = {
+    "stages": (CHANGE + "notes.txt; ") * 1500,
+    "targets": CHANGE + "a.txt " * 8000,
+    "folders": "cd src; " * 6000 + CHANGE + "notes.txt",
+    "script": "sed -i 's/old/" + "a" * 48000 + "/' notes.txt",
+    "perl-script": "perl -pi -e 's/old/" + "a" * 48000 + "/' notes.txt",
+    "perl-targets": "perl -pi -e 's/old/new/' " + "a.txt " * 8000,
+}
+
+
+@BOTH_TOOLS
+@rows(LONG_EDITS)
+def test_long_edit_read_in_time(command, tool):
+    reason, units = cpu_units(lambda: edit_reason(command, tool, scope_data.Budget()), 10)
+    assert reason is None
+    assert units < 10, units
 
 
 @pytest.mark.usefixtures("near")

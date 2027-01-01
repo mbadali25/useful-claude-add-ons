@@ -232,7 +232,8 @@ def refusal(readings, data, first, guard):
     reason = reason or fetched_refusal(readings, data, first, guard)
     reason = reason or reach_refusal(data, first, guard)
     # Not on the text `reach_refusal` writes out: its own reading of the command is the one that counts.
-    return reason or (None if data.get("derived") else scope_folder.refusal(data, guard))
+    reason = reason or (None if data.get("derived") else scope_folder.refusal(data, guard))
+    return reason or edit_refusal(readings, data, first, guard)
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -2029,4 +2030,600 @@ def reach_refusal(data, first, guard):
                 "judge is refused; split it into smaller commands")
     except Exception as exc:  # pylint: disable=broad-except
         return (f"the trust check could not read what awk or find would change ({type(exc).__name__}), and a "
+                "command it cannot judge is refused; run that command by itself")
+
+
+# An in-place edit of a build or repository control file (CLDDEV-409): by `sed -i` or `perl -i`, or a file that sed
+# writes itself. It is refused by the file's name, whatever the edit says; the Edit tool shows such a change.
+EDIT_REFUSAL = "it edits a build or repository control file in place, which is refused"
+_CONTROL_FOLDERS = frozenset((".git", ".husky", ".githooks", ".mvn", ".cargo"))
+_CONTROL_TYPES = (
+    "props", "targets", "tasks", "overridetasks", "sln", "slnx",
+    "rsp", "nuspec", "mk", "cmake", "ninja", "gradle", "kts")
+_PROJECT_TYPES = ("csproj", "vbproj", "fsproj", "vcxproj", "proj")
+_CONTROL_FILES = (
+    "nuget.config", "global.json", "makefile", "gnumakefile", "makefile.inc", "cmakelists.txt", "cmakepresets.json",
+    "cmakeuserpresets.json", "package.json", ".npmrc", ".pnpmfile.cjs", ".yarnrc", ".yarnrc.yml", "binding.gyp",
+    "pom.xml", "gradle.properties", "cargo.toml", "build.rs", ".git", ".gitconfig", ".gitattributes", ".gitmodules")
+_CONTROL_RE = re.compile(
+    r".*\.[^.]*proj(?:\.user)?|.*\.(?:" + "|".join(_CONTROL_TYPES) + r")|makefile\..+|"
+    + "|".join(map(re.escape, _CONTROL_FILES)))
+_BUILDS = frozenset((
+    "dotnet", "msbuild", "nuget", "make", "gmake", "nmake", "cmake", "ninja", "npm", "npx", "pnpm", "yarn", "gradle",
+    "gradlew", "mvn", "mvnw", "cargo"))
+_PLACES = frozenset((
+    "cp", "mv", "install", "ln", "rsync", "copy-item", "move-item", "rename-item", "copy", "cpi", "move",
+    "mi", "ren", "rni"))
+_PLACE_OPTION_RE = re.compile(r"(?:--target-directory|-t|(?i:-destination|-newname))(?:[=:](.*))?")
+_SEDS = frozenset(("sed", "gsed"))
+_HANDS_ON = frozenset(("find", "xargs", "gxargs", "parallel", "wsl", "doas"))
+_NEST_LIMIT = 40
+_TARGET_DIR = frozenset(("cp", "mv", "install", "ln"))
+_KNOWN_PROGRAMS = _SEDS | _SHELL_NAMES | _PLACES | _BUILDS | {"perl", "eval", "find"}
+_VALUE_MARK = "\ue1f4"  # in a word: a value that is not known
+_INNER_RE = re.compile(r"\$\{_\ue1f5([0-9]+)\}")
+_VALUE_MARK_RE = re.compile(r"\$\{[^{}]*\}|\$(?:\w+:)?\w+|\$[@*#?!$-]|[$`]")
+_WILD_RE = re.compile(rf"[*?\[\]{_VALUE_MARK}]")
+# The text outside double quotes, and in them, in pieces that hold at most one thing to act on.
+_LIFT = (r"""(?P<escaped>ESC[\s\S]?)|(?P<ansi>\$'(?:[^'\\]|\\[\s\S])*'?)|(?P<single>'[^']*'?)|(?P<double>\$?")"""
+         r"""|(?P<comment>(?<![^\s;&|()])#[^\n]*)|(?P<opens>[$<>@]?\()|(?P<closes>\))|(?P<tick>`)"""
+         r"""|[^ESC$'"#<>@()`]+|[\s\S]""")
+_LIFT_QUOTED = r"""(?P<escaped>ESC[\s\S]?)|(?P<double>")|(?P<opens>\$\()|(?P<tick>`)|[^ESC"$`]+|[\s\S]"""
+_LIFT_BASH = re.compile(_LIFT.replace("ESC", r"\\")), re.compile(_LIFT_QUOTED.replace("ESC", r"\\"))
+_LIFT_PS = re.compile(_LIFT.replace("ESC", "`")), re.compile(_LIFT_QUOTED.replace("ESC", "`"))
+_ESCAPED_RE = re.compile(r"\\([\\\"$`])")
+
+
+def _control_name(path):
+    """Whether `path` as written names a project or control file, or something in a folder of such files."""
+    parts = []
+    for part in path.replace("\\", "/").lower().split("/"):
+        part = part if part.strip() in (".", "..") else part.rstrip(". ")
+        if part.strip() == "..":
+            del parts[-1:]
+        elif part.strip() not in ("", "."):
+            parts.append(part)
+    return bool(parts) and (not _CONTROL_FOLDERS.isdisjoint(parts[:-1]) or (
+        len(parts[-1]) <= _NAME_LIMIT and bool(_CONTROL_RE.fullmatch(parts[-1]))))
+
+
+def _lifted(text, powershell, budget):
+    """`text` with a numbered value in place of each substitution, what each of those runs (with its own
+    substitutions lifted), and whether a quote was left open."""
+    outside, inside = _LIFT_PS if powershell else _LIFT_BASH
+    inner, frames, out, quoted, at, still_open = [], [], [], False, 0, False
+    while at < len(text):
+        budget.check()
+        hit = (inside if quoted else outside).match(text, at)
+        kind, token, at = hit.lastgroup, hit[0], hit.end()
+        ticked = bool(frames) and frames[-1][2] == "`"
+        if kind == "double":
+            quoted = not quoted
+            out.append('"')
+        elif kind == "ansi":  # no `$`, which would read as a variable
+            out.append("'" + _WRITES_RE.sub(_written, token[2:]).strip("'").replace("'", "") + "'")
+        elif kind == "opens" and token == "(" and not frames:
+            out.append(token)  # a group: its commands stand in the text
+        elif kind == "opens" or kind == "tick" and not ticked:
+            if len(frames) >= _NEST_LIMIT:
+                raise _Spent
+            frames.append((out, quoted, token))
+            out, quoted = [], False
+        elif kind in ("closes", "tick") and frames and ticked == (kind == "tick"):
+            ran = "".join(out)
+            out, quoted, opened = frames.pop()
+            if opened == "(":
+                out.append(f"({ran})")
+            else:
+                inner.append(ran)
+                out.append(f"${{_\ue1f5{len(inner) - 1}}}")
+        else:
+            still_open = still_open or kind == "single" and (len(token) < 2 or token[-1] != "'")
+            out.append(token)
+    while frames:  # not closed: what it holds may run all the same
+        budget.check()
+        inner.append("".join(out))
+        out, _, _ = frames.pop()
+        still_open = True
+    return "".join(out), inner, still_open or quoted
+
+
+def _past(script, at, end, budget, brackets=False):
+    """The place after the next `end` in a sed script. With `brackets`, one in `[ ]` does not count."""
+    while True:
+        budget.check()
+        if at >= len(script):
+            raise ValueError("the script does not end")
+        if script[at] == "\\":
+            at += 2
+        elif script[at] == end:
+            return at + 1
+        elif brackets and script[at] == "[":
+            closed = script.find("]", at + 2 + (script[at + 1:at + 2] == "^"))
+            if closed < 0:
+                raise ValueError("the brackets do not end")
+            at = closed + 1
+        else:
+            at += 1
+
+
+def _sed_writes(script, budget):
+    """The files that the commands of a sed script write: after `w`, `W` and the `w` flag of `s`."""
+    names, at = [], 0
+    while at < len(script):
+        budget.check()
+        command, at = script[at], at + 1
+        if command == "/":
+            at = _past(script, at, "/", budget, True)
+        elif command == "\\":
+            at = _past(script, at + 1, script[at:at + 1], budget, True)
+        elif command in "sy":
+            end = script[at:at + 1]
+            at = _past(script, _past(script, at + 1, end, budget, command == "s"), end, budget)
+            if command == "s":
+                at = re.compile("[gpiImMe0-9]*").match(script, at).end()
+        elif command in "aic":
+            at = re.compile(r"(?:[^\\\n]|\\[\s\S])*").match(script, at).end()
+        elif command in "wWrR#:btT":
+            hit = re.compile(r"[^\n;]*" if command in ":btT" else r"[^\n]*").match(script, at)
+            at = hit.end()
+            if command in "wW":
+                names.append(hit[0].strip())
+    return names
+
+
+def _sed_files(args, budget):
+    """`(targets, scripts)` of a sed with the words `args`: what it edits in place and what its scripts write."""
+    scripts, operands, place, by_option, skip = [], [], False, False, None
+    options = True
+    for word in args:
+        budget.check()
+        if skip is not None:
+            if skip == "e":
+                scripts.append(word)
+            skip = None
+        elif not options:
+            operands.append(word)
+        elif word == "--":
+            options = False
+        elif word.startswith("--"):
+            name, given, value = word[2:].partition("=")
+            place = place or bool(name) and "in-place".startswith(name)
+            option = _sed_option(name)
+            by_option = by_option or option in ("e", "f")
+            if option == "e" and given:
+                scripts.append(value)
+            skip = option if option and not given else None
+        elif len(word) > 1 and word[0] == "-":
+            for index, letter in enumerate(word[1:], 2):
+                budget.check()
+                if letter in "iI":
+                    place = True
+                    break
+                if letter in "efl":
+                    by_option = by_option or letter != "l"
+                    if index == len(word):
+                        skip = letter
+                    elif letter == "e":
+                        scripts.append(word[index:])
+                    break
+        elif word:
+            operands.append(word)
+    if not by_option:
+        scripts, operands = operands[:1], operands[1:]
+    written = []
+    for script in scripts:
+        budget.check()
+        try:
+            written.extend(_sed_writes(script, budget))
+        except ValueError:
+            written.extend(re.findall(r"""[wW][ \t]+([^\s;}'"]+)""", script))
+    written = [name for name in dict.fromkeys(written) if name not in ("", "/dev/stdout", "/dev/stderr")]
+    return (operands if place else None), written
+
+
+def _sed_option(name):
+    """The short spelling of a long option that takes a value."""
+    if name and ("expression".startswith(name) or "line-length".startswith(name)):
+        return name[0]
+    return "f" if len(name) >= 2 and "file".startswith(name) else ""
+
+
+def _perl_files(args, budget):
+    """What a perl with the words `args` edits in place, or None where it edits nothing."""
+    place, by_option = False, False
+    at = 0
+    while at < len(args) and len(args[at]) > 1 and args[at][0] == "-" and args[at] != "--":
+        budget.check()
+        word, index, at = args[at], 1, at + 1
+        while index < len(word):
+            budget.check()
+            letter, index = word[index], index + 1
+            if letter in "0l":
+                digits = r"(?:[xX][0-9A-Fa-f]*|[0-7]*)" if letter == "0" else "[0-7]*"
+                index = re.compile(digits).match(word, index).end()
+            elif letter in "eE":
+                by_option, at = True, at + (index == len(word))
+                break
+            elif letter == "i":
+                place = True
+                break
+            elif letter in "mMIFCDxVd":
+                at += letter == "I" and index == len(word)
+                break
+    at += args[at:at + 1] == ["--"]
+    return (args[at:] if by_option else args[at + 1:]) if place else None
+
+
+def _name_kind(path):
+    """`control` or `unread` for a path as written, or None for another file."""
+    path = _VALUE_MARK_RE.sub(_VALUE_MARK, path).replace("\\", "/")
+    parts = path.split("/")
+    last = parts[-1] or "".join(parts[-2:-1])
+    if re.search(r"~[0-9]", path) or ":" in re.sub(r"\A[a-zA-Z]:", "", path) or len(last) > _NAME_LIMIT:
+        return "unread"
+    if _control_name(path):
+        return "control"
+    last = last.lower()
+    if not _WILD_RE.search(last):
+        return None
+    ending = _WILD_RE.split(last)[-1]
+    if "." in ending and _control_name("x" + ending):
+        return "control"
+    pattern = last.replace(_VALUE_MARK, "*")
+    literal = re.sub(r"\[[^\]]*\]|[*?]", "", pattern)
+    kind = pattern.rpartition(".")[2] if "." in pattern else ""
+    if _WILD_RE.search(kind) and re.sub(r"\[[^\]]*\]|[*?]", "", kind) and any(
+            fnmatch.fnmatchcase(one, kind) for one in _CONTROL_TYPES + _PROJECT_TYPES):
+        return "control"
+    if any(fnmatch.fnmatchcase(one, pattern) for one in _CONTROL_FILES) and _VALUE_MARK not in last:
+        return "control" if len(literal) > 2 and pattern[0] != "*" else "unread"
+    return None if "." in ending else "unread"
+
+
+class _Edits:
+    """What the commands of one text edit in place, and what stands beside them."""
+
+    def __init__(self, budget, cwd):
+        self.budget, self.start, self.values = budget, cwd, {}
+        self.previous = cwd
+        self.edited, self.unread, self.control, self.beside, self.placed = False, None, None, None, None
+
+    def reason(self):
+        """Why the commands that were read are refused, or None."""
+        named = self.control
+        if named is None and self.unread is not None and self.beside is not None:
+            named = self.unread
+        if named is None and self.edited and self.placed is not None:
+            named = self.placed
+        if named is None:
+            return None
+        shown = "".join(one for one in _INNER_RE.sub("$(..)", named) if one.isprintable())
+        shown = shown if len(shown) <= 80 else shown[:77] + "..."
+        return (f"{EDIT_REFUSAL} ({shown or 'a file it does not name'}). "
+                "Make the change with the Edit tool, where it is shown")
+
+    def read(self, text, powershell, folders, depth=0):
+        """Read the commands of `text`, which stands in one of `folders`."""
+        if depth > _SHELL_DEPTH:
+            raise _Spent
+        text, inner, unsplit = _lifted(text, powershell, self.budget)
+        pending = dict(enumerate(inner))
+        self._stages(text, powershell, folders, depth, pending)
+        while pending:
+            self.budget.check()
+            self._stages(pending.popitem()[1], powershell, folders, depth, pending, 1)
+        if unsplit and self.edited:
+            self.unread = self.unread or "text with an open quote"
+            self._beside(re.sub(r"""["'`;&|()<>]""", " ", text).split())
+
+    def _stages(self, text, powershell, folders, depth, pending, level=0):
+        """Read a substitution in the folder of the command around it."""
+        if level > _NEST_LIMIT:
+            raise _Spent
+        previous = self.previous
+        for words in _commands_of(text, powershell, self.budget):
+            self.budget.check()
+            for _, written in words:
+                self.budget.check()
+                for index in _INNER_RE.findall(written):
+                    self.budget.check()
+                    if int(index) in pending:
+                        self._stages(pending.pop(int(index)), powershell, folders, depth, pending, level + 1)
+            folders = self._command(words, powershell, folders, depth)
+        self.previous = previous
+
+    def _known(self, word):
+        if len(word) > _FOLDER_LIMIT or "$" not in word:
+            return word
+        return _SIMPLE_VARIABLE_RE.sub(lambda hit: self.values.get(hit[1], hit[0]), word)
+
+    def _command(self, words, powershell, folders, depth):
+        """Take in one simple command, and return the folders that the next one may stand in."""
+        for value, written in words:
+            self.budget.check()
+            if not scope_data.ASSIGNMENT_RE.match(value):
+                break
+            key, _, given = value.partition("=")
+            self.values[key] = given if len(given) <= _FOLDER_LIMIT else "$_"
+        values = [value if powershell or '"' not in written else _ESCAPED_RE.sub(r"\1", value)
+                  for value, written in words]
+        name, at = _program_of(words)
+        name = re.sub(r"\.(?:cmd|bat)\Z", "", name)
+        if name in _CHANGES_FOLDER and at + 1 < len(words):
+            return self._moved(values[-1], folders)
+        if name not in _KNOWN_PROGRAMS:
+            name, at = self._handed_on(values, name, at)
+        if name == "find":
+            self._find(values, at, powershell, folders, depth)
+        else:
+            self._run(name, at, values, powershell, folders, depth)
+        return folders
+
+    def _run(self, name, at, values, powershell, folders, depth):
+        """Read a program and report whether it edits the names supplied by find."""
+        args = values[at + 1:]
+        self._beside(values)
+        if name in _SEDS or name == "perl":
+            return self._edit(name, args, values[:at], folders)
+        if name in _BUILDS and not {"-v", "-V"} & set(values[:at]):
+            self.beside = self.beside or name
+        elif name in _PLACES:
+            self._place(name, args, folders)
+        elif name == "eval":
+            self.read(" ".join(args), powershell, folders, depth + 1)
+        elif name in _SHELL_NAMES:
+            given = next((index for index, word in enumerate(args) if re.fullmatch(
+                r"-[a-z]*c|-command", word, re.IGNORECASE)), None)
+            if given is not None:
+                shell = name in ("pwsh", "powershell")
+                while not shell and given + 1 < len(args) and args[given + 1].startswith(("-", "+")):
+                    self.budget.check()
+                    given += 1
+                self.read(" ".join(args[given + 1:] if shell else args[given + 1:given + 2]), shell, folders, depth + 1)
+        return False
+
+    def _handed_on(self, values, name, at):
+        """The program given to a wrapper, or the move in git mv."""
+        names = [re.split(r"[\\/]", value)[-1].lower().removesuffix(".exe") for value in values]
+        if name == "git":
+            index = at + 1
+            while values[index:index + 1] == ["-C"]:
+                self.budget.check()
+                index += 2
+            return ("mv", index) if values[index:index + 1] == ["mv"] else (name, at)
+        if name in _HANDS_ON or not _LEADING_WORDS.isdisjoint(names[:at]):
+            start = at + 1
+        else:
+            return name, at
+        for index in range(start, len(names)):
+            self.budget.check()
+            if names[index] in _KNOWN_PROGRAMS:
+                return names[index], index
+        return name, at
+
+    def _moved(self, target, folders):
+        """The folders after a `cd` to `target`, which may not last, so the first one stays."""
+        last, self.previous = self.previous, folders[-1]
+        if target == "-":
+            return tuple(dict.fromkeys((self.start, last)))
+        target = self._known(target).replace("\\", "/")
+        folder = target if re.match(r"[/~$]|[A-Za-z]:", target) else f"{folders[-1]}/{target}"
+        folder = posixpath.normpath(folder)
+        if len(folder) > _FOLDER_LIMIT:  # only what decides is kept
+            folder = (".git/" if _control_name(folder) else "") + folder[-_FOLDER_LIMIT // 2:]
+        return tuple(dict.fromkeys((self.start, folder)))
+
+    def _kind(self, word, folders):
+        """The kind of a target, in each folder and each way that it may be read."""
+        kinds = set()
+        for text in dict.fromkeys((word, self._known(word))):
+            self.budget.check()
+            text = re.sub(r"\$\{[^{}]*\}", _VALUE_MARK, text).replace("{}", _VALUE_MARK)
+            spelled = _written_out(text, self.budget) if "{" in text else [text]
+            for one in spelled if spelled is not None else ["$"]:
+                self.budget.check()
+                own = re.match(r"[/~$\\]|[A-Za-z]:", one)
+                kinds.update(_name_kind(one if own else f"{folder}/{one}") for folder in folders)
+        return "control" if "control" in kinds else "unread" if "unread" in kinds else None
+
+    def _beside(self, values):
+        """Note a project or control file that a word names."""
+        if self.beside is not None:
+            return
+        for value in values:
+            self.budget.check()
+            for one in dict.fromkeys((value, value.partition("=")[2])):
+                self.budget.check()
+                if one and not re.search(r"\s", one) and _control_name(one):
+                    self.beside = one
+                    return
+
+    def _find(self, values, at, powershell, folders, depth):
+        """Read every action, sharing the starting paths and name tests."""
+        start = at + 1
+        while start < len(values) and re.fullmatch(r"-[HLP]|-O[0-9]?|-D.*", values[start]):
+            self.budget.check()
+            start += 2 if values[start] == "-D" else 1
+        end = start
+        while end < len(values) and not values[end].startswith(("-", "!", "(")):
+            self.budget.check()
+            end += 1
+        roots = values[start:end]
+        self._beside(values[:end])
+        expression = values[end:]
+        patterns = self._patterns(expression)
+        supplied = False
+        for run in _exec_runs(zip(expression, expression), self.budget):
+            self.budget.check()
+            action = ["find"]
+            for value, _ in run:
+                self.budget.check()
+                action.append(value)
+            name, index = self._handed_on(action, "find", 0)
+            if self._run(name, index, action, powershell, folders, depth):
+                supplied = True
+        if supplied:
+            # A -name matches only the basename. Check the directory component of every
+            # join once per root, and its final component once per pattern.
+            self._targets(roots, folders)
+            for root in roots:
+                self.budget.check()
+                if self._kind(root + "/x", folders) == "control":
+                    self._targets([root + "/" + (patterns[0] if patterns else "$_")], folders)
+                    break
+            self._targets(patterns or ["$_"], folders)
+
+    def _patterns(self, expression):
+        """Positive name tests and other words beside a find action."""
+        patterns, beside, running = [], [], False
+        for index, value in enumerate(expression):
+            self.budget.check()
+            if running:
+                running = value not in (";", "+")
+            elif value in ("-exec", "-execdir", "-ok", "-okdir"):
+                running = True
+            elif index and expression[index - 1] in ("-name", "-iname", "-path", "-ipath"):
+                if index >= 2 and expression[index - 2] in ("!", "-not"):
+                    continue
+                if expression[index + 1:index + 2] == ["-prune"]:
+                    continue
+                beside.append(value)
+                if expression[index - 1] in ("-name", "-iname"):
+                    patterns.append(value)
+            else:
+                beside.append(value)
+        self._beside(beside)
+        return patterns
+
+    def _edit(self, name, args, before, folders):
+        """Take in a sed or a perl with the words `args`, where `before` runs it."""
+        if name in _SEDS:
+            files, written = _sed_files(args, self.budget)
+        else:
+            files, written = _perl_files(args, self.budget), []
+        if files is None and not written:
+            return False
+        self.edited = True
+        targets = [*(files or ()), *written]
+        names = [re.split(r"[\\/]", value)[-1].lower() for value in before]
+        supplied = files is not None and "find" in names and ("{}" in targets or not files)
+        if supplied:
+            targets = [target for target in targets if target != "{}"]
+        elif files is not None and {"xargs", "gxargs", "parallel"} & set(names):
+            targets.append("$_")  # what it reads from the pipe
+        self._targets(targets, folders)
+        return supplied
+
+    def _targets(self, targets, folders):
+        for target in targets:
+            self.budget.check()
+            kind = self._kind(target, folders)
+            if kind == "control" and self.control is None:
+                self.control = target
+            elif kind == "unread" and self.unread is None:
+                self.unread = target
+
+    def _place(self, name, args, folders):
+        """Take in a copy, a move or a link: the name that it gives, and for a link the one it has too."""
+        plain, given, take = [], [], False
+        for word in args:
+            self.budget.check()
+            hit = _PLACE_OPTION_RE.fullmatch(word)
+            if name not in _TARGET_DIR and word.startswith("-t"):
+                hit = None
+            if take:
+                given.append(word)
+                take = False
+            elif hit:
+                take = hit[1] is None
+                if not take:
+                    given.append(hit[1])
+            elif name in _TARGET_DIR and word.startswith("-t") and len(word) > 2:
+                given.append(word[2:])
+            elif word and not word.startswith("-"):
+                plain.append(word)
+        if name == "ln":
+            given.extend(plain)
+        elif name not in _TARGET_DIR and name != "rsync":
+            given.extend(plain[1:])
+        elif not given:
+            given.extend(plain[-1:])
+        for word in given:
+            self.budget.check()
+            if self.placed is None and word and "control" in (
+                    self._kind(word, folders), self._kind(word.rstrip("/\\") + "/x", folders)):
+                self.placed = word
+
+
+def _edit_text(text, guard):
+    """A quoted body printed by cat alone is data in either reading."""
+    if "<<" in text:
+        opened = guard["_HEREDOC_OPEN_RE"].search(text)
+        if opened and text[:opened.start()].strip() == "cat" and not opened[4].strip():
+            tabs = r"\t*" if opened[1] else ""
+            end = re.compile("^" + tabs + opened[3] + "$", re.MULTILINE).search(text, opened.end())
+            if end:
+                return text[end.end():]
+    return text
+
+
+_BODY_OPEN = re.compile(r"""(?<!<)<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s'"\\;&|<>()]+))""")
+
+
+def _edit_readings(readings, budget):
+    """Also read each text without its here-document bodies, but for those on a line that names a shell."""
+    for text in readings:
+        budget.check()
+        yield text
+        if "<<" not in text:
+            continue
+        lines = iter(text.split("\n"))
+        kept = []
+        for line in lines:
+            budget.check()
+            kept.append(line)
+            runs = "<<" in line and not _SHELL_NAMES.isdisjoint(re.findall(r"\w+", line.lower()))
+            for hit in _BODY_OPEN.finditer(line):
+                budget.check()
+                for body in lines:
+                    budget.check()
+                    end = body.rstrip("\r")
+                    if (end.lstrip("\t") if hit[1] else end) == (hit[2] or hit[3] or hit[4]):
+                        break
+                    if runs:
+                        kept.append(body)
+                else:
+                    break
+        outside = "\n".join(kept)
+        if outside != text:
+            yield outside
+
+
+def edit_refusal(readings, data, budget, guard):
+    """Why a command that every other rule allowed is refused for an in-place edit, or None. Past the time limit,
+    or on any error, it is refused."""
+    try:
+        plain = re.sub(r"[\\`]\r?\n", "", data["tool_input"]["command"]).translate(_HIDING).lower()
+        if "sed" not in plain and "perl" not in plain:
+            return None
+        budget.end = budget.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        cwd = str(data.get("cwd") or ".").replace("\\", "/")
+        # Only a spelling supplied by the command makes a name unread.
+        cwd = re.sub(r"~(?=[0-9])|:", "_", cwd)
+        for powershell in (False,) if data["tool_name"] == "Bash" else (True, False):
+            for text in _edit_readings(readings, budget):
+                budget.check()
+                edits = _Edits(budget, cwd)
+                edits.read(_edit_text(text, guard), powershell, (cwd,))
+                budget.check()
+                reason = edits.reason()
+                if reason:
+                    return reason
+        return None
+    except _Spent:
+        return ("the trust check ran out of time reading what sed or perl would edit in place, and a command it cannot "
+                "judge is refused; split it into smaller commands")
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read the in-place edit by sed or perl ({type(exc).__name__}), and a "
                 "command it cannot judge is refused; run that command by itself")

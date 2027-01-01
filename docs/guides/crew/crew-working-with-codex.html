@@ -159,11 +159,15 @@ python3 &quot;$S/crew_codex_dev.py&quot; --root &lt;worktree&gt; &lt; task.txt  
 checkout or a protected branch, and Codex does not commit. The flags, the exit codes and the limits
 are in <code>skills/crew-providers/alternative-providers.md</code>, "Codex dev run". Review every <code>changed:</code>
 file it names before you commit, not only <code>git diff</code>, which does not show untracked files.</p>
-<p>Codex's sandbox is the real control on where a dev run can write. What <code>crew_codex_dev.py</code> checks
+<p>The flag check accepts only the options crew builds. It cannot enforce write limits.
+Codex's sandbox is the real control on where a dev run can write. What <code>crew_codex_dev.py</code> checks
 after the run is a <strong>best-effort tripwire</strong> that is meant to fail safe, not a complete one. A run
 needs an active ticket with a <code>## Touch</code> list, and a changed file outside that list stops it (exit 8).
 Protected refs, control files such as <code>.crew/</code> and <code>.claude/</code>, sibling worktrees and the main
 checkout are checked as well, whatever Touch says.</p>
+<p>Crew hashes ignored files up to 64 MiB each. Larger files with matching size and modification time
+appear as <code>ignored-unchecked:</code>. Inspect or delete every <code>ignored-changed:</code> and <code>ignored-unchecked:</code>
+file before running anything in the worktree.</p>
 <h3 id="fast-mode">Fast Mode</h3>
 <p><code>dev.codex.fastMode: true</code> in <code>~/.claude/crew/config.json</code> asks Codex to run these builds in its fast mode, which
 Codex describes as faster with increased usage. It is off by default. Only the machine file can turn it on; a repo
@@ -174,8 +178,7 @@ Codex does not report the speed it used.</p>
 reviews alike, and crew's <code>false</code> does not undo it.</p>
 <h3 id="known-limits">Known Limits</h3>
 <ul>
-<li>The command-line flag check does not cover every spelling of a sandbox override.</li>
-<li>The hash of the worktree's gitignored files has no size cap.</li>
+<li>Crew compares ignored files over 64 MiB by size and modification time only.</li>
 <li><code>git update-index --assume-unchanged</code> can hide an edit from the main checkout's tracked-file compare.</li>
 <li>The tests use a fake <code>codex</code>. One live probe on Windows (codex-cli 0.179.0, 2026-12-24) gave exit 0
   for an edit inside Touch and exit 8 for one outside. Sandbox enforcement was not probed.</li>

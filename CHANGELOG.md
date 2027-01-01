@@ -49,6 +49,10 @@ read entries under any `## [` heading.
 - crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.346.
 - crew 2.0.304: re-bump only - main was merged after this number was set, so this ships as 2.0.305
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.299.
+- crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
+- crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
+- crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
+- crew 2.0.348: re-bump only - a line count in BUDGETS.md was corrected after this number was set, so this ships as 2.0.349 (CLDDEV-200)
 - crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.342: re-bump only - a test fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
@@ -176,6 +180,19 @@ read entries under any `## [` heading.
 
 - **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - The allowance covers the whole command only, from the PowerShell tool only. A second statement, a comment, a script block or a double-quoted pattern beside it is judged as before.
+
+### Security - crew 2.0.350: in-place edits of build and repository control files are refused (CLDDEV-409)
+
+- **Summary.** In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
+- The files are project and solution files and what MSBuild reads beside them, make, CMake and Ninja files, the package and settings files of npm, pnpm, Yarn, Maven, Gradle and Cargo, and `.git`, `.husky` and `.githooks`.
+- An edit of a target that the guard cannot read, such as `"$F"`, is refused when the same command names such a file or starts a build tool. An edit beside a copy, move or link that gives a file such a name is refused too.
+- This applies with `scope.mode` off and outside a repository, and no receipt releases it. There is no config key. In-place edits of other files are judged as before.
+
+### Changed - crew 2.0.349: stricter checks around a Codex developer run (CLDDEV-200)
+
+- **Summary.** Before a Codex developer run, crew now starts Codex only with the exact options crew builds itself, and a very large ignored file is named for you to check instead of being read whole.
+- Ignored files up to 64 MiB are still hashed before and after the run. A larger one is compared by size and time: a difference is `ignored-changed:`, and no difference is the new `ignored-unchecked:` line, because crew could not tell. Inspect or delete both kinds before running anything in the worktree.
+- A new test kills a run while it holds the Stop gate's lock and checks that the next Stop takes the lock back and runs the checks.
 
 ### Fixed - obsidian-vault 0.5.22: vault recall finishes before its time limit on a large vault (CLDDEV-129)
 
