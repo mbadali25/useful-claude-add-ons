@@ -3116,10 +3116,11 @@ def _deny(lines):
 
 
 def _explained(reason, data, today):
-    """The lines under a refusal: what the guard read when a shell command may change the machine config, else `today`."""
+    """The lines under a refusal: what the guard read when a shell command may change the machine config, or `today`."""
     if data.get("tool_name") in SHELLS and reason == _AUTO_REFUSAL:
         try:
-            return scope_built.hint(reason, data["tool_input"]["command"], data["tool_name"], _resolved_machine_config())
+            command = data["tool_input"]["command"]
+            return scope_built.hint(reason, command, data["tool_name"], _resolved_machine_config())
         except Exception:  # pylint: disable=broad-except
             pass  # the refusal stands, with the lines it always had
     return today
