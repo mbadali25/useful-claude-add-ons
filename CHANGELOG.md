@@ -46,10 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
-- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
-- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
-- crew 2.0.314: re-bump only - a review fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
+- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
+- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
+- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
+- crew 2.0.314: re-bump only - a review fix came after this number was set, so this ships as 2.0.320 (CLDDEV-402)
 - scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
 - docs/runbooks/run-a-workflow.md (no version): new. Do not switch claude.ai account while a workflow is running, and what to do if it happened (CLDDEV-236).
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
@@ -146,7 +146,34 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.317 - batch: CLDDEV-277, CLDDEV-402
+### Changed - crew 2.0.320: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
+
+- **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
+- The same commands are refused as before. Only the explanation changed.
+- Below that it says to stop, because only the owner changes that setting. Two rarer refusals, when a program builds the name or git gives no answer, do not have these lines.
+- No such refusal offers another way. The troubleshooting guide and the guard reference no longer suggest saving the text with the Write tool, or a script or separate command, after one; they say to ask the owner.
+- No config key.
+
+- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
+
+### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
+
+- **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
+- macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
+- Anything else bash says at that one moment, such as a failed fork, is silenced too, on every system. The check's answer and its time limit are unchanged.
+- It had failed the macOS hook tests twice, each time in a different test.
+
+### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
+
+- **Summary.** When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
+- **Refused now, allowed before.** The gate no longer reads its own failed git question as "no map" on a PowerShell call, and it reads the map that git's index still lists when HEAD does not show one. A deploy that copy declares is refused until the map is back and committed.
+- **Refused now, allowed before, for Bash and PowerShell.** A map that is present but that git cannot compare with HEAD counts as changed, so a deploy it declares is refused.
+- After a merge conflict the index holds several copies of the map; a deploy that any readable copy declares is refused. With no readable copy the call is refused, and the message says how to put the map back.
+- On Windows a `/c/...` project folder is translated for a PowerShell call, as it already was for Bash.
+- Not changed: the hook dispatcher still passes, with a message, when git answers its own check with an error, and the launcher on a machine with no Python still does not ask the index.
+- `/crew:status` names a generated `.codex/hooks.json` that still starts the old `crew-hook.ps1`.
+- Repository tools: `scripts/measure-crew-hooks.py` works with and without the `CREW_HOOK_DIRECT` switch and the ps1 launcher, and `scripts/ci-select.py` no longer runs the obsidian-vault tests for a change to `crew-hook.ps1`.
+- No config key.
 
 #### Fixed - crew: links between guides work in downloaded copies, and the configuration reference fits the page (CLDDEV-277)
 
@@ -155,14 +182,6 @@ read entries under any `## [` heading.
 - The configuration reference's key tables go from six columns to three: the layer and arrival version sit under each key, and the default sits above its values. The facts are unchanged.
 - `scripts/_test/crew-guide.py` fails on a relative link in any built guide, and in the configuration reference on a table of more than four columns or a key table column with no width.
 - The files attached to release v1.2 keep both faults until the guides are built for a new release.
-
-#### Changed - crew: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
-
-- **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
-- The same commands are refused as before. Only the explanation changed.
-- It always says to stop, because only the owner changes that setting. It offers no other way, even when the command only mentions a copy.
-- The troubleshooting guide no longer suggests running a refused copy as a script or in a separate command, or moving a here-document to its own command.
-- No config key.
 
 ### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
 

@@ -47,6 +47,7 @@ import argparse  # noqa: E402
 import importlib  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
+import re  # noqa: E402
 import subprocess  # noqa: E402
 
 import crew_common  # noqa: E402
@@ -492,15 +493,33 @@ def _guards_line(root):
         return f"guards   could not tell ({exc.__class__.__name__})"
 
 
+def _old_codex_launcher(root, instructions):
+    path = os.path.join(root, ".codex", "hooks.json")
+    if not os.path.lexists(path):
+        return False
+    text = instructions.read_text(path)
+    if text is None:
+        raise OSError
+    if not instructions._codex_hooks_generated(text):  # pylint: disable=protected-access
+        return False
+    launcher = re.compile(r"""(?:-File\s+|&\s+|^)['"]?(?:[^'"\r\n]*[\\/])?crew-hook\.ps1(?:['"\s]|$)""", re.I)
+    return any(launcher.search(str(hook.get(key, ""))) for entries in json.loads(text)["hooks"].values()
+               for entry in entries for hook in entry["hooks"] for key in ("command", "commandWindows"))
+
+
 def _codex_line(root):
     """The Python Codex's hooks start on Windows, only when it is gone (CLDDEV-338 P7); else None."""
     try:
         import crew_instructions  # pylint: disable=import-outside-toplevel
         python = crew_instructions.codex_missing_python(root)
+        old = python is not None and _old_codex_launcher(root, crew_instructions)
     except Exception as exc:  # pylint: disable=broad-except
         return f"codex    could not tell ({exc.__class__.__name__})"
     if python is None:
         return "codex    could not tell (.codex/hooks.json is unreadable)"
+    if old:
+        missing = f" and a Python that is not there ({python})" if python else ""
+        return f"codex    .codex/hooks.json starts crew-hook.ps1{missing} - run crew_instructions.py codex"
     return (f"codex    .codex/hooks.json starts a Python that is not there ({python}) - "
             "run crew_instructions.py codex") if python else None
 

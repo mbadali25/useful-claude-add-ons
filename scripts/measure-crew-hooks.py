@@ -323,7 +323,14 @@ def direct_rows(env, windows=WIN):
     """The rows that skip their wrapper in `env`, on every system since crew 2.0.286. On Windows
     platform-sync does so only under Git Bash, as crew_hook.direct_plan has it."""
     if env.get("CREW_HOOK_DIRECT") == "0":
-        return set()
+        root = Path(env.get("CLAUDE_PLUGIN_ROOT", ROOT / "plugin/crew"))
+        try:
+            with (root / "hooks/scripts/crew_hook.py").open(encoding="utf-8", errors="strict", newline="") as src:
+                source = src.read()
+        except (OSError, UnicodeError):
+            return set()
+        if re.search(r"""['"]CREW_HOOK_DIRECT['"]""", source):
+            return set()
     return DIRECT - {"platform-sync"} if windows and not env.get("MSYSTEM") else DIRECT
 
 
@@ -746,6 +753,8 @@ def arguments():
     if args.launcher not in ("sh", "ps1", "codex", "direct") and not is_fake:
         parser.error("expected sh, ps1, codex, direct or fake:PATH")
     args.plugin_root = args.plugin_root.resolve()
+    if args.launcher == "ps1" and not (args.plugin_root / "hooks/scripts/crew-hook.ps1").is_file():
+        parser.error("--launcher ps1 needs crew-hook.ps1, which is missing from this plugin")
     protected = [args.plugin_root, ROOT / ".crew", Path.home() / ".claude"]
     if args.project != "fixture":
         source = Path(args.project).resolve()
