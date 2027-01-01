@@ -17,9 +17,13 @@ Tables:
   unavailable could-not-tell states (exit 3) and the loud missing-CLI/model case.
 """
 import argparse
+import contextlib
+import hashlib
+import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import textwrap
 import time
@@ -1147,6 +1151,114 @@ def test_an_untouched_ignored_file_is_not_named(env, capsys):
     assert "ignored-changed:" not in out
 
 
+@pytest.mark.parametrize("rewrite", [False, True])
+def test_large_ignored_cache_is_unchecked(env, monkeypatch, capsys, rewrite):
+    _ignore_pycache(env)
+    monkeypatch.setattr(ccd, "IGNORED_HASH_CAP", 64)
+    cache = env["work"] / _PYC
+    cache.parent.mkdir()
+    cache.write_bytes(b"a" * 65)
+    launch = ccd.review_run.launch
+
+    def run(*args, **kwargs):
+        if rewrite:
+            old = cache.stat()
+            cache.write_bytes(b"b" * 65)
+            os.utime(cache, ns=(old.st_atime_ns, old.st_mtime_ns))
+        return launch(*args, **kwargs)
+
+    monkeypatch.setattr(ccd.review_run, "launch", run)
+    _mode(env["bin"], "write-ignored", "__pycache__/other")
+    code, out = _run(env["work"], capsys)
+    assert code == 0, out
+    assert out.splitlines()[:4] == [
+        "CODEX DEV OK: ran on codex gpt-test; changed 1 file(s); "
+        "1 ignored file(s) added, changed or removed; 1 ignored file(s) too large to compare",
+        "changed: out.txt", "ignored-changed: __pycache__/other", f"ignored-unchecked: {_PYC}"]
+    assert f"ignored-changed: {_PYC}" not in out
+
+
+def test_sabotage_without_ignored_unchecked_the_cache_is_hidden(env, monkeypatch, capsys):
+    _ignore_pycache(env)
+    monkeypatch.setattr(ccd, "IGNORED_HASH_CAP", 64)
+    monkeypatch.setattr(ccd, "ignored_unchecked", lambda *_: [])
+    (env["work"] / "__pycache__").mkdir()
+    (env["work"] / _PYC).write_bytes(b"a" * 65)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and _PYC not in out and "too large" not in out
+
+
+def test_ignored_cache_changes_across_cap(env, monkeypatch):
+    _ignore_pycache(env)
+    monkeypatch.setattr(ccd, "IGNORED_HASH_CAP", 4)
+    cache = env["work"] / _PYC
+    cache.parent.mkdir()
+
+    def snapshot(data):
+        cache.write_bytes(data)
+        return ccd.ignored_fingerprint(str(env["work"]))
+
+    absent = ccd.ignored_fingerprint(str(env["work"]))
+    small = snapshot(b"abc")
+    exact = snapshot(b"abcd")
+    assert exact[_PYC] == hashlib.sha256(b"abcd").hexdigest()
+    large = snapshot(b"abcde")
+    assert ccd._digest(cache) == hashlib.sha256(b"abcde").hexdigest()  # pylint: disable=protected-access
+    old = cache.stat()
+    os.utime(cache, ns=(old.st_atime_ns, old.st_mtime_ns - 5000000000))
+    older = ccd.ignored_fingerprint(str(env["work"]))
+    larger = snapshot(b"abcdef")
+    for other in (absent, small, exact, older, larger):
+        for before, after in ((large, other), (other, large)):
+            assert ccd.ignored_changes(before, after) == [_PYC]
+            assert _PYC not in ccd.ignored_unchecked(before, after)
+
+
+def test_the_cap_covers_files_inside_an_ignored_nested_repo(env, monkeypatch):
+    # git lists such a folder as one entry, so its files are reached by the walk.
+    (env["main"] / ".git" / "info" / "exclude").write_bytes(b"/.work/\n/nested/\n")
+    monkeypatch.setattr(ccd, "IGNORED_HASH_CAP", 4)
+    nested = env["work"] / "nested"
+    nested.mkdir()
+    git(nested, "init", "-q")
+    (nested / "big").write_bytes(b"abcde")
+    (nested / "small").write_bytes(b"abcd")
+    seen = ccd.ignored_fingerprint(str(env["work"]))
+    assert seen["nested/small"] == hashlib.sha256(b"abcd").hexdigest()
+    unchecked = ccd.ignored_unchecked(seen, seen)
+    assert "nested/big" in unchecked and "nested/small" not in unchecked
+
+
+@pytest.mark.parametrize("grow", [False, True])
+def test_ignored_read_is_bounded(env, monkeypatch, grow):
+    _ignore_pycache(env)
+    monkeypatch.setattr(ccd, "IGNORED_HASH_CAP", 4)
+    cache = env["work"] / _PYC
+    cache.parent.mkdir()
+    cache.write_bytes(b"a" * (4 if grow else 100))
+    reads = []
+
+    class Counted(io.FileIO):
+        def read(self, size=-1):
+            if grow and not reads:
+                with cache.open("ab") as stream:
+                    stream.write(b"b" * 96)
+            data = super().read(size)
+            reads.append(len(data))
+            return data
+
+    def counted(path, *args, **kwargs):
+        if os.path.normcase(path) == os.path.normcase(cache):
+            return Counted(path, "rb")
+        return open(path, *args, **kwargs)
+
+    monkeypatch.setattr(ccd, "open", counted, raising=False)
+    before = ccd.ignored_fingerprint(str(env["work"]))
+    assert cache.stat().st_size == 100 and sum(reads) == (5 if grow else 0)
+    after = ccd.ignored_fingerprint(str(env["work"]))
+    assert _PYC in ccd.ignored_unchecked(before, after)
+
+
 def test_unlistable_ignored_files_are_tree_unknown(env, monkeypatch, capsys):
     monkeypatch.setattr(ccd, "ignored_fingerprint", lambda _root: None)
     code, out = _run(env["work"], capsys)
@@ -1218,6 +1330,69 @@ def test_command_problem_blocks_other_sandboxes(env, sandbox):
 def test_command_problem_blocks_a_root_that_is_not_the_worktree(env):
     cmd = ccd.build_command("codex", str(env["main"]), "p", "m")
     assert "is not the worktree" in ccd.command_problem(cmd, str(env["work"]))
+
+
+_NETWORK = "sandbox_workspace_write.network_access=true"
+
+
+@pytest.mark.parametrize("extra", [
+    ["-c", _NETWORK], ["-c" + _NETWORK], ["--config", _NETWORK], ["--config=" + _NETWORK],
+    ["-c", " service_tier=fast"], ["-c", '"service_tier"=fast'], ["-c", "service_tier=slow"],
+    ["-c", "model_reasoning_effort="], ["-c", "model_reasoning_effort=high!"],
+    ["-c", "service_tier=fast"] * 2, ["-c", "model_reasoning_effort=low", "-c", "model_reasoning_effort=high"],
+    ["--cd", "."], ["--cd=."], ["-C", "."], ["-C."], ["--add-dir=."], ["--profile", "x"],
+    ["-p", "x"], ["-m", "x"], ["--model=private"], ["--model", "-private"], ["--model", ""],
+    ["--model", "x", "--model", "y"], ["--trust"], ["--enable", "x"], ["--remote", "x"],
+    ["--approve-for-me"], ["--worktree"], ["--cloud"], ["--ignore-rules"], ["-o", "x"], ["-i", "x"],
+    ["private"], ["--json"], ["--skip-git-repo-check"], ["--model"], ["-c"], ["-C"],
+])
+def test_command_accepts_only_crew_options(extra):
+    cmd = ccd.build_command("codex", ".", "prompt")
+    reason = ccd.command_problem(cmd[:-1] + extra + cmd[-1:], ".")
+    assert reason and "private" not in reason and _NETWORK not in reason
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_command_requires_each_fixed_setting_once(index):
+    cmd = ccd.build_command("codex", ".", "prompt")
+    at = [i for i, part in enumerate(cmd) if part == "-c"][index]
+    pair = cmd[at:at + 2]
+    assert ccd.command_problem(cmd[:at] + cmd[at + 2:], ".")
+    assert ccd.command_problem(cmd[:at] + pair + cmd[at:], ".")
+    cmd[at + 1] = pair[1].split("=")[0] + "=private"
+    reason = ccd.command_problem(cmd, ".")
+    assert reason and "-c" in reason and "private" not in reason
+
+
+@pytest.mark.parametrize("model", [None, "gpt-test"])
+@pytest.mark.parametrize("effort", [None, "low", "high", "xhigh"])
+@pytest.mark.parametrize("fast", [False, True])
+def test_command_accepts_built_options(model, effort, fast):
+    cmd = ccd.build_command("codex", ".", "prompt", model, effort, fast=fast)
+    assert ccd.command_problem(cmd, ".") is None
+
+
+def test_command_requires_exec_strings_and_prompt():
+    cmd = ccd.build_command("codex", ".", "prompt")
+    for switch in ("--json", "--skip-git-repo-check"):
+        assert ccd.command_problem([part for part in cmd if part != switch], ".")
+    for bad in ([], ["exec"], [None], cmd[1:], cmd[:-1], cmd[:-1] + [""], cmd[:-1] + ["-prompt"],
+                ["exec", "other"] + cmd[2:], cmd[:-1] + [None]):
+        assert ccd.command_problem(bad, ".")
+    for i in range(len(cmd)):
+        assert ccd.command_problem(cmd[:i] + [[]] + cmd[i + 1:], ".")
+
+
+def test_sabotage_unlisted_option_stops_launch(env, monkeypatch, capsys):
+    real = ccd.build_command
+
+    def widened(*args, **kwargs):
+        cmd = real(*args, **kwargs)
+        return cmd[:-1] + ["--cloud"] + cmd[-1:]
+
+    monkeypatch.setattr(ccd, "build_command", widened)
+    code, out = _run(env["work"], capsys)
+    assert code == 2 and "refusing to launch" in out and _nothing_launched(env)
 
 
 def test_sabotage_a_widened_sandbox_would_be_caught(env, monkeypatch, capsys):
@@ -1343,7 +1518,8 @@ def test_fast_command(env, monkeypatch, capsys, repo):
     assert code == 0, out
     argv = _argv(env)
     assert argv.count("service_tier=fast") == 1 and argv[-3:-1] == ["-c", "service_tier=fast"]
-    assert ccd.command_problem(argv, str(env["work"])) is None
+    # The fake records sys.argv[1:]. Check the complete command.
+    assert ccd.command_problem(["codex", *argv], str(env["work"])) is None
     assert _checks(env) == [["-c", "service_tier=fast", "features", "list"]]
     assert out.splitlines() == [_OK, "changed: out.txt", "speed: fast requested", "", "done: wrote out.txt"]
 
@@ -1627,6 +1803,83 @@ def test_a_gate_whose_mkdir_lies_still_backs_off_from_a_codex_run(tmp_path):
     finally:
         ccd.release_gate(held)
     assert not (root / ".crew" / ".verify-gate.lock").exists()
+
+
+_HOLDER = """\
+import json, sys, time
+import crew_codex_dev as ccd
+held, busy = ccd.hold_gate(sys.argv[1], 1800)
+assert busy is None
+print("ready", json.dumps(held), flush=True)
+time.sleep(180)
+"""
+
+
+@contextlib.contextmanager
+def _gate_holder(tmp_path, root):
+    import crew_fixtures  # pylint: disable=import-outside-toplevel
+    child_env = crew_fixtures.isolated_home_env(tmp_path / "home", ccd.codex_env())
+    ready = tmp_path / "ready"
+    with ready.open("wb") as output, subprocess.Popen(
+            [sys.executable, "-B", "-c", _HOLDER, str(root)], cwd=os.path.dirname(os.path.realpath(ccd.__file__)),
+            env=child_env, stdin=subprocess.DEVNULL, stdout=output) as child:
+        try:
+            until = time.monotonic() + 30
+            while not ready.read_bytes().endswith(b"\n"):
+                assert child.poll() is None and time.monotonic() < until, "holder did not become ready"
+                time.sleep(0.05)
+            line = ready.read_bytes().decode("ascii", errors="strict")
+            assert line.startswith("ready ")
+            yield tuple(json.loads(line[6:]))
+            assert child.poll() is None
+        finally:
+            child.kill()
+            child.wait(timeout=10)
+
+
+def test_stop_reclaims_a_hard_killed_run(tmp_path):
+    # pylint: disable=protected-access,import-outside-toplevel
+    import crew_fixtures
+    import test_verify_gate_lock_concurrent as lockc
+    if lockc._BASH is None:
+        pytest.skip("needs bash")
+    if ccd._owner_line("test") is None:
+        pytest.skip("_owner_line returns None on this host")
+    root = lockc._repo(tmp_path)
+    lock = root / ccd.GATE_LOCK
+    # The suite's own environment: it carries the trust seam the gate needs to run a rule.
+    gate_env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
+
+    def stop():
+        return crew_fixtures.run_gate(
+            [lockc._BASH, lockc._VERIFY_SH], input="{}", cwd=str(root), env=gate_env,
+            capture_output=True, text=True, check=False, timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S)
+
+    with _gate_holder(tmp_path, root):
+        gate = stop()
+        assert gate.returncode == 0 and "NOTHING WAS VERIFIED" in gate.stderr, gate.stderr
+        assert lockc._runs(root) == 0
+    assert lock.is_dir() and int((lock / "deadline").read_bytes()) > time.time()
+    gate = stop()
+    assert "process no longer exists" in gate.stderr, gate.stderr
+    assert lockc._runs(root) == 1 and not lock.exists(), gate.stderr
+
+
+def test_release_after_a_hard_kill_respects_the_new_holder(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    lock = root / ccd.GATE_LOCK
+    with _gate_holder(tmp_path, root) as held:
+        assert lock.is_dir()
+    ccd.release_gate(held)
+    assert not lock.exists()
+    newer, busy = ccd.hold_gate(str(root), 30)
+    assert busy is None
+    try:
+        ccd.release_gate(held)
+        assert (lock / "token").read_bytes().strip() == newer[1].encode("ascii")
+    finally:
+        ccd.release_gate(newer)
 
 
 def test_a_rival_that_claimed_the_lock_after_our_mkdir_keeps_it(env, monkeypatch, capsys):
