@@ -46,8 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.311 (CLDDEV-402)
-- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.311 (CLDDEV-402)
+- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.314 (CLDDEV-402)
+- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.314 (CLDDEV-402)
+- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.314 (CLDDEV-402)
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.303.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
@@ -142,11 +143,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.311: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
+### Changed - crew 2.0.314: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
 
 - **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
 - The same commands are refused as before. Only the explanation changed.
-- It names the Write or Edit tool only for text that a command writes or sends to a place the guard can read. For anything else, such as a target with a wildcard or a variable, it says to stop, because only the owner changes that setting.
+- It says to stop, because only the owner changes that setting. It names the Write or Edit tool only for one plain command that writes a quoted text to a `.md` or `.txt` file; any other command gets "stop", harmless or not.
 - The troubleshooting guide no longer suggests running a refused copy as a script or in a separate command, or moving a here-document to its own command.
 - No config key.
 

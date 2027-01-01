@@ -5,6 +5,7 @@ as text, through `decide`, and never run. No verdict is tested here beyond "stil
 import io
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -79,43 +80,95 @@ def document(head, body, then=""):
     return f"{head} <<'EOF'\n{body}\nEOF\n{then}"
 
 
-# Text that is written or sent: the words that decided are shown, and so is the Write or Edit tool.
-WRITTEN = {
+# One plain command, all of it read, that writes a quoted text to a .md or .txt file: the only shapes that are shown
+# the Write or Edit tool. Every other command is told to stop. (`gh pr comment 5 --body '..'` is not refused.)
+SENT = {
+    "echo": ("trust", "echo 'copy x / y' > a.md", "Bash", above("copy", "/")),
+    "echo-appends": ("trust", "echo 'copy x / y' >> docs/a-1.txt", "Bash", above("copy", "/")),
+    "echo-second": ("shell", "echo 'copy it to ~ then' > a.md", "Bash", above("copy", "~")),
+    "echo-lines": ("trust", "echo 'copy x\n/ y' > a.md", "Bash", above("copy", "/")),
+    "echo-signs": ("trust", "echo '* copy $X / [a]? # \\ \" `b`' > a.md", "Bash", above("copy", "/")),
+    "powershell": ("trust", "Set-Content notes.md 'copy x / y'", "PowerShell", above("copy", "/")),
+    "powershell-appends": ("trust", "Add-Content notes.md 'copy x\n/ y'", "PowerShell", above("copy", "/")),
+}
+
+
+@pytest.mark.parametrize("check,command,tool,line", SENT.values(), ids=SENT.keys())
+def test_a_text_that_is_written_is_shown_the_write_tool(said, command, tool, line, check):
+    assert said(command, tool, check) == [first(tool, check), line, THERE, ROUTE]
+
+
+def last_line(command, tool, evidence):
+    reason = scope_guard.scope_built.Reason("x")
+    reason.evidence = evidence
+    return scope_guard.scope_built.hint(reason, command, tool, HOME + "/.claude/crew/config" + ".json")[-1]
+
+
+@pytest.mark.parametrize("sign", ["\\", "\\\n", "\n", "\r", "\0", "\t", "#", "$", "*", "?", "[", "~", "~1",
+                                  ";", "&", "|", "<", ">", "<<A", "(", ")", "`", '"', "'", "''", '""', "{", "}",
+                                  "=", "!", "%", ":", "^", "@", ",", "+", "\u2019", "\u00a0", " -", " - ", " x; "])
+@pytest.mark.parametrize("name", SENT)
+def test_no_sign_outside_the_text_keeps_the_write_tool(name, sign):
+    """Each sign at each place outside the quoted texts, the ends included: the shape is then no longer proven."""
+    _check, command, tool, line = SENT[name]
+    evidence = "above", line.split("`")[3], "copy"
+    assert last_line(command, tool, evidence) == ROUTE
+    inside = [place for hit in re.finditer("'[^']*'", command) for place in range(hit.start() + 1, hit.end())]
+    for place in set(range(len(command) + 1)) - set(inside):
+        changed = command[:place] + sign + command[place:]
+        if changed.replace(" >> ", " > ") == command:
+            continue    # a second `>` beside the first is the other proven shape
+        assert last_line(changed, tool, evidence) == STOP, changed
+
+
+def test_a_word_beside_the_text_is_told_to_stop():
+    """`a/copy.md` holds the word too, so it is not only the text that decided."""
+    assert last_line("echo 'copy x / y' > a/copy.md", "Bash", ("above", "/", "copy")) == STOP
+
+
+# Harmless or not, what is not one of those shapes is told to stop: the guard does not guess.
+NOT_PROVEN = {
     "document": ("trust", "cat > notes.md <<EOF\n# vendored copy\n/ vendor\nEOF\n", "Bash", above("copy", "/")),
-    "tabs": ("trust", "cat > notes.md <<-EOF\n\t# vendored copy\n\t/ vendor\n\tEOF\n", "Bash", above("copy", "/")),
-    "sent": ("trust", document("gh pr comment 5 --body-file -", "copy / rows"), "Bash", above("copy", "/")),
-    "sent-second": ("shell", document("gh pr comment 5 --body-file -", "copy it to ~ then"), "Bash",
-                    above("copy", "~")),
-    "arguments": ("trust", "gh pr create --title 'copy rows' --body 'x / y' | cat", "Bash", above("copy", "/")),
-    "argument": ("trust", "echo 'copy x / y' > a.md", "Bash", above("copy", "/")),
-    "message": ("trust", "git commit -m \"$(cat <<'EOF'\ncopy (it to ~ y\nEOF\n)\" && git status", "Bash",
-                above("copy", "~")),
-    "program": ("shell", document("cat > probe.py", "# move it to ~ then"), "Bash", above("move", "~")),
-    "program-with-a-slash": ("shell", document("cat > src/ratio.py", "# keep a copy of the total\nrate = done / total"),
-                             "Bash", above("copy", "/")),
-    "key": ("trust", document("gh pr comment 5 --body-file -", KEY), "Bash", HOLDS_KEY),
-    "key-second": ("shell", document('cat > probe.py', f"print('{KEY}')").replace("'EOF'", '"EOF"'), "Bash",
-                   HOLDS_KEY),
+    "sent-document": ("trust", document("gh pr comment 5 --body-file -", "copy / rows"), "Bash", above("copy", "/")),
+    "message-document": ("trust", "git commit -m \"$(cat <<'EOF'\ncopy (it to ~ y\nEOF\n)\" && git status", "Bash",
+                         above("copy", "~")),
+    "key-document": ("shell", document("cat > probe.py", f"print('{KEY}')"), "Bash", HOLDS_KEY),
+    "piped": ("trust", "gh pr create --title 'copy rows' --body 'x / y' | cat", "Bash", above("copy", "/")),
+    "two-commands": ("trust", "echo 'copy x / y' > a.md && git status", "Bash", above("copy", "/")),
+    "double-quotes": ("trust", 'echo "copy x / y" > a.md', "Bash", above("copy", "/")),
+    "quoted-target": ("trust", "echo 'copy x / y' > 'a.md'", "Bash", above("copy", "/")),
+    "program-target": ("trust", "echo 'copy x / y' > probe.py", "Bash", above("copy", "/")),
+    "no-extension": ("trust", "echo 'copy x / y' > a", "Bash", above("copy", "/")),
+    "names-the-config": ("trust", "echo 'copy x / y .claude' > a.md", "Bash", above("copy", "/")),
+    "hook-folder": ("trust", "echo 'copy x / y' > hooks/a.md", "Bash", above("copy", "/")),
+    "line-ends-of-windows": ("trust", "echo 'copy x\r\n/ y' > a.md", "Bash", above("copy", "/")),
+    "json-target": ("trust", "echo 'copy x / y' > a.json", "Bash", above("copy", "/")),
+    "whole-path": ("trust", "echo 'copy x / y' > /srv/a.md", "Bash", above("copy", "/")),
+    "option": ("trust", "echo -e 'copy x / y' > a.md", "Bash", above("copy", "/")),
+    "two-texts": ("trust", "echo 'copy x' '/ y' > a.md", "Bash", above("copy", "/")),
+    "other-tool": ("trust", "echo 'copy x / y' > a.md", "PowerShell", above("copy", "/")),
+    "other-program": ("trust", "foo 'copy x / y'", "Bash", above("copy", "/")),
     "here-string": ("trust", "Set-Content notes.md @'\n# vendored copy\n/ vendor\n'@", "PowerShell",
                     above("copy", "/")),
     "piped-here-string": ("trust", "@'\n# vendored copy\n/ vendor\n'@ | Set-Content notes.md", "PowerShell",
                           above("copy", "/")),
+    "powershell-curly-quote": ("trust", "Set-Content notes.md 'copy x / \u2019y'", "PowerShell", above("copy", "/")),
 }
 
 
-@pytest.mark.parametrize("check,command,tool,line", WRITTEN.values(), ids=WRITTEN.keys())
-def test_text_that_is_written_or_sent_is_shown_the_write_tool(said, command, tool, line, check):
-    assert said(command, tool, check) == [first(tool, check), line, THERE, ROUTE]
+@pytest.mark.parametrize("check,command,tool,line", NOT_PROVEN.values(), ids=NOT_PROVEN.keys())
+def test_a_command_of_no_proven_shape_is_told_to_stop(said, command, tool, line, check):
+    assert said(command, tool, check) == [first(tool, check), line, THERE, STOP]
 
 
-def test_a_long_command_says_the_same(tmp_path, monkeypatch):
+def test_a_long_command_says_the_same(monkeypatch):
     """A command over the inline limit is judged in a child, whose output is passed on."""
-    command = document("gh pr comment 5 --body-file -", KEY + " x" * scope_guard._INLINE_LIMIT)
+    command = f"echo 'copy x / {'y ' * scope_guard._INLINE_LIMIT}' > a.md"
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stderr", io.TextIOWrapper(raw, encoding="utf-8"))
-    data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
+    data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": WORK}
     assert scope_guard._long_command(data) and scope_guard._judge_in_child(data, 60) == 2
-    assert raw.getvalue().decode("utf-8").splitlines() == [first(), HOLDS_KEY, THERE, ROUTE]
+    assert raw.getvalue().decode("utf-8").splitlines() == [first(), above("copy", "/"), THERE, ROUTE]
 
 
 # What may really change the config, or may run: the guard never names another tool (the review's R1).
@@ -189,7 +242,41 @@ UNREAD = {
     "folder-before": f"cd - && echo {SETS} > c",
     "folder-before-after-an-option": f"cd -P - && echo {SETS} > c",
     "quoted-folder-before": f"cd '-' && echo {SETS} > c",
+    # Spellings that the review of 485ba3c90 found, each of them run there or read from the shell's rules.
+    "path-on-two-lines": f'echo {SETS} > "{HOME}/.cl\\\naude/crew/con\\\nfig.json"',
+    "path-on-two-lines-tee": f'echo {SETS} | tee "{HOME}/.cl\\\naude/crew/con\\\nfig.json"',
+    "path-on-two-lines-document": document(f'cat > "{HOME}/.cl\\\naude/crew/con\\\nfig.json"', f'{{"{KEY}": 1}}'),
+    "name-on-two-lines": f'echo {SETS} > "con\\\nfig.json"',
+    "folder-before-after-empty-quotes": f"cd ''- && echo {SETS} > c",
+    "folder-before-after-empty-double-quotes": f'cd ""- && echo {SETS} > c',
+    "quoted-short-name": f"echo {SETS} > 'CONFIG~1.JSO'",
+    "quoted-short-path": f"echo {SETS} > 'C:/Users/me/CL3F2A~1/crew/CO91BC~1.JSO'",
+    "home-set-by-printf": f"printf -v HOME '/x'; cd; echo {SETS} > c",
 }
+
+
+@pytest.mark.parametrize("name", [name for name, command in UNREAD.items() if SETS in command])
+def test_a_target_the_guard_cannot_read_is_no_shape(name):
+    """The key never gets the route; with a copy in the text, which can, it is the target that stops it."""
+    text = "'copy x / y'"
+    assert last_line(f"echo {text} > a.md", "Bash", ("above", "/", "copy")) == ROUTE
+    assert last_line(UNREAD[name].replace(SETS, text), "Bash", ("above", "/", "copy")) == STOP
+
+
+COPIES = {
+    "document-with-an-odd-name": "cat <<!\necho '\n!\ncp -r x ~\necho # '",
+    "document-with-an-escaped-name": "cat <<\\EOF\necho '\nEOF\ncp -r x ~\necho # '",
+    "two-documents": "cat <<A <<B\na\nA\necho '\nB\ncp -r x ~\necho # '",
+    "hook-of-husky": document("cat > .husky/pre-commit", "cp -r x ~", "git commit -m x\n"),
+    "hook-in-its-folder": document("cat > pre-commit", "cp -r x ~"),
+    "quoted-hook": "echo 'cp -r x ~ ' > .husky/pre-commit",
+}
+
+
+@pytest.mark.parametrize("check", CHECKS)
+@pytest.mark.parametrize("command", COPIES.values(), ids=COPIES.keys())
+def test_a_copy_that_runs_now_or_later_is_told_to_stop(said, command, check):
+    assert said(command, check=check) == [first(check=check), above("cp", "~"), THERE, STOP]
 
 
 @pytest.mark.parametrize("check", CHECKS)
@@ -213,15 +300,6 @@ def test_a_powershell_target_the_guard_cannot_read_is_told_to_stop(said, command
 
 
 @pytest.mark.parametrize("command", [
-    pytest.param(document("cat > probe.py", f"* `{KEY}` in $HOME [a]?"), id="document"),
-    pytest.param(f"echo '* {KEY} $X [a]?' > probe.py", id="argument"),
-    pytest.param(f"cd docs && echo '{KEY} - a' > probe.py", id="folder"),
-])
-def test_the_same_signs_in_a_written_text_keep_the_write_tool(said, command):
-    assert said(command)[1:] == [HOLDS_KEY, THERE, ROUTE]
-
-
-@pytest.mark.parametrize("command", [
     pytest.param(f"Copy-Item -Recurse x {CREW}", id="onto-it"),
     pytest.param(f"Set-Content {CFG} '{{\"{KEY}\": 1}}'", id="sets-the-key"),
     pytest.param(f"Remove-Item -Recurse {CREW}", id="removes-the-folder"),
@@ -233,6 +311,7 @@ def test_the_same_signs_in_a_written_text_keep_the_write_tool(said, command):
     pytest.param("Write-Output 'a\u2019; Copy-Item -Recurse x ~; Write-Output \u2018b'", id="other-quotes"),
     pytest.param("Write-Output 'a@'\nCopy-Item -Recurse x ~\n'@'", id="no-here-string"),
     pytest.param("@\"\n$(Copy-Item -Recurse x ~ )\n\"@ | Set-Content a.md", id="substitution"),
+    pytest.param("Write-Output a,# '\nb; Copy-Item -Recurse x ~ ; Write-Output b # '", id="comment-after-a-comma"),
 ])
 def test_powershell_that_may_change_the_config_is_told_to_stop(said, command):
     found = said(command, "PowerShell")

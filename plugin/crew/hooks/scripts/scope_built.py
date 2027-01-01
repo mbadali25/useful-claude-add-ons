@@ -200,22 +200,13 @@ _FOLDER_RE = re.compile(r"\b(?:cd|sl|chdir|pushd|popd|(?:Set|Push|Pop)-Location)
 _ROOTED_RE = re.compile(r"[/~$%]|[A-Za-z]:")
 _CONFIG_RE = re.compile(r"config\.json|\.claude|claude~[0-9]|CLAUDE_CONFIG|(?:\$[\w:{}]+|%\w+%)/+crew(?![\w.-])"
                         r"|\.git/|hooks/|/hooks", re.IGNORECASE)      # and a git hook, which the next commit runs
-_OPENER_RE = re.compile(
-    r"""(?<![<\\])<<(?!<)(?P<tabs>-?)[ \t]*(?:(?P<mark>['"])(?P<plain>[\w.-]+)(?P=mark)|(?P<live>[\w.-]+))"""
-    r"(?=[\s;&|>]|$)")
-_PS_OPENER_RE = re.compile(r"""(?<!\S)@(?P<quote>['"])[ \t]*$""")
-_MESSAGE_RE = re.compile(r'"\$\(cat[ \t]+$')         # git commit -m "$(cat <<'EOF'
-_PS_ODD_RE = re.compile(r"""[`\\]['"]|[\u2018-\u201e]""")      # what PowerShell reads as a quote, or not as one
-_MARK_RE = re.compile(r"""\\.|['"]""", re.DOTALL)
-_QUOTED_RE = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)"|\\.""", re.DOTALL)
-_RUNS_RE = re.compile(r"`|\$\(|\$\{[\s|]")
-# What leaves the target of a write unread: a wildcard, a variable, the folder before (`~-`, `cd -`), a short name.
-_UNREAD_RE = re.compile(r"[*?\[$]|~[-+0-9]|(?m:^|[;&|])[ \t]*cd\b[^;&|\n]*[ \t/][-+]", re.IGNORECASE)
-# What only writes, sends or reads text. This list grants nothing: it decides which last line a refusal shows.
-_TEXT_COMMAND_RE = re.compile(
-    r"\s*(?:(?:cat|tee|echo|printf|cd|mkdir|ls|pwd|wc|head|tail|grep|true|Write-Output|Write-Host|Set-Content"
-    r"|Add-Content|Out-File|git[ \t]+(?:add|commit|tag|status)|gh[ \t]+(?:pr|issue|release|api))(?![\w.-])|$)",
-    re.IGNORECASE)
+# The only commands that are shown the Write or Edit tool: one command, a literal text, a literal target that cannot
+# be config.json or a git hook. Do not widen these for an odd spelling; "stop" is the answer for what is not proven.
+_TEXT_FILE = r"[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|txt)"
+_TEXT_SHAPES = {
+    "Bash": re.compile(rf"echo '(?P<text>[^'\0\r]*)' >>? {_TEXT_FILE}"),
+    "PowerShell": re.compile(rf"(?:Set|Add)-Content {_TEXT_FILE} '(?P<text>[^'\0\r\u2018-\u201e]*)'"),
+}
 _READ_LINE = "the guard reads the text and does not run it."
 _STOP_LINE = ("  Stop: if this is meant to change crew's config, only the owner does that. "
               "Approving trust does not change this.")
@@ -230,91 +221,21 @@ _DETERMINED = {
 }
 
 
-def _quote_after(text, quote):
-    """The quote still open after `text`, when `quote` was open before it; "" for none."""
-    for hit in _MARK_RE.finditer(text):
-        mark = hit[0]
-        if quote == "'" and mark == "\\'" or mark == quote:
-            quote = ""
-        elif mark in "'\"" and not quote:
-            quote = mark
-    return quote
-
-
-def _texts(command, tool):
-    """(the texts that `command` writes or sends, what stands outside them), or None when something else may run."""
-    command = command.replace("\r\n", "\n")
-    if re.search(r"[\0\r]", command) or tool == "PowerShell" and _PS_ODD_RE.search(command):
-        return None
-    texts, rest, body, end, tabs, live, quote = [], [], [], None, False, False, ""
-    for line in command.split("\n"):
-        if end is not None:
-            closes = line.startswith(end) if tool == "PowerShell" else (line.lstrip("\t") if tabs else line) == end
-            if not closes:
-                body.append(line)
-                continue
-            if live and _RUNS_RE.search("\n".join(body)):
-                return None
-            texts.append("\n".join(body))
-            if tool == "PowerShell":
-                if len(body) == 1 and _UNREAD_RE.search(body[0]):
-                    return None     # one line may be a path
-                rest[-1] += line[len(end):]
-                quote = _quote_after(line[len(end):], quote)
-            end, body = None, []
-            continue
-        opened = (_PS_OPENER_RE if tool == "PowerShell" else _OPENER_RE).search(line)
-        before = _quote_after(line[:opened.start()] if opened else line, quote)
-        if opened:       # one that stands in a quoted text opens nothing, and its line has to end with it
-            then = line[opened.end():]
-            message = bool(_MESSAGE_RE.search(line[:opened.start()]))
-            if before != ('"' if message else "") or (then.strip() if message else
-                                                      _quote_after(then, "") or then.endswith("\\")):
-                return None
-        quote = before
-        if opened and tool == "PowerShell":
-            end, live = opened["quote"] + "@", opened["quote"] == '"'
-        elif opened:
-            end, live, tabs = opened["plain"] or opened["live"], bool(opened["live"]), bool(opened["tabs"])
-        rest.append(line[:opened.start()] + " _ " + line[opened.end():] if opened else line)
-    if end is not None:
-        return None
-    # `-m "$(cat <<'EOF'` ... `)"` is a message; its text is already taken out.
-    outside = re.sub(r'"\$\(cat[ \t]+_[ \t]*\n[ \t]*\n?[ \t]*\)"', "_", "\n".join(rest))
-
-    def taken(hit):
-        if hit.lastindex is None:
-            return hit[0]
-        text = hit[hit.lastindex]
-        texts.append(text)
-        live = hit.lastindex == 2 and re.search(r"[`$]", text)
-        # PowerShell reads a wildcard in a quoted path too.
-        return "`" if live or text in ("-", "+") or tool == "PowerShell" and _UNREAD_RE.search(text) else "_"
-
-    outside = re.sub(r"[0-9]?>&[0-9]", " ", _QUOTED_RE.sub(taken, outside))
-    if tool == "PowerShell" and "&" not in outside:
-        outside = re.sub(r"(?m)^[ \t]*_(?=[ \t]*\|)", "echo _", outside)      # a text that is piped on
-    if re.search(r"""['"`(){}]|\$_|(?<![^\s;&|<>])#""", outside) or not all(
-            _TEXT_COMMAND_RE.match(stage) for stage in re.split(r"[;&|\n]", outside)):
-        return None
-    return texts, outside
-
-
 def _only_text(command, tool, patterns, config):
-    """Whether what decided stands only in text that is written or sent, and crew's config is not named, nor may be:
-    a target that the guard cannot read is one that may be the config."""
+    """Whether the whole command is one of `_TEXT_SHAPES`, what decided stands only in its text, and nothing names
+    crew's config. Anything else is not proven to be harmless, so it is told to stop."""
     bare = command.translate(str.maketrans("", "", "'\"`"))
     folder = os.path.dirname(config).replace("\\", "/").lower() if config else None
     for reading in (bare.replace("\\", "/"), bare.replace("\\", "")):
         if _CONFIG_RE.search(reading) or folder and folder in reading.lower():
             return False
-    found = _texts(command, tool)
+    shape = _TEXT_SHAPES.get(tool)
+    found = shape.fullmatch(command) if shape else None
     if found is None:
         return False
-    texts, outside = ([text.replace("\\", "/") for text in found[0]], found[1].replace("\\", "/"))
-    if _UNREAD_RE.search(outside):
-        return False
-    return all(any(map(one.search, texts)) and not one.search(outside) for one in patterns)
+    text = found["text"].replace("\\", "/")
+    outside = (command[:found.start("text")] + command[found.end("text"):]).replace("\\", "/")
+    return all(one.search(text) and not one.search(outside) for one in patterns)
 
 
 def hint(reason, command, tool, config):
@@ -334,7 +255,7 @@ def hint(reason, command, tool, config):
         known = False      # the guard read it from the folder of the call
     if not known:
         return [f"  Could not tell: which words decided it, or whether anything is changed; {_READ_LINE}", _STOP_LINE]
-    route = kind in ("above", "key") and _only_text(command, tool, patterns, config)
+    route = kind == "above" and _only_text(command, tool, patterns, config)
     return [f"  Determined: {_DETERMINED[kind].format(path=path, word=word)}.",
             f"  Could not tell: whether anything is changed there; {_READ_LINE}",
             _ROUTE_LINE if route else _STOP_LINE]
