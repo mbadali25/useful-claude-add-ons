@@ -46,7 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.347.
+- crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.352.
 - crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
@@ -183,7 +183,9 @@ read entries under any `## [` heading.
 - crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it was set to 2.0.297
 - crew 2.0.297: re-bump only - #1148 landed as 2.0.297, so it was set to 2.0.298
 - crew 2.0.298: re-bump only - main reached 2.0.302 and #1151 claims 2.0.303, so it was set to 2.0.304
-- crew 2.0.304: re-bump only - #1151 landed as 2.0.303 and #1154 claims 2.0.304, so this ships as 2.0.305
+- crew 2.0.304: re-bump only - #1151 landed as 2.0.303 and #1154 claims 2.0.304, so it was set to 2.0.305
+- crew 2.0.305: re-bump only - main moved before this landed, so it was set to 2.0.347
+- crew 2.0.347: re-bump only - #409 landed past it and #1154 holds 2.0.351, so this ships as 2.0.352
 
 ### Security - crew 2.0.350: in-place edits of build and repository control files are refused (CLDDEV-409)
 
