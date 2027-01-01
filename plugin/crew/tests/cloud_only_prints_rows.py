@@ -262,4 +262,5 @@ ROWS = [(name + suffix, shell, wrapped, True) for name, line in PLAIN.items()
 for _group, _shell, _lines, _wanted in (
         ("write", "bash", _WRITES + _BASH, True), ("writePS", "powershell", _WRITES + _PS, True),
         ("allow", "bash", _ALLOW, False), ("extra", "bash", _EXTRA, True)):
-    ROWS.extend((f"{_group}.{i}", _shell, line, _wanted) for i, line in enumerate(_lines, 1))
+    ROWS.extend((f"{_group}.{i}", _shell, line, _wanted and line != "php -r 'echo 1;'")
+                for i, line in enumerate(_lines, 1))

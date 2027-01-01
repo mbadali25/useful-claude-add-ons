@@ -142,7 +142,7 @@ name (`T=ls`, an inherited function may shadow it), `T=$X`, `T=$1`,
 run-time, so `$T apply` is refused. Interpreter code (`python3 -c`, `node -e`,
 `perl -e`, a heredoc or here-string fed to one) that can start a process is
 refused when the line names terraform or the code builds its command
-(`"terra"+"form"`, `sys.argv`), and PHP code is refused whatever it does; so is an awk program that can start one
+(`"terra"+"form"`, `sys.argv`), and PHP code is refused unless it is on the short proven list below; so is an awk program that can start one
 (`system()`, `print | "cmd"`, `"cmd" | getline`, `|&`) and a sed script with
 the `e` command or the `s///e` flag. A program by path under a run-time
 directory (`$T/stub`) keeps its literal name only when no operand is a
@@ -323,9 +323,9 @@ where strings and comments end, and that guess could be wrong, so the early
 allow is gone for every language. What changes:
 
 - PHP code given to `-r`, `-R`, `-B`, `-E` or their long names, or on standard
-  input, is refused, `php -r 'echo 1;'` included. Empty code, script files,
-  `-l`, `-v` and `-m` still pass. Until a later change allows a proven list, put
-  the code in a file and run `php file.php`.
+  input, is refused, apart from the proven `php -r` list below. Empty code, script files,
+  `-l`, `-v` and `-m` still pass. Put any other
+  code in a file and run `php file.php`.
 - Perl and Ruby code that holds a shell value crew cannot resolve is refused
   (`perl -pe "s/a/$x/" f`), as is such code that holds a process word even in
   a string. Perl option words are read as code too, so `perl x.pl -no-color` and
@@ -340,8 +340,33 @@ allow is gone for every language. What changes:
 - An option's value is also read as code when it follows a code option, even
   after a script's name, so `php a.php -user x` is refused.
 
-This only adds refusals. It does not close every way round the guard: see "What
-the guard does not catch" below. No config key.
+That change only added refusals. It does not close every way round the guard: see
+"What the guard does not catch" below. No config key.
+
+**A short proven list for `php -r` passes again (CLDDEV-381, crew 2.0.341).** On the
+Bash tool, `php -r '<code>'` passes when crew can check every word of both the code
+and the line. Anything it does not know is refused.
+
+- The code is one single-quoted ASCII word of at most 8,192 characters. It may use
+  `echo`, `print`, `if`, loops, arrays and 113 listed functions that only read,
+  calculate or print (`json_decode`, `strlen`, `date`, `count` and so on). A function
+  that reads a file takes one plain literal path, or `php://stdin`. No method calls,
+  no callbacks, no comments, no `new`, `function` or `include`.
+- `php` is written bare, with a version (`php8.3`), or in `/usr/bin` or
+  `/usr/local/bin`. `-r` is its first option. Arguments may follow the code when the
+  first is `--` or does not start with `-`.
+- Every command on the line is one of `echo`, `cd`, `pwd`, `ls`, `cat`, `head`, `tail`,
+  `wc`, `grep`, `cut`, `tr`, `date`, `true`, `sed`, `git` or `php`. When PHP's output is
+  piped, `ls`, `date`, `true`, `sed`, `git` and any other use of `php` are out as well.
+- Outside single quotes the line holds no `$`, backquote or backslash, and outside all
+  quotes no comment, glob, brace, parenthesis or `&`, other than `&&`. Redirects go to
+  `/dev/null` or are `2>&1`. The line names no guarded tool and no verb such as `apply`.
+
+The same code inside `bash -c`, behind `env`, `sudo` or `xargs`, or on the PowerShell
+tool is still refused. Python code may also call `re.compile` next to code that builds
+a string, when `re` comes from a plain `import re` and is only read from. The refusal
+"not a plain literal" now also names the program crew stopped on, for example
+`(crew stopped on 'sed')`. No config key.
 
 One older gap, found while testing this and not changed: `cp "$(command -v
 terraform)" ./tf; ./tf destroy` runs unjudged.

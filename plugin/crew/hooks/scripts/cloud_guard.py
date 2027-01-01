@@ -141,6 +141,7 @@ import crew_psreread
 import crew_selflimit
 import crew_state
 from crew_awk import LATE as _AWK_LATE, MAX_SPELLED as _AWK_SPELLED, awk_executes, awk_late, may_run as awk_may_run
+import crew_phpinert
 from crew_guards import _head_name as _guards_head_name
 from crew_guards import _glob_names
 from crew_guards import _AWK_NAMES_RE
@@ -3614,6 +3615,9 @@ def _gate_finding(shell, text, named, unseen):
         shown = word if len(word) <= 40 else word[:37] + "..."
         what = ("a terraform-family line with a word that is not a plain "
                 f"literal: {shown!r}")
+        trigger = named if len(named) <= 40 else named[:37] + "..."
+        detail = ": code it could not show only reads and prints" if named == 'php' else ""
+        what += f" (crew stopped on {trigger!r}{detail})"
     elif unseen:
         what = (f"a terraform-family line that runs {named!r} in a way crew "
                 "does not follow" + (f" ({unseen})" if isinstance(unseen, str) else ""))
@@ -3723,7 +3727,19 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     # The allowlist first, on the raw text, before the lexer reads it -- once,
     # at the top: the trigger reads nested scripts itself, and a nested text
     # here is the lexer's own (sometimes deliberately widened) extraction.
-    gated = _literal_gate(shell, text) if depth == 0 else None
+    gate_text = text
+    if depth == 0 and shell == 'bash':
+        spans = crew_phpinert.proven(text)
+        if spans:
+            parts, pos = [], 0
+            for start, end in spans:
+                parts.extend((text[pos:start], "''"))
+                pos = end
+            parts.append(text[pos:])
+            gate_text = ''.join(parts)
+    gated = _literal_gate(shell, gate_text) if depth == 0 else None
+    if gated is not None and gate_text is not text:
+        gated = gated._replace(text=text)
     whole = text  # what the gates that take the raw line are handed
     if depth == 0 and shell == "powershell" and _EXTRA["copy"]:
         whole = _copy_of(_ps_normalise(text)[0]) or text

@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.343**: Crew works on Windows from a folder with an apostrophe in its name. On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
-- **doc-builder 1.7.8**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
+- **crew 2.0.341**: The cloud guard allows harmless `php -r` one-liners again.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
