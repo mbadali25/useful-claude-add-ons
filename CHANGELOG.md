@@ -149,6 +149,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Security - doc-builder 1.7.6: LibreOffice conversion no longer follows remote references (CLDDEV-410)
+
+- **Summary.** LibreOffice converts HTML without downloading remote images or stylesheets.
+- Conversion uses a copy that keeps reader hyperlinks and local resources.
+- The private LibreOffice profile blocks HTTP and HTTPS for all input formats.
+
 ### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
 
 - **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.

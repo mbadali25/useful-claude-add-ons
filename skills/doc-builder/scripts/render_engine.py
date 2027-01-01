@@ -29,24 +29,12 @@ and `pdf_producer` has to work on a machine with no PyMuPDF.
 TWO LIMITS, stated here because both were once written down as guarantees they
 are not.
 
-1. LibreOffice is run RESTRICTED, which is not sandboxed. Its HTML and OOXML
-   importers resolve external references by design: a remote `<img>` is fetched
-   while the document converts, which both leaks that the document was rendered
-   and pulls whatever answers into the output. `to_soffice` therefore seeds its
-   throwaway profile (`harden_profile`) before soffice starts - macro execution
-   off, macro security Very High, active content off, untrusted referer links
-   blocked. Measured 2026-09-22, LibreOffice 26.2.5.2 on Ubuntu 26.04: an HTML
-   carrying `<img src="http://127.0.0.1:PORT/beacon.png">` hits that server on an
-   unseeded profile and does not on a seeded one; seeding ONLY
-   `BlockUntrustedRefererLinks` reproduces the block, and the other three
-   together do not. `--safe-mode` is deliberately NOT passed - it discards the
-   user profile, which is exactly where these settings live. Nothing here
-   restricts what LibreOffice may read from the local filesystem.
-
-   Measured again 2026-12-30, LibreOffice 26.2.7.3 on Ubuntu 26.04: the `<img>`
-   above is no longer fetched even unseeded, a `<body background>` is fetched
-   unseeded and blocked seeded, and a `<link rel="stylesheet" href="http://...">`
-   IS FETCHED even when seeded. The seeded profile does not stop that one.
+1. LibreOffice converts a rebuilt HTML copy without remote resources. Reader
+   hyperlinks stay intact. Its private profile also blocks HTTP and HTTPS for
+   every input format. We omit --safe-mode because it discards the profile
+   containing those settings. Both layers cover the remote stylesheet request measured
+   on LibreOffice 26.2.7.3 on Ubuntu 26.04. Local file reads remain unrestricted.
+   These protections do not apply to Word.
 
 2. The /Producer check is ADVISORY. `classify_producer` reads a string the PDF
    declares about itself, and a text editor turns "LibreOffice" into "Microsoft
@@ -61,6 +49,7 @@ are not.
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import os
 import pathlib
 import re
@@ -68,6 +57,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+import local_html
 
 WORD = "word"
 LIBREOFFICE = "libreoffice"
@@ -104,6 +95,14 @@ _FILTERS = {"docx": "docx:MS Word 2007 XML", "pdf": "pdf"}
 # (/usr/lib/libreoffice/share/registry/main.xcd); see limit 1 in the module
 # docstring for what was measured.
 _HARDENING = (
+    # Manual proxy on the discard port. Nothing listens there, so HTTP and HTTPS
+    # requests from any format fail. Measured 2027-01-01, LibreOffice 26.2.7.3.
+    ("/org.openoffice.Inet/Settings", "ooInetProxyType", "2"),
+    ("/org.openoffice.Inet/Settings", "ooInetNoProxy", ""),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPProxyName", "127.0.0.1"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPProxyPort", "9"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPSProxyName", "127.0.0.1"),
+    ("/org.openoffice.Inet/Settings", "ooInetHTTPSProxyPort", "9"),
     ("/org.openoffice.Office.Common/Security/Scripting", "MacroSecurityLevel", "3"),
     ("/org.openoffice.Office.Common/Security/Scripting", "DisableMacrosExecution", "true"),
     ("/org.openoffice.Office.Common/Security/Scripting", "DisableActiveContent", "true"),
@@ -225,25 +224,99 @@ def _targets(src, want_docx, want_pdf):
     return out
 
 
+def _conversion_input(source, cleanup):
+    """Keep relative links working by placing the HTML copy beside its source."""
+    with source.open("rb") as stream:
+        prefix = stream.read(1024)
+        start = local_html.html_prefix(prefix).lower()
+        if prefix.startswith(b"PK") or (
+                source.suffix.lower() not in (".html", ".htm", ".xhtml")
+                and "<!doctype html" not in start and "<html" not in start):
+            return source
+        data, removed = local_html.localise(prefix + stream.read())
+    fd, name = tempfile.mkstemp(dir=source.parent, prefix="doc-builder-", suffix=".html")
+    copy = pathlib.Path(name)
+    cleanup.callback(copy.unlink, missing_ok=True)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(data)
+    if removed:
+        print(f"removed {removed} remote reference(s) before converting; "
+              "they are not in the output", file=sys.stderr)
+    return copy
+
+
+def _diagnostics(cmd, source, result):
+    """Show the command and both streams using the original document names."""
+    def text(value):
+        if isinstance(value, bytes):
+            return value.decode("utf-8", errors="replace")
+        return value or ""
+
+    details = f"\n$ {' '.join(cmd)}\n{text(result.stdout)}{text(result.stderr)}"
+    document = pathlib.Path(cmd[-1])
+    if document != source:
+        details = details.replace(document.name, source.name).replace(document.stem, source.stem)
+    return details
+
+
+def _convert_one(cmd, source, target, produced):
+    """Check the converter's own output before publishing a converted HTML copy."""
+    temporary = produced != target
+    before = -1.0 if temporary or not target.exists() else target.stat().st_mtime
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
+    except subprocess.TimeoutExpired as exc:
+        print(f"soffice timed out converting to {target.suffix[1:]}. Nothing written for {target}."
+              f"{_diagnostics(cmd, source, exc)}",
+              file=sys.stderr)
+        return 1
+    problem = conversion_problem(produced, before)
+    if result.returncode or problem:
+        details = _diagnostics(cmd, source, result)
+        print(f"soffice failed to produce {target.name}"
+              f" (exit {result.returncode:d}{'; ' + problem if problem else ''}).{details}",
+              file=sys.stderr)
+        return result.returncode or 1
+    if temporary:
+        os.replace(produced, target)
+    return 0
+
+
+def _convert_targets(exe, version, source, targets):
+    with ExitStack() as cleanup:
+        # A live desktop session locks its profile. Headless conversion can
+        # block or exit 0 without writing anything. A private profile also
+        # lets us seed settings without touching the operator's profile.
+        profile = tempfile.mkdtemp(prefix="doc-builder-soffice-")
+        cleanup.callback(shutil.rmtree, profile, ignore_errors=True)
+        harden_profile(profile)
+        document = _conversion_input(source, cleanup)
+        for kind, name in targets:
+            target = pathlib.Path(name)
+            produced = document.with_suffix("." + kind) if document != source else target
+            if produced != target:
+                cleanup.callback(produced.unlink, missing_ok=True)
+            cmd = [exe, "-env:UserInstallation=" + _file_uri(profile), "--headless",
+                   "--norestore", "--convert-to", _FILTERS[kind], "--outdir", str(source.parent),
+                   str(document)]
+            status = _convert_one(cmd, source, target, produced)
+            if status:
+                return status
+            print(f"wrote {target}  [renderer: {engine_label(LIBREOFFICE, version)}]")
+    return 0
+
+
 def to_soffice(src, want_docx=False, want_pdf=False, quiet=False):
     """Convert `src` next to itself with LibreOffice. Returns a process exit code.
 
-    Every converted file is announced WITH the engine that made it. That naming
-    is the whole point of routing through here rather than calling soffice
-    inline.
+    HTML is rebuilt without remote resources. The private profile blocks HTTP
+    and HTTPS for all formats. Both cover the stylesheet request measured on
+    LibreOffice 26.2.7.3. Local file reads are unrestricted. Word is separate.
 
-    soffice exits 0 on failures it does not consider fatal - a locked user
-    profile is the common one - so the exit code alone is not the check. Each
-    target is confirmed to exist, be non-empty, and be NEWER than the moment the
-    conversion started. A converter that exits 0 having written nothing, or
-    having left yesterday's file in place, is the failure this guards.
-    `build_report.to_word` applies the same three checks to the Word side, so
-    "a conversion that exits 0 produced a file" holds on both engines or neither.
-
-    soffice runs against a throwaway profile seeded by `harden_profile`, so a
-    document this skill did not generate cannot make the importer fetch a remote
-    reference. See limit 1 in the module docstring for what that does and does
-    not cover.
+    soffice exits 0 on failures it considers nonfatal, so the exit code alone
+    is insufficient. We check each output for content and freshness.
+    build_report.to_word applies the same checks. HTML conversions publish a fresh temporary
+    output. Direct conversions must update the previous file's timestamp.
     """
     exe = soffice_exe()
     if not exe:
@@ -276,36 +349,11 @@ def to_soffice(src, want_docx=False, want_pdf=False, quiet=False):
         print(f"renderer : {engine_label(LIBREOFFICE, version)}\n  {LIBREOFFICE_FIDELITY}",
               file=sys.stderr)
 
-    out_dir = os.path.dirname(os.path.abspath(src)) or "."
-    # A private user profile, for two reasons. This host may run a live desktop
-    # LibreOffice session, and a headless convert sharing that profile either
-    # blocks on its lock or silently does nothing and still exits 0. And because
-    # the profile is ours alone, it can be seeded with the restrictions in
-    # `_HARDENING` without touching anything the operator uses interactively.
-    profile = tempfile.mkdtemp(prefix="doc-builder-soffice-")
     try:
-        harden_profile(profile)
-        for kind, target in targets:
-            before = os.path.getmtime(target) if os.path.exists(target) else -1.0
-            cmd = [exe, "-env:UserInstallation=" + _file_uri(profile), "--headless",
-                   "--norestore", "--convert-to", _FILTERS[kind], "--outdir", out_dir,
-                   os.path.abspath(src)]
-            try:
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, check=False)
-            except subprocess.TimeoutExpired:
-                print(f"soffice timed out converting to {kind}. Nothing written for {target}.",
-                      file=sys.stderr)
-                return 1
-            problem = conversion_problem(target, before)
-            if r.returncode != 0 or problem:
-                print(f"soffice failed to produce {os.path.basename(target)}"
-                      f" (exit {r.returncode:d}{'; ' + problem if problem else ''}).\n"
-                      f"$ {' '.join(cmd)}\n{r.stdout}{r.stderr}", file=sys.stderr)
-                return r.returncode or 1
-            print(f"wrote {target}  [renderer: {engine_label(LIBREOFFICE, version)}]")
-    finally:
-        shutil.rmtree(profile, ignore_errors=True)
-    return 0
+        return _convert_targets(exe, version, pathlib.Path(os.path.abspath(src)), targets)
+    except OSError as exc:
+        print(f"cannot convert {src}: {exc.strerror or 'file operation failed'}", file=sys.stderr)
+        return 1
 
 
 def conversion_problem(target, before_mtime):
