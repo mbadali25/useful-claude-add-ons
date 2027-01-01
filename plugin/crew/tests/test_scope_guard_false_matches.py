@@ -140,6 +140,7 @@ def test_a_note_beside_anything_but_a_plain_command_is_judged(beside, first):
 @pytest.mark.parametrize("command", [
     pytest.param(saved("cat > /tmp/n.md", APPROVES).replace("EOF\n", "EOF\r\n", 1), id="carriage-return"),
     pytest.param(saved("cat > /tmp/n.md", "a\nE\0OF\n" + APPROVES), id="nul-ends-the-body-early"),
+    pytest.param(saved("cat > /tmp/n.md", "a\nE\rOF\n" + APPROVES), id="return-ends-the-body-early"),
     pytest.param(saved("cat > /tmp/n.md", APPROVES)[:-4], id="never-closed"),
     pytest.param(saved("cat > /tmp/n.md", "a\nEOF\n" + APPROVES), id="closed-before-the-command"),
     pytest.param(saved("cat > /tmp/n.md", APPROVES).replace("<<'EOF'", "<<EOF"), id="unquoted-delimiter"),
