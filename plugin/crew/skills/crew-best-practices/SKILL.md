@@ -87,6 +87,24 @@ copying the bytes, never by re-typing them.
 This rule is crew's own: its agents and skills carry it, and crew does not
 write it into the repos it sets up.
 
+## Delete only what is yours, by name
+
+Before you report done, remove the temp and test folders your own task made.
+Crew's start context says so in one line; these are the steps:
+
+1. **List first.** Confirm each folder's name, its age, and the task or session
+   that made it. The file owner proves nothing when every agent runs as the same
+   user. Not sure it is yours: leave it and report it.
+2. **Remove each one by its full literal path**, one at a time. Never a parent
+   folder, a wildcard, a variable, a relative path or a loop.
+3. **Check that it is gone**, rather than trusting a quiet command.
+4. **Refused? Stop.** Read the refusal's text and source, and check your own
+   command first. No other tool, move, rename or script to get past it. Report
+   the full path that is left and the exact refusal text.
+
+This gives no permission to delete anything else: branches, tickets, data, cloud
+resources and other sessions' files go only when the task names them.
+
 ## What the document gets wrong for this repo
 
 Two of its numbers do not transfer, and saying so is part of using it well:

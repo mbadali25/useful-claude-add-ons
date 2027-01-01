@@ -26,6 +26,7 @@ depends-on: [<id>, ...]
 What this ticket must NOT do. Scope creep starts here, not at implement.
 ## Evidence
 path:line facts this spec rests on, from explorer or the codemap. Not prose.
+Each line says `verified` (how) or `inferred`; an inferred one is also an Unknown.
 ## Unknowns
 Each with how it will be resolved before implement, or "accepted as risk".
 ## Touch

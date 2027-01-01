@@ -36,8 +36,9 @@ Keep it under 40 lines. Pointers, not narrative. If you find yourself writing
 paragraphs of what happened, you are producing the least reliable part of the
 note — a session this deep into its context remembers worse than the diff does.
 
-Be explicit about uncertainty. Anything you are not sure survived compaction goes
-under **Verify first** rather than being asserted as done.
+Be explicit about uncertainty. Every **Done** and status line says how it was
+checked, or "as reported, not checked". Anything you are not sure survived
+compaction goes under **Verify first** rather than being asserted as done.
 
 With `--wrap-up` (the one wrap-up procedure: context-watch's armed warning and
 `/crew:autopilot` both run it), commit only if the step's `Test:` passes, then:

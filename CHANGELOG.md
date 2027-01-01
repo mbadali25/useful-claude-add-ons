@@ -47,7 +47,7 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
-- crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.299.
+- crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.303.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.296: re-bump only - main was merged after this number was set, so this ships as 2.0.297 (CLDDEV-417)
@@ -139,6 +139,16 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
+
+- **Summary.** Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
+- The text lives once, in `crew_value.py`. The context hook, the wave lane prompt and the Codex developer's instructions all read it from there.
+- It takes no room from anything else: a message that carries it may be 657 characters longer (and one line longer at startup), and a long handoff is cut exactly where it was.
+- Not sent to Codex sessions, the reviewer or the session relay; what those receive is unchanged. Claude Code's own `web-fetch` agent runs no plugin start hooks, so it does not get it either.
+- Specs, handoffs, developer dispatches and the explorer, researcher and security agents ask for the same split, and `crew-best-practices` has the steps for deleting a folder safely.
+- It is wording, not a guard. `validate-prompts.py` fails when the text or one of its readers drops out; nothing checks that a session follows it.
+- No config key.
 
 ### Fixed - crew 2.0.307: the scope guard no longer refuses two kinds of harmless command (ANEWINF-3331)
 

@@ -171,7 +171,7 @@ no: retry the call, and free memory or processes if it repeats. A real deny neve
 <tr>
 <td><code>SessionStart</code> / <code>UserPromptSubmit</code> / <code>PostToolUse</code> / <code>SubagentStart</code></td>
 <td><code>crew-context.sh</code></td>
-<td>injects code-map slices and vault recall, tracks the token budget</td>
+<td>injects code-map slices and vault recall, adds crew's shared rule at a session or subagent start, tracks the token budget</td>
 <td><code>context.enabled</code> (whole hook; injection itself has no separate switch since 1.0.0)</td>
 <td><code>context.enabled: true</code></td>
 </tr>
@@ -2159,7 +2159,9 @@ cleanly, clear, and pick up where it stopped.</p>
    ticket, INDEX. One running goal resumes; two stop and list both; a goal file it cannot read stops
    (could not tell, so the active ticket is not driven); a stopped goal is named, never resumed.
 3. <strong>Resume.</strong> The new session starts with the handoff and its next action already in context,
-   within the 3,000-character resume budget. Nothing starts working unprompted: crew does not use
+   within the 3,000-character resume budget. Crew's shared start rule (verify before you state,
+   delete only your own temp folders) comes on top of that budget, never out of the handoff's share.
+   Nothing starts working unprompted: crew does not use
    <code>initialUserMessage</code>, so you press Enter to continue. Claude Code 2.1.282 drops it in an
    interactive session anyway (spike, 2026-09-25): it is honoured by <code>claude -p</code> only.</p>
 <p>With <strong><code>resume.auto: true</code></strong> in the machine-global config, the handoff after <code>/clear</code> or a manual

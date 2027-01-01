@@ -130,6 +130,7 @@ import crew_common
 import crew_config
 import crew_state
 import crew_ticket
+import crew_value
 import kimi_probe
 import review_checks
 import review_run
@@ -178,7 +179,10 @@ INSTRUCTIONS = (
     "- Add no `Co-Authored-By` trailer and no 'Generated with' line anywhere.\n"
     "- Write the test first when the task names one, run what the task tells you to run, "
     "and finish with a short report: what you changed, what you ran, what you did NOT "
-    "verify.\n\nTASK\n\n")
+    "verify.\n"
+    f"- {crew_value.CORE}\n"
+    f"- {crew_value.DELETE}\n"
+    "\nTASK\n\n")
 
 
 def _one_line(text):
