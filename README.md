@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.319**: A hook on macOS no longer waits up to 27 seconds when no Python works. On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
+- **crew 2.0.321**: A hook on macOS no longer waits up to 27 seconds when no Python works. On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - **crew 2.0.317**: A working Python check no longer prints "child setpgid" on macOS. On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
