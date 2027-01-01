@@ -661,11 +661,11 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “May change `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.310 the lines
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.311 the lines
   below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it, and
   what to do next. “Stop” means the command may really reach crew's config, or the guard is not sure: if it was not
   meant to, ask the owner. The Write or Edit tool is named only when the words stand in text that the command writes
-  or sends. Write that text with the tool. Do not move the refused command into a script. In Bash, reading the file is not a change to it: `sha256sum`,
+  or sends, and never when the target holds a wildcard or a variable. Write that text with the tool. Do not move the refused command into a script. In Bash, reading the file is not a change to it: `sha256sum`,
   `cmp` and `diff` with their common read-only options may be given it, alone or piped to `head`. A redirect to a
   file, another option or another program on the line is judged as before.
   `jq` reads it too, with `-r`, `-c`, `-e`, `-S`, `-M`, `-j`, `-a` or their long names, one filter and at most one
@@ -804,7 +804,7 @@ the delimiter `EOF2`, so the guard judges such a body in full.
 The guard also judges the body in full when it cannot follow the command to the here-document.
 That covers an opener inside a comment, a quote or another here-document, and one that comes after
 backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
-refused, put the here-document in a command of its own, or save the file with the Write tool.
+refused, save the file with the Write tool.
 
 In Bash, this plain command no longer counts as a change to the machine trust setting:
 

@@ -8,6 +8,8 @@ BUILT = os.path.join(_S, "scope_built.py")
 _W_ = "tests/test_scope_guard_refusal_words.py::"
 _STOP_ = _W_ + "test_what_may_change_the_config_or_run_is_told_to_stop"
 _TEXT_ = _W_ + "test_text_that_is_written_or_sent_is_shown_the_write_tool"
+_UNREAD_ = _W_ + "test_a_target_the_guard_cannot_read_is_told_to_stop"
+_UNREAD_PS_ = _W_ + "test_a_powershell_target_the_guard_cannot_read_is_told_to_stop"
 _UNKNOWN_ = _W_ + "test_words_the_guard_cannot_name_are_not_shown"
 
 REFUSAL_WORD_MUTATIONS = (
@@ -63,8 +65,29 @@ REFUSAL_WORD_MUTATIONS = (
      'if live and _RUNS_RE.search("\\n".join(body)):', "if False:",
      _STOP_ + "[substitution-in-a-document-trust]"),
     ("refusal words: a substitution in quotes is text (CLDDEV-402)", BUILT,
-     'return "`" if hit.lastindex == 2 and _RUNS_RE.search(hit[2]) else "_"', 'return "_"',
+     'live = hit.lastindex == 2 and re.search(r"[`$]", text)', "live = False",
      _STOP_ + "[substitution-in-quotes-trust]"),
+    ("refusal words: a target with a wildcard is read (CLDDEV-402)", BUILT,
+     "if _UNREAD_RE.search(outside):", "if False:",
+     _UNREAD_ + "[wildcard-trust]"),
+    ("refusal words: a target that is a quoted variable is read (CLDDEV-402)", BUILT,
+     're.search(r"[`$]", text)', 're.search(r"`|[$][(]", text)',
+     _UNREAD_ + "[quoted-variable-trust]"),
+    ("refusal words: the folder before is known (CLDDEV-402)", BUILT,
+     r"|(?m:^|[;&|])[ \t]*cd\b[^;&|\n]*[ \t/][-+]", "",
+     _UNREAD_ + "[folder-before-trust]"),
+    ("refusal words: the folder before is known by its sign (CLDDEV-402)", BUILT,
+     "|~[-+0-9]", "",
+     _UNREAD_ + "[last-folder-trust]"),
+    ("refusal words: the quoted folder before is known (CLDDEV-402)", BUILT,
+     'text in ("-", "+")', "False",
+     _UNREAD_ + "[quoted-folder-before-trust]"),
+    ("refusal words: PowerShell takes a quoted wildcard for a name (CLDDEV-402)", BUILT,
+     'tool == "PowerShell" and _UNREAD_RE.search(text)', "False",
+     _UNREAD_PS_ + "[quoted-wildcard]"),
+    ("refusal words: a here-string is never a path (CLDDEV-402)", BUILT,
+     "if len(body) == 1 and _UNREAD_RE.search(body[0]):", "if False:",
+     _UNREAD_PS_ + "[wildcard-in-a-here-string]"),
     ("refusal words: a document opens inside quotes (CLDDEV-402)", BUILT,
      """if before != ('"' if message else "") or (""", "if (",
      _STOP_ + "[opener-in-a-text-of-lines-trust]"),

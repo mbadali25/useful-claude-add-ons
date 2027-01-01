@@ -847,11 +847,11 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.</li>
 <li>“May change <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.310 the lines
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.311 the lines
   below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it, and
   what to do next. “Stop” means the command may really reach crew's config, or the guard is not sure: if it was not
   meant to, ask the owner. The Write or Edit tool is named only when the words stand in text that the command writes
-  or sends. Write that text with the tool. Do not move the refused command into a script. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
+  or sends, and never when the target holds a wildcard or a variable. Write that text with the tool. Do not move the refused command into a script. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
   <code>cmp</code> and <code>diff</code> with their common read-only options may be given it, alone or piped to <code>head</code>. A redirect to a
   file, another option or another program on the line is judged as before.
   <code>jq</code> reads it too, with <code>-r</code>, <code>-c</code>, <code>-e</code>, <code>-S</code>, <code>-M</code>, <code>-j</code>, <code>-a</code> or their long names, one filter and at most one
@@ -974,7 +974,7 @@ the delimiter <code>EOF2</code>, so the guard judges such a body in full.</p>
 <p>The guard also judges the body in full when it cannot follow the command to the here-document.
 That covers an opener inside a comment, a quote or another here-document, and one that comes after
 backticks, <code>((</code>, <code>&lt;(</code>, an array assignment, or a carriage return. If a harmless body is
-refused, put the here-document in a command of its own, or save the file with the Write tool.</p>
+refused, save the file with the Write tool.</p>
 <p>In Bash, this plain command no longer counts as a change to the machine trust setting:</p>
 <ul>
 <li>A search or listing that only names the setting. Every command that runs must be a

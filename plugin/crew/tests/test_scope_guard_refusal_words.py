@@ -170,6 +170,57 @@ def test_what_may_change_the_config_or_run_is_told_to_stop(said, command, line, 
     assert line is None or found[1:] == [line, THERE, STOP]
 
 
+# A write whose target the guard cannot read may be a write of the setting, so the Write or Edit tool is not named.
+SETS = f"'{{\"{KEY}\": {{}}}}'"
+UNREAD = {
+    "wildcard": f"echo {SETS} > ~/.cl*/cr*/con*",
+    "one-character-wildcard": f"echo {SETS} > ~/.c?aude/cre?/c?nfig.jso?",
+    "set-of-characters": f"echo {SETS} > ~/.cl[a]ude/cr[e]w/con[f]ig.json",
+    "wildcard-tee": f"echo {SETS} | tee ~/.cl*/cr*/con*",
+    "wildcard-document": document("cat > ~/.cl*/cr*/con*", f'{{"{KEY}": {{}}}}'),
+    "wildcard-opened-for-both": f"echo {SETS} 1<> ~/.cl*/cr*/con*",
+    "wildcard-in-steps": f"cd ~/.cl* && cd cr* && echo {SETS} > con*",
+    "variable": f"echo {SETS} > $X",
+    "quoted-variable": f'echo {SETS} > "$F"',
+    "variable-document": document('cat > "$F"', f'{{"{KEY}": {{}}}}'),
+    "folder-in-a-variable": f"cd $X && echo {SETS} > c",
+    "folder-in-a-quoted-variable": f'cd "$X" && echo {SETS} > c',
+    "last-folder": f"cd ~- && echo {SETS} > c",
+    "folder-before": f"cd - && echo {SETS} > c",
+    "folder-before-after-an-option": f"cd -P - && echo {SETS} > c",
+    "quoted-folder-before": f"cd '-' && echo {SETS} > c",
+}
+
+
+@pytest.mark.parametrize("check", CHECKS)
+@pytest.mark.parametrize("command", UNREAD.values(), ids=UNREAD.keys())
+def test_a_target_the_guard_cannot_read_is_told_to_stop(said, command, check):
+    found = said(command, check=check)
+    assert found[0] == first(check=check) and found[-1] == STOP
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"Set-Content ~/.cl*/cr*/con* {SETS}", id="wildcard"),
+    pytest.param(f"Set-Content '~/.cl*/cr*/con*' {SETS}", id="quoted-wildcard"),
+    pytest.param(f"Set-Content @'\n~/.cl*/cr*/con*\n'@ {SETS}", id="wildcard-in-a-here-string"),
+    pytest.param(f"{SETS} | Set-Content $env:X", id="variable"),
+    pytest.param(f'{SETS} | Set-Content "$env:X"', id="quoted-variable"),
+    pytest.param(f"cd -\nSet-Content c {SETS}", id="folder-before"),
+])
+def test_a_powershell_target_the_guard_cannot_read_is_told_to_stop(said, command):
+    found = said(command, "PowerShell")
+    assert found[0] == first("PowerShell") and found[-1] == STOP
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(document("cat > probe.py", f"* `{KEY}` in $HOME [a]?"), id="document"),
+    pytest.param(f"echo '* {KEY} $X [a]?' > probe.py", id="argument"),
+    pytest.param(f"cd docs && echo '{KEY} - a' > probe.py", id="folder"),
+])
+def test_the_same_signs_in_a_written_text_keep_the_write_tool(said, command):
+    assert said(command)[1:] == [HOLDS_KEY, THERE, ROUTE]
+
+
 @pytest.mark.parametrize("command", [
     pytest.param(f"Copy-Item -Recurse x {CREW}", id="onto-it"),
     pytest.param(f"Set-Content {CFG} '{{\"{KEY}\": 1}}'", id="sets-the-key"),
