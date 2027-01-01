@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.319**: Codex developer builds can use Codex's fast mode. Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
 - **crew 2.0.317**: A working Python check no longer prints "child setpgid" on macOS. On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
-- **crew 2.0.315**: A promotion check whose git question failed no longer reads as "no deployment map". When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

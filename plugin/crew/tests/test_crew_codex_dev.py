@@ -2,7 +2,7 @@
 
 Every case runs a FAKE `codex` (a script in tmp_path/bin) against a throwaway
 repo and linked worktree under tmp_path, with a PATH that cannot reach a real
-install and a global crew config pointed at a missing file. Nothing here runs
+install and a global crew config under tmp_path (missing by default). Nothing here runs
 the real Codex CLI, and nothing touches ~/.claude or the repository under test.
 
 Tables:
@@ -30,12 +30,28 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_codex_dev as ccd
 import crew_config
 import crew_ticket
+import review_providers
 from review_fixtures import git, init_repo
 
 _FAKE = '''\
 import json, os, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[1:]
+if argv[-2:] == ["features", "list"]:
+    with open(os.path.join(here, f"features-{time.time_ns()}.json"), "xb") as record:
+        record.write(json.dumps(argv).encode("utf-8"))
+    path = os.path.join(here, "response.json")
+    response = {}
+    if os.path.exists(path):
+        with open(path, "rb") as data:
+            response = json.load(data)
+    if response.get("hang"):
+        time.sleep(120)
+    print(response.get("out", "other stable false\\nfast_mode  stable  true"))
+    print(response.get("err", ""), file=sys.stderr)
+    sys.exit(response.get("code", 0))
+with open(os.path.join(here, "builds"), "ab") as record:
+    record.write(b"x")
 open(os.path.join(here, "argv.json"), "w").write(json.dumps(argv))
 open(os.path.join(here, "env.json"), "w").write(json.dumps(sorted(os.environ)))
 mode = open(os.path.join(here, "mode")).read().split("\\n")
@@ -1272,6 +1288,244 @@ def _repin(env, dev):
     path.write_text(json.dumps({"dev": dev}), encoding="utf-8")
     git(env["work"], "add", "-f", "-A")
     git(env["work"], "commit", "-qm", "repin")
+
+
+_MISSING = object()
+_OK = "CODEX DEV OK: ran on codex gpt-test; changed 1 file(s)"
+_STANDARD = "speed: standard, fast mode not used: "
+_ONLY_MACHINE = "only the machine config (~/.claude/crew/config.json) can turn it on"
+
+
+def _machine(env, monkeypatch, value=_MISSING, **dev):
+    path = env["bin"] / "machine.json"
+    if value is not _MISSING:
+        dev["codex"] = {"fastMode": value}
+    path.write_bytes(json.dumps({"dev": dev}).encode("utf-8"))
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", str(path))
+
+
+def _repo_fast(env, value):
+    if value is not _MISSING:
+        _repin(env, {"provider": "codex", "codex": {"model": "gpt-test", "fastMode": value}})
+
+
+def _checks(env):
+    return [json.loads(path.read_bytes()) for path in env["bin"].glob("features-*.json")]
+
+
+@pytest.mark.parametrize("machine,repo", [
+    (_MISSING, _MISSING), (None, None), (True, False), (False, _MISSING), (False, None),
+    (_MISSING, True), (None, True), (False, True),
+])
+def test_standard_command(env, monkeypatch, capsys, machine, repo):
+    _machine(env, monkeypatch, machine)
+    _repo_fast(env, repo)
+    # Keep the prompt deterministic even on Windows, where it points to a temporary file.
+    monkeypatch.setattr(ccd.review_run, "prompt_argument", lambda *_: "service_tier=fast")
+    code, out = _run(env["work"], capsys, task="service_tier=fast")
+    assert code == 0, out
+    assert _argv(env) == [
+        "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check", "-C", str(env["work"]),
+        "-c", "sandbox_workspace_write.network_access=false",
+        "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+        "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+        "--model", "gpt-test", "service_tier=fast"]
+    assert not _checks(env)
+    speed = [_STANDARD + _ONLY_MACHINE] if repo is True else []
+    assert out.splitlines() == [_OK, "changed: out.txt", *speed, "", "done: wrote out.txt"]
+
+
+@pytest.mark.parametrize("repo", [_MISSING, None, True])
+def test_fast_command(env, monkeypatch, capsys, repo):
+    _machine(env, monkeypatch, True)
+    _repo_fast(env, repo)
+    code, out = _run(env["work"], capsys)
+    assert code == 0, out
+    argv = _argv(env)
+    assert argv.count("service_tier=fast") == 1 and argv[-3:-1] == ["-c", "service_tier=fast"]
+    assert ccd.command_problem(argv, str(env["work"])) is None
+    assert _checks(env) == [["-c", "service_tier=fast", "features", "list"]]
+    assert out.splitlines() == [_OK, "changed: out.txt", "speed: fast requested", "", "done: wrote out.txt"]
+
+
+@pytest.mark.parametrize("bad", ["true", "fast", "", 1, 0, 1.0, [], {}, {"a": 1}])
+@pytest.mark.parametrize("other", ["bad-repo", _MISSING, True, False])
+def test_bad_fast_value(env, monkeypatch, capsys, bad, other):
+    repo_bad = other == "bad-repo"
+    _machine(env, monkeypatch, True if repo_bad else bad)
+    _repo_fast(env, bad if repo_bad else other)
+    code, out = _run(env["work"], capsys)
+    assert code == 2 and "dev.codex.fastMode" in out, out
+    assert ("repo .crew/config.json" if repo_bad else "machine ~/.claude/crew/config.json") in out
+    assert all(word in out for word in ("null", "true", "false"))
+    assert _nothing_launched(env) and not _checks(env)
+
+
+@pytest.mark.parametrize("machine", [False, True])
+@pytest.mark.parametrize("value", [None, True, False])
+def test_fast_pin_refused(env, monkeypatch, capsys, machine, value):
+    roles = {"developer": {"provider": "codex", "fastMode": value}}
+    if machine:
+        _machine(env, monkeypatch, roles=roles)
+    else:
+        _repin(env, {"roles": roles})
+    code, out = _run(env["work"], capsys)
+    assert code == 2 and "dev.codex.fastMode" in out, out
+    assert _nothing_launched(env) and not _checks(env)
+
+
+@pytest.mark.parametrize("roles", ["fastMode", {"developer": "fastMode"}, {"developer": ["fastMode"]}])
+def test_fast_reader_ignores_non_object_pins(env, monkeypatch, roles):
+    _machine(env, monkeypatch, True, roles=roles)
+    assert ccd.fast_mode(str(env["work"])) == (True, None)
+
+
+@pytest.mark.parametrize("dev", ["bad", {"codex": 1}])
+def test_non_object_does_not_veto(env, monkeypatch, capsys, dev):
+    _machine(env, monkeypatch, True, provider="codex")
+    _repin(env, dev)
+    assert ccd.fast_mode(str(env["work"])) == (True, None)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "speed: fast requested" in out, out
+
+
+@pytest.mark.parametrize("provider,state", [("claude", "not-routed"), ("codex", "model-missing")])
+def test_routing_precedes_fast_mode(env, capsys, provider, state):
+    _repin(env, {"provider": provider, "codex": {"fastMode": 1, "model": None}})
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith(f"CODEX DEV UNAVAILABLE: {state} - ")
+    assert _nothing_launched(env) and not _checks(env)
+
+
+@pytest.mark.parametrize("response,reason", [
+    ({"out": "fast_mode under development true"}, None),
+    ({"out": "fast_mode stable false"}, "fast mode is switched off in Codex"),
+    ({"out": "fast_mode_more stable true\nother fast_mode true"}, "this Codex does not list fast mode"),
+    ({"out": "fast_mode stable true\nfast_mode stable true"}, "could not tell:"),
+    ({"out": "fast_mode stable maybe"}, "could not tell:"),
+    ({"out": "fast_mode"}, "could not tell:"),
+    ({"code": 1, "err": "\n  first\nsecond", "out": "other"}, "first"),
+    ({"code": 1, "out": "\nreason\nmore"}, "reason"),
+    ({"code": 7, "out": ""}, "exit 7"),
+    ({"code": 1, "err": "sk-abcdef123456 " + "x" * 300 + "\nmore"}, "[redacted] " + "x" * 189),
+    ({"hang": True}, "could not tell: `codex features list` gave no answer within 2s"),
+])
+def test_fast_support(env, monkeypatch, capsys, response, reason):
+    _machine(env, monkeypatch, True)
+    (env["bin"] / "response.json").write_bytes(json.dumps(response).encode("utf-8"))
+    assert ccd.FAST_CHECK_S == 15
+    monkeypatch.setattr(ccd, "FAST_CHECK_S", 2)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and len(_checks(env)) == 1, out
+    assert (env["bin"] / "builds").read_bytes() == b"x"
+    assert ("service_tier=fast" in _argv(env)[:-1]) is (reason is None)
+    first, changed, speed, blank, message = out.splitlines()
+    assert (first, changed, blank, message) == (_OK, "changed: out.txt", "", "done: wrote out.txt")
+    if reason == "could not tell:":
+        assert speed.startswith(_STANDARD + reason)
+    else:
+        assert speed == (_STANDARD + reason if reason else "speed: fast requested")
+
+
+def test_check_cannot_start(env, monkeypatch, capsys):
+    _machine(env, monkeypatch, True)
+    launch = ccd.review_run.launch
+
+    def broken(cmd, *args, **kwargs):
+        if cmd[-2:] == ["features", "list"]:
+            return "", "cannot start", None, False
+        return launch(cmd, *args, **kwargs)
+    monkeypatch.setattr(ccd.review_run, "launch", broken)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and _STANDARD + "could not tell: cannot start" in out
+    assert "service_tier=fast" not in _argv(env)
+
+
+def test_check_unknown_survivor(env, monkeypatch, capsys):
+    _machine(env, monkeypatch, True)
+    monkeypatch.setattr(ccd.review_run, "stop_survivors", lambda _: (0, "unknown"))
+    monkeypatch.setattr(ccd, "hold_gate", lambda *_: pytest.fail("took the lock"))
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: failed - ")
+    assert "fast mode check may have left a process running" in out and "nothing was launched" in out
+    assert _nothing_launched(env) and len(_checks(env)) == 1
+
+
+@pytest.mark.parametrize("mode,state", [("fail", "failed"), ("model-gone", "model-unavailable"),
+                                       ("hang", "timed-out")])
+def test_fast_failure_no_retry(env, monkeypatch, capsys, mode, state):
+    _machine(env, monkeypatch, True)
+    _mode(env["bin"], mode, "gpt-test")
+    code, out = _run(env["work"], capsys, timeout=2)
+    assert code == 3 and out.startswith(f"CODEX DEV UNAVAILABLE: {state} - "), out
+    assert out.rstrip().endswith("; speed: fast requested")
+    assert "service_tier=fast" in _argv(env) and (env["bin"] / "builds").read_bytes() == b"x"
+
+
+def test_speed_follows_ignored_changes(env, monkeypatch, capsys):
+    _machine(env, monkeypatch, True)
+    _ignore_pycache(env)
+    _mode(env["bin"], "write-ignored", _PYC)
+    code, out = _run(env["work"], capsys)
+    assert code == 0, out
+    assert out.splitlines()[1:] == ["changed: out.txt", f"ignored-changed: {_PYC}",
+                                    "speed: fast requested", "", "done: wrote out.txt"]
+
+
+def test_fast_tree_failure_unchanged(env, monkeypatch, capsys):
+    _machine(env, monkeypatch, True)
+    _mode(env["bin"], "outside-fail")
+    assert _run(env["work"], capsys) == (8, "CODEX DEV CHANGED FILES OUTSIDE TOUCH: outside.txt\n")
+    assert "service_tier=fast" in _argv(env)
+
+
+def test_fast_is_local_to_developer(env, monkeypatch):
+    def commands():
+        cfg = crew_config.resolve_config(str(env["work"]))
+        roles = [ccd.crew_state.resolve_role(cfg, "dev", role)
+                 for role in ccd.crew_state.DEV_ROLE_KINDS if role != "developer"]
+        qa = cfg["qa"]["codex"]
+        return roles, review_providers._codex_command(  # pylint: disable=protected-access
+            "codex", str(env["work"]), "review", qa["model"], qa["reasoningEffort"])
+
+    before = commands()
+    _machine(env, monkeypatch, True)
+    assert commands() == before
+    assert "service_tier=fast" not in before[1]
+
+
+def test_sabotage_truthy_machine(env, monkeypatch, capsys):
+    def truthy(_root):
+        return bool(crew_config.read_global_config()["dev"]["codex"]["fastMode"]), None
+    monkeypatch.setattr(ccd, "fast_mode", truthy)
+    with pytest.raises(AssertionError):
+        test_bad_fast_value(env, monkeypatch, capsys, "true", _MISSING)
+    assert "service_tier=fast" in _argv(env)[:-1]
+
+
+def test_sabotage_repo_arms(env, monkeypatch, capsys):
+    def repo_arms(root):
+        return ccd.crew_state.load_config(root)["dev"]["codex"]["fastMode"] is True, None
+    monkeypatch.setattr(ccd, "fast_mode", repo_arms)
+    with pytest.raises(AssertionError):
+        test_standard_command(env, monkeypatch, capsys, _MISSING, True)
+    assert "service_tier=fast" in _argv(env)[:-1]
+
+
+def test_sabotage_always_add_flag(env, monkeypatch, capsys):
+    build = ccd.build_command
+    monkeypatch.setattr(ccd, "build_command", lambda *args, **kwargs: build(*args, **{**kwargs, "fast": True}))
+    with pytest.raises(AssertionError):
+        test_standard_command(env, monkeypatch, capsys, None, None)
+    assert "service_tier=fast" in _argv(env)[:-1]
+
+
+def test_sabotage_always_supported(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "fast_problem", lambda *_: None)
+    with pytest.raises(AssertionError):
+        test_fast_support(env, monkeypatch, capsys, {"out": "fast_mode stable false"},
+                          "fast mode is switched off in Codex")
+    assert "service_tier=fast" in _argv(env)[:-1]
 
 
 def test_omitted_model_launches_with_default(env, capsys):

@@ -110,6 +110,7 @@ at the one moment it matters:
 | Key | Rule |
 |---|---|
 | `qa.codex.reasoningEffort` | one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Codex rejects anything else with a 400 |
+| `dev.codex.fastMode` | `true` in the machine file only (more usage); a repo may set `false` |
 | `qa.copilot.model` | must not start with `claude-`. Copilot's own default is `claude-sonnet-4.6`; a Claude reviewer of Claude-written code is the failure this ordering exists to avoid |
 | `qa.provider` | `auto`, or a name that appears in `qa.order` |
 | `dev.provider` | `claude`, `codex`, `copilot` or `kimi` only (`crew_config.DEV_PROVIDERS`) |
@@ -117,9 +118,7 @@ at the one moment it matters:
 
 **`localgpu` is refused in every one of these slots**, `dev.provider` included —
 it is not a provider crew dispatches a role to at all. Admitting it to
-`dev.provider` alone once looked like the right split (a local 7B's failures
-are visible where they land), but `dev.provider` backs the `developer` role,
-and this same command's role table says `developer` is `No — code lands. A
+`dev.provider` alone once looked right, but it backs the `developer` role, and this same command's role table says `developer` is `No — code lands. A
 7B's failures are fluent and pass a skim.` A provider slot that contradicts
 that row is the defect from the other direction. Where a local model earns
 its keep is the ROLE-TOOLING level, one layer down: `mcp__localgpu__

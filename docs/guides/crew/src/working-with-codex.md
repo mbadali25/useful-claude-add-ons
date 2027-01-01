@@ -75,6 +75,17 @@ needs an active ticket with a `## Touch` list, and a changed file outside that l
 Protected refs, control files such as `.crew/` and `.claude/`, sibling worktrees and the main
 checkout are checked as well, whatever Touch says.
 
+### Fast mode
+
+`dev.codex.fastMode: true` in `~/.claude/crew/config.json` asks Codex to run these builds in its fast mode, which
+Codex describes as faster with increased usage. It is off by default. Only the machine file can turn it on; a repo
+file can only turn it off with `false`. Crew first checks that your Codex lists fast mode as on. If it does not, the
+build runs at standard speed and the result says why. The `speed: fast requested` line means crew asked for it:
+Codex does not report the speed it used.
+
+Reviews never use this key. If you set `service_tier` in your own Codex config, Codex applies that to builds and
+reviews alike, and crew's `false` does not undo it.
+
 ### Known limits
 
 - The command-line flag check does not cover every spelling of a sandbox override.

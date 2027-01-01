@@ -2012,6 +2012,8 @@ def _repo_bytes(root):
     ("context.autoClear.enabled", 0),
     ("resume.auto", 0),
     ("resume.auto", 0.0),
+    ("dev.codex.fastMode", True),
+    ("dev.codex.fastMode", 0),
 ])
 def test_repo_writer_refuses(tmp_path, dotted, value):
     root = _repo(tmp_path)
@@ -2044,12 +2046,13 @@ def test_repo_writer_accepts_a_veto(tmp_path):
     root = _repo(tmp_path)
 
     crew_config.write_repo_config(
-        str(root), {"context.autoClear.enabled": False, "resume.auto": False},
+        str(root), {"context.autoClear.enabled": False, "resume.auto": False, "dev.codex.fastMode": False},
         str(tmp_path / "g.json"))
 
     written = json.loads(_repo_bytes(root))
     assert (written["context"]["autoClear"]["enabled"],
             written["resume"]["auto"]) == (False, False)
+    assert written["dev"]["codex"]["fastMode"] is False
 
 
 @pytest.mark.parametrize("value,veto", [(False, True), (None, True), (0, False),

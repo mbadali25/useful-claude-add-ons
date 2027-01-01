@@ -83,6 +83,13 @@ On 2026-09-28, the 26 local streams used only `thread.started`, `turn.started`,
 
 Probed: codex-cli 0.155.1 on Linux (Ubuntu), 2026-09-28. `codex exec --help` lists `--json`, `-s, --sandbox`, `--skip-git-repo-check`, `-C, --cd`, `-m, --model`, `-c, --config`, `-o, --output-last-message`. The live stream probe (`CREW_PROBE_LIVE=1`, run once by hand, 2026-09-28) hit the account's usage limit. It did not get its CLEAN, but it did capture the real failure shape: four lines, `thread.started`, `turn.started`, then a top-level `error` event carrying `message`, then `turn.failed` carrying `error.message`, all of them documented types. `codex_final_message` returned no message and the limit text as the error, which the verdict parser records as an INCOMPLETE of class `tool` (refunded). A CLEAN live run is still unprobed.
 
+**The feature list (CLDDEV-421).** With `dev.codex.fastMode` on, `crew_codex_dev.py` runs
+`codex -c service_tier=fast features list` before a developer build. Each row is a feature name, a stage (one or
+more words) and `true` or `false`, split by spaces. `fast_problem` wants exit 0 and exactly one `fast_mode` row
+ending in `true`. Codex accepts a misspelt `service_tier` without an error, so crew's key is a boolean, not a tier name.
+
+Probed: codex-cli 0.179.0 on Windows, 2026-12-31. The row read `fast_mode  stable  true`, and `false` with `-c features.fast_mode=false`. Not probed: an older Codex, or whether a build was really served fast.
+
 ## wsl.exe
 
 **What crew calls.** On Windows, `wsl_distros` in
