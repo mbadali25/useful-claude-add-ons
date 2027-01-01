@@ -177,6 +177,19 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+- bitbucket 1.2.5: re-bump only - a second review fix followed this number, so this ships as 1.2.6
+
+- bitbucket 1.2.4: re-bump only - a review fix followed this number, so this ships as 1.2.6
+
+### Fixed - bitbucket 1.2.6: the skill matches Bitbucket Cloud as it is in January 2027
+
+- **Summary.** The Bitbucket skill no longer points to removed endpoints, an old scope name or the old SSH host, and it warns where its request script returns nothing or an error.
+- Sign-in: the scope is `read:user:bitbucket`, write scopes do not include read, and SSH remotes use `ssh.bitbucket.org`. A 410 is no longer explained only as an old app password.
+- API: `GET workspaces` is replaced by `GET user/workspaces`, all six merge strategies are listed, and uuid braces must be URL-encoded. The old text said curl accepts them as they are, which answers 400.
+- Warnings for what `bb.sh` does not handle yet: PR diffs redirect and print nothing, and step logs answer 406. Variable lists hold 10 per page, so a later one reads as absent.
+- `merge_gate.sh disable` now also removes `require_all_comments_resolved`, which Atlassian's API description now lists. It is tested offline only.
+- `merge_gate.sh disable` deletes nothing if it cannot read every restriction or verify the plan. `enable` writes nothing if the live list is incomplete or holds an entry it cannot read, and it skips and reports any entry to restore that it cannot read.
+
 ### Security - crew 2.0.358: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
 
 - **Summary.** The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
