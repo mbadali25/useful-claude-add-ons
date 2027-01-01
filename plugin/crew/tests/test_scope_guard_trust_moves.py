@@ -536,6 +536,7 @@ def test_sed_text_that_cannot_be_read_is_refused(monkeypatch):
 
 
 def test_sed_text_shares_the_time_limit(monkeypatch):
+    monkeypatch.setattr(scope_moves, "edit_refusal", lambda *_args: None)
     monkeypatch.setattr(scope_data.Budget, "refusal", lambda self, *_args: setattr(self, "end", -1.0))
     monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
     monkeypatch.setattr(scope_moves.Moved, "refusal", lambda *_args: None)

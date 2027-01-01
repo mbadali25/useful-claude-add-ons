@@ -46,6 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
+- crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
+- crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.348: re-bump only - a line count in BUDGETS.md was corrected after this number was set, so this ships as 2.0.349 (CLDDEV-200)
 - crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
@@ -174,6 +177,13 @@ read entries under any `## [` heading.
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 - A line without such a word is judged once, as before. No config key.
+
+### Security - crew 2.0.350: in-place edits of build and repository control files are refused (CLDDEV-409)
+
+- **Summary.** In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
+- The files are project and solution files and what MSBuild reads beside them, make, CMake and Ninja files, the package and settings files of npm, pnpm, Yarn, Maven, Gradle and Cargo, and `.git`, `.husky` and `.githooks`.
+- An edit of a target that the guard cannot read, such as `"$F"`, is refused when the same command names such a file or starts a build tool. An edit beside a copy, move or link that gives a file such a name is refused too.
+- This applies with `scope.mode` off and outside a repository, and no receipt releases it. There is no config key. In-place edits of other files are judged as before.
 
 ### Changed - crew 2.0.349: stricter checks around a Codex developer run (CLDDEV-200)
 
