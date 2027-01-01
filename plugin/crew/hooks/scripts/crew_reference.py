@@ -50,7 +50,7 @@ import sys
 # header-shaped line further down -- inside a fenced example, say -- is not
 # the doc's header, and the refresh check would judge against its sha.
 GENERATED_RE = re.compile(
-    r"> Generated from (\S+)@([0-9a-f]{7,40}) on (\d{4}-\d{2}-\d{2})\b", re.IGNORECASE)
+    r"> Generated from (\S+)@([0-9a-f]{64}|[0-9a-f]{7,40}) on (\d{4}-\d{2}-\d{2})\b", re.IGNORECASE)
 # A backticked `/abs/path:N` or `../path:N`: ANCHOR_RE never matches one, so
 # without this it would pass as prose rather than be refused.
 BAD_ANCHOR_RE = re.compile(r"`(?:/|\.\.[/\\])[^`\s]*:\d+(?:-\d+)?`")

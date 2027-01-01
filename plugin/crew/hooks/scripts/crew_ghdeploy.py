@@ -542,7 +542,7 @@ def _head(root):
     except (OSError, subprocess.SubprocessError) as exc:
         raise CouldNotTell("head-unreadable", f"git rev-parse HEAD: {exc}") from exc
     sha = proc.stdout.strip()
-    if proc.returncode != 0 or re.fullmatch(r"[0-9a-f]{40}", sha) is None:
+    if proc.returncode != 0 or re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha) is None:
         raise CouldNotTell("head-unreadable", f"git rev-parse HEAD in {root} gave no commit")
     return sha
 
@@ -1026,12 +1026,12 @@ def watch(root, env, index, slice_seconds=SLICE_SECONDS):
 # always appends one detail line, which holds NO PIPE CHARACTER, so the gates
 # (`passed()` in promote-gate, the Stop check in verify-gate) never read it as
 # a row:
-#   - deploy <env> <sha40> github <workflow>@<ref> run <id|none>
+#   - deploy <env> <full-commit-id> github <workflow>@<ref> run <id|none>
 #     <pass|FAIL|unknown|could-not-tell> <url|-> at <UTC> - <reason>
 # On anything but pass it also appends the previous all-pass sha for the
 # environment, the last 40 lines of `gh run view <id> --log-failed` (ANSI
 # stripped, every pipe shown as a slash, each line clipped to 300 characters,
-# indented) and the row `| <UTC> | <env> | <sha40> | not-run | not-run |
+# indented) and the row `| <UTC> | <env> | <full-commit-id> | not-run | not-run |
 # not-run | <actor> |`, which records the deploy and is never a pass. On pass
 # the table row is promote's, after gates 3 to 5. No rollback, no re-dispatch,
 # no cancel: a person chooses. A state file with a run id and no verdict is

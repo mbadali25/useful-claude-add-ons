@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.334**: The troubleshooting guide's tables fit the page; a hook on macOS no longer waits up to 27 seconds when no Python works.
-- **crew 2.0.327**: Why a copy to `"$S"/` is refused. Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- **crew 2.0.334**: A hook on macOS no longer waits up to 27 seconds when no Python works. On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
+- **crew 2.0.332**: The troubleshooting guide's tables fit the page; three more scripts accept the longer commit ids of a SHA-256 repository.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

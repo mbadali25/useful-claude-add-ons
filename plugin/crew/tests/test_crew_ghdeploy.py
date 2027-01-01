@@ -335,6 +335,37 @@ def test_check_prints_dispatch_for_head(tmp_path):
     assert _tree(root) == before, "check must create nothing under .crew/ or .work/"
 
 
+def test_check_prints_dispatch_for_sha256_head(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_DEFAULT_HASH", "sha256")
+    root = _repo(tmp_path, _doc(_ENTRY))
+    sha = _head(root)
+    if len(sha) != 64:
+        pytest.skip("git did not create a repository with a 64-character HEAD")
+
+    proc = _check(root)
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert any(line.startswith(f"dispatch: {_PREFIX} -f sha={sha} -f crew_id=")
+               for line in proc.stdout.splitlines()), proc.stdout
+    assert _last(proc) == f"result=ok entries=1 sha={sha}"
+
+
+@pytest.mark.parametrize("sha,ok", [("a" * 40, True), ("a" * 64, True),
+                                    ("a" * 39, False), ("a" * 41, False),
+                                    ("a" * 63, False), ("a" * 65, False), ("A" * 64, False)])
+def test_head_requires_a_full_lower_case_id(tmp_path, monkeypatch, sha, ok):
+    monkeypatch.setattr(crew_ghdeploy.crew_common, "require_tool", lambda name: name)
+    monkeypatch.setattr(subprocess, "run", lambda args, **kw: subprocess.CompletedProcess(
+        args, 0, stdout=sha + "\n"))
+    head = crew_ghdeploy._head  # pylint: disable=protected-access
+    if ok:
+        assert head(tmp_path) == sha
+    else:
+        with pytest.raises(crew_ghdeploy.CouldNotTell) as exc:
+            head(tmp_path)
+        assert exc.value.reason == "head-unreadable"
+
+
 def test_a_single_object_and_a_string_deploy_are_accepted(tmp_path):
     entry = {"workflow": "deploy.yml", "ref": "main"}
     root = _repo(tmp_path, _doc(entry, deploy="gh workflow run deploy.yml --ref main"))

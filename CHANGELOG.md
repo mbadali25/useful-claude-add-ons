@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -161,15 +162,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.328: re-bump only - main was merged after this number was set, so this ships as 2.0.334 (CLDDEV-289)
 
-### Fixed - crew 2.0.334 - batch: CLDDEV-277, CLDDEV-289
-
-#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
-
-- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
-- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
-- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
-
-#### Fixed - crew: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+### Fixed - crew 2.0.334: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 
 - **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
@@ -178,6 +171,21 @@ read entries under any `## [` heading.
 - **Refused now, let through before, only where bash's `errexit` is inherited** through `SHELLOPTS` or `BASH_ENV`. The launcher now switches it off for itself. With it on, a guarded repo with no Python, or with one that hangs, got no refusal; it gets one now.
 - With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
 - bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
+- No config key.
+
+### Fixed - crew 2.0.332 - batch: CLDDEV-277, CLDDEV-280
+
+#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
+
+- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
+- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
+- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
+
+#### Fixed - crew: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
+- `crew_ghdeploy.py` reads HEAD, `crew_actions.py` reads `ref` and `revision`, and `crew_reference.py` reads the Generated header. Each takes a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are refused as before, and the header still takes a short id.
+- Not changed yet: the promote gate still accepts only a 40-character sha input, so it refuses such a deploy command in a SHA-256 repository.
 - No config key.
 
 ### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
