@@ -161,7 +161,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.328: re-bump only - main was merged after this number was set, so this ships as 2.0.334 (CLDDEV-289)
 
-### Fixed - crew 2.0.334: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+### Fixed - crew 2.0.334 - batch: CLDDEV-277, CLDDEV-289
+
+#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
+
+- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
+- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
+- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
+
+#### Fixed - crew: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 
 - **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
