@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -123,6 +124,7 @@ read entries under any `## [` heading.
 - install-prerequisites.sh and .ps1 (no version): Python 3.6+ and Rust 1.85+ are now both required. Every run that installs anything checks for them, installs a missing one with the platform's package manager, and stops with an error if it cannot. Missing Windows C++ build tools are reported, not installed (CLDDEV-336).
 - rust/crew-hook (no version; no hook uses it): CLDDEV-404 an argument that is not valid UTF-8 aborted the binary; it now exits 64 and names the argument. The `rust-hook.yml` actions are pinned by commit.
 - install-prerequisites.ps1 (no version): on Windows PowerShell 5.1, two or more installed plugins were read as one entry, so an already-installed plugin was not recognised. The listings are now read entry by entry (CLDDEV-336).
+- .github/workflows/marketplace.yml (no version): a draft run can no longer cancel the required Marketplace check when you mark a PR ready just after a push. A new push still cancels the previous run of the same kind (CLDDEV-424).
 - crew 2.0.187: re-bump only - open PR #1089 holds 2.0.191, so this ships as 2.0.192.
 - crew 2.0.182: re-bump only - main took 2.0.186, so this ships as 2.0.192.
 - crew 2.0.181: re-bump only - an earlier number on this branch; line-length and file-size limits fixed in 2.0.192.
@@ -149,15 +151,22 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.326: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
+### Security - crew 2.0.330: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
 
 - **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
 - All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
 - Perl and Ruby code holding a shell value crew cannot resolve is refused, and so is Node code where a regex, a comment or JSX sits next to a word that can reach a process.
 - Interpreter options are read a second time, so code is found behind long options, joined options and options crew did not know. Perl and Ruby code split over several options is judged joined, and Perl's file operands are checked, whatever option stands in front.
-- It only adds refusals: of 2,003 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
+- It only adds refusals: of 2,115 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
 - No config key.
-- crew 2.0.324: re-bump only - the review fix came after this number was set, so this ships as 2.0.326 (CLDDEV-381)
+- crew 2.0.324: re-bump only - the review fix came after this number was set, so this ships as 2.0.330 (CLDDEV-381)
+- crew 2.0.326: re-bump only - a second review fix and a merge of main came after it, so this ships as 2.0.330 (CLDDEV-381)
+
+### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
+
+- **Summary.** Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- New tests hold the refusal for 21 ways a name can be empty or changed, such as an assignment inside a comment.
+- No config key.
 
 ### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
 
