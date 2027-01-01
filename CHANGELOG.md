@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.340: re-bump only - main moved before this landed, so it ships as 2.0.341.
 - doc-builder 1.7.7: re-bump only - review fixes came after this number was set, so this ships as 1.7.8 (CLDDEV-410)
 - doc-builder 1.7.6: re-bump only - review fixes came after this number was set, so this ships as 1.7.7 (CLDDEV-410)
 - crew 2.0.338: re-bump only - main was merged after this number was set, so this ships as 2.0.339 (CLDDEV-280)
@@ -163,6 +164,16 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - crew 2.0.341 - batch: CLDDEV-381
+
+#### Fixed - crew: the cloud guard allows harmless `php -r` one-liners again (CLDDEV-381)
+
+- **Summary.** A short `php -r` command that only reads, calculates or prints passes the cloud guard again, when crew can check every word of the code and of the line it is on.
+- Since crew 2.0.333 every piece of PHP code on a command line was refused. The code may now use 113 listed functions and a closed set of words and operators; anything else is refused as before, and so is the same code inside `bash -c`, behind `sudo`, `env` or `xargs`, or on the PowerShell tool.
+- Python code that calls `re.compile` next to code that builds a string is no longer refused, when `re` comes from a plain `import re` and is only read from.
+- The refusal "not a plain literal" now also names the program crew stopped on.
+- No config key. The list is in the configuration reference, "A short proven list for `php -r` passes again".
 
 ### Security - doc-builder 1.7.8: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
 

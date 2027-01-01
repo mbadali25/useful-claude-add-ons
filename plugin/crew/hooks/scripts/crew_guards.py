@@ -26,6 +26,7 @@ there rebinds a copy the reading function never sees, which is a guard failing
 open while wearing the label of a check that happened.
 """
 # pylint: disable=too-many-lines  # over 3400 after SRL-2308 r2; the split is owed (TODO.md)
+import ast
 import fnmatch
 import functools
 import os
@@ -3629,6 +3630,72 @@ def _node_ambiguous(code):
     return None
 
 
+_RE_NAMES = set("""compile match search fullmatch findall finditer sub subn split escape purge error
+                Pattern Match I IGNORECASE M MULTILINE S DOTALL X VERBOSE A ASCII U UNICODE""".split())
+_RE_WORD = re.compile(r"\bre\b")
+_RE_ATTR = re.compile(r"re\.(\w+)")
+
+
+def _re_imports(tree, code):
+    """Offsets of plain imports, or an empty set for any uncertain binding."""
+    lines = [0] + [m.end() for m in re.finditer(r"\r\n?|\n", code)]
+    imports, loads = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imported = isinstance(node, ast.Import) and any(a.name == "re" for a in node.names)
+            for alias in node.names:
+                binding = alias.asname or alias.name.partition(".")[0]
+                if alias.name == '*' or (binding == 're' and (not imported or alias.name != "re")):
+                    return set()
+                if imported and alias.asname is not None:
+                    return set()
+            if imported:
+                if any("." in a.name for a in node.names):
+                    return set()
+                start = lines[node.lineno-1] + node.col_offset
+                end = lines[node.end_lineno-1] + node.end_col_offset
+                imports.update(m.start() for m in _RE_WORD.finditer(code, start, end))
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "re":
+            if not isinstance(node.ctx, ast.Load):
+                return set()
+            loads.add(node.value)
+        elif isinstance(node, ast.Name) and node.id == "re":
+            if node not in loads or not isinstance(node.ctx, ast.Load):
+                return set()
+    return imports
+
+
+def _blank_compile(code, scan):
+    """Ignore compile calls only for an imported, read-only re module."""
+    if "re.compile" not in scan or len(code) > 65536 or not code.isascii():
+        return scan
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return scan
+    imports = _re_imports(tree, code)
+    if not imports:
+        return scan
+    out = list(scan)
+    for match in _RE_WORD.finditer(scan):
+        pos = match.start()
+        if pos not in imports:
+            before = scan[pos-1:pos]
+            field = _RE_ATTR.match(scan, pos)
+            if not field or before == '.':
+                return scan
+            attr = field[1]
+            end = field.end()
+            while end < len(scan) and scan[end].isspace():
+                end += 1
+            tail = scan[end:end+1]
+            if attr not in _RE_NAMES or tail.startswith('.'):
+                return scan
+            if attr == "compile" and tail.startswith("("):
+                out[pos:field.end()] = " " * 10
+    return "".join(out)
+
+
 @functools.lru_cache(maxsize=_LINE_CACHE)
 def _code_verdict(code, spec, top, dynamic=False, whole=False):
     """The word naming why interpreter `code` (of `spec`'s family) may run
@@ -3670,7 +3737,7 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
                 f"({spawn!r})"))
         bare = code
         if not whole:
-            bare = _py_harmless(_py_without_text(code))[0]
+            bare = _py_harmless(_blank_compile(code, _py_without_text(code)))[0]
         return _built_name(code, bare, _PY_REACH_RE, _PY_ASSEMBLY_RE, "python")
     if family == "php":
         return _code_mention(code, top) or "php"
