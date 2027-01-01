@@ -144,18 +144,6 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Added - crew 2.0.319: Codex developer builds can use Codex's fast mode (CLDDEV-421)
-
-- **Summary.** Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
-- Only the machine file turns it on. A repo file can turn it off with `false`; a repo `true` does nothing, and the result says so.
-- Crew checks `codex features list` first. If your Codex does not offer fast mode, the build runs at standard speed and the result says why.
-- The result says `speed: fast requested`, because Codex does not report the speed it used. A failed build is never retried without the flag.
-- A value other than `null`, `true` or `false`, or `fastMode` inside a role pin, stops the run before Codex starts.
-- Reviews and the other dev roles are unchanged. With the key unset, `null` or `false`, the Codex command is the same as before.
-- New config key: `dev.codex.fastMode` (default `null`).
-
-- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
-
 - crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.323 (CLDDEV-289)
 
 - crew 2.0.321: re-bump only - 2.0.323 adds a fix found on macOS and the merge of main (CLDDEV-289)
@@ -169,6 +157,18 @@ read entries under any `## [` heading.
 - With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
 - bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
 - No config key.
+
+### Added - crew 2.0.319: Codex developer builds can use Codex's fast mode (CLDDEV-421)
+
+- **Summary.** Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
+- Only the machine file turns it on. A repo file can turn it off with `false`; a repo `true` does nothing, and the result says so.
+- Crew checks `codex features list` first. If your Codex does not offer fast mode, the build runs at standard speed and the result says why.
+- The result says `speed: fast requested`, because Codex does not report the speed it used. A failed build is never retried without the flag.
+- A value other than `null`, `true` or `false`, or `fastMode` inside a role pin, stops the run before Codex starts.
+- Reviews and the other dev roles are unchanged. With the key unset, `null` or `false`, the Codex command is the same as before.
+- New config key: `dev.codex.fastMode` (default `null`).
+
+- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
 
 ### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
 
