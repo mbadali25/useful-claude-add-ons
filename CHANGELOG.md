@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.340: re-bump only - main moved before this landed, so it ships as 2.0.341.
 - doc-builder 1.7.7: re-bump only - review fixes came after this number was set, so this ships as 1.7.8 (CLDDEV-410)
 - doc-builder 1.7.6: re-bump only - review fixes came after this number was set, so this ships as 1.7.7 (CLDDEV-410)
 - crew 2.0.338: re-bump only - main was merged after this number was set, so this ships as 2.0.339 (CLDDEV-280)
@@ -164,7 +165,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.340 - batch: CLDDEV-381
+### Fixed - crew 2.0.341 - batch: CLDDEV-381
 
 #### Fixed - crew: the cloud guard allows harmless `php -r` one-liners again (CLDDEV-381)
 
