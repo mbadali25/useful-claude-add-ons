@@ -10,9 +10,8 @@
 #
 # Needs: Windows and pwsh. The installer is Windows-only end to end (it evaluates
 # Test-Admin, i.e. [Security.Principal.WindowsIdentity], at top level), so on any
-# other platform this SKIPS loudly rather than pretending to check - the same
-# decision plugin/crew/tests/test_gates_powershell.py makes. Set PWSH to override
-# the interpreter.
+# other platform this SKIPS loudly rather than pretending to check. Set PWSH
+# to override the interpreter.
 #
 # Installs nothing and touches no real config: CLAUDE_CONFIG_DIR points at a temp
 # directory and 'claude' is a stub on PATH that records its arguments in a FILE.

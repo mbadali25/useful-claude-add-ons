@@ -205,11 +205,11 @@ list equal. Decision record: `docs/adr/0009-hook-single-dispatch.md`.
 
 `plugin/crew/hooks/scripts/crew_hook.py` (620 lines) is the dispatcher the launchers run. Its
 `TABLE` (`:65`) is 18 rows (`Row`: event, matcher, script, extra, timeout, guard, twin, codex) over
-**14** distinct `.sh` scripts. No row names a `.ps1` twin (`promote-gate.ps1` is reached only through `promote-gate.sh`, CLDDEV-334); the other twins were deleted in L-0867 and L-0869, so `select` (`plugin/crew/hooks/scripts/crew_hook.py:140`) takes a twin only when `exists()` finds it and a `PowerShell` call otherwise runs the `.sh`, which Windows runs under Git Bash. No row in `TABLE` carries a `twin=` value (CLDDEV-334, crew 2.0.107); the field and that branch of `select` stay.
-DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 382 lines) decides nothing itself any more, but for one case: with no python that works it allows a call that `crew_py_install_call` (`_common.sh`) reads as exactly one of the listed Python install commands (CLDDEV-338). After the PowerShell hand-off, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once for a Bash call (`:188`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:199-219`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
+**14** distinct `.sh` scripts. No row names a `.ps1` twin; the twins were deleted in L-0867, L-0869 and CLDDEV-334 (`promote-gate.ps1`), so `select` (`plugin/crew/hooks/scripts/crew_hook.py:140`) takes a twin only when `exists()` finds it and a `PowerShell` call otherwise runs the `.sh`, which Windows runs under Git Bash. No row in `TABLE` carries a `twin=` value (CLDDEV-334, crew 2.0.107); the field and that branch of `select` stay.
+DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 391 lines) decides nothing itself any more, but for one case: with no python that works it allows a call that `crew_py_install_call` (`_common.sh`) reads as exactly one of the listed Python install commands (CLDDEV-338). After the choice of language, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once for a Bash call (`:196`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:205-227`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
 DERIVED (CLDDEV-338): `_promote_gate.py --as-wrapper` (`wrapper_entry` and `wrapper_checks` in `plugin/crew/hooks/scripts/_promote_gate.py`) does `promote-gate.sh`'s shell checks and status framing in python for a Bash call. `_promote_plan` in `crew_hook.py` starts it for a map that is not a regular file and for a project folder that cannot be entered.
-DERIVED (CLDDEV-333): `_promote_gate.py --language powershell` runs `PowerShellGate`, a subclass of `Gate` in the same file that takes its directory records and its map reading from `plugin/crew/hooks/scripts/_promote_ps.py`. It decides with 0 or 2; the only other status is `crew_selflimit`'s 124, no decision. It keeps a link's own name, as PowerShell does (`..` leaves the link, not its target). `promote-gate.ps1` is the Windows fallback behind it (CLDDEV-334, below), and `plugin/crew/tests/test_promote_gate_powershell_parity.py` compares the two.
-DERIVED (CLDDEV-334): `promote-gate.sh` passes the option for any other `PowerShell` call (`plugin/crew/hooks/scripts/promote-gate.sh:101-114`, `judge_powershell` at `:177`), because `promote-gate.ps1` exits 0 unless `OS` is `Windows_NT`. With no PowerShell on PATH, or no `.ps1` beside it, the Bash reading runs first as before and both must pass. The promote row in `crew_hook.TABLE` matches `Bash|PowerShell` with no twin: `_promote_plan` runs `_promote_gate.py` directly, passing `--language powershell` for that tool (`_GATE_LANGUAGE`), on every system since CLDDEV-338.
+DERIVED (CLDDEV-333): `_promote_gate.py --language powershell` runs `PowerShellGate`, a subclass of `Gate` in the same file that takes its directory records and its map reading from `plugin/crew/hooks/scripts/_promote_ps.py`. It decides with 0 or 2; the only other status is `crew_selflimit`'s 124, no decision. It keeps a link's own name, as PowerShell does (`..` leaves the link, not its target). `promote-gate.ps1`, whose answers it keeps, is deleted (CLDDEV-334); `plugin/crew/tests/test_promote_gate_powershell_parity.py` holds it to them.
+DERIVED (CLDDEV-334): `promote-gate.sh` passes the option for every `PowerShell` call, on every system (`plugin/crew/hooks/scripts/promote-gate.sh:104-113`, `judge_powershell` at `:184`). With no PowerShell on PATH the Bash reading runs first and both must pass. A project folder that cannot be entered ends in exit 0 except for a `PowerShell` call where `OS` is `Windows_NT`, which is judged in the folder the hook started in (`:118-121`), as `promote-gate.ps1` did. The promote row in `crew_hook.TABLE` matches `Bash|PowerShell` with no twin: `_promote_plan` runs `_promote_gate.py` directly, passing `--language powershell` for that tool (`_GATE_LANGUAGE`), on every system since CLDDEV-338.
 Row counts per event, with the registration timeout `event_timeout` gives (largest row + `EVENT_SLACK`
 10, `:44`):
 
@@ -1112,6 +1112,12 @@ writers note grants through `_note_grant`, which never changes an exit code.
 (`plugin/crew/hooks/scripts/verify-gate.sh`) passes that line on from the check's
 output, on stderr and as a `systemMessage`. JUDGEMENT: it detects a grant made by
 another route and prevents nothing.
+**The file tools' trust check (CLDDEV-419).** DERIVED: `scope_guard.trust_refusal` hands Write, Edit,
+MultiEdit and NotebookEdit to `scope_files.refusal` (`plugin/crew/hooks/scripts/scope_files.py`, harness),
+with its own `globals()`. `_named_config` and `_names_store` judge names, `_names_record` any file directly in
+`verify_trust.record_dir()`, and `_linked` compares device and file number (`same_file`) for a target with two
+or more names. `machine_edit_changes` replays a config or settings edit. The target is joined to the call's
+`cwd`. `plugin/crew/tests/test_scope_guard_file_identity.py` and `sabotage_files.py` hold it.
 
 JUDGEMENT: default off and not usable from a prompt yet. The keys are read
 raw from the machine file and are not in `crew_keys`; no `commands/allow-run.md`
@@ -1249,7 +1255,7 @@ the line's `-C` targets, or off) and `finding_exempt` (`:983`); `_judge_one`
 (`cloud_guard.py:3113`) keeps a git scope off the terraform table. The promote gate:
 `_promote_gate.Gate.git_allowed` (`_promote_gate.py:452`, bash) and
 `_promote_dispatch._git_allowed` (`_promote_dispatch.py:289`, the `allow` record
-`promote-gate.ps1:713` exits 0 on) call `promote_exempt` (`crew_gitallow.py:1021`): the line
+its `--shell powershell` command line prints) call `promote_exempt` (`crew_gitallow.py:1021`): the line
 is `line_exempt` and no declared deploy that is itself a git command is contained in it.
 JUDGEMENT: six review rounds each found a new run-time word form or a new redirect, heredoc or
 continuation shape, so the reader lists what is plain rather than what is dangerous and follows none
@@ -2155,7 +2161,7 @@ was discarded before the next call regardless.
   deleted the other hook twins (`completion-audit.ps1`, `verify-gate.ps1`,
   `scope-guard.ps1`, `approval-hook.ps1` among them; Windows runs their `.sh`
   under Git Bash), `grep -rl "function Resolve-CrewPython" plugin/crew/hooks/scripts`
-  returns 2 files (`promote-gate.ps1:47`, `crew-hook.ps1:48`); there is no
+  returns 1 file (`crew-hook.ps1:48`; `promote-gate.ps1` went in CLDDEV-334); there is no
   shared `_common.ps1`. Whether an equivalent PowerShell-side parity test exists
   for these copies the way it does for the bash pair above was **not checked** this pass.
 
@@ -3954,7 +3960,7 @@ Re-derive with `/crew:onboard --refresh crew`.
   their module docstrings, not their function bodies (`crew_ticket.parse_risk`
   excepted, read in full at `07ca3972`).
 - The `.ps1` hooks' bodies past their `Resolve-CrewPython` definitions
-  were not read (11 at that pass; only `promote-gate.ps1` and `crew-hook.ps1` remain after L-0867 and L-0869); whether any PowerShell-side equivalent of the bash parity
+  were not read (11 at that pass; only `crew-hook.ps1` remains after L-0867, L-0869 and CLDDEV-334); whether any PowerShell-side equivalent of the bash parity
   test exists is unknown.
 - `plugin/crew/evals/qa-reviewer-stays-read-only` (the one case left after L-0713's
   feature PR) was read: its prompt quotes 0.20's `agents/qa-reviewer.md` inline.
@@ -5945,13 +5951,12 @@ commit. This section does not move the file's `anchor:`.
   sets `CREW_CFG_DIR` / `CREW_CFG_SOURCE` (`own`, `main`, `unknown`) by the rules of
   `crew_common.repo_config_dir` (`plugin/crew/hooks/scripts/crew_common.py:149`), with no
   python; `crew_repo_config_file` (`plugin/crew/hooks/scripts/_common.sh:577`) prints a
-  resolved path. The PowerShell twin `Get-CrewRepoConfigDir` is one body copied into the `.ps1` carriers
-  that remain (`plugin/crew/hooks/scripts/promote-gate.ps1`); the `cloud-guard.ps1` and
-  `auto-clear.ps1` copies went with those files in L-0727 slice 3 (L-0867).
+  resolved path. Its PowerShell twin `Get-CrewRepoConfigDir` went with its carriers: `cloud-guard.ps1` and
+  `auto-clear.ps1` in L-0727 slice 3 (L-0867), `promote-gate.ps1` in CLDDEV-334.
 - **DERIVED.** Routed readers: `crew_incident_active`'s `standDown` read
   (`plugin/crew/hooks/scripts/_common.sh`), `_cloud_guard_armed`
   (`plugin/crew/hooks/scripts/cloud-guard.sh:41-51`, a missing resolver armed at `:43-44`, `unknown` at `:46`),
-  and promote-gate's `Test-CrewIncidentActive` (`plugin/crew/hooks/scripts/promote-gate.ps1:600`).
+  and the promote gate's own stand-down read in `plugin/crew/hooks/scripts/_promote_gate.py`.
   `cloud-guard.ps1`'s `Test-CloudGuardArmed` and `auto-clear.ps1`'s `$repoCfg` were deleted with their
   files in L-0867; auto-clear's settings now come only from `crew_autocycle.settings`
   (`plugin/crew/hooks/scripts/crew_autocycle.py:170`).

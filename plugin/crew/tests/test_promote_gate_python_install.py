@@ -23,7 +23,7 @@ WINGET = "winget install -e --id Python.Python.3.13"
 COMMANDS = (WINGET, "brew install python3", "sudo apt-get install -y python3", "apt-get install -y python3",
             "sudo dnf install -y python3", "dnf install -y python3")
 pytestmark = one.needs_bash
-# A PowerShell call is handed to promote-gate.ps1 only where OS is Windows_NT.
+# A PowerShell call as Claude Code on Windows sends it: OS is Windows_NT there.
 CALLS = (pytest.param("Bash", None, id="bash"), pytest.param("PowerShell", "Windows_NT", id="powershell"))
 STATES = {"absent": None, "exits-1": 1, "exits-2": 2, "exits-49": 49, "exits-103": 103, "exits-127": 127}
 

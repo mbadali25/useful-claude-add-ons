@@ -780,8 +780,8 @@ def test_tidy_gives_up_on_a_construct_that_could_change_a_statement(text):
 
 # --- the full gate ----------------------------------------------------------
 #
-# bash syntax runs on the sh gate; PowerShell syntax on the ps1 gate (slow, and
-# skipped where PowerShell 7 does not resolve, like every .ps1 case).
+# bash syntax runs on the sh gate; PowerShell syntax on the Python gate that
+# reads a PowerShell call (slow, like every `powershell` case).
 
 @pytest.fixture(name="repo")
 def _repo(tmp_path):

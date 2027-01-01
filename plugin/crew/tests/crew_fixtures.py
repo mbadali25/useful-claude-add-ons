@@ -27,9 +27,8 @@ _PROBE_EXIT = 37
 
 
 def python_gate_argv(scripts, path=None):
-    """The Python route's successor to a `promote-gate.ps1` run (CLDDEV-334):
-    `_promote_gate.py --language powershell`. It becomes the wrapper's argv when
-    the .ps1 is deleted. `path`, a case's own PATH, picks the interpreter as the
+    """The gate for a PowerShell call as the dispatcher runs it (CLDDEV-334):
+    `_promote_gate.py --language powershell`. `path`, a case's own PATH, picks the interpreter as the
     wrapper would, so a shim on it is what starts."""
     python = shutil.which("python3", path=path) if path and os.name != "nt" else None
     return [python or sys.executable, str(pathlib.Path(scripts) / "_promote_gate.py"),

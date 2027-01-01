@@ -185,20 +185,6 @@ def test_the_interpreter_probes(repo, script, name):
     assert "py" in done.stdout.lower(), done.stderr
 
 
-@ps1.needs_pwsh
-def test_the_promotion_gate_probe(repo):
-    probe = repo.parent / "probe.ps1"
-    resolver = ps1._resolver("promote-gate")  # pylint: disable=protected-access
-    probe.write_text(resolver + "\nResolve-CrewPython\n", encoding="utf-8")
-
-    done = subprocess.run([ps1.PWSH, "-NoProfile", "-NonInteractive", "-File", str(probe)],
-                          cwd=str(repo), capture_output=True, text=True, check=False,
-                          stdin=subprocess.DEVNULL, timeout=120)
-
-    assert _loaded(repo) == []
-    assert "py" in done.stdout.lower(), done.stderr
-
-
 @pytest.mark.parametrize("shell", [
     pytest.param(ps1.PWSH, marks=ps1.needs_pwsh, id="pwsh"),
     pytest.param(cf.resolve_windows_powershell(), id="powershell-5.1", marks=pytest.mark.skipif(
@@ -307,7 +293,6 @@ _KNOWN = {
     "plugin/crew/commands/done.md": 1,
     "plugin/crew/hooks/scripts/_common.sh": 4,
     "plugin/crew/hooks/scripts/crew-hook.ps1": 1,
-    "plugin/crew/hooks/scripts/promote-gate.ps1": 1,
     "plugin/crew/hooks/scripts/role-write-guard.sh": 1,
     "plugin/crew/skills/crew-debugging/find-polluter.sh": 1,
     "plugin/crew/skills/crew-notify/SKILL.md": 1,
