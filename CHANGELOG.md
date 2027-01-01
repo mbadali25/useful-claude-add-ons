@@ -181,6 +181,10 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.360: a render-port test no longer fails when Git Bash mounts /tmp over its folder
+
+- **Summary.** A test-only fix: one `render.sh` test now compares the shell's mounted path and the native path of the same folder as equal. No behaviour changes.
+
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
