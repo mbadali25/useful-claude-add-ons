@@ -2731,14 +2731,6 @@ _INFO_ONLY = {"php": ("vmilh", ("--version", "--ini", "--modules", "--info",
 _CODE_MENTION_RE = re.compile(
     r"(?<![\w.-])(?:terraform|terragrunt|tofu)(?:\.(?:exe|cmd|bat|ps1))?"
     r"(?![\w.\\/-])", re.IGNORECASE)
-# Names inert code may use: printing, and nothing that reaches a process,
-# a module, an attribute crew does not know, or evaluation.
-_INERT_NAMES = frozenset((
-    "print", "puts", "p", "pp", "say", "echo", "printf", "console", "log",
-    "info", "warn", "error", "debug", "sys", "stdout", "stderr", "write",
-    "flush", "end", "sep", "STDOUT", "STDERR", "True", "False", "None",
-    "true", "false", "null", "nil", "undefined"))
-_INERT_PUNCT = frozenset(" \t\r\n()[],;:.+-*/%=<>!&|^~?0123456789")
 
 
 def _interp_family(head):
@@ -2808,41 +2800,126 @@ def _interp_codes(spec, words):  # pylint: disable=too-many-branches
     return codes, not codes and not script and not info
 
 
-def _code_is_inert(code, hash_comments=False):
-    """True when interpreter `code` can only print: outside its string
-    literals it uses nothing but `_INERT_NAMES`, numbers and plain
-    punctuation, and no string interpolates (`#{}`, `${}`, `{$`, `@{`, a
-    backquote, an f-string's prefix is a name it does not allow).
-    `hash_comments` (python, perl, ruby, php): a `#` after a blank, `;` or
-    `)` starts a comment to the end of the line (SRL-2308 r3, r2-6) -- not
-    ruby's `?#` (a character) nor PHP's `#[` (an attribute)."""
-    pos = 0
-    while pos < len(code):
-        char = code[pos]
-        if char == "#" and hash_comments and code[pos + 1:pos + 2] != "[" \
-                and (pos == 0 or code[pos - 1] in " \t\r\n;)"):
-            end = code.find("\n", pos)
-            pos = len(code) if end == -1 else end
-        elif char in "'\"":
-            quote = code[pos:pos + 3] if code[pos:pos + 3] in ("'''", '"""') \
-                else char
-            end = pos + len(quote)
-            while end < len(code) and not code.startswith(quote, end):
-                end += 2 if code[end] == "\\" else 1
-            if end >= len(code) or re.search(r"#\{|\$\{|\{\$|@\{|\$\(",
-                                             code[pos:end]):
+_EXTRA_LONG_CODE = {
+    "php": ("--run", "--process-begin", "--process-code", "--process-end"),
+    "node": ("--eval", "--print"),
+}
+_STDIN_VALUES = {
+    "php": ("", ("--define", "--php-ini", "--zend-extension", "--docroot")),
+    "perl": ("I", ()),
+    "node": ("C", ("--conditions", "--input-type", "--title", "--env-file", "--cwd")),
+    "python": ("", ("--check-hash-based-pycs",)),
+}
+
+
+def _stdin_option(spec, word, values, final):
+    """Return (stops stdin, consumes next word) for a short option bundle."""
+    code, _, rest, scripts = spec[:4]
+    info = _INFO_ONLY.get(spec[7], ("", ()))[0]
+    last = max((word.rfind(c) for c in code), default=-1)
+    for pos in range(1, len(word)):
+        letter = word[pos]
+        if letter in info:
+            return True, False
+        if letter in values:
+            return False, pos + 1 == len(word)
+        if letter in code:
+            return not (final and pos + 1 == len(word)), False
+        if pos >= last:
+            if letter in scripts:
+                return True, False
+            if letter in rest:
+                break
+    return False, False
+
+
+def _more_stdin(spec, words):
+    """Read again with extra value options, without repeatedly slicing long bundles."""
+    short, long = _STDIN_VALUES.get(spec[7], ("", ()))
+    if not short and not long:
+        return False
+    skip = False
+    for index, word in enumerate(words):
+        if skip:
+            skip = False
+        elif word in ("-", "--"):
+            break
+        elif word.startswith("--"):
+            name, equals, _ = word.partition("=")
+            if name in spec[4] and (equals or index + 1 < len(words)):
                 return False
-            pos = end + len(quote)
-        elif char.isalpha() or char == "_":
-            name = _WORD_CHARS_RE.match(code, pos).group(0)
-            if name not in _INERT_NAMES:
+            if name in _INFO_ONLY.get(spec[7], ("", ()))[1]:
                 return False
-            pos += len(name)
-        elif char in _INERT_PUNCT:
-            pos += 1
+            skip = not equals and name in spec[5] + long
+        elif word.startswith("-"):
+            stop, skip = _stdin_option(spec, word, spec[1] + short, index + 1 == len(words))
+            if stop:
+                return False
         else:
             return False
     return True
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _assigned_option(top, family):
+    """A wrapper can leave only a hole where a locally assigned option stood."""
+    return family == "php" and any(re.search("=" + option + r"(?![\w-])", top)
+                                   for option in _EXTRA_LONG_CODE[family])
+
+
+def _possible_codes(spec, words, unknown, top):
+    """Option values even beyond a possible script name. A value letter owns its tail."""
+    letters, values, family = spec[0], spec[1], spec[7]
+    long_code = spec[4] + _EXTRA_LONG_CODE.get(family, ())
+    after_eval = False
+    for index, word in enumerate(words):
+        if index in unknown and index + 1 < len(words) and _assigned_option(top, family):
+            yield index + 1, words[index + 1]
+        if word.startswith("--"):
+            name, equals, tail = word.partition("=")
+            if name in long_code:
+                if equals:
+                    yield index, tail
+                elif index + 1 < len(words):
+                    yield index + 1, words[index + 1]
+        elif word.startswith("-"):
+            if word[-1] in letters and index + 1 < len(words):
+                yield index + 1, words[index + 1]
+            for pos in range(1, len(word)):
+                if word[pos] in values:
+                    break
+                if word[pos] in letters:
+                    if pos + 1 < len(word):
+                        yield index, word[pos + 1:]
+                    break
+        elif after_eval:
+            yield index, word
+        elif word == spec[6]:
+            after_eval = True
+
+
+def _extra_readings(spec, words, codes, unknown, top, stdin):
+    """Keep the original code list intact for Perl's operand check."""
+    family = spec[7]
+    if family in ("perl", "ruby") and len(codes) > 1:
+        joined = "\n".join(code for _, code in codes)
+        named = _judge_code(joined, spec, top, any(i in unknown for i, _ in codes))
+        if named is not None:
+            return named, stdin
+    if family == "perl":
+        for index, word in enumerate(words):
+            if word.startswith("-") and not word.startswith("--"):
+                named = _judge_code(word[1:], spec, top, index in unknown)
+                if named is not None:
+                    return named, stdin
+    judged = {i for i, _ in codes}
+    for index, code in _possible_codes(spec, words, unknown, top):
+        if index in judged:
+            continue
+        named = _judge_code(code.replace(_HOLE, "$_"), spec, top, index in unknown)
+        if named is not None:
+            return named, stdin
+    return None, stdin or _more_stdin(spec, words)
 
 
 # --- interpreter code (SRL-2308 r3, L-0871) ----------------------------------
@@ -2855,8 +2932,8 @@ def _code_is_inert(code, hash_comments=False):
 # `import requests`, `process.env`), passes: "could not tell what python does"
 # is no longer a refusal on its own (L-0871). A command read from input, a
 # file or an environment variable that the line never names is therefore not
-# caught (README "What the guard does not catch"). perl, ruby, PHP and deno
-# keep the older, wider reading: a process API or any way to reach one by a
+# caught (README "What the guard does not catch"). PHP refuses nonempty code. Perl and Ruby
+# refuse unresolved values and use the wider reading: a process API or any way to reach one by a
 # name the code computes. For Python, "reaches a process" is `_PY_REACH_RE`;
 # for node, `_NODE_REACH_RE`. A shell expansion the line does not resolve
 # makes the code run-time: 1.2.35's rule (`_verb_on_line`) decides first.
@@ -3463,14 +3540,29 @@ def _perl_only_substitutes(code):
     return seen
 
 
+_NODE_MARK_RE = re.compile(r"/|<!--|-->|#!|<[A-Za-z>]")
+_NODE_PROCESS_RE = re.compile(
+    r"child|exec|spawn|fork|eval|Function|constructor|binding|dlopen|WebAssembly|mainModule|Worker|\bvm\b|Deno|Bun")
+_NODE_ESCAPE_RE = re.compile(r"\\[xu0-7]")
+
+
+def _node_ambiguous(code):
+    """A regex, comment or JSX can change where a literal ends."""
+    if not (_NODE_PROCESS_RE.search(code) or
+            (_NODE_REACH_RE.search(code) and ("+" in code or _NODE_ESCAPE_RE.search(code)))):
+        return None
+    if _NODE_MARK_RE.search(_LIT_RE.sub('""', code)):
+        return InterpreterHit("node", "node code with ambiguous literals and a possible process call")
+    return None
+
+
 @functools.lru_cache(maxsize=_LINE_CACHE)
 def _code_verdict(code, spec, top, dynamic=False, whole=False):
     """The word naming why interpreter `code` (of `spec`'s family) may run
     the tool, or None: the rule in the section comment. An
     `InterpreterHit` for python and node, carrying the construct. `dynamic`
-    is unused since L-0871 (1.2.35's rule has already run); `whole`: the code
+    marks unresolved shell values; `whole`: the code
     is a shell line (`_py_spawns`)."""
-    del dynamic
     family = spec[7]
     codec = _py_codec(code) if family == "python" else None
     if codec is not None:
@@ -3484,12 +3576,16 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
         # many is refused unread, never read slowly (L-0871 CI).
         reach = (_PY_SPAWN_RE if family == "python"
                  else _FAMILY_SPAWN_RE[family]).search(code)
+        if reach is None and family == "node":
+            reach = _NODE_PROCESS_RE.search(code)
         if reach is not None:
             return InterpreterHit("quotes", (
                 f"{family} code with more than {_QUOTE_LIMIT} triple quotes "
                 f"or backticks next to {reach.group(0)!r}: too many to read"))
-    if _code_is_inert(code, family != "node"):
+    if not code:
         return None
+    if dynamic and family in ("perl", "ruby"):
+        return family
     if family == "python":
         spawn = _py_spawns(code, whole)
         if spawn is None:
@@ -3507,7 +3603,7 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
         return _code_mention(code, top) or "php"
     found = _FAMILY_SPAWN_RE[family].search(code)
     if found is None:
-        return None
+        return _node_ambiguous(code) if family == "node" else None
     named = _code_mention(code, top)
     if family == "node":
         if named is not None:
@@ -3515,7 +3611,7 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
                 f"node code that names {named!r} and may start a process "
                 f"({found.group(0)!r})"))
         return _built_name(code, code, _NODE_REACH_RE, _NODE_ASSEMBLY_RE,
-                           "node")
+                           "node") or _node_ambiguous(code)
     if family == "perl" and named is None and _perl_only_substitutes(code):
         return None
     return named or found.group(0)
@@ -3611,6 +3707,9 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
         named = _judge_code(code, spec, line.top, index in unknown)
         if named is not None:
             return named
+    named, stdin = _extra_readings(spec, words, codes, unknown, line.top, stdin)
+    if named is not None:
+        return named
     named = _perl_magic(spec, words, codes, unknown)
     if named is not None:
         return named
@@ -5228,6 +5327,9 @@ class _TerraformTool:
             if named is not None:
                 return named
         unknown = {i for i, a in enumerate(args) if _HOLE in a}
+        named, stdin = _extra_readings(spec, args, codes, unknown, top, stdin)
+        if named is not None:
+            return named
         named = _perl_magic(spec, args, codes, unknown)
         return named if named is not None else \
             interpreted_on_line(top, stdin)
