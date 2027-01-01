@@ -46,9 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.356: re-bump only - a test fix came after this number was set, so this ships as 2.0.357 (CLDDEV-429)
-- crew 2.0.355: re-bump only - a lint fix came after this number was set, so this ships as 2.0.357 (CLDDEV-429)
-- crew 2.0.354: re-bump only - a test fix came after this number was set, so this ships as 2.0.357 (CLDDEV-429)
+- crew 2.0.357: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
+- crew 2.0.356: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
+- crew 2.0.355: re-bump only - a lint fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
+- crew 2.0.354: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
 - crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
@@ -176,7 +177,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.357: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
+### Security - crew 2.0.358: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
 
 - **Summary.** The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
 - Work in a project folder is judged as before.
