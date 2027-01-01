@@ -661,7 +661,7 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “May change `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.320 the lines
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.322 the lines
   below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it,
   and then “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If it was
   not meant to, ask the owner. Do not move the refused command into a script. Two rarer refusals lack these lines:
