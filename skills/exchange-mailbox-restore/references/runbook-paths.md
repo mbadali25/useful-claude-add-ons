@@ -365,7 +365,7 @@ Ask: *"Will this person be created in on-premises AD (and synced), or cloud-only
 | On-premises, synced (the usual case here) | **Not Path 3.** Create the AD user on-premises, run the delta sync, licence the new cloud user so an empty mailbox appears, then run **Path 2** with that mailbox as the target. `New-Mailbox -InactiveMailbox` cannot attach to an existing account |
 | Cloud-only | Continue to 3.3. Confirm `Get-MgUser -UserId '{User}'` returns nothing (`Request_ResourceNotFound`) - the `MicrosoftOnlineServicesID` must not already exist |
 
-The sync is the one step on another machine - say so: *"Connect to AWSPRDINFAAD01 with Remote
+The sync is the one step on another machine - say so: *"Connect to the Entra Connect server with Remote
 Desktop, open the same blue Windows PowerShell window there, run these two lines, then come back."*
 `ADSync` has no PowerShell 7 build.
 

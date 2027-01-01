@@ -32,7 +32,7 @@ or empty. Record the result in `.crew/config.json`:
   "wsl": "yes",
   "wslVersion": "2",
   "distro": "Ubuntu",
-  "windowsHostIp": "172.24.16.1",
+  "windowsHostIp": "192.0.2.1",
   "repoFilesystem": "native",
   "shell": "bash"
 }
@@ -263,7 +263,7 @@ resolved as `C:/Program Files/PowerShell/7/pwsh.exe`, else Windows PowerShell
 5.1 under `%SystemRoot%`. Git Bash has no `python3` of its own: commands and
 docs resolve `python3`, then `python`, then `py -3`.
 
-**Measured, per host, never blended.** `dadeush-desktop`, 2026-09-28, the
+**Measured, per host, never blended.** `windows-host-1`, 2026-09-28, the
 owner's session:
 
 | Probe | Git Bash | pwsh | WSL2 ext4 | WSL2 on `/mnt/c` |
@@ -275,12 +275,12 @@ A real job there, `pytest test_review_prompt.py` over 3 runs: direct exec
 1.72-2.02 s, Git Bash 1.85-2.12 s, pwsh 2.08-2.39 s. The launcher is noise on a
 real job, so `auto` uses direct exec, the cheaper one, and not pwsh.
 
-`dadeush-legion`, 2026-09-22, from two vault sessions (a different procedure):
+`windows-host-2`, 2026-09-22, from two vault sessions (a different procedure):
 50 trivial forks 27.7-35.5 s in Git Bash against 0.19-0.20 s in WSL2; 20
 subshell+pipe round trips 20.4 s against 0.28 s; 200 small writes 4.43 s on
 `/mnt/c` against 0.062 s on WSL's ext4.
 
-`dadeush-desktop` again, 2026-09-28, through `crew_shell.py measure` itself (T-0040's
+`windows-host-1` again, 2026-09-28, through `crew_shell.py measure` itself (T-0040's
 native acceptance run; three runs each, range shown; each shell times its own loop):
 
 | Side | 50 forks | 200 small writes |
@@ -306,12 +306,12 @@ refuses with exit 3 under `wsl`, naming the module, and runs direct under `auto`
 fixture-tested; the native run was not repeated. `wsl.exe --cd` took `/mnt/d/...` with a space in it and
 `/home/...` for a `\\wsl.localhost\` root. From Git Bash, pass a WSL root as
 `//wsl.localhost/<distro>/...`: a leading `\\` reaches Python as a single `\`. MSYS leaves a
-one-argument command string alone unless the whole string starts with `/`. `dadeush-lenovo`
-and `dadeush-legion` were not measured through `crew_shell.py`.
+one-argument command string alone unless the whole string starts with `/`. `windows-host-3`
+and `windows-host-2` were not measured through `crew_shell.py`.
 
-Legion's Git Bash fork cost is 16-21x desktop's. That spread is why `auto`
+windows-host-2's Git Bash fork cost is 16-21x windows-host-1's. That spread is why `auto`
 consults a per-machine measurement and not a constant. It is also why a
-Windows-drive repo goes to WSL only when measured: on desktop, WSL on `/mnt/c`
+Windows-drive repo goes to WSL only when measured: on windows-host-1, WSL on `/mnt/c`
 writes slower than Git Bash (0.70 s against 0.13 s).
 
 **The in-WSL clone.** `measure` also times WSL's own ext4 filesystem when the

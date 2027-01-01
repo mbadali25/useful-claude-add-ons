@@ -2,7 +2,7 @@
 
 scope-guard.sh runs before every Write, Edit and Bash call of every lane at
 once. On Git Bash each process start is an MSYS fork (~0.15s measured on the
-Windows host), and srl-ai saw `scope-guard.sh timed out ... failing closed`
+Windows host), and a peer session saw `scope-guard.sh timed out ... failing closed`
 with a single lane. Measured on the allow path (a Write inside Touch of an
 approved ticket) before this change: `dirname` and `cat` in the wrapper, and
 EIGHT `git rev-parse` processes from scope_guard.py / crew_ticket.py (the same

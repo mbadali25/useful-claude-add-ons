@@ -115,13 +115,13 @@ def test_detects_wsl2_with_its_host_ip(monkeypatch):
     # when the host reboots - which is exactly why committing it is useless.
     _fake(monkeypatch, "Linux",
           osrelease="5.15.0-microsoft-standard-WSL2\n",
-          distro_env="Ubuntu", route="default via 172.24.16.1 dev eth0\n")
+          distro_env="Ubuntu", route="default via 192.0.2.1 dev eth0\n")
     facts = crew_platform.detect("/home/me/repo")
     assert facts["os"] == "linux"
     assert facts["wsl"] == "yes"
     assert facts["wslVersion"] == "2"
     assert facts["distro"] == "Ubuntu"
-    assert facts["windowsHostIp"] == "172.24.16.1"
+    assert facts["windowsHostIp"] == "192.0.2.1"
 
 
 def test_detects_wsl1_and_does_not_look_for_a_host_ip(monkeypatch):

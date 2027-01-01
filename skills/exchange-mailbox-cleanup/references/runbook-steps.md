@@ -131,7 +131,7 @@ Then ask the one thing the skill cannot know: *"Which account do you sign in to 
 with? Paste the full address."* Validate it (one `@`, dotted domain) and use it as `{Admin}` in every
 command from here on - never print a sample address for them to replace. Tell the operator once, here: *"Every step runs in a blue
 Windows PowerShell window - on your own PC for everything except the sync step, which you run in the
-same kind of window on the server AWSPRDINFAAD01 after connecting with Remote Desktop, and then you
+same kind of window on your Entra Connect server after connecting with Remote Desktop, and then you
 come back."*
 
 ### Step 7 - Import modules and connect to Exchange Online
@@ -404,7 +404,7 @@ Import-Csv 'C:\scripts\reports\holdlist.csv' | ForEach-Object {
 
 | `OnPremisesSyncEnabled` | Delete it in |
 |---|---|
-| `True` | **On-premises AD**, then a delta sync on `AWSPRDINFAAD01`. Deleting the cloud object is reverted at the next sync cycle |
+| `True` | **On-premises AD**, then a delta sync on the Entra Connect server. Deleting the cloud object is reverted at the next sync cycle |
 | `False` or empty | Entra ID - portal or `Remove-MgUser` |
 
 Record the answer per UPN. Most of this tenant is synced.
@@ -439,7 +439,7 @@ Get-ADUser -Identity '{SamAccountName}' -Properties UserPrincipalName, Enabled |
 Remove-ADUser -Identity '{SamAccountName}' -Confirm
 ```
 
-then the sync. Say it in these words: *"This one step runs on the server AWSPRDINFAAD01. Connect
+then the sync. Say it in these words: *"This one step runs on your Entra Connect server. Connect
 with Remote Desktop, open the same blue Windows PowerShell window there, run these two lines, then
 come back to your own PC."* `ADSync` has no PowerShell 7 build - it only loads in Windows PowerShell:
 
@@ -604,7 +604,7 @@ window.
 | 21 | Baseline | `Test-MailboxPreservation.ps1 -Identity X -AdminUpn '{Admin}' -RunComplianceSearch -LogPath 'C:\scripts\logs'` |
 | 24 | Sign-off report | `Get-M365OffboardingStatus.ps1 -AdminUpn '{Admin}' -LogPath 'C:\scripts\logs'` |
 | 27 | Mastered where? | `Get-MgUser -UserId X -Property OnPremisesSyncEnabled` |
-| 30 | Delete | `Remove-ADUser` + `Start-ADSyncSyncCycle -PolicyType Delta` on AWSPRDINFAAD01 (5.1), or `Remove-MgUser -UserId X -Confirm` |
+| 30 | Delete | `Remove-ADUser` + `Start-ADSyncSyncCycle -PolicyType Delta` on the Entra Connect server (5.1), or `Remove-MgUser -UserId X -Confirm` |
 | 32 | Inactive? | `Get-Mailbox -InactiveMailboxOnly -ResultSize Unlimited` |
 | 33 | Hold survived? | `Get-Mailbox -InactiveMailboxOnly -Identity '{ExchangeGuid}' \| FL *Hold*, InPlaceHolds` |
 | 36 | Seat back? | `Get-MgSubscribedSku -All \| ? SkuPartNumber -eq 'SPE_E3'` |

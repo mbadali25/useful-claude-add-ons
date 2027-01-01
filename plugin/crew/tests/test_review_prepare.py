@@ -374,7 +374,7 @@ def test_claimed_scratch_inherits_the_repo_acl_on_windows(tmp_path):
     granted on the repo root) can read prompt.txt. `tempfile.mkdtemp` on
     Python 3.13+ (CVE-2024-4030) gave it a protected owner-only ACL instead:
     Codex answered "Access to the path ... is denied" and the round came back
-    INCOMPLETE with no READ line (2026-10-28, AWSPRDITUTIL02).
+    INCOMPLETE with no READ line (2026-10-28, a Windows server).
 
     The fake repo gets its own ACL, as a repo the sandbox can read has: an
     inheritable read grant for BUILTIN\\Users (S-1-5-32-545) standing in for

@@ -181,6 +181,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.361, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3: neutral placeholder values in examples
+
+- **Summary.** Examples, tests and notes now use neutral placeholder values for host names, addresses, user names and account numbers; nothing behaves differently.
+- The two mailbox skills say "your Entra Connect server" for the directory sync step and ask for its name when it is not known. Their operator guides are rebuilt.
+- Example email addresses in infra-work-ticketing use `example.com`. Its default endpoints are unchanged.
+
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
@@ -17825,7 +17831,7 @@ A tooling change: this release carries no feature work.
   replaced `shlex.quote` with double-quoting applied only when it saw
   whitespace -- and a Windows snapshot path has neither whitespace nor a quote,
   so it came back BARE and bash ate every backslash: `C:\Users\...\f.json`
-  arrived as `C:Usersd3ade...json`. That is the failure ticket 4 was filed for,
+  arrived as `C:Usersname...json`. That is the failure ticket 4 was filed for,
   re-introduced by ticket 4's fix. It was also wrong in all three shells it
   targeted. Reverted to `shlex.quote`, with a separate labelled
   cmd.exe/PowerShell line that is SUPPRESSED rather than mis-quoted when a
@@ -20580,7 +20586,7 @@ A tooling change: this release carries no feature work.
 
 - **`infra-work-ticketing` 1.1.1 - dropped a stray `.claude/settings.local.json`
   that shipped with the skill.** It registered a `SessionStart` hook pointing at
-  `C:/Users/d3ade/.local/bin/headroom.EXE`, a binary on one machine. Anyone who
+  `C:/Users/<user>/.local/bin/headroom.EXE`, a binary on one machine. Anyone who
   installed the skill and opened a session inside its directory got
   `No such file or directory` from a hook they never configured. Nothing else in
   the skill used it.

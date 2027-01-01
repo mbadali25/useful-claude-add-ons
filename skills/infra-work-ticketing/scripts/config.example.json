@@ -33,7 +33,7 @@
       "site": "",
       "template": "",
       "requester_email": "",
-      "technician_email": "you@solomoninsight.com",
+      "technician_email": "you@example.com",
       "assign_self": true
     }
   },
@@ -41,7 +41,7 @@
   "jira": {
     "site_url": "https://solomondevteam.atlassian.net",
     "auth_method": "api_token",
-    "email": "you@solomoninsight.com",
+    "email": "you@example.com",
     "api_token": "",
     "oauth": {
       "client_id": "",

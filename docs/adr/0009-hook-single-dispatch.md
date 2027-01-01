@@ -79,7 +79,7 @@ each go red.
 
 ## Latency (A6)
 
-Median of 3 warm runs on dadeush-buntu-laptop (Linux, 20 CPUs, load average 5.5), all of an event's
+Median of 3 warm runs on linux-host-1 (Linux, 20 CPUs, load average 5.5), all of an event's
 matching hooks started at once as Claude Code starts them, 25 interleaved runs for the figure behind them:
 
 | Event | Before (registered scripts) | After (launcher + dispatcher) | Rise | Limit |

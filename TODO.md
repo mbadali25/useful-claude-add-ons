@@ -3921,7 +3921,7 @@ context clear, so the open items live here where they are tracked.
   the MCP server at the HTTP port (`insecurePort`), never HTTPS - Node rejects the
   self-signed cert and a green `curl -k` proves nothing.
 - **Vault host contract.** `/repos/claude-memories/CLAUDE.md:8` names only
-  `dadeush-lenovo` and `dadeush-desktop`; `:211` retires `/root` and `/home` paths
+  `windows-host-3` and `windows-host-1`; `:211` retires `/root` and `/home` paths
   as "other host" at once. This Linux box is neither, so every session run here is
   destined to be discarded by the gardener. Four live transcripts on this host are
   in no queue. Three proposed edits are in the session scratchpad; the file is
@@ -3997,9 +3997,9 @@ context clear, so the open items live here where they are tracked.
 - **Session capture on this host.** The `obsidian-vault` plugin's SessionEnd hook is
   active but nothing reached the queue, because no vault was configured until this
   session. Confirm it now appends - do not infer "no hook" from "no lines".
-- **The 81-entry gardener backlog** can only be worked on `dadeush-lenovo` or
-  `dadeush-desktop`. 15 are deliberately deferred as too large (9.3MB-66MB); 10
-  belong to LENOVO; ~66 untriaged, ~9 likely empty-shell.
+- **The 81-entry gardener backlog** can only be worked on `windows-host-3` or
+  `windows-host-1`. 15 are deliberately deferred as too large (9.3MB-66MB); 10
+  belong to windows-host-3; ~66 untriaged, ~9 likely empty-shell.
 - **Per-rule `seconds` never gets re-measured per host, so a rule declared over budget
   on one machine is chronic on every machine.** `.crew/verify.json:73` declares 81s for
   rules[3] and `:99` 96s for rules[4]; measured on the Linux host 2026-09-22 they are

@@ -3,7 +3,7 @@
 #   Run under pwsh this fails immediately and self-explains, which is the point:
 #     'The script cannot be run because it contained a "#requires" statement for
 #      PowerShell editions 'Desktop'.'
-#   5.1 is in-box on both the operator's PC and AWSPRDINFAAD01, so there is one
+#   5.1 is in-box on both the operator's PC and the Entra Connect server, so there is one
 #   icon to recognise. ExchangeOnlineManagement 3.10.1 also raised its PowerShell 7
 #   floor to 7.6 -- a version an operator can silently fail. 5.1 has no such floor.
 

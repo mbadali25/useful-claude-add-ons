@@ -309,8 +309,8 @@ Notifications go out only when the user asks for them. Add `--email` to `create`
 or `note`, or send a standalone message with `notify`:
 
 ```
-python scripts/ticketctl.py note --ticket OPS-412 --body-file note.md --email "manager@solomoninsight.com"
-python scripts/ticketctl.py notify --ticket OPS-412 --subject "SQL01 back online" --body-file summary.md --to "helpdesk@solomoninsight.com"
+python scripts/ticketctl.py note --ticket OPS-412 --body-file note.md --email "manager@example.com"
+python scripts/ticketctl.py notify --ticket OPS-412 --subject "SQL01 back online" --body-file summary.md --to "helpdesk@example.com"
 ```
 
 The two platforms differ in a way worth knowing: ServiceDesk Plus adds the

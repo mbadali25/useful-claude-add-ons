@@ -244,7 +244,7 @@ def _arg(value):
 
       * A Windows snapshot path has no whitespace and no quote, so it came back
         BARE -- and bash then eats every backslash, turning
-        `C:\Users\...\f.json` into `C:Usersd3ade...json`. That is exactly the
+        `C:\Users\...\f.json` into `C:Usersname...json`. That is exactly the
         failure ticket 4 was filed for, re-introduced by ticket 4's own fix.
       * Bare `a&b` in cmd.exe runs `b` as a second command.
       * `\"` is the Windows CRT convention, not PowerShell's escape.

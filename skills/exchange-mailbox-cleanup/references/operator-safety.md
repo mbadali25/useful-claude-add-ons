@@ -67,8 +67,8 @@ Remove-MgUser -UserId '{User}' -Confirm
 ```
 
 On-prem synced (`OnPremisesSyncEnabled = True`) - on a domain-joined host with RSAT, **as the
-operator**, then on `AWSPRDINFAAD01`. Say the machine boundary out loud: *"This one step runs on
-the server AWSPRDINFAAD01. Connect with Remote Desktop, open the same blue Windows PowerShell
+operator**, then on the Entra Connect server. Ask the operator for the server's name if they haven't given it. Say aloud: *"This one step runs on
+your Entra Connect server. Connect with Remote Desktop, open the same blue Windows PowerShell
 window there, run the two ADSync lines, then come back to your own PC."*
 
 ```powershell
@@ -76,7 +76,7 @@ window there, run the two ADSync lines, then come back to your own PC."*
 Get-ADUser -Identity '{SamAccountName}' -Properties UserPrincipalName, Enabled | Format-List
 Remove-ADUser -Identity '{SamAccountName}' -Confirm
 
-# On AWSPRDINFAAD01, blue Windows PowerShell window - ADSync has no PowerShell 7 build
+# On the Entra Connect server, blue Windows PowerShell window - ADSync has no PowerShell 7 build
 Import-Module ADSync
 Start-ADSyncSyncCycle -PolicyType Delta
 ```

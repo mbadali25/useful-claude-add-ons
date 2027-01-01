@@ -10,7 +10,7 @@
 - `~/.cache/graphify-rebuild.log` does not exist on this machine (stat: none before and after), so the post-commit/post-checkout rebuild hooks CLAUDE.md cites are not installed in this clone, or log elsewhere. `commit-tree` and `push` ran with no hook output. The claim that no hook fires can't be confirmed here; re-check on a clone with `graphify hook install`.
 
 ## 3. Owner signal - PARTIAL (2026-09-25, owner's screenshot)
-- The owner ran `env | cut -d= -f1 | grep -i claude | sort` in a **plain terminal outside any Claude session** (root@dadeush-buntu-laptop:/repos, just after exiting a session). It printed only `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION` and `CLAUDE_CODE_ENABLE_TODO_TOOLS`.
+- The owner ran `env | cut -d= -f1 | grep -i claude | sort` in a **plain terminal outside any Claude session** (root@linux-host-1:/repos, just after exiting a session). It printed only `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION` and `CLAUDE_CODE_ENABLE_TODO_TOOLS`.
 - Claude's Bash tool, in this session, carries `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_PID` and others.
 - Candidate signal: `release --break` runs only when `CLAUDECODE` and `CLAUDE_CODE_SESSION_ID` are both absent, which means the owner runs it from their own terminal, outside Claude.
 - **Limit, stated plainly:** Claude could strip these with `env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID ...`, so this stops accidental breaks, not a determined agent. `--break` also requires `--by` and is logged. Making it hard would need a scope-guard rule refusing `crew_coord ... --break` from Claude's shell, which is a hook change outside T-0030 (candidate follow-up, T-0029's guard pattern).
@@ -19,7 +19,7 @@
 ## 2, 4, 5. Identity across /clear, heartbeat survival, PID proof - NOT YET RUN
 - Windows parts go to win-repo-2.
 
-## 4-5 (Windows). Heartbeat survival and PID proof - MEASURED by win-repo-2 on DADEUSH-DESKTOP, 2026-09-26, Python 3.14.6, ELEVATED (IsUserAnAdmin=True)
+## 4-5 (Windows). Heartbeat survival and PID proof - MEASURED by win-repo-2 on windows-host-1, 2026-09-26, Python 3.14.6, ELEVATED (IsUserAnAdmin=True)
 - (a) Detached child SURVIVES the tool call: `Popen([sys.executable, child.py], creationflags=DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP (0x208), stdin/stdout/stderr=DEVNULL, close_fds=True)` from a Claude Bash tool call; the call returned 01:42:22, child pid 61700 wrote all 16 ticks 01:42:18..01:57:18 at 60s intervals, none missed, exited on its own; tasklist showed it gone 01:59:23. NOT tested across a session exit or Windows logoff.
 - (b) PID existence + start time via `OpenProcess(access, False, pid)` + `GetProcessTimes` / `GetExitCodeProcess`:
   - live child: 0x1000 (PROCESS_QUERY_LIMITED_INFORMATION) ok, create time returned, exitcode 259; 0x400 same.

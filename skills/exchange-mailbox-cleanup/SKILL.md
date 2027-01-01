@@ -6,7 +6,7 @@ description: >
   PowerShell modules and Purview roles, take a single address or a CSV of leavers, apply a
   seven-year Litigation Hold with Invoke-M365OffboardingHold.ps1, verify it stamped, prove
   the mail is searchable with Test-MailboxPreservation.ps1, delete the account (on-prem AD
-  plus an Entra Connect delta sync on AWSPRDINFAAD01, or Remove-MgUser for cloud-only),
+  plus a delta sync on the Entra Connect server, or Remove-MgUser for cloud-only),
   confirm the mailbox went inactive with the hold intact, and export from Purview
   eDiscovery. The skill prints every command for the operator to paste; it never runs
   Connect-ExchangeOnline itself. Use this skill whenever the user mentions mailbox cleanup,
@@ -86,7 +86,7 @@ Never print `>` or `Out-File`: on 5.1 they write UTF-16LE. Ad hoc exports are al
 
 The one genuinely confusing part is the machine boundary, so say it once at Step 6 and again at the
 sync step: *"Every step runs in a blue Windows PowerShell window - on your own PC for everything
-except the sync step, which you run in the same kind of window on the server AWSPRDINFAAD01 after
+except the sync step, which you run in the same kind of window on your Entra Connect server after
 connecting with Remote Desktop, and then you come back."*
 
 ## Resolving this skill's paths - all-in-one, no repo clone
