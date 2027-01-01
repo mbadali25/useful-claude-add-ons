@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.299.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
 - crew 2.0.299: re-bump only - a line count was corrected after this number was set, so this ships as 2.0.302 (CLDDEV-334)
@@ -139,7 +140,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.306: the scope guard no longer refuses two kinds of harmless command (ANEWINF-3331)
+### Fixed - crew 2.0.307: the scope guard no longer refuses two kinds of harmless command (ANEWINF-3331)
 
 - **Summary.** The scope guard now lets you save a note that names its trust settings with `cat > notes.md <<'EOF'` beside plain commands, and read `ci.yml` with common reading commands.
 - The note must go to a `.md` or `.txt` file, and everything else in the command must be a short list of plain commands; otherwise the text is checked as before.
