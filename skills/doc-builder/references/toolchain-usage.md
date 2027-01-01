@@ -10,6 +10,7 @@ outside it should be absolute.
 | `preflight.py` | Detects missing packages, installs them `--user` (or into `../.venv`) after one confirmation, verifies by re-import in a fresh interpreter; reports which RENDERERS exist, which one this machine will use, whether Gate 2 is available, and locked output files. **Run first on any new machine.** | stdlib |
 | `../requirements.txt` | The same package set, declared. `python -m pip install --user -r requirements.txt` | |
 | `resolve_brand.py` | Decides the brand pack and every path derived from it. Everything else imports it. | stdlib |
+| `local_html.py` | Rebuilds HTML in UTF-8 and removes remote resources from markup and CSS. | stdlib |
 | `render_engine.py` | Which program converts, and the words that say so. `--renderer`, the platform branch, the LibreOffice conversion, and the PDF-`Producer` read that gives Gate 2 its third value. | stdlib |
 | `build_report.py` | Report path: JSON → HTML that survives Word's parser → `.docx`/`.pdf` via Word COM **or** LibreOffice. | stdlib; `pywin32` only for `--renderer word` |
 | `build_sop.py` | SOP path: JSON spec (or `SopBuilder` API) → house-template `.docx`, optional `.pdf`. | `python-docx`; a renderer for `--to-pdf` (`pywin32`+Word, or `soffice`) |
@@ -19,6 +20,7 @@ outside it should be absolute.
 | `extract_spec.py` | Reverse-engineers a JSON spec (and pulls the screenshots) from an existing master so it can be rebuilt. Logs everything it cannot express. | `python-docx` |
 | `make_template.py` | Regenerates a brand pack's `sop_template.docx` from a conforming master. Rarely. | `python-docx` |
 | `_test/checklist.sh` | Runs the greppable half of `word-traps.md`'s checklist against a report the builder actually emitted. | bash, python |
+| `_test/test_local_html.py` | Checks decoding, remote resource removal, local links and reader hyperlinks. | pytest |
 | `_test/test_render_engine.py` | The renderer is chosen, never fallen back into; Gate 2 reports UNAVAILABLE rather than PASS on a PDF Word did not render. Stubs `pymupdf`, so it runs on a host with no PDF library. | pytest |
 | `../assets/brands/neutral/brand.json` | The neutral pack and the full schema. | |
 | `../assets/fixtures/selftest.json` + `.png` | One-page spec exercising every SOP block type, portable to any brand. | |
@@ -87,13 +89,19 @@ its producer determined, **2** a named PDF could not be read, **3** a named PDF 
 its producer could not be determined. It returned 0 unconditionally until 2026-09-22, so
 `render_engine.py /nonexistent.pdf && something` ran `something`.
 
-**LibreOffice is run restricted.** `to_soffice` seeds its throwaway user profile before
-soffice starts — macro execution off, macro security Very High, active content off, untrusted
-referer links blocked — because the HTML and OOXML importers resolve external references by
-design. Measured 2026-09-22 on LibreOffice 26.2.5.2: an HTML carrying
-`<img src="http://127.0.0.1:PORT/beacon.png">` hits that server on an unseeded profile and
-does not on a seeded one. `--safe-mode` is deliberately not passed; it discards the profile
-the settings live in. This restricts the network, not the local filesystem.
+**LibreOffice conversion.** `to_soffice` puts the HTML copy beside the original
+so relative links still work. The private profile disables macros and active content.
+Rebuilding HTML removes remote addresses, including network shares, in element
+attributes and in `url()` and `@import` in style sheets and style attributes.
+Hyperlinks stay. Sheets that cannot be cleaned reliably are omitted.
+Linked local style sheets and other local files are not rewritten.
+Removal skips addresses elsewhere in CSS, such as image functions that take
+a plain string, content embedded in `data:` addresses and non-HTML input
+such as `.docx`. Local file reads are unrestricted.
+HTTP and HTTPS requests go to an unreachable proxy, without the caller's
+proxy variables; measured with HTML input on LibreOffice 26.2.7.3 on Linux.
+Network shares do not use the proxy. Windows, macOS and other input formats
+are untested. Word is outside these protections.
 
 `render_engine.pdf_producer` reads a PDF's `/Producer` with the stdlib alone (literal and
 UTF-16 hex strings both), so the question "what rendered this?" can be answered on a machine
