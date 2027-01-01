@@ -120,8 +120,12 @@ of the FIXes are fixed in this PR; the fifth is accepted below:
 A second read of the fixes (crew:security again, 0 BLOCK, 2 FIX, 6 NOTE) closed both BLOCKs and added two more fixes:
 the PowerShell launcher now wraps everything after its functions in one try/catch that exits 2 for an armed blocking
 event (without it a terminating error ended the script with no exit code, and the registration's
-`exit $LASTEXITCODE` said 0), and the watchdog sets its TERM trap before its sleeper starts and ends the sleeper through
-the job table. Noted, not fixed: a watchdog can signal a pid its script has already reaped, only at the deadline; the
+`exit $LASTEXITCODE` said 0). The bash watchdog originally used a TERM trap to stop its sleeper.
+On bash 3.2 TERM could arrive as the watchdog entered `wait`, delaying the trap for the whole sleep.
+The watchdog now uses `read -t` on a pipe. The launcher writes `done` to stop it (CLDDEV-289).
+If the launcher dies, the watchdog sleeps the time left so the dispatcher can end its children.
+
+Noted, not fixed: a watchdog can signal a pid its script has already reaped, only at the deadline; the
 no-python path counts a non-guard script that crashes as a fault on blocking events (it over-blocks, never under-blocks; gone since CLDDEV-338 P2);
 a PATH-planted `uname` or `python3` is the same trust as before.
 

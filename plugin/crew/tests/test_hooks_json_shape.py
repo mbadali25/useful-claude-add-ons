@@ -260,12 +260,18 @@ def test_the_ps1_launcher_catches_an_unexpected_error_and_exits_2_for_an_armed_b
     assert "Test-CrewArmed" in catch and "-and $crewCatchArmed) { exit 2 }" in catch and catch.rstrip().endswith("}")
 
 
-def test_the_sh_watchdog_sets_its_trap_before_the_sleeper_starts_and_ends_it_through_the_job_table():
-    start = SH_TEXT.index("_watchdog() {")
-    body = SH_TEXT[start:SH_TEXT.index("\n}\n", start)]
+def test_the_sh_watchdog_stops_on_done_and_keeps_none_of_the_callers_pipes():
+    commands = [line.strip() for line in SH_TEXT.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    assert commands[0] == "set +o posix"
+    stop = commands[commands.index("_unwatch() {") + 1:]
+    assert not re.search(r"\b(kill|wait)\b", "\n".join(stop[:stop.index("}")]))
 
-    assert body.index("trap 'kill $(jobs -p)") < body.index('sleep "$secs"')
-    assert 'sleep "$secs" >/dev/null 2>&1 &' in body
+    watch = commands[commands.index("_watchdog() {") + 1:]
+    watch = watch[:watch.index("}")]
+    child = watch[watch.index("exec 4> >(") + 1:watch.index("} >/dev/null 2>&1")]
+    assert child[:2] == ["{", "exec 3<&-"]
+    read = child.index('IFS= read -r -t "$secs" line')
+    assert child[read + 1:read + 3] == ['[ "$line" = done ] && exit 0', "[ -e /dev/fd/0 ] || exit 0"]
 
 
 def test_the_ps1_flavour_guard_trusts_the_platform_not_only_the_environment():

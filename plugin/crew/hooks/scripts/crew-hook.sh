@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# crew-hook.sh <Event> [--harness codex]: the POSIX launcher behind every crew
+# crew-hook.sh <Event> [--harness codex]: the bash launcher behind every crew
 # hook registration (L-0727). hooks.json registers this once per event; it runs
 # crew_hook.py, which picks the event's hook scripts, runs them concurrently and
 # merges their results (see crew_hook.py).
@@ -23,8 +23,13 @@
 # here stands the guards down by the OS, the environment or the shell's build triple (L-0850).
 #
 # With no usable python it answers by itself and starts no hook script: an armed repo is refused, an unarmed one
-# only where a guard would have had something to refuse, and the one command that installs Python passes
+# where a guard would refuse or the call cannot be judged, and the one command that installs Python passes
 # (CLDDEV-338). A python3 that hangs is not "no python": the watchdog ends it and _fail answers, as for any fault. tests/test_crew_hook_no_python.py is the table of answers.
+#
+# In POSIX mode bash 3.2 cannot parse >( and a failed exec redirection on 5.2
+# ends the launcher with exit 1, which allows the call.
+set +o posix
+
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
   */*) DIR="$(cd "${_src%/*}" && pwd)" ;;
@@ -200,27 +205,39 @@ _say_install_python() {
   fi
 }
 
-# Kill `$2...` after `$1` seconds unless the watchdog is stopped first. Sets WATCHDOG
-# to the watchdog's pid; stop it with `_unwatch`. The TERM trap is set BEFORE the sleeper
-# starts and ends it through the job table (`jobs -p`), which has it from the fork, so a
-# stop that arrives at once cannot orphan it; the sleeper holds none of the launcher's pipes.
+# _unwatch writes done on fd 4 to stop the timer. Bash 3.2 gives read status 1
+# for both timeout and EOF. If the launcher dies, sleep the time left so the
+# dispatcher can still end its children at the deadline.
+# If the pipe cannot open, the launcher kills the victims at once. Without
+# /dev/fd the watchdog exits too, so losing the launcher before that kill can
+# leave victims running. Other open failures can leave a watchdog behind.
+# If bash cannot fork at all, its exit status still allows the call.
 _watchdog() {
   local secs="$1"
   shift
   local victims="$*"
-  (
-    trap 'kill $(jobs -p) 2>/dev/null; exit 0' TERM
-    sleep "$secs" >/dev/null 2>&1 &
-    wait $!
-    # shellcheck disable=SC2086
-    kill -KILL $victims 2>/dev/null
-  ) &
-  WATCHDOG=$!
+  exec 4>&-
+  # shellcheck disable=SC2086
+  exec 4> >(
+    {
+      exec 3<&-
+      from=$SECONDS
+      line=
+      IFS= read -r -t "$secs" line
+      [ "$line" = done ] && exit 0
+      [ -e /dev/fd/0 ] || exit 0
+      left=$((secs - (SECONDS - from)))
+      [ "$left" -le 0 ] || sleep "$left"
+      kill -KILL $victims
+    } >/dev/null 2>&1
+  ) || kill -KILL $victims 2>/dev/null
 }
 
 _unwatch() {
-  kill "$WATCHDOG" 2>/dev/null
-  wait "$WATCHDOG" 2>/dev/null
+  trap '' PIPE
+  echo done 2>/dev/null >&4
+  exec 4>&-
+  trap - PIPE
 }
 
 _remaining_s() {
@@ -251,8 +268,9 @@ _read_start() {
   fi
 }
 
-# Every way out after _read_rest removes its folder with this. An EXIT trap must not do it: a watchdog that is
-# ended right after its fork can still run the trap it inherited, and the folder would go while it is in use.
+# Every way out after _read_rest removes its folder explicitly.
+# A child killed just after fork can run an inherited EXIT trap and
+# remove the folder while the launcher still needs it.
 _clean() {
   [ -z "$TMP" ] || rm -rf "$TMP"
   TMP=""
@@ -315,22 +333,25 @@ _bounded() {
   [ -z "$TMP" ] || out="$TMP/why"
   left=$(_remaining_s)
   [ "$left" -gt 0 ] || left=0
-  set -m
-  (
+  # Bash 3.2 can print child setpgid before the child's redirections take effect.
+  {
+    set -m
+    (
+      set +m
+      set -o pipefail
+      export LC_ALL=C
+      case "$1" in
+        call) _judge_call ;;
+        prompt) _judge_prompt ;;
+        stop) _judge_stop ;;
+        compact) _judge_compact ;;
+        object) _ends_like_an_object ;;
+        *) false ;;
+      esac
+    ) </dev/null >"$out" 2>/dev/null &
+    pid=$!
     set +m
-    set -o pipefail
-    export LC_ALL=C
-    case "$1" in
-      call) _judge_call ;;
-      prompt) _judge_prompt ;;
-      stop) _judge_stop ;;
-      compact) _judge_compact ;;
-      object) _ends_like_an_object ;;
-      *) false ;;
-    esac
-  ) </dev/null >"$out" 2>/dev/null &
-  pid=$!
-  set +m
+  } 2>/dev/null
   _watchdog "$((left + 2))" -- "-$pid"
   wait "$pid" 2>/dev/null
   rc=$?
