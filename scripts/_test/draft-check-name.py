@@ -33,8 +33,10 @@ and the `if:` of each check-marketplace.py step:
   - neither the job nor any of its steps may carry `continue-on-error`
     (other than a literal false), because a failing step under it leaves the
     job, and so the required context, green.
-A job name this suite cannot evaluate is a failure ("could not tell"), never
-a pass.
+CLDDEV-424: pending and full runs of one PR must have separate concurrency
+groups so neither can cancel the other. A new run cancels its own kind.
+Pushes and manual runs each get a unique group and never cancel in progress.
+An unknown name, condition or concurrency setting fails ("could not tell").
 
 The main-push cap (cap_problems): the jobs of pytest-crew.yml that can run at the
 same time on a push to main add up to at most MAIN_PUSH_CAP legs, with
@@ -161,11 +163,62 @@ def trigger_problems(doc: dict, wf: str) -> list:
             for t in TRIGGER_TYPES if t not in types]
 
 
+def concurrency_expr(expr, draft, event, base, run_id):
+    """Use the same ref across runs, with a distinct ID for each run."""
+    ref = "refs/pull/42/merge" if event == "pull_request" else "refs/heads/main"
+    text = (str(expr).replace("github.workflow", "'Marketplace'")
+            .replace("github.ref", repr(ref)).replace("github.run_id", repr(run_id)))
+    return evaluate(text, draft, event, base)
+
+
+def concurrency_group(group, draft, event, base, run_id):
+    """Render each expression between literal pieces, or None if unknown."""
+    if not isinstance(group, str):
+        return None
+    parts = re.split(r"(\$\{\{[^{}]*\}\})", group)
+    for i, part in enumerate(parts):
+        if i % 2 == 0:
+            if "${{" in part or "}}" in part:
+                return None
+            continue
+        got = concurrency_expr(part, draft, event, base, run_id)
+        if got is None or not isinstance(got[0], str):
+            return None
+        parts[i] = got[0]
+    return "".join(parts).casefold()
+
+
+def concurrency_problems(doc: dict, wf: str) -> list:
+    block = doc.get("concurrency")
+    if not isinstance(block, dict):
+        return [f"{wf}: could not tell concurrency without a mapping"]
+    out, runs = [], []
+    for label, draft, event, base, pending in SCENARIOS:
+        pr = event == "pull_request"
+        for _ in range(2):
+            run_id = str(1000 + len(runs))
+            group = concurrency_group(block.get("group"), draft, event, base, run_id)
+            cancel = concurrency_expr(block.get("cancel-in-progress"), draft, event, base, run_id)
+            if not group or cancel is None or not isinstance(cancel[0], bool):
+                return [f"{wf}: could not tell concurrency group or cancel-in-progress for {label}"]
+            if cancel[0] != pr:
+                out.append(f"{wf}: {label} must set cancel-in-progress to {pr}")
+            runs.append((label, pending if pr else run_id, group))
+    # Group equality is symmetric, so this covers either queue order.
+    for (a, kind, group), (b, other, second) in itertools.combinations(runs, 2):
+        if kind != other and group == second:
+            out.append(f"{wf}: {a} and {b} must not share a concurrency group")
+        if kind == other and group != second:
+            out.append(f"{wf}: {a} and {b} must share a concurrency group")
+    return list(dict.fromkeys(out))
+
+
 def problems(doc: dict, wf: str) -> list:
     out = []
     jobs = (doc or {}).get("jobs") or {}
     if any(isinstance(j, dict) and has_pending_bump(j) for j in jobs.values()):
         out += trigger_problems(doc, wf)
+        out += concurrency_problems(doc, wf)
     for job_id, job in jobs.items():
         if not isinstance(job, dict) or not has_pending_bump(job):
             continue
@@ -310,8 +363,12 @@ def _no_max_parallel(doc):
 
 
 CREW = "pytest-crew.yml"
+OLD_GROUP = ("${{ github.workflow }}-"
+             "${{ github.event_name == 'pull_request' && github.ref || github.run_id }}")
 # (label, the check, workflow, edit, text the failure must contain)
 REPO_SABOTAGE = (
+    ("the old shared PR group fails", problems, "marketplace.yml",
+     _set("concurrency", "group", OLD_GROUP), "must not share a concurrency group"),
     ("a main push with an uncapped matrix fails", cap_problems, CREW, _no_max_parallel,
      "over the cap of 8"),
     ("a main push with an uncapped wallclock matrix fails", cap_problems, CREW,
@@ -342,10 +399,13 @@ def repo_problems() -> tuple:
 NONMAIN = f"({EVENT} == 'pull_request' && {BASE} != 'main')"
 FULL_IF = f"{DRAFT} != true && ({EVENT} != 'pull_request' || {BASE} == 'main')"
 PEND_IF = f"{DRAFT} == true || {NONMAIN}"
+GROUP = OLD_GROUP + "-${{ (" + PEND_IF + ") && 'pending' || 'full' }}"
+CANCEL = "${{ github.event_name == 'pull_request' }}"
 
 
 def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None,
-            full_if=FULL_IF, pend_if=PEND_IF, types=TRIGGER_TYPES) -> dict:
+            full_if=FULL_IF, pend_if=PEND_IF, types=TRIGGER_TYPES,
+            group=GROUP, cancel=CANCEL) -> dict:
     job = {"runs-on": "ubuntu-latest", "steps": [
         {"run": "python3 scripts/check-marketplace.py", "if": full_if},
         {"run": "python3 scripts/check-marketplace.py --pending-bump", "if": pend_if},
@@ -362,7 +422,8 @@ def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None,
         job["steps"].append({"name": "a suite", "run": "python3 x.py",
                              "continue-on-error": step_coe})
     on = {"pull_request": {"types": list(types)} if types is not None else None}
-    return {True: on, "jobs": {"check": job}}
+    return {True: on, "jobs": {"check": job},
+            "concurrency": {"group": group, "cancel-in-progress": cancel}}
 
 
 PENDING_NAME = "'check-draft (version bump pending at land)'"
@@ -372,6 +433,24 @@ DRAFT_IF = (f"{DRAFT} != true", f"{DRAFT} == true")
 CASES = (
     # (label, doc, must_fail, text the failure must contain)
     ("the fixed shape passes", fixture(FIXED), False, ""),
+    ("literal group prefix passes",
+     fixture(FIXED, group=GROUP.replace("${{ github.workflow }}", "market")), False, ""),
+    ("a draft-only split misses ready batch PRs",
+     fixture(FIXED, group=GROUP.replace(PEND_IF, DRAFT)), True,
+     "a ready PR into main and a ready PR into batch/x must not share"),
+    ("a group per PR run fails", fixture(FIXED, group=GROUP + "-${{ github.run_id }}"),
+     True, "must share a concurrency group"),
+    ("shared main runs fail", fixture(FIXED, group=GROUP.replace("github.run_id", "github.ref")),
+     True, "a push to main and a push to main must not share"),
+    ("PRs must cancel", fixture(FIXED, cancel=False), True, "must set cancel-in-progress to True"),
+    ("manual runs must not cancel", fixture(FIXED, cancel=True), True,
+     "a manual run must set cancel-in-progress to False"),
+    ("unknown group fails", fixture(FIXED, group=GROUP + "${{ github.sha }}"), True,
+     "could not tell"),
+    ("unknown cancellation fails", fixture(FIXED, cancel="${{ github.sha }}"), True,
+     "could not tell"),
+    ("no concurrency mapping fails", fixture(FIXED) | {"concurrency": GROUP}, True,
+     "could not tell"),
     ("no spaces in the expression still evaluates", fixture(FIXED.replace(" && ", "&&")
                                                             .replace(" || ", "||")), False, ""),
     # CLDDEV-160: the base-ref cases.
