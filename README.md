@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.312**: Codex developer builds can use Codex's fast mode. Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
+- **crew 2.0.313**: Codex developer builds can use Codex's fast mode. Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
 - **crew 2.0.308**: Every session and subagent is told to verify, and to delete only its own folders. Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

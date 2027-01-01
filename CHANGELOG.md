@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.312: re-bump only - one line was trimmed from a skill after this number was set, so this ships as 2.0.313 (CLDDEV-421)
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.303.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
@@ -140,7 +141,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Added - crew 2.0.312: Codex developer builds can use Codex's fast mode (CLDDEV-421)
+### Added - crew 2.0.313: Codex developer builds can use Codex's fast mode (CLDDEV-421)
 
 - **Summary.** Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
 - Only the machine file turns it on. A repo file can turn it off with `false`; a repo `true` does nothing, and the result says so.

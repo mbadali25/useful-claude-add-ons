@@ -358,7 +358,7 @@
       "type": null,
       "source": "hooks/scripts/crew_codex_dev.py",
       "summary": "Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off.",
-      "since": "2.0.312",
+      "since": "2.0.313",
       "blank": {
         "repo": "included",
         "machine": "included"
