@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **bitbucket 1.2.5**: The skill matches Bitbucket Cloud as it is in January 2027. The Bitbucket skill no longer points to removed endpoints, an old scope name or the old SSH host, and it warns where its request script returns nothing or an error.
+- **bitbucket 1.2.6**: The skill matches Bitbucket Cloud as it is in January 2027. The Bitbucket skill no longer points to removed endpoints, an old scope name or the old SSH host, and it warns where its request script returns nothing or an error.
 - **crew 2.0.358**: The scope guard is stricter about programs that fill a folder. The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

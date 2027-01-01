@@ -177,9 +177,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-- bitbucket 1.2.4: re-bump only - a review fix followed this number, so this ships as 1.2.5
+- bitbucket 1.2.5: re-bump only - a second review fix followed this number, so this ships as 1.2.6
 
-### Fixed - bitbucket 1.2.5: the skill matches Bitbucket Cloud as it is in January 2027
+- bitbucket 1.2.4: re-bump only - a review fix followed this number, so this ships as 1.2.6
+
+### Fixed - bitbucket 1.2.6: the skill matches Bitbucket Cloud as it is in January 2027
 
 - **Summary.** The Bitbucket skill no longer points to removed endpoints, an old scope name or the old SSH host, and it warns where its request script returns nothing or an error.
 - Sign-in: the scope is `read:user:bitbucket`, write scopes do not include read, and SSH remotes use `ssh.bitbucket.org`. A 410 is no longer explained only as an old app password.
