@@ -15,7 +15,7 @@ are not in STOP_WORDS, first MAX_TERMS kept. Terms match whole words only
 split on `-`, `.` and `_` (`crew-context.sh` holds `crew`, `context`, `sh` and
 the whole word), so `context` finds `crew-context.sh`. A joined query word
 (`t-0083`, `vault_recall.py`) is ONE term: it matches the whole joined word or
-its parts as one contiguous in-order run (`port-collision` finds `port
+its parts as one contiguous in-order run on one line (`port-collision` finds `port
 collision` and `port-collisions`; never `port ... collision` apart, and
 `t-0083` never finds `l-0083`). Plurals: a consonant + `y` pairs with `ies`
 (`entries` / `entry`); `es` is added or stripped only after s, x, z, ch or sh;
@@ -150,7 +150,7 @@ def variants(term):
                                if len(f) >= MIN_STEM and f not in STOP_WORDS})
 
 
-def matcher(term):
+def matcher(term, single_line=False):
     """(needles, pattern) for one term, both used on lowercased text. A word part
     is a maximal run of letters and digits, so `support` does not hold `port` and
     `crew-context.sh` holds `crew`, `context` and `sh`; CamelCase is not split.
@@ -163,9 +163,17 @@ def matcher(term):
     last = variants(parts[-1])
     fixed = max(parts[:-1], key=len, default="")
     needles = (fixed,) if len(fixed) >= len(parts[-1]) else tuple(sorted(last))
-    steps = [re.escape(p) for p in parts[:-1]]
-    steps.append("(?:" + "|".join(re.escape(f) for f in sorted(last, key=len, reverse=True)) + ")")
-    pattern = r"(?<![^\W_])" + r"[\W_]+".join(steps) + r"(?![^\W_])"
+    head = parts[0] if len(parts) > 1 else os.path.commonprefix(tuple(last))
+    offset = 0 if len(parts) > 1 else len(head)
+    steps = [re.escape(p) for p in parts[1:-1]]
+    endings = (re.escape(f[offset:]) for f in sorted(last, key=len, reverse=True))
+    steps.append("(?:" + "|".join(endings) + ")")
+    # Whole-body searches must respect the same LF boundaries as split_note.
+    separator = r"(?:[^\w\n]|_)+" if single_line else r"[\W_]+"
+    # Check the boundary after the literal so the engine can skip to the prefix.
+    literal = re.escape(head)
+    start = literal + r"(?<![^\W_]" + literal + ")"
+    pattern = start + (separator if len(parts) > 1 else "") + separator.join(steps) + r"(?![^\W_])"
     return needles, re.compile(pattern)
 
 
@@ -178,8 +186,8 @@ def need_for(terms, min_terms=None):
     return 1 if len(terms) <= 2 else 2 if len(terms) <= 5 else 3
 
 
-def split_note(text):
-    """(title from frontmatter or None, project from frontmatter or "", headings, body)."""
+def frontmatter(text):
+    """Return the title, project and remaining text."""
     title, project = None, ""
     if text.startswith("---\n"):
         end = text.find("\n---", 4)
@@ -191,12 +199,20 @@ def split_note(text):
             if found:
                 project = found.group(1).strip()
             text = text[end + 4:]
+    return title, project, text
+
+
+def is_heading(stripped):
+    return stripped.startswith("#") and stripped.lstrip("#").startswith(" ")
+
+
+def split_blocks(text):
     headings, blocks, prose = [], [], None
     for line in text.split("\n"):
         stripped = line.strip()
         if not stripped:
             prose = None
-        elif stripped.startswith("#") and stripped.lstrip("#").startswith(" "):
+        elif is_heading(stripped):
             headings.append(stripped.lstrip("#").strip())
             prose = None
         elif prose and stripped.startswith(">") and blocks[-1][0].startswith(">"):  # prose is blocks[-1]
@@ -211,12 +227,16 @@ def split_note(text):
                 prose = []
                 blocks.append(prose)
             prose.append(stripped)
-    return title, project, headings, blocks
+    return headings, blocks
 
 
 def matching_terms(tests, text):
     """The terms of `tests` (term -> matcher(term)) that `text` holds."""
-    low, found = text.lower(), []
+    return matching_lower(tests, text.lower())
+
+
+def matching_lower(tests, low):
+    found = []
     for term, (needles, pattern) in tests.items():
         for needle in needles:
             if needle in low:  # cheap first: most lines hold none of them
@@ -226,31 +246,36 @@ def matching_terms(tests, text):
     return found
 
 
-def score_note(tests, title, headings, blocks):
-    """Return unweighted field gains and the best block. Count physical lines."""
-    titles = matching_terms(tests, title)
-    heads, body = Counter(), Counter()
-    best, best_hits = None, 0
-    for heading in headings:
-        heads.update(matching_terms(tests, heading))
-    # Only the terms the body holds somewhere are looked for line by line.
-    whole = "\n".join(line for block in blocks for line in block)
-    in_body = {term: tests[term] for term in matching_terms(tests, whole)}
-    for block in blocks if in_body else []:
-        hits = set()
-        for line in block:
-            found = matching_terms(in_body, line)
-            if found:  # most lines hold nothing; Counter.update is not free
-                body.update(found)
-                hits.update(found)
-        if len(hits) > best_hits:
-            best, best_hits = " ".join(block), len(hits)
+def score_note(tests, titles, in_body, low):
+    """Count each matching line once per term, in query order."""
     gains = {}
-    for term in tests:
-        gain = 6 * (term in titles) + 3 * min(3, heads[term]) + min(5, body[term])
+    for term, (_, pattern) in tests.items():
+        heads = body = pos = 0
+        if term in in_body:
+            while match := pattern.search(low, pos):
+                start = low.rfind("\n", 0, match.start()) + 1
+                end = low.find("\n", match.end())
+                if is_heading(low[start:end if end >= 0 else None].strip()):
+                    heads += 1
+                else:
+                    body += 1
+                if end < 0 or (heads >= 3 and body >= 5):
+                    break
+                pos = end + 1
+        gain = 6 * (term in titles) + 3 * min(3, heads) + min(5, body)
         if gain:
             gains[term] = gain
-    return gains, best or (headings[0] if headings else title)
+    return gains
+
+
+def best_block(tests, text, title):
+    headings, blocks = split_blocks(text)
+    best, best_hits = headings[0] if headings else title, 0
+    for block in blocks:
+        hits = {term for line in block for term in matching_terms(tests, line)}
+        if len(hits) > best_hits:
+            best, best_hits = " ".join(block), len(hits)
+    return best
 
 
 def word_cut(text, room):
@@ -368,17 +393,28 @@ def link_target(full, vault_real):
     return rel
 
 
+def _read_note(full):
+    """Read up to MAX_BYTES characters with universal newlines."""
+    chunk = 64 * 1024
+    with open(full, "rb") as fh:
+        data = fh.read(chunk)
+        # Each output character consumes at most four bytes, including CRLF.
+        if len(data) == chunk and 4 * MAX_BYTES > chunk:
+            data += fh.read(4 * MAX_BYTES - chunk)
+    text = data.decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")[:MAX_BYTES]
+
+
 def search_vault(name, vault_path, terms, deadline, opts=None):  # pylint: disable=too-many-locals
-    """(hits, truncated, stats). Each hit: {vault, path, title, score, snippet,
-    kind, project, matched}. stats: {below_floor, excluded_dirs, skipped_links}.
-    opts: {need, projects (lowercased), include_excluded}."""
+    """Return ranked hits, truncation and stats. Each snippet holds (body, title)
+    until recall selects a block for output."""
     opts = opts or {}
     need = opts.get("need", 1)
     projects = opts.get("projects") or []
     stats = {"below_floor": 0, "excluded_dirs": 0, "skipped_links": 0}
     prefixes = () if opts.get("include_excluded") else (ARCHIVE_PREFIX,)
     pruned, vault_real = [], os.path.realpath(vault_path)
-    tests = {term: matcher(term) for term in terms}
+    tests = {term: matcher(term, single_line=True) for term in terms}
     needles = {needle for forms, _ in tests.values() for needle in forms}
     frequencies = Counter()
     hits, truncated, seen, read = [], False, 0, 0
@@ -392,8 +428,7 @@ def search_vault(name, vault_path, terms, deadline, opts=None):  # pylint: disab
             stats["skipped_links"] += 1
             continue
         try:
-            with open(full, "r", encoding="utf-8", errors="replace", newline=None) as fh:
-                text = fh.read(MAX_BYTES)
+            text = _read_note(full)
         except OSError:
             continue
         read += 1
@@ -402,20 +437,26 @@ def search_vault(name, vault_path, terms, deadline, opts=None):  # pylint: disab
         filename = stem.lower()
         if not any(form in low or form in filename for form in needles):
             continue
-        fm_title, fm_project, headings, blocks = split_note(text)
+        fm_title, fm_project, body = frontmatter(text)
         title = fm_title or stem
-        gains, best = score_note(tests, title, headings, blocks)
-        frequencies.update(gains.keys())
-        if not gains:
+        title_tests = {term: matcher(term) for term in terms} if "\n" in title else tests
+        titles = matching_lower(title_tests, title.lower() if fm_title else filename)
+        if body is not text:
+            # Lowercasing can expand characters before the closing delimiter.
+            low = low[low.index("\n---", 4) + 4:]
+        in_body = matching_lower(tests, low)
+        held = set(titles).union(in_body)
+        frequencies.update(held)
+        if not held:
             continue
-        if len(gains) < need:
+        if len(held) < need:
             stats["below_floor"] += 1
             continue
         rel = os.path.relpath(full, vault_path).replace(os.sep, "/")
-        hits.append({"vault": name, "path": rel, "title": title, "gains": gains,
-                     "snippet": snippet_for(tests, best),
+        hits.append({"vault": name, "path": rel, "title": title,
+                     "gains": score_note(tests, titles, in_body, low), "snippet": (body, title),
                      "kind": kind_of(rel), "project": project_of(rel, fm_project, projects),
-                     "matched": len(gains)})
+                     "matched": len(held)})
     weights = {term: math.log1p(read / df) for term, df in frequencies.items()}
     for hit in hits:
         score = sum(gain * weights[term] for term, gain in hit.pop("gains").items())
@@ -468,14 +509,18 @@ def recall(query, names=None, max_chars=4000, timeout_ms=2500,  # pylint: disabl
         truncated = truncated or cut
         ranked.extend(hits)
     results, used = [], 0
+    tests = {term: matcher(term) for term in terms} if ranked else {}
     for hit in ranked:
         prefix = f"[{hit['vault']}] {hit['path']}: "
         room = max_chars - used - 1
         available = room - len(prefix)
-        snippet = hit["snippet"]
+        if available <= 0:
+            truncated = True
+            break
+        snippet = hit["snippet"] = snippet_for(tests, best_block(tests, *hit["snippet"]))
         if len(snippet) > available:
             truncated = True
-            if room < MIN_CUT or available <= 0:
+            if room < MIN_CUT:
                 break
             snippet = fit_sentences(snippet, available, 0 if results else available)
         if not snippet:
