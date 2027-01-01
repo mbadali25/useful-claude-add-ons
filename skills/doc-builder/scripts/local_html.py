@@ -1,4 +1,16 @@
-"""Rebuild HTML for LibreOffice, keeping local resources and reader links."""
+"""Rebuild HTML for LibreOffice, keeping reader links.
+
+Remove remote addresses, including network shares, in element attributes
+and in url() and @import in style sheets and style attributes. Linked local
+style sheets and other local files are not rewritten. This excludes addresses
+elsewhere in CSS (such as image functions taking plain strings), content
+inside data: addresses and non-HTML input such as .docx. Local reads are
+unrestricted. HTTP and HTTPS requests go to an unreachable proxy, without
+the caller's proxy variables; measured with HTML input on LibreOffice
+26.2.7.3 on Linux. Network shares do not use the proxy.
+Windows, macOS and other input formats are untested.
+Word is outside these protections.
+"""
 
 from __future__ import annotations
 
@@ -10,13 +22,15 @@ import re
 _META = '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
 _NAME = re.compile(r"[a-z][a-z0-9:_.-]*")
 _TEXT = set("alt title content summary label name id class xmlns".split())
+_ADDRESS_LISTS = {"srcset", "imagesrcset", "archive", "ping"}
 _BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"),
          (codecs.BOM_UTF16_BE, "utf-16"))
 
 
 def is_remote(value):
     """Classify a resource address, allowing local drives and inline data."""
-    value = re.sub(r"[\x00- ]", "", html.unescape(value)).replace("\\", "/").lower()
+    value = re.sub(r"[\x00- ]", "", html.unescape(value)).lower()
+    value = re.sub(r"\\|%5c|%2f", "/", value)
     if value.startswith("//"):
         return True
     scheme = re.match(r"([a-z][a-z0-9+.-]*):", value)
@@ -35,8 +49,10 @@ _ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\r\n|[\r\n\f
 _STRING = r"""(?:"([^"]*)(?:"|\Z)|'([^']*)(?:'|\Z))"""
 _URL = rf"url\s*\(\s*(?:{_STRING}|([^)]*))\s*(?:\)|\Z)"
 _TARGET = re.compile(rf"(?P<import>@import\s*(?:{_STRING}|{_URL})[^;{{}}]*;?)|{_URL}", re.I)
-_ADDRESS = re.compile(r"""(?=(?:url\s*\(|@import)\s*['"]?([^'");]*))""", re.I)
-_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+_KEYWORD = re.compile(r"url\s*\(|@import", re.I)
+_SPACE = re.compile(r"\s*")
+_ADDRESS = re.compile(r"""['"]?([^'");]*)""")
+_COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.S)
 
 
 def _escape(match):
@@ -46,30 +62,80 @@ def _escape(match):
     return chr(code) if 0 < code <= 0x10ffff and not 0xd800 <= code <= 0xdfff else "\ufffd"
 
 
+def _remote_css(address):
+    address = address.strip(" \t\r\n\f'\"")
+    return is_remote(address) or is_remote(_ESCAPE.sub(_escape, address))
+
+
+def _has_remote(css, *, raw_only=False):
+    offsets = []
+    start = 0
+
+    def decode(match):
+        nonlocal start
+        offsets.extend(range(start, match.start()))
+        start = match.end()
+        char = _escape(match)
+        if char:
+            offsets.append(match.start())
+        return char
+
+    decoded = _ESCAPE.sub(decode, css)
+    offsets.extend(range(start, len(css) + 1))
+    # Unclosed addresses and comments can overlap. Omit the sheet if checking both
+    # readings costs too much, since a prefix can hide a remote address.
+    remaining = 8 * len(css) + 10000
+    for keyword in _KEYWORD.finditer(decoded):
+        pos = keyword.end()
+        while True:
+            pos = _SPACE.match(decoded, pos).end()
+            comment = _COMMENT.match(decoded, pos)
+            if not comment:
+                break
+            remaining -= comment.end() - pos
+            if remaining < 0:
+                return True
+            pos = comment.end()
+        address = _ADDRESS.match(decoded, pos)
+        raw = _ADDRESS.match(css, offsets[address.start(1)])
+        remaining -= address.end(1) - address.start(1) + raw.end(1) - raw.start(1)
+        if remaining < 0:
+            return True
+        if _remote_css(address[1]):
+            if not raw_only:
+                return True
+        elif _remote_css(raw[1]):
+            return True
+    return False
+
+
 def local_css(css):
     """Preserve original CSS unless a resource or style boundary needs removal."""
-    normal = _ESCAPE.sub(_escape, _COMMENT.sub("", css))
     removed = 0
 
     def replace(match):
         nonlocal removed
         address = next(part for part in match.groups()[1:] if part is not None)
-        if not is_remote(address.strip(" \t\r\n\f'\"")):
+        if not _remote_css(address):
             return match[0]
         removed += 1
         return "" if match["import"] else "none"
 
+    result = _TARGET.sub(replace, css)
+    normal = _ESCAPE.sub(_escape, _COMMENT.sub("", result))
+    before = removed
     cleaned = _TARGET.sub(replace, normal)
-    chosen = cleaned if removed else css
-    decoded = _ESCAPE.sub(_escape, chosen)
-    first_count = removed
-    second = _TARGET.sub(replace, decoded)
-    if any("</style" in text.lower() for text in (css, normal, cleaned, decoded, second)):
+    if any("</style" in text.lower() for text in (css, result, normal, cleaned,
+                                                  _ESCAPE.sub(_escape, result))):
         return "", removed
-    result = second if removed > first_count else chosen
+    if removed > before:
+        # Decoding one reference can erase separators in another.
+        if any(_has_remote(view, raw_only=True) for view in (result, _COMMENT.sub("", result))):
+            return "", removed + 1
+        result = cleaned
     # Check every address independently in both readings of the final sheet.
     for view in (result, _COMMENT.sub("", result)):
-        if any(is_remote(match[1]) for match in _ADDRESS.finditer(_ESCAPE.sub(_escape, view))):
+        if _has_remote(view):
             return "", removed + 1
     return result, removed
 
@@ -128,10 +194,10 @@ def _attribute(tag, name, value):
         return value, 0
     if name == "style":
         return local_css(value)
-    if name == "srcset":
-        if any(is_remote(item) for item in value.split(",")):
-            return None, 1
-    elif is_remote(value):
+    addresses = re.split(r"[,\s]+", value) if name in _ADDRESS_LISTS else (value,)
+    if any(is_remote(item) for item in addresses):
+        return None, 1
+    if ("(" in value or "\\" in value) and local_css(value)[1]:
         return None, 1
     return value, 0
 

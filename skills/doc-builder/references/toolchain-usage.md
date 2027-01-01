@@ -91,14 +91,17 @@ its producer could not be determined. It returned 0 unconditionally until 2026-0
 
 **LibreOffice conversion.** `to_soffice` puts the HTML copy beside the original
 so relative links still work. The private profile disables macros and active content.
-Rebuilding HTML removes remote addresses, including network shares, from
-elements, style sheets and style attributes. Hyperlinks stay. Sheets that
-cannot be cleaned reliably are omitted. LibreOffice uses an unreachable
-proxy without the caller's proxy variables, so HTTP and HTTPS requests
-fail. This was measured with LibreOffice 26.2.7.3 on Linux. Windows and
-macOS are untested. Other formats such as .docx pass through unchanged.
-Only the proxy applies to them and it does not cover network shares.
-Local file reads are unrestricted. Word is outside these protections.
+Rebuilding HTML removes remote addresses, including network shares, in element
+attributes and in `url()` and `@import` in style sheets and style attributes.
+Hyperlinks stay. Sheets that cannot be cleaned reliably are omitted.
+Linked local style sheets and other local files are not rewritten.
+Removal skips addresses elsewhere in CSS, such as image functions that take
+a plain string, content embedded in `data:` addresses and non-HTML input
+such as `.docx`. Local file reads are unrestricted.
+HTTP and HTTPS requests go to an unreachable proxy, without the caller's
+proxy variables; measured with HTML input on LibreOffice 26.2.7.3 on Linux.
+Network shares do not use the proxy. Windows, macOS and other input formats
+are untested. Word is outside these protections.
 
 `render_engine.pdf_producer` reads a PDF's `/Producer` with the stdlib alone (literal and
 UTF-16 hex strings both), so the question "what rendered this?" can be answered on a machine

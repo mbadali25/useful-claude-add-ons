@@ -3,12 +3,13 @@
 import html
 import itertools
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from local_html import _Document, is_remote, local_css, localise  # noqa: E402
+from local_html import _Document, _has_remote, is_remote, local_css, localise  # noqa: E402
 
 META = '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
 
@@ -18,6 +19,10 @@ META = '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
     ("data:image/png,abc", False), ("file:///a", False), ("FILE://localhost/a", False),
     ("file://host/a", True), ("file:////host/a", True), ("file://localhost//a", True),
     ("//host", True), ("\\\\host", True), ("H T\tTPS:\n/a", True),
+    (r"\\host\share\x", True), (r"/\host/x", True), (r"\/host/x", True),
+    (r"file:\\host\share\x", True), ("%5c%5Chost", True), ("%2F%2fhost", True),
+    ("file:/%5chost/x", True), (r"img\a.png", False), (r"\a.png", False),
+    (r"C:\a\b.png", False), ("a%2Fb.png", False), ("Fig%3A%20one.png", False),
     ("ab+1.-:x", True), ("http&#58;//host", True), ("12:34", False),
 ])
 def test_remote(value, expected):
@@ -32,14 +37,95 @@ def test_remote(value, expected):
     ('url( "//a" extra )', "none", 1),
     ("/* url(//a) */", "/* none */", 1),
     (r"url(\6c ogo.png) /* keep */", r"url(\6c ogo.png) /* keep */", 0),
+    (r' q{content:"\201C"}/*k*/p{a:url(img\\a.png)}',
+     r' q{content:"\201C"}/*k*/p{a:url(img\\a.png)}', 0),
+    (r'q{content:"\201C"}/*k*/p{a:url(\\h\s\x)}', r'q{content:"\201C"}/*k*/p{a:none}', 1),
     ("url('//a') url(https://b) url(local)", "none none url(local)", 2),
     (r'u/**/rl("h\74 tps://a")', "none", 1),
+    (r"u\72l(\\host\x) u\72l(//example)", "", 2),
     (r"@im\port '//a' print;@IMPORT url(//b);x", "x", 2),
     (r"url(//a) \3c /style>", "", 1),
     (r"\3c /STYLE>", "", 0),
 ])
 def test_css(css, expected, count):
     assert local_css(css) == (expected, count)
+
+
+@pytest.mark.parametrize("raw_only", [False, True])
+def test_overlapping_addresses(raw_only):
+    assert _has_remote("url(a" * 100, raw_only=raw_only)
+
+
+@pytest.mark.parametrize("css", [
+    pytest.param("url(a" * 20000 + "/*" * 2000 + "\\" * 20000, id="mixed"),
+    pytest.param("@import" * 20000, id="imports"),
+    pytest.param("url(/*" * 20000, id="url-comments"),
+    pytest.param("url (" * 20000, id="spaced"),
+    pytest.param("@import '" * 20000, id="quoted"),
+    pytest.param("/*" * 60000, id="comments"),
+    pytest.param("url" + " " * 100000, id="spaces"),
+])
+def test_malformed_css_time(css):
+    start = time.perf_counter()
+    local_css(css)
+    assert time.perf_counter() - start < 10
+
+
+def test_large_local_css():
+    css = "p{background:url(logo.png)}" * 5000
+    start = time.perf_counter()
+    assert local_css(css) == (css, 0)
+    assert time.perf_counter() - start < 10
+
+
+@pytest.mark.parametrize("address", ["//h/x#a", r"\\h\x#a", "http://h/x#a"])
+@pytest.mark.parametrize("name", ["fill", "filter", "mask", "clip-path", "marker"])
+@pytest.mark.parametrize("keyword", ["url", r"u\72l"])
+def test_css_attribute(name, keyword, address):
+    source = f'<rect {name}="{keyword}({address})">'
+    assert localise(source.encode()) == ((META + "<rect>").encode(), 1)
+    local = f'<rect {name}="{keyword}(#a)">'
+    assert localise(local.encode()) == ((META + local).encode(), 0)
+
+
+@pytest.mark.parametrize("address", ["//h/x", r"\\h\x", "http://h/x"])
+@pytest.mark.parametrize("tag, name", [
+    ("img", "srcset"), ("link", "imagesrcset"), ("object", "archive"), ("a", "ping"),
+])
+@pytest.mark.parametrize("separator", [",", " ", "\t"])
+def test_list_attribute(tag, name, separator, address):
+    source = f'<{tag} {name}="a.png{separator}{address}">'
+    assert localise(source.encode()) == ((META + f"<{tag}>").encode(), 1)
+    local = f'<{tag} {name}="a.png{separator}b.png">'
+    assert localise(local.encode()) == ((META + local).encode(), 0)
+
+
+@pytest.mark.parametrize("source", [
+    '<img srcset="a.png 1x, b.png 2x">', '<img src="my file, part: 1.png">',
+    '<img src="data:image/png;base64,AA==">', '<a href="url(//h/x)">',
+    '<rect title="url(//h/x)">',
+])
+def test_preserved_attribute(source):
+    assert localise(source.encode()) == ((META + source).encode(), 0)
+
+
+def _shares():
+    for scheme, sep, escaped, gap in itertools.product(
+            ("", "file:"), ("//", "\\\\", "/\\", "\\/"), (False, True), ("", " /*k*/ ")):
+        address = scheme + sep + r"resource.example.invalid\share\x"
+        url, keyword = (r"u\72l", r"@im\port") if escaped else ("url", "@import")
+        for quote in ("", "'", '"'):
+            yield f"{url}({gap}{quote}{address}{quote})"
+        yield f'{keyword} {gap}"{address}.css";'
+        yield f"{keyword} {gap}{url}({gap}{address}.css);"
+
+
+def test_style_locations():
+    for css in _shares():
+        for source in (f"<style>{css}</style>", f'<p style="{html.escape(css)}">'):
+            result, count = localise(source.encode())
+            assert b"resource.example.invalid" not in result and b"share" not in result, source
+            assert count >= 1, source
 
 
 def test_stylesheets():
@@ -50,15 +136,16 @@ def test_stylesheets():
                  for scheme in ("", "http:", "file:", "smb:")
                  for form in ("url({})", 'url("{}")', "@import '{}';")]
     for size in (2, 3):
+        cases = resources + list(_shares()) if size == 2 else resources
         for parts in itertools.product(fragments, repeat=size):
             css = "".join(parts)
             assert local_css(css) == (css, 0)
             for pos in range(size + 1):
                 left, right = "".join(parts[:pos]), "".join(parts[pos:])
-                for resource in resources:
+                for resource in cases:
                     sheet = left + resource + right
                     result, count = local_css(sheet)
-                    assert host not in result and count >= 1, sheet
+                    assert host not in result and "share" not in result and count >= 1, sheet
 
 
 def test_element_boundaries():

@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- doc-builder 1.7.7: re-bump only - review fixes came after this number was set, so this ships as 1.7.8 (CLDDEV-410)
 - doc-builder 1.7.6: re-bump only - review fixes came after this number was set, so this ships as 1.7.7 (CLDDEV-410)
 - crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
@@ -153,12 +154,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - doc-builder 1.7.7: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
+### Security - doc-builder 1.7.8: remote resources are removed before LibreOffice converts HTML (CLDDEV-410)
 
 - **Summary.** When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
-- It removes remote addresses, including network shares, from elements, style sheets and style attributes. It omits sheets it cannot clean reliably.
-- LibreOffice uses an unreachable proxy without the caller's proxy variables, so HTTP and HTTPS requests fail. This was measured with LibreOffice 26.2.7.3 on Linux. Windows and macOS are untested.
-- Other formats such as `.docx` pass through unchanged. Only the proxy applies to them and it does not cover network shares. Local file reads are unrestricted. Word is outside these protections.
+- Rebuilding HTML removes remote addresses, including network shares, in element attributes and in `url()` and `@import` in style sheets and style attributes. Sheets that cannot be cleaned reliably are omitted.
+- Linked local style sheets and other local files are not rewritten. Removal skips addresses elsewhere in CSS, such as image functions that take a plain string, content embedded in `data:` addresses and non-HTML input such as `.docx`. Local file reads are unrestricted.
+- HTTP and HTTPS requests go to an unreachable proxy, without the caller's proxy variables; measured with HTML input on LibreOffice 26.2.7.3 on Linux. Network shares do not use the proxy. Windows, macOS and other input formats are untested. Word is outside these protections.
 
 ### Fixed - crew 2.0.332 - batch: CLDDEV-277, CLDDEV-280
 
