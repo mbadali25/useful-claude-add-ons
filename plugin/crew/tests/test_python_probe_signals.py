@@ -139,6 +139,30 @@ def test_a_candidate_that_fails_at_once_makes_no_kill_call_either(
     assert log == "", log
 
 
+# Writes a line to stderr at the moment bash starts the candidate, where bash 3.2
+# reports a setpgid that failed; the log proves the line was written.
+SPEAKS_AS_THE_CANDIDATE_STARTS = r'''
+set -T
+trap 'case "$BASH_COMMAND" in
+  "\"\$candidate\" "*) echo STARTED >> "$PROBE_LOG"; echo "child setpgid (planted)" >&2 ;;
+esac' DEBUG
+'''
+
+
+@needs_bash
+@pytest.mark.parametrize("path,header,fn", PROBES)
+def test_what_bash_says_as_it_starts_the_candidate_is_not_the_hooks_stderr(
+        tmp_path, path, header, fn):
+    """macOS CI, twice: `_common.sh: child setpgid (8541 to 8541): Operation not
+    permitted` reached a hook's stderr from a probe that worked. bash 3.2 writes
+    it in the forked child, before the candidate's own `2>/dev/null` applies."""
+    out, log = _drive(tmp_path, path, header, fn, 'echo "$0"\n',
+                      prelude=SPEAKS_AS_THE_CANDIDATE_STARTS)
+    assert "STARTED" in log, "nothing was planted, so this proves nothing: " + out
+    assert "RESULT:" in out and "RESULT:\n" not in out, out
+    assert "setpgid" not in out, out
+
+
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason=(
     "needs a PATH with no interpreter behind the stub, built from /usr/bin "
     "symlinks; the two cases above run on Windows"))
