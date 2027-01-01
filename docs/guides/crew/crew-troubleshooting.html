@@ -1024,7 +1024,8 @@ guard. Stop and ask the owner; do not save the program to a file to get it run.<
 is the root folder. Write the folder out: <code>cp -r a /g/out/</code>.</p>
 <p>In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
 every drive. A lone <code>/</code> beside a copy command, such as <code>cp a b; ls /</code>, is refused too.
-A copy to <code>"$d"/</code> is refused as well, because the <code>/</code> after the quotes is read as the root folder: write the folder out.</p>
+A copy to <code>"$d"/</code> is refused as well, because the <code>/</code> after the quotes is read as the root folder. That holds even
+when the same command sets <code>d</code> to a folder first: write the folder out.</p>
 <p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>. A branch such as
 <code>ci/speed</code> is not either when <code>git fetch</code>, <code>log</code>, <code>diff</code>, <code>ls-tree</code> or <code>rev-parse</code> names it, every program in the
 command is on the short list above, and the command does not mention <code>.claude</code> or <code>crew</code>.</p>
