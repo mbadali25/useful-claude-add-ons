@@ -146,6 +146,8 @@ def run_hook(flavour, stem, payload, root):
     elif flavour == "sh":
         cmd = [crew_fixtures.resolve_bash() or "bash", os.path.join(SCRIPTS, dashed + ".sh")]
         env = env_for(root)
+        # As the dispatcher does: a slow PATH walk on a busy machine ends in "no usable python" (CLDDEV-429).
+        env.setdefault("CREW_PYTHON", sys.executable)
     else:
         # Named rather than silently skipped: a `ps1` flavour used to land here
         # and L-0869 deleted the three `.ps1` these fixtures could run. A new

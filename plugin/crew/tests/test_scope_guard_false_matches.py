@@ -8,6 +8,7 @@ stay refused (ANEWINF-3331). Every command is judged as text and never run.
 3. `ci.yml` that a reader is given is a file, not `ci` (`Copy-Item`)."""
 # pylint: disable=missing-function-docstring
 import os
+import string
 import time
 
 import pytest
@@ -247,6 +248,26 @@ def test_a_workflow_file_is_not_a_copy(command):
     assert refusal(command) is None
 
 
+@pytest.fixture(params=["home-drive", "other-drive"] if os.name == "nt" else ["posix"])
+def drive(request, monkeypatch, tmp_path, _account):
+    """The shell check uses the process folder even when the trust check has a cwd."""
+    if request.param == "home-drive":
+        monkeypatch.chdir("C:/Windows")
+    elif request.param == "other-drive" and tmp_path.drive.upper() != "C:":
+        monkeypatch.chdir("C:/")  # a bare `C:` is the folder that drive was last in, by an earlier test as well
+        monkeypatch.chdir(tmp_path)
+    elif request.param == "other-drive":
+        for letter in string.ascii_uppercase[3:]:
+            try:
+                monkeypatch.chdir(f"{letter}:/")
+            except OSError:
+                continue
+            break
+        else:
+            pytest.skip("no accessible second drive")
+    return request.param
+
+
 @pytest.mark.parametrize("command,tool", [
     ("ci -r a /", "PowerShell"),
     ("ci .yml /", "PowerShell"),
@@ -255,7 +276,6 @@ def test_a_workflow_file_is_not_a_copy(command):
     ("cat ci.yml; ci -r a /", "Bash"),
     (f"cp ci.yml {CFG}", "Bash"),
     (f"cat ci.yml > {CFG}", "Bash"),
-    # The stray `ci` may be all that refuses these, so it still counts beside such words.
     ('cat ci.yml; git -C "$HOME/.claude/crew" apply /srv/p.diff', "Bash"),
     ("cat ci.yml; patch -d / -p0 -i p.diff", "Bash"),
     ("cat ci.yml; git -C / am p.mbox", "Bash"),
@@ -265,13 +285,20 @@ def test_a_workflow_file_is_not_a_copy(command):
     ("cat ci.yml; python3 -m tarfile -e ci.yml /", "Bash"),
     ("env cat=1 python3 -m tarfile -e ci.yml /", "Bash"),
 ])
-def test_a_copy_beside_a_workflow_file_stays_refused(command, tool):
+def test_a_copy_beside_a_workflow_file_stays_refused(command, tool, drive):
+    if os.name == "nt" and command in ("ci -r a /", "ci .yml /", "cat ci.yml; ci -r a /"):
+        assert refusal(command[:-1] + "C:/", tool) is not None
+        if drive == "other-drive":  # CLDDEV-414: ci sees the current drive's root.
+            assert refusal(command, tool) is None
+            return
     assert refusal(command, tool) is not None
 
 
 def test_only_the_file_name_is_set_aside_and_offsets_hold():
     shown = scope_guard.scope_data.without_ci_files
     assert shown("cat a/ci.yml; ls /") == "cat a/c_.yml; ls /"
+    for text in ("cat ci.yml; patch -d / -p0 -i p.diff", "python3 -m tarfile -e ci.yml ~"):
+        assert shown(text) == text
     for text in ("ci.ymlx a /", "ci.py /", "ci .yml /", "a-ci.yml", "cat ci.yml; ls .cl'aude'"):
         assert shown(text) == text
 
