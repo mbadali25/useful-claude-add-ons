@@ -70,6 +70,15 @@ def older_rows_under(pid):
             if k not in real]
 
 
+def parent_id_taken(pid, procs):
+    """["pid:name"] of a new process that got the id of the exited parent of `pid` within the 2 seconds
+    in which the reaper takes it for the parent. On POSIX `posix_view` gives the orphan its parent."""
+    proc = procs.get(pid)
+    if POSIX or proc is None or not crew_reaper.parent_alive(proc, procs):
+        return []
+    return [f"{proc['ppid']}:{procs[proc['ppid']]['name']}"]
+
+
 def alive(pid):
     try:
         return pid in crew_reaper.snapshot()
@@ -95,12 +104,13 @@ class Fleet:
         child inherits a stdin pipe whose write end THIS process keeps open.
 
         An orphan on a reused id is replaced: the reaper skips it on purpose when older,
-        unrelated processes still name that id as their parent. A rejected orphan is ended only
-        after its replacement exists, so the replacement cannot get the same id."""
+        unrelated processes still name that id as their parent. So is one whose dead parent's id a
+        new process has: the reaper takes that one for a live parent (CLDDEV-429). A rejected orphan is
+        ended only after its replacement exists, so the replacement cannot get the same id."""
         rejected = []
         for _ in range(5):
             pid = self._spawn_orphan(child_code, hold_stdin)
-            older = older_rows_under(pid)
+            older = older_rows_under(pid) or parent_id_taken(pid, crew_reaper.snapshot())
             if not older:
                 break
             rejected.append((pid, older))
@@ -389,6 +399,17 @@ def test_a_pid_reused_by_a_younger_process_is_not_the_parent():
     assert not crew_reaper.parent_alive(procs[20], procs)
     procs[10]["start"] = 900
     assert crew_reaper.parent_alive(procs[20], procs)
+
+
+def test_an_orphan_whose_parent_id_was_taken_at_once_is_replaced(monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "POSIX", False)
+    procs = {10: {"pid": 10, "ppid": 9, "name": "python", "start": 1000.0},
+             9: {"pid": 9, "ppid": 1, "name": "other", "start": 1001.0}}
+    assert parent_id_taken(10, procs) == ["9:other"]
+    procs[9]["start"] = 1003.0
+    assert parent_id_taken(10, procs) == []
+    del procs[9]
+    assert parent_id_taken(10, procs) == []
 
 
 # ------------------------------------ reused parent ids (made-up tables, no real process)

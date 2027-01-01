@@ -830,10 +830,13 @@ _DOWNLOADS = {
                     (r"(?i:-outf[a-z]*):?", r"(?i:-outf[a-z]*):(?=.)"))}
 _GH_FOLDER = (r"-[A-Za-z]*D|--dir", r"-[A-Za-z]*?D(?=.)|--dir=")
 _FETCHERS = frozenset({"git", "gh", *_COPIES_REPOSITORY, *_COPIES_REMOTE, *_DOWNLOADS})
+_PYTHON_RE = re.compile(r"(?:python|pypy|py)[\d.]*")
+_PATCHES = {"patch", "gpatch"}
 _FETCHES_RE = re.compile(
     r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _FETCHERS))) + r")(?:\.exe)?(?![\w-])"
+    r"|(?<![\w-])g?patch(?:\.exe)?(?![\w-])|(?:zip|tar)file\b"
     r"|(?<![\w-])crew[/.]*(?=[\s;&|)}]|\Z)", re.IGNORECASE)
-_FETCH_LEADS = _LEADS | {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "uvx", "pipx"}
+_FETCH_LEADS = _LEADS | {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "uv", "uvx", "pipx"}
 _QUOTED_RE = re.compile(r"\\.|'[^']*'?|\"[^\"\\]*(?:\\.[^\"\\]*)*\"?", re.DOTALL)
 _LEADS_THERE_RE = re.compile(  # to the config's folder: its name, home, a wildcard, an escape or a change of folder
     r"~|home|users|userprofile|cl|cr|[*?\[\\]|\$'|(?<!\w)(?:cd|chdir|pushd|popd|sl)(?!\w)|location", re.IGNORECASE)
@@ -1014,7 +1017,7 @@ def fetched_refusal(readings, data, first, guard):
             return None
         first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
         tool, found, inside = data["tool_name"], {}, not _holds_home(cwd, first.home)
-        powershell, check = tool != "Bash", first.check
+        powershell = tool != "Bash"
         given, ran = "", []
         if not powershell:
             given, ran = _without_data(guard["_strip_heredocs"](data["tool_input"]["command"], tool, "prose"), guard)
@@ -1030,19 +1033,28 @@ def fetched_refusal(readings, data, first, guard):
                 if looped == reading:
                     raise
                 found.update(_fetches_in(reading, powershell, first, guard, (inside, known, dict(found))))
-        for shown in [shown for shown, sure in found.items() if not sure]:
-            check()
-            reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
-            if reason:
-                return FETCH_REFUSAL
-        reason = _judged_again([shown for shown, sure in found.items() if sure], data, first, guard)
-        return FETCH_REFUSAL if reason == guard["_AUTO_REFUSAL"] else reason
+        reason = _judge_folders(found, data, first, guard)
+        # Git Bash sees /c below / even when PowerShell started on another drive.
+        if not reason and powershell and _POSIX_SHELL_RE.search(data["tool_input"]["command"]):
+            return _judge_folders(found, dict(data, tool_name="Bash"), first, guard)
+        return reason
     except _Spent:
         return ("the trust check ran out of time reading the folders that this command fetches into, and a command "
                 "it cannot judge is refused; split it into smaller commands")
     except Exception as exc:  # pylint: disable=broad-except
         return (f"the trust check could not read the folders that this command fetches into ({type(exc).__name__}), "
                 "and a command it cannot judge is refused; split it into smaller commands")
+
+
+def _judge_folders(found, data, first, guard):
+    """Judge each possible destination as a copy in the shell that sees it."""
+    for shown in [shown for shown, sure in found.items() if not sure]:
+        first.check()
+        reason = guard["_machine_config_refusal"](shown, None, data["tool_name"], data.get("cwd"))
+        if reason:
+            return FETCH_REFUSAL
+    reason = _judged_again([shown for shown, sure in found.items() if sure], data, first, guard)
+    return FETCH_REFUSAL if reason == guard["_AUTO_REFUSAL"] else reason
 
 
 def _joined_value(hit):
@@ -1145,10 +1157,18 @@ class _Fetched:  # pylint: disable=too-few-public-methods
 
     def _note(self, words):
         names = [_called(word) for word in words]
-        at = 0
+        starts = {0}
         if names[0] in _FETCH_LEADS or names[0][:1] in ("", "-", "$", "="):
-            at = next((at for at, name in enumerate(names) if name in _FETCHERS), 0)
-        for folders, kind, named in _fills(names[at], words[at + 1:], self.trees):
+            starts = {next((i for i, name in enumerate(names) if name in _FETCHERS), 0)}
+            # Keep the old reading too: a wrapper may itself name a folder.
+            if names[0] == "uv":
+                starts.add(0)
+            for i, name in enumerate(names):
+                if name in _PATCHES or _PYTHON_RE.fullmatch(name):
+                    starts.add(i)
+                    break
+        fills = (item for at in starts for item in _fills(names[at], words[at + 1:], self.trees))
+        for folders, kind, named in fills:
             inside = self.folders
             for folder in folders:  # `git -C a -C b`
                 inside = self._into(folder, inside)
@@ -1156,7 +1176,7 @@ class _Fetched:  # pylint: disable=too-few-public-methods
                 if named == "." and kind == _HERE and not start and not self.inside:
                     continue  # a checkout around the home folder is not the config's
                 # One path, not a change of folder and a copy: from home, `cd /srv/x && git pull` fills /srv/x alone.
-                to = "/".join([*(line[3:].strip('"') for line in start.splitlines()), named])
+                to = "/".join([*(line[3:].strip('"').rstrip("/") for line in start.splitlines()), named])
                 to = re.sub(r"(?i)(?<=crew)(?:[/\\]+\.)+\Z", "", to)  # `crew/.` is not read as that folder
                 shown = f"cp x {_as_word(to.rstrip('/') + '/config' + '.json')}\n" if kind == _FILE else (
                     f"cp -r x {_as_word(to)}\n")
@@ -1215,10 +1235,76 @@ def _new_folder(plain):
     return [f"./{name}"] if name else []
 
 
+def _archive_args(args):
+    """Skip interpreter options and the module name."""
+    at = 0
+    while at < len(args):
+        word = args[at]
+        at += 1
+        if word == "--check-hash-based-pycs" or re.fullmatch(r"-[a-zA-Z]*[WX]", word):
+            at += 1
+        elif word == "--module" or re.fullmatch(r"-[a-zA-Z]*m(?:zipfile|tarfile)?", word):
+            module = "" if word == "--module" else word.partition("m")[2]
+            if not module and at < len(args):
+                module = args[at]
+                at += 1
+            if module in ("zipfile", "tarfile"):
+                return args[at:]
+            return []
+        elif not word.startswith("-") or word in ("-c", "--"):
+            return []
+    return []
+
+
+def _archive_targets(args):
+    """Folders after the archive given to Python's zipfile or tarfile."""
+    extracting, plain = False, []
+    words = iter(_archive_args(args))
+    for word in words:
+        option, equal, value = word.partition("=")
+        if len(option) >= 3 and ("--filter".startswith(option) or "--metadata-encoding".startswith(option)):
+            if not equal:
+                next(words, None)
+        elif short := re.match(r"-v*e", word):
+            extracting = True
+            if archive := word[short.end():]:
+                plain.append(archive)
+        elif option.startswith("--e") and "--extract".startswith(option):
+            extracting = True
+            if equal:
+                plain.append(value)
+        elif extracting and not word.startswith("-"):
+            plain.append(word)
+    return (plain[1:] or ["."]) if extracting else []
+
+
+def _directories(args, minimum):
+    """Both patch and git accept abbreviations of --directory."""
+    for at, word in enumerate(args):
+        option, equal, value = word.partition("=")
+        if option.startswith(minimum) and "--directory".startswith(option):
+            yield from [value] if equal else args[at + 1:at + 2]
+
+
+def _patch_targets(args):
+    """A d in a suffix or input file belongs to the preceding option."""
+    yield from _directories(args, "--d")
+    flags = re.compile(r"[bceEflNnRstTuvZ]+|[pF][0-9]+")
+    for at, word in enumerate(args):
+        if word.startswith("-"):
+            pos = 1
+            while hit := flags.match(word, pos):
+                pos = hit.end()
+            if word.startswith("d", pos):
+                yield from [word[pos + 1:]] if pos + 1 < len(word) else args[at + 1:at + 2]
+
+
 def _fills(program, args, trees):  # pylint: disable=too-many-return-statements
     """`(changes of folder, kind, folder)` for each folder that `program` may put a file in."""
     if program == "git":
         return _git_fills(args, trees)
+    if _PYTHON_RE.fullmatch(program):
+        return [((), _HERE, "./." if to == "." else to) for to in _archive_targets(args)]
     plain = _operands(args, "-u|-R")
     if program == "gh":
         for head in _GH_CLONES:
@@ -1247,10 +1333,17 @@ def _fills(program, args, trees):  # pylint: disable=too-many-return-statements
     # folder: its own commands are read apart.
     if program in ("fd", "fdfind") and not any(map(_FD_RUNS_RE.fullmatch, args)):
         return []
-    return [] if program in _FILLS_NONE or _SCRIPT_RUNNER_RE.fullmatch(program) else [
+    found = [] if program in _FILLS_NONE or _SCRIPT_RUNNER_RE.fullmatch(program) else [
         ((), _FILE, word) for word in dict.fromkeys(
             part for word in args for part in (word, *re.split(r"[=,]|(?<=\w\w):", word)[1:]))
         if _OWN_FOLDER_RE.search(word) and not _TEXT_RE.search(word)]
+    if program == "uv" and args[:1] == ["run"]:
+        found.extend(((), _HERE, "./." if to == "." else to) for to in _archive_targets(args[1:]))
+    if program in _PATCHES:
+        targets = list(_patch_targets(args))
+        # Plain . means a git checkout, which is allowed above home.
+        found.extend(((), _HERE, "./." if to == "." else to) for to in targets or ["."])
+    return found
 
 
 def _git_fills(args, trees):
@@ -1288,6 +1381,7 @@ def _git_fills(args, trees):
         found = []
     else:
         found += _after(args, (r"--prefix", r"--prefix="))
+        found.extend(_directories(args, "--dir"))
         found += [word for word in plain if re.search(r"[/\\]|crew\Z", word)]
     return [(tuple(folders), kind, one) for one in found if one]
 
