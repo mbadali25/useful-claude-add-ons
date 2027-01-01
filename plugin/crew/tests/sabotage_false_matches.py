@@ -5,7 +5,7 @@ import os
 _S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
 GUARD = os.path.join(_S, "scope_guard.py")
 DATA = os.path.join(_S, "scope_data.py")
-MOVED = os.path.join(_S, "scope_moves.py")
+TICKET = os.path.join(_S, "crew_ticket.py")
 _F_ = "tests/test_scope_guard_false_matches.py::"
 
 FALSE_MATCH_MUTATIONS = (
@@ -47,13 +47,14 @@ FALSE_MATCH_MUTATIONS = (
     ('scope guard: ci.yml is set aside beside a patch (ANEWINF-3331)', DATA,
      'or _NO_CI_FILE_RE.search(re.sub(', 'or False and _NO_CI_FILE_RE.search(re.sub(',
      _F_ + 'test_a_copy_beside_a_workflow_file_stays_refused[cat ci.yml; patch -d / -p0 -i p.diff-Bash]'),
-    ('scope guard: a longer word is sed (ANEWINF-3331)', MOVED,
-     'return "-" if longer else hit[0]', 'return hit[0]',
-     _F_ + 'test_a_longer_word_is_not_sed[used]'),
-    ('scope guard: gsed is a longer word (ANEWINF-3331)', MOVED,
-     ' and re.search("[aeiou]", before)', '',
-     _F_ + 'test_each_name_of_sed_is_judged[gsed]'),
-    ('scope guard: an escape before sed hides it (ANEWINF-3331)', MOVED,
-     r'(?<![A-Za-z0-9_\\`^%])[A-Za-z]+', r'(?<![A-Za-z])[A-Za-z]+',
-     _F_ + 'test_an_escape_before_the_name_does_not_hide_it'),
+    ('scope guard: ci.yml is set aside for any program (ANEWINF-3331)', DATA,
+     'return _CI_READER_RE.sub(lambda stage: _CI_FILE_RE.sub(r"\\1_", stage[0]), text)',
+     'return _CI_FILE_RE.sub(r"\\1_", text)',
+     _F_ + 'test_a_copy_beside_a_workflow_file_stays_refused[python3 -m tarfile -e ci.yml ~-Bash]'),
+    ('scope guard: the folder of the call is not handed over (ANEWINF-3331)', GUARD,
+     'data.get("agent_type"), tool, root)', 'data.get("agent_type"), tool)',
+     _F_ + 'test_the_guard_hands_over_the_folder_of_the_call[repository]'),
+    ('crew ticket: the folder of the call is not handed over (ANEWINF-3331)', TICKET,
+     'data.get("agent_type"), tool, root)', 'data.get("agent_type"), tool)',
+     _F_ + 'test_the_guard_hands_over_the_folder_of_the_call[git-cannot-tell]'),
 )

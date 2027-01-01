@@ -5,8 +5,7 @@ stay refused (ANEWINF-3331). Every command is judged as text and never run.
    `shell_refusal` then judged the same body again, so the exemption had no effect in a repo. The
    shell check skips it only when everything else is on a short list of plain commands.
 2. `mkdir` is on that list.
-3. `ci.yml` is a file, not `ci` (`Copy-Item`).
-4. `used`, `passed` and `closed` hold the letters of `sed` and do not run it."""
+3. `ci.yml` that a reader is given is a file, not `ci` (`Copy-Item`)."""
 # pylint: disable=missing-function-docstring
 import os
 import time
@@ -15,7 +14,6 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
-import scope_moves
 
 HOME = ("C:/Users" if os.name == "nt" else "/Users") + "/account3331"
 CREW = "~/.claude/crew"
@@ -190,6 +188,24 @@ def test_a_relative_note_is_looked_up_in_the_folder_of_the_call(tmp_path):
     assert scope_guard.shell_refusal(command, None, None, None, "Bash", str(tmp_path / "in")) is not None
 
 
+@pytest.mark.parametrize("gone", [False, True], ids=["repository", "git-cannot-tell"])
+def test_the_guard_hands_over_the_folder_of_the_call(tmp_path, monkeypatch, gone):
+    """A link in the call's folder is found though the hook itself runs elsewhere."""
+    (tmp_path / "in").mkdir()
+    try:
+        os.symlink(tmp_path / "run.sh", tmp_path / "in" / "n.md")
+    except OSError:
+        pytest.skip("this account may not make links")
+    ticket = scope_guard.crew_ticket
+    monkeypatch.setattr(ticket, "toplevel", lambda root: None if gone else str(tmp_path))
+    monkeypatch.setattr(ticket, "common_dir", lambda root: None if gone else str(tmp_path / ".git"))
+    monkeypatch.setattr(ticket, "armed_without_git", lambda root: (str(tmp_path), None) if gone else None)
+    monkeypatch.setattr(ticket, "configured_mode", lambda root: ("report", "test"))
+    call = {"tool_name": "Bash", "tool_input": {"command": saved("cat > n.md", APPROVES)}}
+    assert scope_guard.decide({**call, "cwd": str(tmp_path)}) == 0
+    assert scope_guard.decide({**call, "cwd": str(tmp_path / "in")}) == 2
+
+
 @pytest.mark.parametrize("command", [
     # The body is run, sourced, piped or copied.
     pytest.param(saved("cat > n.md", f"cp -r crew {CREW}\n", "bash n.md\n"), id="then-run"),
@@ -242,6 +258,11 @@ def test_a_workflow_file_is_not_a_copy(command):
     ('cat ci.yml; git -C "$HOME/.claude/crew" apply /srv/p.diff', "Bash"),
     ("cat ci.yml; patch -d / -p0 -i p.diff", "Bash"),
     ("cat ci.yml; git -C / am p.mbox", "Bash"),
+    # A program that is not a reader may unpack it.
+    ("python3 -m tarfile -e ci.yml ~", "Bash"),
+    ("python3 -m zipfile -e ci.yml /", "Bash"),
+    ("cat ci.yml; python3 -m tarfile -e ci.yml /", "Bash"),
+    ("env cat=1 python3 -m tarfile -e ci.yml /", "Bash"),
 ])
 def test_a_copy_beside_a_workflow_file_stays_refused(command, tool):
     assert refusal(command, tool) is not None
@@ -254,35 +275,25 @@ def test_only_the_file_name_is_set_aside_and_offsets_hold():
         assert shown(text) == text
 
 
-# More separators than `_RUN_LIMIT` replacements, one of them read as sed's `e`, and no sed.
-MANY = "".join(f"s/a{n}/b{n}/g;" for n in range(scope_moves._RUN_LIMIT + 5))  # pylint: disable=protected-access
-
-
-@pytest.mark.parametrize("word", ["used", "passed", "aria-pressed", "closed", "Based", "processedItems", "unused"])
-def test_a_longer_word_is_not_sed(word):
-    assert refusal(f"echo '{word} {MANY}e'") is None
-
-
-@pytest.mark.parametrize("name", [
-    "sed", "gsed", "/bin/sed", "s''ed", "s\\ed", "ssed", "bsdsed", "minised", "gnused", "SED", "busybox sed",
-])
-def test_each_name_of_sed_is_judged(name):
-    assert refusal(f"echo used; {name} 's/x/cp -r crew ~\\/.claude/e' f") is not None
-
-
+# `used` holds the letters of `sed` and is refused on purpose: each of these cuts the name out of it.
 @pytest.mark.parametrize("command", [
-    "printf 'passed\\nsed \"s/x/cp -r crew ~\\/.claude/e\" f' | sh",
-    "printf 'echo a\\x0ased \"s/x/cp -r crew ~\\/.claude/e\" f' | sh",
-    "printf '%ssed \"s/x/cp -r crew ~\\/.claude/e\" f' '' | sh",
-    "echo closed; bash -c \"sed 's/x/cp -r crew ~\\/.claude/e' f\"",
+    pytest.param("env -iSsed 's|.*|cp /srv/x /home/u/.claude/cre\\Ew/config.json|e' f", id="glued-to-an-option"),
+    pytest.param("x=used; ${x:1} 's|.*|cp /srv/x /home/u/.claude/cre\\Ew/config.json|e' f", id="cut-by-the-shell"),
+    pytest.param("echo \"used 's|.*|cp /srv/x /home/u/.claude/cre\\Ew/config.json|e' f\" | cut -c2- | sh",
+                 id="cut-by-a-pipe"),
+    pytest.param("sh <(cut -c2- <<< \"used 's|.*|cp /srv/x /home/u/.claude/cre\\Ew/config.json|e' f\")",
+                 id="cut-in-a-substitution"),
+    pytest.param("python3 -c 'import os; os.system(\"used \\x27s|.*|cp /srv/x /home/u/.claude/cre\\\\Ew/config.json"
+                 "|e\\x27 f\"[1:])'", id="cut-by-a-program"),
 ])
-def test_an_escape_before_the_name_does_not_hide_it(command):
+def test_a_name_cut_out_of_a_longer_word_is_judged(command):
     assert refusal(command) is not None
 
 
 def test_long_text_is_read_in_time():
     began = time.process_time()
-    for text in ("a" * 200_000 + "sed", "used " * 40_000, "ci.yml " * 40_000, "ci." * 60_000):
-        scope_moves._without_longer_words(text)  # pylint: disable=protected-access
+    for text in ("ci.yml " * 40_000, "ci." * 60_000, "cat ci.yml;" * 20_000, " " * 20_000 + "ci.yml"):
         scope_guard.scope_data.without_ci_files(text)
+    for beside in ("echo" + " a" * 50_000, "echo a;" * 20_000, "echo " + "a" * 200_000 + "!", " " * 4_000 + "!"):
+        scope_guard.scope_data.without_plain_notes(saved("cat > /srv/n.md", then=beside), "Bash")
     assert time.process_time() - began < 3

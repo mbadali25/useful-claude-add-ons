@@ -634,6 +634,8 @@ _NO_CI_BRANCH_RE = re.compile(r"\.claude|crew|clone|checkout|submodule", re.I)
 # patch: there the stray `ci` may be all that refuses a write into them.
 _CI_FILE_RE = re.compile(r"(?<![\w.-])(c)i(?=\.ya?ml(?![\w-]))", re.IGNORECASE)
 _NO_CI_FILE_RE = re.compile(r"\.claude|crew|\b(?:apply|patch|am)\b", re.IGNORECASE)
+# The one command that names it must be a reader: `python3 -m tarfile -e ci.yml ~` unpacks it.
+_CI_READER_RE = re.compile(r"(?:\A|(?<=[\n;|&]))[ \t]*(?:cat|grep|head|ls|sed[ \t]+-n|tail|wc)[ \t][^\n;|&<>`()]*")
 _PRINTED = "\1"  # stands in a word for what a substitution prints; `\0b` stands for `$b`
 _VARIABLE = r"\$(?:(?P<name>[A-Za-z])(?!\w)|\{(?P<braced>[A-Za-z])\})"
 _PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so only `echo` takes it
@@ -672,12 +674,13 @@ _FILTER_OPTION_RE = re.compile(r"-[A-Za-z0-9][A-Za-z0-9,-]*", re.ASCII)
 
 
 def without_ci_files(text):
-    """`text` with the name of a `ci.yml` made unlike a copy command. Its length stays, so offsets hold."""
+    """`text` with the name of a `ci.yml` that a reader is given made unlike a copy command. Its length stays, so
+    offsets hold."""
     if "ci.y" not in text.lower():  # a plain look first: a long text is not read by one more pattern
         return text
     if not _CI_FILE_RE.search(text) or _NO_CI_FILE_RE.search(re.sub(r"[\"'\\]", "", text)):
         return text
-    return _CI_FILE_RE.sub(r"\1_", text)
+    return _CI_READER_RE.sub(lambda stage: _CI_FILE_RE.sub(r"\1_", stage[0]), text)
 
 
 def _inert_words(command, pos=0, depth=0):

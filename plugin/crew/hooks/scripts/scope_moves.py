@@ -254,24 +254,6 @@ _WORDY_RE = re.compile(
     r"(?=['\";}\n]|[ \t]*w)")
 
 
-# `used`, `passed` or `aria-pressed` runs no sed (ANEWINF-3331). Only a whole run of letters as the command gives it,
-# with a vowel before the name: `gsed`, `ssed` and `bsdsed` are programs. One behind an escape, a digit or a `%` may be
-# what is left of `\nsed` or `%ssed`, so it still counts.
-_WORD_RUN_RE = re.compile(r"(?<![A-Za-z0-9_\\`^%])[A-Za-z]+")
-_SED_PROGRAMS = frozenset({"minised", "gnused", "supersed"})
-
-
-def _without_longer_words(command):
-    """`command` with each longer word that only holds the letters of `sed` taken out."""
-    def one(hit):
-        word = hit[0].lower()
-        before = word.partition("sed")[0]
-        longer = before != word and word not in _SED_PROGRAMS and re.search("[aeiou]", before)
-        return "-" if longer else hit[0]
-
-    return _WORD_RUN_RE.sub(one, command)
-
-
 def sed_refusal(data, first, guard):
     """Why a command that every other rule allowed is refused for what its sed would run, or None. Where
     sed may run the text it edits, every replacement is judged as a Bash command of its own, and so are all
@@ -280,9 +262,6 @@ def sed_refusal(data, first, guard):
     command = data["tool_input"]["command"]
     try:
         if "sed" not in _HIDES_RE.sub("", command).lower():
-            return None
-        named = _HIDES_RE.sub("", _without_longer_words(command)).lower()
-        if "sed" not in named:
             return None
         first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
         # In double quotes, and in none, the shell leaves sed one backslash of two.
