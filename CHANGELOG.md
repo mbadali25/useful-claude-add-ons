@@ -151,7 +151,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.330: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
+### Security - crew 2.0.333: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
 
 - **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
 - All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
@@ -159,8 +159,9 @@ read entries under any `## [` heading.
 - Interpreter options are read a second time, so code is found behind long options, joined options and options crew did not know. Perl and Ruby code split over several options is judged joined, and Perl's file operands are checked, whatever option stands in front.
 - It only adds refusals: of 2,115 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
 - No config key.
-- crew 2.0.324: re-bump only - the review fix came after this number was set, so this ships as 2.0.330 (CLDDEV-381)
-- crew 2.0.326: re-bump only - a second review fix and a merge of main came after it, so this ships as 2.0.330 (CLDDEV-381)
+- crew 2.0.324: re-bump only - the review fix came after this number was set, so this ships as 2.0.333 (CLDDEV-381)
+- crew 2.0.326: re-bump only - a second review fix and a merge of main came after it, so this ships as 2.0.333 (CLDDEV-381)
+- crew 2.0.330: re-bump only - open PRs took the next numbers first, so this ships as 2.0.333 (CLDDEV-381)
 
 ### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
 
