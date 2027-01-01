@@ -151,7 +151,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.333: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
+### Changed - crew 2.0.333 - batch: CLDDEV-277, CLDDEV-381
+
+#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
+
+- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
+- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
+- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
+
+#### Security - crew: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
 
 - **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
 - All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
