@@ -436,10 +436,9 @@ Codex or Copilot can write the code, not just review it. `dev.provider` ships as
 }
 ```
 
-When Codex implements a change, a role model overrides `dev.codex.model`.
-The default is `gpt-6.2-sol`. With `null` and no role model, `crew_codex_dev.py`
-reports `model-missing` and skips the launch. `dev.codex.fastMode: true`, in the machine file only, asks
-for Codex's fast mode, which uses more of your allowance (`alternative-providers.md`, "Codex dev run").
+When Codex implements a change, a role model overrides `dev.codex.model`. The default is `gpt-6.2-sol`. With `null`
+and no role model, `crew_codex_dev.py` reports `model-missing` and skips the launch. `dev.codex.fastMode: true`, machine
+file only, asks for Codex's fast mode, which uses more of your allowance (`alternative-providers.md`, "Codex dev run").
 
 Reach for this when the work plays to a different model's shape rather than
 because a change felt hard. This project's own pin — see "Role pins for this
