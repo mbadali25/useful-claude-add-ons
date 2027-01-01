@@ -661,10 +661,12 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “May change `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.317 the lines
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.320 the lines
   below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it,
-  and then always “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If
-  it was not meant to, ask the owner. Do not move the refused command into a script.
+  and then “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If it was
+  not meant to, ask the owner. Do not move the refused command into a script. Two rarer refusals lack these lines:
+  when a program builds the name, only the first line is shown, and when git gives no answer, a line with a git
+  command to run follows it. Neither allows the command: stop there too.
   In Bash, reading the file is not a change to it: `sha256sum`,
   `cmp` and `diff` with their common read-only options may be given it, alone or piped to `head`. A redirect to a
   file, another option or another program on the line is judged as before.
@@ -683,12 +685,13 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
   The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
   `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
-  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool. The `\(` of a `find` is not such a `/` when every word of the command is plain and
-  none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
+  The guard cannot tell the two apart in a here-document: stop and ask the owner. The `\(` of a `find` is not
+  such a `/` when every word of the command is plain and none begins `-exec` or `-ok`. With any other word (`$x`,
+  `~`, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
-  An XML tag such as `<a />` in a `sed -i` script beside a `cp` may be refused as well: make that change with the
-  Edit tool. The next point is a command it does allow.
+  An XML tag such as `<a />` in a `sed -i` script beside a `cp` may be refused as well: stop and ask
+  the owner. The next point is a command it does allow.
 - In PowerShell, `robocopy SOURCE TARGET /L`, which only lists, with switches that choose or show what is
   listed, such as `/E`, `/XJ`, `/BYTES`, `/NFL`, `/R:0` and `/MAX:1000`. Write the
   switches without quotes and the paths with `\`. `/LOG:`, `/SAVE:`, `/JOB:`, `/XD` and `/XF` are judged as
@@ -804,7 +807,7 @@ the delimiter `EOF2`, so the guard judges such a body in full.
 The guard also judges the body in full when it cannot follow the command to the here-document.
 That covers an opener inside a comment, a quote or another here-document, and one that comes after
 backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
-refused, save the file with the Write tool.
+refused, stop and ask the owner.
 
 In Bash, this plain command no longer counts as a change to the machine trust setting:
 
@@ -819,8 +822,8 @@ to one plain word, with a short or lowercase name. Set them on their own, not af
 pipe or inside a branch. A copy beside a listing of your home folder is judged as
 before.
 
-A saved note or script that names the setting can still trigger the guard. Save it with the
-Write tool instead.
+A saved note or script that names the setting can still trigger the guard. Stop and ask
+the owner.
 
 Two spellings inside Git's own arguments are not read as a change either:
 
@@ -855,7 +858,7 @@ or apostrophe inside. Everything before the message must be plain, as for a quot
 `GH_TOKEN="$(gh auth token)"` in front. Otherwise use `git commit -F FILE` or `gh pr create --body-file FILE`.
 
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
-guard. Save the program with the Write tool.
+guard. Stop and ask the owner; do not save the program to a file to get it run.
 
 A copy of a folder, or an unpack, into `"$S/"` is refused when `S` is not set or is set to nothing: what is left
 is the root folder. Write the folder out: `cp -r a /g/out/`.
