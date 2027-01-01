@@ -46,6 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.357: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
+- crew 2.0.356: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
+- crew 2.0.355: re-bump only - a lint fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
+- crew 2.0.354: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
 - crew 2.0.348: re-bump only - main moved before this landed, so it ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.347: re-bump only - test fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
 - crew 2.0.346: re-bump only - review fixes came after this number was set, so this ships as 2.0.350 (CLDDEV-409)
@@ -173,7 +177,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - bitbucket 1.2.4: the skill matches Bitbucket Cloud as it is in January 2027
+### Fixed - bitbucket 1.2.5: the skill matches Bitbucket Cloud as it is in January 2027
 
 - **Summary.** The Bitbucket skill no longer points to removed endpoints, an old scope name or the old SSH host, and it warns where its request script returns nothing or an error.
 - Sign-in: the scope is `read:user:bitbucket`, write scopes do not include read, and SSH remotes use `ssh.bitbucket.org`. A 410 is no longer explained only as an old app password.
@@ -181,6 +185,13 @@ read entries under any `## [` heading.
 - Warnings for what `bb.sh` does not handle yet: PR diffs redirect and print nothing, and step logs answer 406. Variable lists hold 10 per page, so a later one reads as absent.
 - `merge_gate.sh disable` now also removes `require_all_comments_resolved`, which Atlassian's API description now lists. It is tested offline only.
 - `merge_gate.sh disable` deletes nothing if it cannot read every restriction or verify the plan. `enable` skips and reports any entry it cannot read or look up.
+
+### Security - crew 2.0.358: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
+
+- **Summary.** The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
+- Work in a project folder is judged as before.
+- On Windows with Python 3.13 or later, a note saved to a path that starts with `/` after a `cd` is allowed again, as it was on Python 3.12. Paths below `/proc` and `/dev` are not.
+- Tests: three suites no longer depend on the drive of the temp folder, on git's exit code for a damaged sparse index, or on how fast Python is found.
 
 ### Security - crew 2.0.350: in-place edits of build and repository control files are refused (CLDDEV-409)
 
