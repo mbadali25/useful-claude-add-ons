@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.338**: The promote gate works in a SHA-256 repository. You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
+- **crew 2.0.339**: The promote gate works in a SHA-256 repository. You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
 - **crew 2.0.337**: The audit's kill test no longer signals in the middle of an exec.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
