@@ -33,6 +33,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import context_fixtures
 import crew_autocycle
 import crew_fixtures
+import crew_value
 
 _SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
 _BASH = crew_fixtures.resolve_bash()
@@ -1290,7 +1291,7 @@ def test_write_clear_resume_carries_the_next_action_end_to_end(flavor, source, t
     assert "would have sent" in _log(root), _log(root)
     injected = json.loads(resumed.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "NEXT-ACTION-TOKEN" in injected
-    assert len(injected) <= 3000
+    assert len(injected) <= 3000 + len(crew_value.TEXT) + 1
     assert "initialUserMessage" not in resumed.stdout
 
 

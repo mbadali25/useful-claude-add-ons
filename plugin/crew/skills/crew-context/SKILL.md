@@ -78,7 +78,7 @@ head: a1b2c3d
 resume: /crew:<command> <ticket>
 
 ## Done
-- <what is actually committed or in the working tree>
+- <what is actually committed or in the working tree> - <how checked, or "as reported, not checked">
 
 ## In flight
 - file:line — what is half-finished and why

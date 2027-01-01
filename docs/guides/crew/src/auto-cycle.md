@@ -41,7 +41,9 @@ cleanly, clear, and pick up where it stopped.
    ticket, INDEX. One running goal resumes; two stop and list both; a goal file it cannot read stops
    (could not tell, so the active ticket is not driven); a stopped goal is named, never resumed.
 3. **Resume.** The new session starts with the handoff and its next action already in context,
-   within the 3,000-character resume budget. Nothing starts working unprompted: crew does not use
+   within the 3,000-character resume budget. Crew's shared start rule (verify before you state,
+   delete only your own temp folders) comes on top of that budget, never out of the handoff's share.
+   Nothing starts working unprompted: crew does not use
    `initialUserMessage`, so you press Enter to continue. Claude Code 2.1.282 drops it in an
    interactive session anyway (spike, 2026-09-25): it is honoured by `claude -p` only.
 
