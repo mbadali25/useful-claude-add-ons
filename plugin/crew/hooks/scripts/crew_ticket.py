@@ -1392,7 +1392,7 @@ def without_git(data, root, judge):
     if tool in ("Bash", "PowerShell"):
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        reason = judge(command, common, None, data.get("agent_type"), tool)
+        reason = judge(command, common, None, data.get("agent_type"), tool, root)
         return None if reason is None else [f"SCOPE GUARD: refused this {tool} command -- {reason} ({said}).", see]
     return [f"SCOPE GUARD: refused this {tool} call -- {said}, so approval, ticket scope and crew state "
             "cannot be judged, and scope.mode is on or cannot be read.", see]

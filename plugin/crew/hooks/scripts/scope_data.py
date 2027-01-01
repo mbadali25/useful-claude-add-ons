@@ -20,6 +20,8 @@ What is only data is found here, and nothing is run:
 * `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
 * `git_bash_transfer`: a copy or an unpack into the root that Git Bash shows (CLDDEV-414).
 * `variable_destination`: a copy, a move or an unpack goes to a folder that a variable holds.
+* `without_plain_notes`: the command without the text of its saved notes, when only plain commands stand beside
+  them (ANEWINF-3331).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -628,6 +630,12 @@ _CI_BRANCH_RE = re.compile(
     r"""((?:\A|[\n;|&(])[ \t]*(?:do[ \t]+)?git[ \t]+(?:diff|fetch|log|ls-tree|rev-parse)[ \t][^\n;|&()"'\\]*?"""
     r"(?<![\w.-])ci)/(?=[A-Za-z0-9])", re.ASCII)
 _NO_CI_BRANCH_RE = re.compile(r"\.claude|crew|clone|checkout|submodule", re.I)
+# `ci.yml` is a file, not the `ci` copy command (ANEWINF-3331). Not in a command that names the config's folders or a
+# patch: there the stray `ci` may be all that refuses a write into them.
+_CI_FILE_RE = re.compile(r"(?<![\w.-])(c)i(?=\.ya?ml(?![\w-]))", re.IGNORECASE)
+_NO_CI_FILE_RE = re.compile(r"\.claude|crew|\b(?:apply|patch|am)\b", re.IGNORECASE)
+# The one command that names it must be a reader: `python3 -m tarfile -e ci.yml ~` unpacks it.
+_CI_READER_RE = re.compile(r"(?:\A|(?<=[\n;|&]))[ \t]*(?:cat|grep|head|ls|sed[ \t]+-n|tail|wc)[ \t][^\n;|&<>`()]*")
 _PRINTED = "\1"  # stands in a word for what a substitution prints; `\0b` stands for `$b`
 _VARIABLE = r"\$(?:(?P<name>[A-Za-z])(?!\w)|\{(?P<braced>[A-Za-z])\})"
 _PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so only `echo` takes it
@@ -663,6 +671,16 @@ _HEAD_NAME_RE = re.compile(
     rf"(?:[0-9]+|\$([A-Za-z])){_GH_REPO} --json (headRefName|headRefOid){_GH_REPO} "
     r"(?:--jq|-q) (?:\.\3|'\.\3')\)(?=[ \t]*(?:[;\n]|&&|\Z))", re.ASCII)
 _FILTER_OPTION_RE = re.compile(r"-[A-Za-z0-9][A-Za-z0-9,-]*", re.ASCII)
+
+
+def without_ci_files(text):
+    """`text` with the name of a `ci.yml` that a reader is given made unlike a copy command. Its length stays, so
+    offsets hold."""
+    if "ci.y" not in text.lower():  # a plain look first: a long text is not read by one more pattern
+        return text
+    if not _CI_FILE_RE.search(text) or _NO_CI_FILE_RE.search(re.sub(r"[\"'\\]", "", text)):
+        return text
+    return _CI_READER_RE.sub(lambda stage: _CI_FILE_RE.sub(r"\1_", stage[0]), text)
 
 
 def _inert_words(command, pos=0, depth=0):
@@ -1048,6 +1066,49 @@ def raw_and_joined(rest):
     name that a continuation splits."""
     joined = rest.replace("\\\n", "")
     return rest if joined == rest else f"{rest}\n{joined}"
+
+
+# ANEWINF-3331: what may stand beside a saved note whose body the trust rules skip. An allowlist, and nothing on it
+# starts another program: no `git` (aliases, pagers, hooks), no `gh`, no interpreter. A word is bare and plain, so the
+# shell changes nothing in it: no quote, backslash, `$`, `~`, wildcard, brace, `=`, `#` or `!`.
+_NOTE_WORD = r"[A-Za-z0-9_./:@,+-]+"
+_BESIDE_NOTE_RE = re.compile(rf"[ \t]*(?:(cat|cd|echo|head|ls|mkdir|pwd|tail|wc)(?:[ \t]+{_NOTE_WORD})*)?[ \t]*")
+_NOTE_HEAD_RE = re.compile(
+    rf"[ \t]*cat[ \t]*(?:>>?[ \t]*(?P<to>{_NOTE_WORD})[ \t]*<<[ \t]*'(?P<end>[A-Za-z_][A-Za-z0-9_]*)'"
+    rf"|<<[ \t]*'(?P<last_end>[A-Za-z_][A-Za-z0-9_]*)'[ \t]*>>?[ \t]*(?P<last_to>{_NOTE_WORD}))[ \t]*")
+_NOTE_FILES = (".md", ".txt")
+
+
+def without_plain_notes(command, tool, cwd=None):
+    """`command` without the bodies of its saved notes, or all of it unless every other part is surely a plain
+    command: `cat > FILE <<'WORD'` at the end of its line, FILE a `.md` or `.txt` that is no link to another kind of
+    file, and beside it only `_BESIDE_NOTE_RE`, joined by `&&`, `;` or a new line. `cwd` is the folder of the call."""
+    if tool != "Bash" or "<<" not in command or re.search(r"[\0\r]", command):  # bash drops a NUL, Git Bash a CR
+        return command
+    kept, end, moved = [], None, False
+    for line in command.split("\n"):
+        if end is not None:
+            if line != end:
+                continue
+            end = None
+            kept.append(line)
+            continue
+        kept.append(line)
+        *parts, last = re.split(r"&&|;", line)
+        head = _NOTE_HEAD_RE.fullmatch(last)
+        for part in parts if head else (*parts, last):
+            beside = _BESIDE_NOTE_RE.fullmatch(part)
+            if not beside:
+                return command
+            moved = moved or beside[1] == "cd"
+        if head:
+            end, target = head["end"] or head["last_end"], head["to"] or head["last_to"]
+            if moved and not os.path.isabs(target):
+                return command
+            real = os.path.realpath(os.path.join(cwd if isinstance(cwd, str) else os.getcwd(), target))
+            if not (target.endswith(_NOTE_FILES) and real.endswith(_NOTE_FILES)):
+                return command
+    return command if end is not None else "\n".join(kept)
 
 
 # The environment variables that move the verify trust store or the machine config.

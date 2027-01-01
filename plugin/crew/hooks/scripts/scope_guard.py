@@ -2633,7 +2633,7 @@ _EXTRACT = re.compile(
 _TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
 _TRANSFER = re.compile(
     rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
-_transfer_in = functools.lru_cache(maxsize=4)(_TRANSFER.search)  # two readings ask it
+_transfer_in = functools.lru_cache(4)(lambda text: _TRANSFER.search(scope_data.without_ci_files(text)))  # asked twice
 _MESSAGE_COMMAND = re.compile(
     r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
 _FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
@@ -3021,7 +3021,8 @@ def trust_refusal(data, began=None):
             return None
         if began is None:
             scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
-        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
+        # Only bodies written as data go, and their redirects stay.
+        command = _strip_heredocs(scope_data.without_plain_notes(command, tool, data.get("cwd")), tool, "prose")
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True, first := began or scope_data.Budget(), scope_spelled.Added(first, globals())):
@@ -3034,32 +3035,30 @@ def trust_refusal(data, began=None):
     return scope_files.refusal(data, globals())
 
 
-def shell_refusal(command, common, top=None, agent_type=None, tool=None):
-    """Why a Bash/PowerShell `command` is refused, or None (module docstring,
-    "Bash and PowerShell"). Textual on purpose, and conservative: a benign
-    command that names crew's state beside a writing word is refused too.
-    `top` is the worktree whose autopilot policy judges `crew_autopilot.py
-    approve`; without it that command is refused. `agent_type`, when a
-    non-empty string, is a subagent: the never-list is refused too. `tool` is
-    the shell (`SHELLS`); without it nothing gets a trust exemption. Every
-    distinct reading `_joined` gives is judged, in its order; the first
-    refusal wins. A command with no continuation reads the same all four ways,
-    and judging it once matters (A-0013): an autopilot approve runs
-    `approval_policy`, about fourteen git calls in a lane, and three of those
-    ran past crew_hook's 15 s limit, so the guard failed closed."""
+def shell_refusal(command, common, top=None,  # pylint: disable=too-many-positional-arguments
+                  agent_type=None, tool=None, cwd=None):
+    """Why a Bash/PowerShell `command` is refused, or None (module docstring, "Bash and PowerShell"). Textual on
+    purpose, and conservative: a benign command that names crew's state beside a writing word is refused too. `top`
+    is the worktree whose autopilot policy judges `crew_autopilot.py approve`; without it that command is refused.
+    `agent_type`, when a non-empty string, is a subagent: the never-list is refused too. `tool` is the shell
+    (`SHELLS`); without it nothing gets a trust exemption. The trust rules skip a saved note only beside plain
+    commands (`scope_data.without_plain_notes`, ANEWINF-3331; `cwd` is the call's folder), a narrower list than
+    `trust_refusal` has; every other rule reads it. Each distinct reading `_joined` gives is judged once, in order
+    (A-0013): an autopilot approve runs about fourteen git calls, and three of those outran crew_hook's limit."""
     if not isinstance(command, str):
         return None
-    for reading in dict.fromkeys(_joined(command)):
-        reason = _reading_refusal(reading, command, common, top, agent_type, tool)
+    kept = scope_data.without_plain_notes(command, tool, cwd)
+    for reading, judged in dict.fromkeys(zip(_joined(command), _joined(kept))):
+        reason = _reading_refusal(reading, command, common, top, agent_type, tool, (judged, kept))
         if reason:
             return reason
     return None
 
 
 def _reading_refusal(command, written, common, top,  # pylint: disable=too-many-arguments,too-many-positional-arguments
-                     agent_type=None, tool=None):
-    """Why one reading (`_joined`) of the shell command `written` is refused,
-    or None. The autopilot bare-command rule judges `written` as written, so
+                     agent_type=None, tool=None, judged=None):
+    """Why one reading (`_joined`) of the shell command `written` is refused, or None. `judged` is that
+    reading and command as the trust rules read them. The autopilot bare-command rule judges `written` as written, so
     a line continuation never makes an approve bare."""
     if isinstance(agent_type, str) and agent_type.strip() and (
             _ACCEPT_RE.search(command) or _ADMIN_MERGE_RE.search(command)):
@@ -3070,7 +3069,7 @@ def _reading_refusal(command, written, common, top,  # pylint: disable=too-many-
         return _autopilot_refusal(written, top)
     if _HOOK_RE.search(command):
         return "it names the approval hook, which only the user's prompt may drive"
-    trust = _trust_reading_refusal(command, written, tool)
+    trust = _trust_reading_refusal(*(judged or (command, written)), tool)
     if trust:
         return trust
     state = os.path.join(common, "crew") if common else None
@@ -3198,7 +3197,7 @@ def decide(data):
     if tool in SHELLS:
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        reason = shell_refusal(command, common, top, data.get("agent_type"), tool)
+        reason = shell_refusal(command, common, top, data.get("agent_type"), tool, root)
         if reason is None:
             return 0
         if reason == LANE_REFUSAL:

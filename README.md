@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.307**: The scope guard no longer refuses two kinds of harmless command. The scope guard now lets you save a note that names its trust settings with `cat > notes.md <<'EOF'` beside plain commands, and read `ci.yml` with common reading commands.
 - **crew 2.0.303**: The scope guard compares files by identity.
-- **crew 2.0.302**: The old PowerShell promote gate, `promote-gate.ps1`. The old PowerShell copy of the promote gate is gone; PowerShell deploys on Windows are checked by the same Python gate as everywhere else.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
