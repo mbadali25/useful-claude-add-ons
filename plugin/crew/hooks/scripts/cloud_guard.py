@@ -4088,7 +4088,11 @@ def _read_again(judge, command, seen, started):
 
 
 def evaluate(root, tool_name, command, data=None, mode="block"):
-    """Read quoted words as bash does and keep the earlier reading too."""
+    """Read quoted words as bash does and keep the earlier reading too.
+
+    When CLDDEV-377's additions apply, judge with them on and off so they
+    can only tighten the decision.
+    """
     def judge():
         # CLDDEV-377's additions may be seen in just one reading.
         _ADDED.update(on=True, seen=False)
@@ -4114,13 +4118,15 @@ def evaluate(root, tool_name, command, data=None, mode="block"):
 
 
 def _stricter(base, full):
-    """The stricter result (deny, then ask, then allow). On a refusal or a
-    question both reach, what each said is kept, so neither goes unread."""
+    """Keep the stricter decision (deny, then ask, then allow) and both readings' findings on a tie."""
     if _strictness(base) != _strictness(full):
         return max(base, full, key=_strictness)
-    if not _strictness(full):
+    if base == full:
         return full
-    merged = dict(full, rows=full["rows"] + [row for row in base["rows"] if row not in full["rows"]])
+    merged = full.copy()
+    for key, items in base.items():
+        if isinstance(items, list):
+            merged[key] = full.get(key, []) + [item for item in items if item not in full.get(key, [])]
     for key in ("reason", "note"):
         if base[key] not in full[key]:
             merged[key] = " | ".join(part for part in (full[key], base[key]) if part)
@@ -4261,9 +4267,9 @@ def _log(root, row):
             return
         flat = ["-" if not f else str(f).replace("\t", " ").replace(
             "\r", " ").replace("\n", " ") for f in row]
-        with open(path, "a", encoding="utf-8") as handle:
+        with open(path, "a", encoding="utf-8", errors="backslashreplace") as handle:
             handle.write("\t".join(flat) + "\n")
-    except OSError:
+    except (OSError, UnicodeError):
         pass
 
 

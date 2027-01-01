@@ -1443,7 +1443,7 @@ def _bash_ansi_c(body):
         parts.append(body[start:at])
         braced = _ANSI_BRACED.match(body, at)
         if braced:
-            # Only the last byte matters, however long the digit run.
+            # Keep the slice short: int() of a long run is slow.
             digits = body[max(braced.start(1), braced.end(1) - 2):braced.end(1)]
             char = chr(int(digits or "0", 16))
             start = braced.end()
@@ -1459,7 +1459,8 @@ def _bash_ansi_c(body):
             elif octal:
                 char = chr(int(octal, 8) & 0xff)
             else:
-                char = chr(min(int(hexa or uni or wide, 16), 0x10ffff))
+                value = min(int(hexa or uni or wide, 16), 0x10ffff)
+                char = "\ufffd" if 0xd800 <= value <= 0xdfff else chr(value)
         else:
             char = "\\"
             start = at + 1

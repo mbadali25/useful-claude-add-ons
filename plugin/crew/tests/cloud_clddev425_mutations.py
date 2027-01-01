@@ -19,8 +19,12 @@ def _changes():
                 "_earlier_ansi_c(body)", "row[s11a]")
     yield change("second reader", "return ansi_reading(body, _earlier_ansi_c(body))",
                  "return _earlier_ansi_c(body)", "row[s09a]")
-    yield change("digits", "max(braced.start(1), braced.end(1) - 2)", "braced.start(1)", "row[s02]")
-    yield change("octal", "int(octal, 8) & 0xff", "int(octal, 8)", "row[s04]")
+    yield change("width one", "max(braced.start(1), braced.end(1) - 2)", "braced.start(1)", "row[s02]")
+    yield change("width two", "int(octal, 8) & 0xff", "int(octal, 8)", "row[s04]")
+    yield change("surrogate", r'"\ufffd" if 0xd800 <= value <= 0xdfff else chr(value)', "chr(value)",
+                 "surrogate_decoder")
+    yield cloud("log", 'errors="backslashreplace"', 'errors="strict"', "surrogate_log")
+    yield cloud("tie", "if base == full:", "if not _strictness(full):", "stricter_tie[allow]")
     yield change("closing", "if braced:", 'if braced and braced[0].endswith("}"):', "row[s03]")
     yield change("end", r'if char == "\0":', "if False:", "word_end")
     yield change("local cache", "reader.cache_clear()", "pass", "cache")

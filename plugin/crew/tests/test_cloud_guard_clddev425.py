@@ -165,6 +165,52 @@ def test_hook(tmp_path, key):
         assert verdict == "deny"
 
 
+@pytest.mark.parametrize("mode", ["block", "report"])
+@pytest.mark.parametrize("service", ["s3", "ec2"])
+def test_surrogate_hook(tmp_path, mode, service):
+    root = base._fixture(tmp_path, {"guards": {"cloudGuard": mode}})
+    if service == "s3":
+        cmd = "aws s3 " + _word("ud800")
+    else:
+        cmd = fill("@EC2@").replace("ec2", _word("U0000dfff", "ec2"))
+    verdict, reason, code, err = base.run_hook("python", tmp_path, "Bash", cmd, extra_env=ENV)
+    assert code == 0, err
+    assert cmd.encode("utf-8") in (root / ".crew" / "guard.log").read_bytes()
+    if mode == "report":
+        assert verdict == "allow"
+    elif service == "ec2":
+        assert verdict == "deny"
+        assert "cloudDestructive" in reason
+
+
+def test_surrogate_log(repo):
+    cloud._log(repo, ("before", "\ud800", "after"))
+    with open(os.path.join(repo, cloud.crew_state.GUARD_LOG_PATH), encoding="utf-8",
+              errors="strict", newline=None) as stream:
+        assert stream.read() == "before\t\\ud800\tafter\n"
+
+
+def test_surrogate_decoder():
+    body = "".join(_esc(code) for code in ("ud7ff", "ud800", "U0000dfff", "ue000"))
+    assert guards._bash_ansi_c(body) == "\ud7ff\ufffd\ufffd\ue000"
+
+
+@pytest.mark.parametrize("decision", ["allow", "ask", "deny", None])
+def test_stricter_tie(decision):
+    def row(target):
+        return ("rule", "policy", decision or "report:allow", target)
+
+    earlier = dict(decision=decision, rows=[row("both"), row("first")], unpinned=["both", "first"],
+                   audit=["first"], reason="reason one", note="note one")
+    later = dict(decision=decision, rows=[row("last"), row("both")], unpinned=["last", "both"],
+                 audit=["last"], reason="reason two", note="note two")
+    assert cloud._stricter(earlier, later) == dict(
+        decision=decision, rows=[row("last"), row("both"), row("first")], unpinned=["last", "both", "first"],
+        audit=["last", "first"], reason="reason two | reason one", note="note two | note one")
+    repeated = dict(earlier, rows=[row("first")] * 2)
+    assert cloud._stricter(repeated, repeated.copy()) == repeated
+
+
 # The words passed to bash are drawn only from this table.
 WORDS = (
     ("plain", "plain"), ("x{41}", "A"), ("x{0000141}q", "Aq"), ("x{41q", "Aq"),
