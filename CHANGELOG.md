@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
+- crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
 - crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -150,11 +152,17 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.329: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
+### Fixed - crew 2.0.332: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
 
 - **Summary.** The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
 - `crew_ghdeploy.py` reads HEAD, `crew_actions.py` reads `ref` and `revision`, and `crew_reference.py` reads the Generated header. Each takes a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are refused as before, and the header still takes a short id.
 - Not changed yet: the promote gate still accepts only a 40-character sha input, so it refuses such a deploy command in a SHA-256 repository.
+- No config key.
+
+### Changed - crew 2.0.327: why a copy to `"$S"/` is refused
+
+- **Summary.** Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- New tests hold the refusal for 21 ways a name can be empty or changed, such as an assignment inside a comment.
 - No config key.
 
 ### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)

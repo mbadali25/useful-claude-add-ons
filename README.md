@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.329**: Three more scripts accept the longer commit ids of a SHA-256 repository. The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
-- **crew 2.0.322**: The scope guard says why it refused a command that may change its trust setting. When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
+- **crew 2.0.332**: Three more scripts accept the longer commit ids of a SHA-256 repository. The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
+- **crew 2.0.327**: Why a copy to `"$S"/` is refused. Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
