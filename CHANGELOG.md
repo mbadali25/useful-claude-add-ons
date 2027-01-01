@@ -149,6 +149,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Security - crew 2.0.324: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
+
+- **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
+- All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
+- Perl and Ruby code holding a shell value crew cannot resolve is refused, and so is Node code where a regex, a comment or JSX sits next to a word that can reach a process.
+- Interpreter options are read a second time, so code is found behind long options, joined options and options crew did not know.
+- It only adds refusals: of 1,754 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
+- No config key.
+
 ### Changed - crew 2.0.322: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
 
 - **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
@@ -168,15 +177,6 @@ read entries under any `## [` heading.
 - New config key: `dev.codex.fastMode` (default `null`).
 
 - crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
-
-### Security - crew 2.0.324: the cloud guard no longer trusts interpreter code that looks as if it only prints (CLDDEV-381)
-
-- **Summary.** The cloud guard used to let PHP, Perl, Ruby, Node and Python code through unread when it seemed only to print; that shortcut could be fooled and is gone.
-- All PHP code on a command line or on standard input is refused, harmless code included, until a later change allows a proven list. Put the code in a file and run `php file.php`.
-- Perl and Ruby code holding a shell value crew cannot resolve is refused, and so is Node code where a regex, a comment or JSX sits next to a word that can reach a process.
-- Interpreter options are read a second time, so code is found behind long options, joined options and options crew did not know.
-- It only adds refusals: of 1,754 judged lines, none that crew 2.0.308 refused is allowed now. Some ways round the guard stay open (CLDDEV-423).
-- No config key.
 
 ### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
 
