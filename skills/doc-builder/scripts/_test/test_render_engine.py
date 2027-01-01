@@ -13,11 +13,8 @@ Four properties, and the second is the one that earns this file:
 3. A conversion that exits 0 produced a file - on BOTH engines. `to_soffice`
    and `build_report.to_word` run the same three checks through the same
    function, `render_engine.conversion_problem`.
-4. LibreOffice converts a document it did not generate without reaching the
-   network. `harden_profile` seeds the throwaway soffice profile, and
-   `test_a_remote_reference_is_not_fetched_during_conversion` proves it against
-   a real soffice by watching a loopback HTTP server that the unhardened
-   conversion hits.
+4. HTML localisation and the LibreOffice profile protect remote resources.
+   Real conversions check both layers together and the profile alone.
 
 Sabotage check for (2): delete the `kind != WORD` branch in verify_borders.main
 and `test_libreoffice_pdf_is_unavailable_not_pass` goes red - the LibreOffice
@@ -50,10 +47,14 @@ Word-rendered PDF, which is Gate 2 itself, on Windows.
 """
 
 import contextlib
+import io
+import itertools
 import os
 import subprocess
 import sys
 import types
+import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -343,8 +344,6 @@ def _write_docx(path, bordered=0, plain=0):
     by hand keeps the WRITE side free of python-docx; reading it still needs it,
     which is what the cross-check needs anyway.
     """
-    import zipfile  # pylint: disable=import-outside-toplevel
-
     def inline(has_border):
         ln = ('<a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>'
               if has_border else "")
@@ -745,26 +744,158 @@ def test_the_soffice_profile_is_seeded_with_the_restrictions(tmp_path):
     with open(written, newline="", encoding="utf-8") as fh:
         assert "\r\n" not in fh.read()
 
+    for key, value in {"ProxyType": "2", "NoProxy": "", "HTTPProxyName": "127.0.0.1",
+                       "HTTPProxyPort": "9", "HTTPSProxyName": "127.0.0.1",
+                       "HTTPSProxyPort": "9"}.items():
+        name = "ooInet" + key
+        assert (f'<item oor:path="/org.openoffice.Inet/Settings"><prop oor:name="{name}" '
+                f'oor:op="fuse"><value>{value}</value>') in text
 
-@pytest.mark.skipif(render_engine.soffice_exe() is None, reason="LibreOffice is not installed")
-def test_a_remote_reference_is_not_fetched_during_conversion(tmp_path):
-    """The security fix, measured the way it was found.
 
-    Two real conversions of the same HTML, which carries an <img> and a body
-    background pointing at a loopback HTTP server. The CONTROL runs soffice with
-    a bare profile and must hit that server - without it this test would pass on
-    a machine where nothing could reach the network anyway, which is a green
-    light that proves nothing. Slow (two soffice starts, a few seconds each) and
-    worth it.
+def test_conversion_environment(monkeypatch, tmp_path):
+    parent = dict.fromkeys("http_proxy HTTPS_PROXY all_proxy ftp_proxy no_proxy NO_PROXY".split(), "*")
+    parent["LANG"] = "C"
+    monkeypatch.setattr(os, "environ", parent)
+    src = tmp_path / "report.html"
+    target = src.with_suffix(".pdf")
 
-    Both references, because LibreOffice 26.2.7 (measured 2026-12-30) no longer
-    fetches the <img> at all while converting, only the background. A remote
-    <link rel="stylesheet"> is NOT covered: that build fetches it even from a
-    hardened profile (render_engine limit 1).
-    """
+    def run(cmd, **kwargs):
+        assert kwargs.get("env") == {"LANG": "C"}
+        assert kwargs["env"] is not parent
+        target.write_bytes(b"pdf")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert render_engine._convert_one(["soffice", str(src)], src, target, target) == 0
+    assert len(parent) == 7
+
+
+def test_html_element_names():
+    tags = """
+        html head body title base link meta style script img table div p span a br
+        h1 h2 h3 h4 h5 h6 ul ol font center frameset iframe object embed form
+        frame applet video audio source track picture input textarea select option button label
+        fieldset td th tr tbody thead tfoot caption col colgroup li dl dt dd dir menu pre xmp
+        listing plaintext b i u s em strong small big sub sup strike tt code kbd samp var cite q
+        hr address blockquote area map bgsound marquee multicol spacer noembed noframes noscript
+        section article header footer nav main aside figure figcaption details summary svg basefont
+    """.split()
+    source = Path("report.txt")
+    for tag in tags:
+        assert render_engine._is_html(source, f"<{tag.upper()}>".encode("ascii"))
+        assert not render_engine._is_html(source, f"<{tag}:node/>".encode("ascii"))
+
+
+def test_html_inputs(tmp_path):
+    extensions = ".html .HTM .xHtml .XHT .shtml .Shtm .txt .bin".split()
+    prefixes = [("", "utf-8"), ("<!--" + "a" * 8192 + "-->", "utf-8"),
+                ("\n\n", "utf-8"), ('<?xml version="1.0"?>', "utf-8"),
+                ("", "utf-8-sig"), ("\ufeff", "utf-16-le"), ("\ufeff", "utf-16-be")]
+    tags = ("html head body title base link meta style script img table div p span a br "
+            "h1 h2 h3 h4 h5 h6 ul ol font center frameset iframe object embed form").split()
+    starts = ["<!DOCTYPE html>"] + [f"<{tag.upper()}>" for tag in tags]
+    for ext, (prefix, encoding), start in itertools.product(extensions, prefixes, starts):
+        src = tmp_path / ("report" + ext)
+        src.write_bytes((prefix + start).encode(encoding))
+        with contextlib.ExitStack() as cleanup:
+            copy = render_engine._conversion_input(src, cleanup)
+            assert copy != src and b"charset=utf-8" in copy.read_bytes()
+    for ext in extensions[:6]:
+        assert render_engine._is_html(Path("report" + ext), b"%PDF")
+
+
+def test_native_inputs(tmp_path):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as package:
+        package.writestr("content.xml", "<html>")
+    for data in (archive.getvalue(), bytes.fromhex("D0CF11E0A1B11AE1") + b"<p>",
+                 br"{\rtf <html>}", b"%PDF<html>", b"<office:text><text:p/></office:text>"):
+        src = tmp_path / "report.bin"
+        src.write_bytes(data)
+        with contextlib.ExitStack() as cleanup:
+            assert render_engine._conversion_input(src, cleanup) == src
+            assert src.read_bytes() == data
+
+
+@pytest.mark.parametrize("case", ["ok", "exit", "missing", "timeout", "exception", "replace"])
+@pytest.mark.parametrize("suffix", [".html", ".HTM", ".xhtml", ".txt", ".bin", ".docx"])
+def test_soffice_input(tmp_path, monkeypatch, capsys, case, suffix):
+    src = tmp_path / ("report" + suffix)
+    target = src.with_suffix(".pdf")
+    html = suffix != ".docx"
+    prefix = {".txt": b'\xef\xbb\xbf<?xml version="1.0"?> <HTML>'}
+    data = prefix.get(suffix, b"") + (b'<img src="//remote">' if html else b"document")
+    if suffix == ".bin":
+        data = '<?xml version="1.0"?><!DOCTYPE html><img src="//remote">'.encode("utf-16")
+    src.write_bytes(data)
+    target.write_bytes(b"old")
+    os.utime(target, (1000000000, 1000000000))
+    calls = []
+
+    def run(cmd, **_kwargs):
+        path = Path(cmd[-1])
+        calls.append(path)
+        if html:
+            assert path != src and path.parent == src.parent
+            assert path.name.startswith("doc-builder-") and path.suffix == ".html"
+            assert b"remote" not in path.read_bytes()
+            assert b"<img>" in path.read_bytes()
+        else:
+            assert path == src
+        if case != "missing" and (html or case in ("ok", "replace")):
+            path.with_suffix(".pdf").write_bytes(b"new")
+        stdout = f"reading {path}\n"
+        stderr = f"input {path.name} output {path.with_suffix('.pdf').name}"
+        if case == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 600, output=stdout.encode(), stderr=stderr.encode())
+        if case == "exception":
+            raise OSError
+        return subprocess.CompletedProcess(cmd, int(case == "exit"), stdout, stderr)
+
+    def fail_replace(*_args):
+        raise OSError
+
+    monkeypatch.setattr(render_engine, "soffice_exe", lambda: "soffice")
+    monkeypatch.setattr(render_engine, "soffice_version", lambda _: "LibreOffice")
+    monkeypatch.setattr(subprocess, "run", run)
+    if case == "replace":
+        monkeypatch.setattr(os, "replace", fail_replace)
+    success = case == "ok" or (case == "replace" and not html)
+    assert render_engine.to_soffice(src, want_pdf=True, quiet=True) == int(not success)
+    assert len(calls) == 1
+    assert src.read_bytes() == data
+    assert target.read_bytes() == (b"new" if success else b"old")
+    assert set(tmp_path.iterdir()) == {src, target}
+    out, err = capsys.readouterr()
+    if html:
+        assert calls[0].stem not in out + err
+    if case in ("exit", "missing", "timeout"):
+        assert "$ soffice " in err and f" {src}\n" in err
+        assert f"reading {src}\n" in err
+        assert f"input {src.name} output {target.name}" in err
+    warning = "removed 1 remote reference(s) before converting; they are not in the output"
+    assert err.splitlines().count(warning) == int(html)
+
+
+def test_private_profile_cleanup(tmp_path, monkeypatch):
+    profiles = []
+
+    def seed(profile):
+        profiles.append(Path(profile))
+        assert profiles[-1].is_dir()
+        raise OSError
+
+    monkeypatch.delattr(render_engine.tempfile, "TemporaryDirectory")
+    monkeypatch.setattr(render_engine, "harden_profile", seed)
+    with pytest.raises(OSError):
+        render_engine._convert_targets("soffice", "version", tmp_path / "report.html", [])
+    assert len(profiles) == 1 and not profiles[0].exists()
+
+
+@pytest.fixture
+def remote_document(tmp_path):
+    """Confirm the bare profile requests the stylesheet before checking restrictions."""
     import http.server            # pylint: disable=import-outside-toplevel
-    import pathlib                # pylint: disable=import-outside-toplevel
-    import socketserver          # pylint: disable=import-outside-toplevel
     import threading              # pylint: disable=import-outside-toplevel
 
     hits = []
@@ -782,33 +913,57 @@ def test_a_remote_reference_is_not_fetched_during_conversion(tmp_path):
         def log_message(self, *_a):
             return None
 
-    server = socketserver.TCPServer(("127.0.0.1", 0), _Handler)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         src = tmp_path / "remote.html"
-        src.write_text(f'<html><body background="http://127.0.0.1:{port}/background.png"><p>hello</p>'
+        src.write_text(f'<html><head><link rel="stylesheet" href="http://127.0.0.1:{port}/a.css">'
+                       f'</head><body background="http://127.0.0.1:{port}/background.png"><p>hello</p>'
                        f'<img src="http://127.0.0.1:{port}/beacon.png" width="50" height="50">'
                        f'</body></html>', encoding="utf-8")
 
         control_profile = tmp_path / "bare-profile"
         control_out = tmp_path / "control"
         control_out.mkdir()
-        subprocess.run([render_engine.soffice_exe(),
-                        "-env:UserInstallation=" + pathlib.Path(control_profile).absolute().as_uri(),
-                        "--headless", "--norestore", "--convert-to", "pdf",
-                        "--outdir", str(control_out), str(src)],
-                       capture_output=True, text=True, timeout=600, check=False)
-        assert hits, ("the control conversion fetched no remote reference,so this test "
-                      "cannot tell a working restriction from a machine with no network")
-
+        _direct_conversion(src, control_profile, control_out)
+        assert "/a.css" in hits, "bare profile did not request the stylesheet"
         hits.clear()
-        assert render_engine.to_soffice(str(src), want_pdf=True, quiet=True) == 0
-        assert (tmp_path / "remote.pdf").exists()
-        assert hits == [], f"soffice fetched {hits} while converting a hardened profile"
+        yield src, hits
     finally:
         server.shutdown()
         server.server_close()
+
+
+def _direct_conversion(src, profile, out):
+    subprocess.run([render_engine.soffice_exe(), "-env:UserInstallation=" + profile.as_uri(),
+                    "--headless", "--norestore", "--convert-to", "pdf",
+                    "--outdir", str(out), str(src)],
+                   capture_output=True, timeout=600, check=True, env=render_engine.soffice_env())
+    assert (out / "remote.pdf").stat().st_size > 0
+
+
+@pytest.mark.skipif(render_engine.soffice_exe() is None, reason="LibreOffice is not installed")
+@pytest.mark.parametrize("suffix", [".html", ".txt"])
+def test_a_remote_reference_is_not_fetched_during_conversion(remote_document, monkeypatch, suffix):
+    """Images, backgrounds and stylesheets stay offline during HTML conversion."""
+    src, hits = remote_document
+    if src.suffix != suffix:
+        src = src.rename(src.with_suffix(suffix))
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.setenv(name, "*")
+    assert render_engine.to_soffice(str(src), want_pdf=True, quiet=True) == 0
+    assert src.with_suffix(".pdf").stat().st_size > 0
+    assert hits == []
+
+
+@pytest.mark.skipif(render_engine.soffice_exe() is None, reason="LibreOffice is not installed")
+def test_profile_alone_blocks_stylesheet(remote_document, tmp_path):
+    src, hits = remote_document
+    profile = tmp_path / "restricted"
+    render_engine.harden_profile(profile)
+    _direct_conversion(src, profile, tmp_path)
+    assert hits == []
 
 
 # -- preflight reports Gate 2 on everything Gate 2 needs ----------------------
