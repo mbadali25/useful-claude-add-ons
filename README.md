@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.359**: The cloud guard reads quoted words more strictly. The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 - **crew 2.0.358**: The scope guard is stricter about programs that fill a folder. The scope guard now judges the folder that `patch`, a git command that changes files, or Python's zipfile and tarfile modules write into as it judges the folder of a recursive copy, so crew's machine config folder and the folders above it are refused.
-- **crew 2.0.350**: In-place edits of build and repository control files are refused. In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

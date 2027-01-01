@@ -82,6 +82,8 @@ PADDED = {
     "redirections": _each("a >b 2>&1 <c"),
     "brace-lists": _each("echo {a,b}{c,d}"),
     "plain": _each("echo a b c"),
+    "quoted-words": lambda n: "echo" + (" $'" + chr(92) + "x{41}'") * n,
+    "quoted-long": lambda n: "echo $'" + chr(92) + "x{" + "a" * (n * 32) + "41}'",
     "open-braces": lambda n: "echo " + "{" * n,
     "nested-braces": lambda n: "echo " + "{a," * n + "}" * n,
     "assignments-in-front": lambda n: "a=1 " * n + "$x a",
