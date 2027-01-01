@@ -184,7 +184,7 @@ and re-pin both.
 A guide a person reads ships rendered: each guide's folder under `docs/guides/` except crew's
 holds DOCX and PDF, most also HTML. Crew's are built from `docs/guides/crew/src/` by `build.py`:
 the HTML is committed, the DOCX and PDF are not committed; `publish-guides.yml` builds and attaches
-them when a release is published (none carries them yet). Markdown is
+them when a release is published (v1.2 is the first to carry them). Markdown is
 right for the repo's own files: READMEs, this file, ADRs in `docs/adr/`, the code map.
 
 ## Reporting - errors verbatim, say what you did NOT verify
