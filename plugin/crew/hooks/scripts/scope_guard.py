@@ -2609,7 +2609,7 @@ def _without_python_bodies(reading, written, tool):
     return reading
 
 
-_AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
+_AUTO_REFUSAL = ("it may change verifyTrust.autoOwners, the verify gate's trust root; "
                  "only the owner hand-edits it")
 
 
@@ -2812,12 +2812,13 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     Keep the conventional crew directory even with a custom config home.
     Like the store check, a partial literal can grow into the protected
     name, but a longer literal such as config.json.bak cannot.
+    A true answer may be a tuple that says why, for the message only (`scope_built.Reason`).
     """
     # Removing backslashes on the second reading joins a Windows directory
     # to the filename. Still recognise a literal backup suffix there.
     lower = text.lower()
     if not note and "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
-        return True
+        return "key", "", "verifyTrust"
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
     crew_cwd = os.path.basename(current).lower() == "crew"
@@ -2834,7 +2835,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     nearby = machine is None and crew_cwd
     cd_nearby, direct = _cd_near_config(text, current, machine, copy, msys)
     if direct:
-        return True
+        return "none", "", ""
     nearby = nearby or cd_nearby
     if machine is None:
         return _assembled_config_named(text, nearby=nearby)
@@ -2858,11 +2859,11 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
             continue
         path = os.path.normcase(real(os.path.join(cwd, _config_word(word, msys))))
         if path == machine:
-            return True
+            return "config", word, ""
         if operand and path == directory:
-            return True
+            return "config", word, ""
         if operand and not file_to_home and directory.startswith(path.rstrip(os.sep) + os.sep):
-            return True
+            return "above", word, copy.group()
         if path == directory or os.path.dirname(path) == directory:
             nearby = True
     return _assembled_config_named(text, nearby)
@@ -2873,6 +2874,16 @@ def _config_read_only(written, tool):
     if tool == "Bash" and _LIST_CREW.fullmatch(written):
         written = written.replace("~", ".").replace("*", "x")
     return _read_only(written)
+
+
+def _config_reason(found, text, sent):
+    """`_AUTO_REFUSAL` with what `_machine_config_named` found in `text`, if that is the command as `sent`."""
+    reason = scope_built.Reason(_AUTO_REFUSAL)
+    if sent and found is True and (crew := _CREW_DIRECTORY.search(text.replace("\\", "/"))):
+        found = "parts", crew[0], ""
+    if sent and found is not True:
+        reason.evidence = found
+    return reason
 
 
 def _machine_config_refusal(command, written, tool, cwd):
@@ -2891,13 +2902,14 @@ def _machine_config_refusal(command, written, tool, cwd):
     given = (scope_data.without_find_groups(command, written if tool == "Bash" else None, _as_written), bare)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
+        sent = written is not None and text in given  # not a text that the guard put together
         if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys, note=note) and not (
+            if (found := _machine_config_named(text, cwd, message, dynamic=True, msys=msys, note=note)) and not (
                     written and _config_read_only(written, tool)):
-                return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message, msys=msys, note=note) and not (
+                return _config_reason(found, text, sent)
+        elif (found := _machine_config_named(text, cwd, message, msys=msys, note=note)) and not (
                 written and _config_read_only(written, tool)):
-            return _AUTO_REFUSAL
+            return _config_reason(found, text, sent)
         if msys and not message and scope_data.git_bash_transfer(text, cwd, bool(variable_dest), globals()) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
@@ -3103,6 +3115,16 @@ def _deny(lines):
     return 2
 
 
+def _explained(reason, data, today):
+    """The lines under a refusal: what the guard read when a shell command may change the machine config, else `today`."""
+    if data.get("tool_name") in SHELLS and reason == _AUTO_REFUSAL:
+        try:
+            return scope_built.hint(reason, data["tool_input"]["command"], data["tool_name"], _resolved_machine_config())
+        except Exception:  # pylint: disable=broad-except
+            pass  # the refusal stands, with the lines it always had
+    return today
+
+
 def _note(text):
     sys.stdout.write(json.dumps({"systemMessage": text}) + "\n")
     return 0
@@ -3182,9 +3204,10 @@ def decide(data):
         release, more = crew_runapproval.guard_trust(data, os.path.dirname(os.path.abspath(__file__)))
         if release:
             return 0
-        how = "" if trust == scope_moves.FETCH_REFUSAL else (
-            "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`.")
-        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *filter(None, [how]), *more])
+        how = [] if trust == scope_moves.FETCH_REFUSAL else [
+            "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`."]
+        how = how if more else _explained(trust, data, how)  # `_deny` shows six lines, and `more` needs them
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *how, *more])
     top = crew_ticket.toplevel(root)
     if not top or not crew_ticket.common_dir(root):  # no answer is not "no repository" (CLDDEV-373)
         said = crew_ticket.without_git(data, root, shell_refusal)
@@ -3205,9 +3228,9 @@ def decide(data):
             return _deny([f"SCOPE GUARD: refused this {tool} command -- {reason}.",
                           "  Write it as a question for the owner and stop the lane."])
         _log(top, configured, "block", None, "-", f"{tool}: {reason}")
-        return _deny([f"SCOPE GUARD: refused this {tool} command -- {reason}.",
-                      "  Approval is recorded when the USER types `/crew:approve <id>`;",
-                      "  ask them to, rather than running it for them."])
+        return _deny([f"SCOPE GUARD: refused this {tool} command -- {reason}.", *_explained(reason, data, [
+            "  Approval is recorded when the USER types `/crew:approve <id>`;",
+            "  ask them to, rather than running it for them."])])
     state = os.path.join(common, "crew") if common else None
     paths = targets(data)
     base = os.path.abspath(root)

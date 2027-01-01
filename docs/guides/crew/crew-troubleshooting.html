@@ -846,8 +846,12 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   means the second Python process that checks long commands failed. The command is refused.</li>
 <li>“The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.</li>
-<li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
+<li>“May change <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.309 the lines
+  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it, and
+  what to do next. “Stop” means the command may really reach crew's config, or the guard is not sure: if it was not
+  meant to, ask the owner. The Write or Edit tool is named only when the words stand in text that the command writes
+  or sends. Write that text with the tool. Do not move the refused command into a script. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
   <code>cmp</code> and <code>diff</code> with their common read-only options may be given it, alone or piped to <code>head</code>. A redirect to a
   file, another option or another program on the line is judged as before.
   <code>jq</code> reads it too, with <code>-r</code>, <code>-c</code>, <code>-e</code>, <code>-S</code>, <code>-M</code>, <code>-j</code>, <code>-a</code> or their long names, one filter and at most one
@@ -865,8 +869,7 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   commands with <code>;</code>. A <code>for</code> loop over a wildcard is still judged as before: give the wildcard to <code>grep</code> itself.
   The same message appears for text that only mentions a copy: a word such as <code>copy</code>, <code>move</code>, <code>install</code> or
   <code>CI</code>, and later a <code>/</code> standing alone (<code>M / H</code>, <code>split("/", x)</code>), read like a copy to the root of the drive.
-  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The <code>\(</code> of a <code>find</code> is not such a <code>/</code> when every word of the command is plain and
+  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool. The <code>\(</code> of a <code>find</code> is not such a <code>/</code> when every word of the command is plain and
   none begins <code>-exec</code> or <code>-ok</code>. With any other word (<code>$x</code>, <code>~</code>, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from <code>[Environment]::GetFolderPath(...)</code> is refused too, because the guard does not
   know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.
@@ -983,7 +986,7 @@ refused, put the here-document in a command of its own, or save the file with th
 <p>The only variables these commands may use are <code>$HOME</code> and ones set earlier in the same command
 to one plain word, with a short or lowercase name. Set them on their own, not after <code>&amp;&amp;</code>, in a
 pipe or inside a branch. A copy beside a listing of your home folder is judged as
-before: put the listing in a separate command.</p>
+before.</p>
 <p>A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.</p>
 <p>Two spellings inside Git's own arguments are not read as a change either:</p>
@@ -1013,11 +1016,11 @@ capitals, and keep that word out of the text. A parenthesis in the text must clo
 or apostrophe inside. Everything before the message must be plain, as for a quoted message. <code>gh</code> may have
 <code>GH_TOKEN="$(gh auth token)"</code> in front. Otherwise use <code>git commit -F FILE</code> or <code>gh pr create --body-file FILE</code>.</p>
 <p>A Python program typed into the command, beside a copy word such as <code>cp</code> or <code>install</code>, can also trigger the
-guard. Save the program with the Write tool, and run the copy in a separate command.</p>
+guard. Save the program with the Write tool.</p>
 <p>A copy of a folder, or an unpack, into <code>"$S/"</code> is refused when <code>S</code> is not set or is set to nothing: what is left
 is the root folder. Write the folder out: <code>cp -r a /g/out/</code>.</p>
 <p>In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
-every drive. A lone <code>/</code> beside a copy command, such as <code>cp a b; ls /</code>, is refused too. Run the two separately.
+every drive. A lone <code>/</code> beside a copy command, such as <code>cp a b; ls /</code>, is refused too.
 A copy to <code>"$d"/</code> is refused as well, because the <code>/</code> after the quotes is read as the root folder: write the folder out.</p>
 <p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>. A branch such as
 <code>ci/speed</code> is not either when <code>git fetch</code>, <code>log</code>, <code>diff</code>, <code>ls-tree</code> or <code>rev-parse</code> names it, every program in the

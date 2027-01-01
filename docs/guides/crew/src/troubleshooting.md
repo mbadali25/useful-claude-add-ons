@@ -660,8 +660,12 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   means the second Python process that checks long commands failed. The command is refused.
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
-- “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand. In Bash, reading the file is not a change to it: `sha256sum`,
+- “May change `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.309 the lines
+  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it, and
+  what to do next. “Stop” means the command may really reach crew's config, or the guard is not sure: if it was not
+  meant to, ask the owner. The Write or Edit tool is named only when the words stand in text that the command writes
+  or sends. Write that text with the tool. Do not move the refused command into a script. In Bash, reading the file is not a change to it: `sha256sum`,
   `cmp` and `diff` with their common read-only options may be given it, alone or piped to `head`. A redirect to a
   file, another option or another program on the line is judged as before.
   `jq` reads it too, with `-r`, `-c`, `-e`, `-S`, `-M`, `-j`, `-a` or their long names, one filter and at most one
@@ -679,8 +683,7 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
   The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
   `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
-  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The `\(` of a `find` is not such a `/` when every word of the command is plain and
+  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool. The `\(` of a `find` is not such a `/` when every word of the command is plain and
   none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
@@ -814,7 +817,7 @@ In Bash, this plain command no longer counts as a change to the machine trust se
 The only variables these commands may use are `$HOME` and ones set earlier in the same command
 to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
 pipe or inside a branch. A copy beside a listing of your home folder is judged as
-before: put the listing in a separate command.
+before.
 
 A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.
@@ -852,13 +855,13 @@ or apostrophe inside. Everything before the message must be plain, as for a quot
 `GH_TOKEN="$(gh auth token)"` in front. Otherwise use `git commit -F FILE` or `gh pr create --body-file FILE`.
 
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
-guard. Save the program with the Write tool, and run the copy in a separate command.
+guard. Save the program with the Write tool.
 
 A copy of a folder, or an unpack, into `"$S/"` is refused when `S` is not set or is set to nothing: what is left
 is the root folder. Write the folder out: `cp -r a /g/out/`.
 
 In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
-every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too. Run the two separately.
+every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too.
 A copy to `"$d"/` is refused as well, because the `/` after the quotes is read as the root folder: write the folder out.
 
 A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
