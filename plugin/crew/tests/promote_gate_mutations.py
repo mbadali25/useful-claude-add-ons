@@ -26,8 +26,23 @@ _CORPUS = _P + "test_the_corpus_decides_as_the_old_gate_did[{}]"
 
 _AW = "tests/test_promote_gate_as_wrapper.py::test_"
 _INDEX = "tests/test_promote_gate_index_map.py::test_"
+_SHA256 = "tests/test_promote_gate_sha256.py::test_"
+_GITHUB = os.path.join(_SCRIPTS, "_promote_github.py")
+_FULL_ID = "[0-9a-f]{40}(?:[0-9a-f]{24})?"
 
 PROMOTE_GATE_MUTATIONS = (
+    # --- full ids and literal abbreviations (CLDDEV-280) ----------------------
+    ("sha input admits intermediate lengths", _GITHUB,
+     _FULL_ID, "[0-9a-f]{40,64}", _SHA256 + "sha_input[41]"),
+    ("sha input refuses SHA-256", _GITHUB,
+     _FULL_ID, "[0-9a-f]{40}", _SHA256 + "sha_input[64]"),
+    # A mutant of another size: one of the same size and second leaves a .pyc Python keeps using.
+    ("literal check misses long abbreviations", os.path.join(_SCRIPTS, "_promote_tree.py"),
+     "[0-9a-fA-F]{7,64}", "[0-9a-f]{7,40}",_SHA256 + "literal[sha256-other50-sh]"),
+    ("policy_blob refuses SHA-256", GATE,
+     "len(oid) in (40, 64)", "len(oid) == 40", _SHA256 + "dispatch[head-sh]"),
+    ("review refuses SHA-256", os.path.join(_SCRIPTS, "_promote_review.py"),
+     _FULL_ID, "[0-9a-f]{40}", _SHA256 + "reviewed_head[64]"),
     # --- --as-wrapper, each a refusal turned into an allow (CLDDEV-338) -------
     ("--as-wrapper allows a map that is no file and no directory", GATE,
      '            "the map file.")\n        return 2\n',
