@@ -424,6 +424,98 @@ def _t_recall_weights():
         check("prefilter preserves below-floor counts", res["below_floor"], 9)
 
 
+def _t_recall_matcher():
+    terms = ("port", "entry", "entries", "releases", "news", "t-0083", "vault_recall.py", "port-collision", "café")
+    for term in terms:
+        parts = vault_recall.parts_of(term)
+        forms = sorted(vault_recall.variants(parts[-1]), key=len, reverse=True)
+        steps = [re.escape(p) for p in parts[:-1]]
+        steps.append("(?:" + "|".join(re.escape(f) for f in forms) + ")")
+        texts = [term + " here", "end " + term, "_" + term, "-" + term, "a" + term + "b",
+                 "a" + term, term + "b", "support port", "supportport port", "\n".join(parts)]
+        texts.extend(" ".join([*parts[:-1], form]) for form in forms)
+        for single_line in (False, True):
+            separator = r"(?:[^\w\n]|_)+" if single_line else r"[\W_]+"
+            old = re.compile(r"(?<![^\W_])" + separator.join(steps) + r"(?![^\W_])")
+            _, new = vault_recall.matcher(term, single_line)
+            for text in texts:
+                check(f"{term} {single_line=} in {text!r}", new.findall(text), old.findall(text))
+
+
+def _t_recall_read():
+    limit = vault_recall.MAX_BYTES
+    cases = {
+        "empty": b"", "plain": b"note", "crlf": b"a\r\nb", "cr": b"a\rb",
+        "invalid": b"a\xffb", "truncated": b"a\xf0\x9f",
+        "second chunk": b"a" * 65536 + b"tail",
+        "two bytes": "é".encode("utf-8") * (limit + 1),
+        "four bytes": "\U0001f332".encode("utf-8") * (limit + 1),
+        "chunk crlf": b"a" * 65535 + b"\r\nend",
+        "limit crlf": b"a" * (limit - 1) + b"\r\nend",
+    }
+    with Sandbox() as sb:
+        path = os.path.join(sb.tmp, "note.md")
+        for label, data in cases.items():
+            with open(path, "wb") as fh:
+                fh.write(data)
+            with open(path, "r", encoding="utf-8", errors="replace", newline=None) as fh:
+                expected = fh.read(limit)
+            check_true(f"note read matches text mode for {label}", vault_recall._read_note(path) == expected)
+
+
+def _t_recall_floor():
+    with Sandbox() as sb:
+        notes = {"a.md": "bridge", "b.md": "bridge quartz"}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        with patch.object(vault_recall, "score_note", wraps=vault_recall.score_note) as score:
+            res = vault_recall.recall("bridge quartz crystal")
+        check("only the qualifying note is scored", score.call_count, 1)
+        check("one note below floor", res["below_floor"], 1)
+        check("bridge df includes the dropped note", res["results"][0]["score"], 1.79)
+
+
+def _t_recall_blocks():
+    with Sandbox() as sb:
+        notes = {name: "quartz" for name in ("a.md", "b.md", "c.md")}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        with patch.object(vault_recall, "split_blocks", wraps=vault_recall.split_blocks) as split:
+            res = vault_recall.recall("quartz", max_chars=len("[v] a.md: quartz\n"))
+        check("one note fits", _paths(res), ["a.md"])
+        check("only the output note is split", split.call_count, 1)
+
+
+def _t_recall_gains():
+    with Sandbox() as sb:
+        note = "quartz quartz\n" + "# amber\n" * 4 + "bridge\n" * 7 + "#tag\n   ## Head\ncrystal"
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", {"a.md": note}), "role": "primary"}}})
+        for term, score in (("quartz", 0.69), ("amber", 6.24), ("bridge", 3.47),
+                            ("tag", 0.69), ("head", 2.08), ("crystal", 0.69)):
+            check(f"line score for {term}", vault_recall.recall(term)["results"][0]["score"], score)
+
+
+def _t_recall_lines():
+    with Sandbox() as sb:
+        notes = {"a.md": "port-\ncollision", "b.md": "port\ncollision",
+                 "c.md": "port-\ncollision\nport\ncollision\n\nport collision"}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        res = vault_recall.recall("port-collision")
+        check("joined terms stay on one line", _paths(res), ["c.md"])
+        check("only one line and one document match", res["results"][0]["score"], 1.39)
+        check("only the intact block matches", res["results"][0]["snippet"], "port collision")
+
+
+def _t_recall_fields():
+    with Sandbox() as sb:
+        notes = {"a.md": "---\ntitle: amber\nproject: quartz\n---\n# crystal\nbridge",
+                 "b.md": "---\ntitle: garnet\nproject: topaz\n"}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        res = vault_recall.recall("amber quartz crystal bridge", min_terms=3)
+        check("title, heading and prose count", res["results"][0]["matched"], 3)
+        check("metadata alone never counts", vault_recall.recall("quartz")["results"], [])
+        hit = vault_recall.recall("garnet topaz", min_terms=2)["results"][0]
+        check("unclosed frontmatter stays prose", (hit["title"], hit["score"]), ("b", 2.2))
+
+
 def _t_recall_sentences():
     with Sandbox() as sb:
         first = "The crystal is wrapped across three lines."
@@ -2133,7 +2225,8 @@ def _t_garden_snapshot_time_counts_against_deadline():
 
 
 for case in (_t_adopt, _t_import, _t_recall, _t_recall_walk, _t_recall_weights, _t_recall_sentences,
-             _t_recall_wrapped_blocks, _t_recall_punctuation_run,
+             _t_recall_matcher, _t_recall_read, _t_recall_floor, _t_recall_lines, _t_recall_fields,
+             _t_recall_blocks, _t_recall_gains, _t_recall_wrapped_blocks, _t_recall_punctuation_run,
              _t_recall_relevance, _t_garden_bound, _t_garden_ack_after_write,
              _t_garden_hosts_and_legacy, _t_garden_owned_commit, _t_schedule, _t_capture,
              _t_capture_unknown_session, _t_detect_install, _t_create_vault_and_config_override,

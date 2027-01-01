@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.345**: Crew works on Windows from a folder with an apostrophe in its name. On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
-- **crew 2.0.341**: The cloud guard allows harmless `php -r` one-liners again.
+- **crew 2.0.349**: Stricter checks around a Codex developer run. Before a Codex developer run, crew now starts Codex only with the exact options crew builds itself, and a very large ignored file is named for you to check instead of being read whole.
+- **obsidian-vault 0.5.22**: Vault recall finishes before its time limit on a large vault. Recall on a vault of about 4,000 notes is faster, so its 2.5 second limit no longer cuts the search short.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

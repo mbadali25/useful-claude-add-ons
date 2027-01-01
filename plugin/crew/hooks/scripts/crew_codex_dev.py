@@ -11,14 +11,15 @@ THE CONTRACT. The active ticket's Touch list is fixed before the Stop gate
 lock. Control paths keep their own checks. Line 1 of stdout is machine-readable.
 The exit code says which of five things happened:
 
-  0  `CODEX DEV OK: ran on codex <model>; changed <n> file(s)` (plus `; <k>
-     ignored file(s) added, changed or removed` when k > 0), then one
-     `changed: <path>` line per file, one `ignored-changed: <path>` line per
-     gitignored file the run added, changed or removed (a `__pycache__/*.pyc`,
-     `node_modules/`, `.venv/`: code a later gate may run outside the sandbox,
-     so the dispatcher inspects or deletes each one before running anything in
-     the worktree), an optional `speed:` line when fast mode was requested
-     or declined, then Codex's final message (secrets
+  0  `CODEX DEV OK: ran on codex <model>; changed <n> file(s)` plus each
+     nonzero count: `; <j> ignored file(s) added, changed or removed` and
+     `; <k> ignored file(s) too large to compare`. Then one `changed: <path>`
+     line per file, `ignored-changed: <path>` for each gitignored change,
+     then `ignored-unchecked: <path>` for each file over 64 MiB with matching
+     size and modification time. The dispatcher inspects or deletes both
+     kinds of ignored files before running anything in the worktree because
+     a later gate may execute them. An optional `speed:` line when fast mode
+     was requested or declined precedes Codex's final message (secrets
      redacted). Codex does NOT commit: its sandbox cannot write the shared
      `.git` directory a linked worktree commits into, and it is told not to
      try. The dispatcher reviews every `changed:` file (`git diff` alone
@@ -72,15 +73,15 @@ The exit code says which of five things happened:
   2  usage: no task, an unreadable crew config, invalid or misplaced fastMode.
 
 THE LAUNCH (`build_command`): `codex exec --json --sandbox workspace-write
---skip-git-repo-check -C <worktree> [--model M] [-c model_reasoning_effort=E]
--c sandbox_workspace_write.network_access=false [-c service_tier=fast]` and the prompt. `--sandbox
+--skip-git-repo-check -C <worktree> -c sandbox_workspace_write.network_access=false
+-c sandbox_workspace_write.exclude_slash_tmp=true -c sandbox_workspace_write.exclude_tmpdir_env_var=true
+[--model M] [-c model_reasoning_effort=E] [-c service_tier=fast]` and the prompt. `--sandbox
 workspace-write` lets Codex write under `-C` and nowhere else; the network is
 off; `/tmp` and `$TMPDIR` are not writable roots. Never passed:
 `--dangerously-bypass-approvals-and-sandbox`, `--full-auto`, `danger-full-access`,
-`--add-dir` and the hook-trust bypass. `command_problem` checks the built
-command for the spellings it knows before every launch; it does not cover
-every spelling of a sandbox override, so it is a best-effort check, not the
-control. Model and effort come from
+`--add-dir` and the hook-trust bypass. Before every launch, `command_problem`
+accepts only the options crew builds. Codex's sandbox controls writes.
+The flag check cannot enforce that boundary. Model and effort come from
 `dev.codex.model` / `dev.codex.reasoningEffort` (or the `dev.roles.developer`
 pin) through `crew_state.resolve_role`.
 
@@ -107,8 +108,9 @@ LIMITS. Codex enforces the sandbox. Exit 8 is a best-effort tripwire.
 Touch compares Git-visible changes at launch and finish, including files
 already dirty at launch. Writes undone between snapshots can escape detection.
 Ordinary ignored changes are reported only. Control files and the active
-spec and plan stay protected even when ignored. Ignored hashes have no size
-cap. A context-watch marker can trip the control check.
+spec and plan stay protected even when ignored. Ignored hashes have a 64 MiB
+per-file cap. Larger files are compared by size and modification time only.
+A context-watch marker can trip the control check.
 Outside the worktree we check protected refs, sibling HEADs and config.worktree,
 and files tracked in main at launch. New untracked files in main are missed.
 Tests use a fake CLI and cannot verify the Windows sandbox. Flag spellings are
@@ -153,6 +155,8 @@ EXIT_TREE = 8
 DEFAULT_TIMEOUT = 1800
 FAST_CHECK_S = 15
 TASK_CAP = 64000
+IGNORED_HASH_CAP = 64 * 1024 * 1024
+_LARGE = "large "
 STDIN_LIMIT = 4 * TASK_CAP + 4
 SETTLE_S = 2.0
 # A branch Codex may never be launched on: the integration branches, and
@@ -164,6 +168,9 @@ PROTECTED_BRANCHES = ("main", "master", "develop", "development", "trunk")
 FORBIDDEN_FLAGS = ("--dangerously-bypass-approvals-and-sandbox", "--yolo", "--full-auto",
                    "--add-dir", "--dangerously-bypass-hook-trust")
 FORBIDDEN_SANDBOXES = ("danger-full-access", "read-only")
+_FIXED_SETTINGS = ("sandbox_workspace_write.network_access=false",
+                   "sandbox_workspace_write.exclude_slash_tmp=true",
+                   "sandbox_workspace_write.exclude_tmpdir_env_var=true")
 
 ENV_ALLOW = frozenset({
     "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP",
@@ -229,9 +236,9 @@ def codex_env(base=None):
 def build_command(exe, root, prompt, model=None, effort=None, *, fast=False):
     """The one `codex exec` argv for a dev run. Pure; no `--add-dir`, no bypass."""
     cmd = [exe, "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
-           "-C", root, "-c", "sandbox_workspace_write.network_access=false",
-           "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
-           "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true"]
+           "-C", root]
+    for setting in _FIXED_SETTINGS:
+        cmd += ["-c", setting]
     if model:
         cmd += ["--model", model]
     if effort:
@@ -244,8 +251,10 @@ def build_command(exe, root, prompt, model=None, effort=None, *, fast=False):
 def command_problem(cmd, root):
     """Why `cmd` must not be launched, or None. The must-block: a write sandbox
     that is exactly `workspace-write`, rooted at `root`, with nothing widening it."""
-    if "exec" not in cmd:
+    if not isinstance(cmd, (list, tuple)) or "exec" not in cmd:
         return "not a `codex exec` command"
+    if any(not isinstance(part, str) or "\0" in part for part in cmd):
+        return "invalid command argument"
     for flag in FORBIDDEN_FLAGS:
         if flag in cmd:
             return f"{flag} is never passed"
@@ -277,6 +286,44 @@ def command_problem(cmd, root):
     # Flags only: the prompt (cmd[-1]) is free text and may name this key.
     if any("sandbox_workspace_write.writable_roots" in str(part) for part in flags):
         return "extra writable roots are never added"
+    return _option_problem(cmd)
+
+
+def _option_problem(cmd):
+    """Accept only the options and settings build_command emits."""
+    if not cmd[0] or cmd[1] != "exec":
+        return "not a `codex exec` command"
+    if not cmd[-1] or cmd[-1].startswith("-"):
+        return "invalid prompt"
+    switches = ("--json", "--skip-git-repo-check")
+    seen = set()
+    settings = {}
+    args = iter(cmd[2:-1])
+    for option in args:
+        if option not in switches and option not in ("--sandbox", "-C", "--model", "-c"):
+            name = re.match(r"--[a-zA-Z0-9-]+|-[a-zA-Z]", option)
+            return f"unexpected option {name.group()}" if name else "unexpected command argument"
+        if option != "-c" and option in seen:
+            return f"duplicate {option}"
+        seen.add(option)
+        if option in switches:
+            continue
+        value = next(args, None)
+        if not value or value.startswith("-"):
+            return f"invalid {option} argument"
+        if option == "-c":
+            key = value.partition("=")[0]
+            if key in settings:
+                return "duplicate -c setting"
+            if (value not in _FIXED_SETTINGS and value != "service_tier=fast"
+                    and not re.fullmatch(r"model_reasoning_effort=[a-zA-Z0-9_-]+", value)):
+                return "invalid -c setting"
+            settings[key] = value
+    for required in (*switches, "--sandbox", "-C"):
+        if required not in seen:
+            return f"missing {required}"
+    if not all(setting in settings.values() for setting in _FIXED_SETTINGS):
+        return "missing required -c setting"
     return None
 
 
@@ -374,10 +421,29 @@ def changed_files(root):
 
 
 def _digest(path):
+    return _file_digest(path, None)
+
+
+def _file_digest(path, cap):
     if os.path.islink(path):
         return "link " + os.readlink(path)
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+    digest = hashlib.sha256()
+    with open(path, "rb", buffering=0) as fh:
+        if cap is not None:
+            info = os.fstat(fh.fileno())
+            if info.st_size > cap:
+                return f"{_LARGE}{info.st_size} {info.st_mtime_ns}"
+        total = 0
+        while True:
+            size = 128 * 1024
+            chunk = fh.read(size if cap is None else min(size, cap - total + 1))
+            if not chunk:
+                return digest.hexdigest()
+            total += len(chunk)
+            if cap is not None and total > cap:
+                info = os.fstat(fh.fileno())
+                return f"{_LARGE}{info.st_size} {info.st_mtime_ns}"
+            digest.update(chunk)
 
 
 def _ticket_scope(root):
@@ -475,7 +541,7 @@ def _touch_line(root, scope, snapshot, files):
 
 
 def ignored_fingerprint(root):
-    """{path: content digest} of every gitignored file in the worktree outside
+    """Map paths to hashes or large-file metadata for gitignored files outside
     CONTROL_PATHS (those are fingerprinted, and fail closed, on their own), or
     None when git cannot list them or a file cannot be read. `git status`
     without `--ignored` hides these, so `changed:` never names them, yet an
@@ -508,9 +574,10 @@ def ignored_fingerprint(root):
                     for name in sorted(files + [d for d in dirs
                                                 if os.path.islink(os.path.join(here, d))]):
                         path = os.path.join(here, name)
-                        out[os.path.relpath(path, root).replace(os.sep, "/")] = _digest(path)
+                        key = os.path.relpath(path, root).replace(os.sep, "/")
+                        out[key] = _file_digest(path, IGNORED_HASH_CAP)
             elif os.path.lexists(full):
-                out[rel] = _digest(full)
+                out[rel] = _file_digest(full, IGNORED_HASH_CAP)
     except OSError:
         return None
     return out
@@ -519,6 +586,12 @@ def ignored_fingerprint(root):
 def ignored_changes(before, after):
     """Sorted ignored paths added, changed or removed during the run."""
     return sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
+
+
+def ignored_unchecked(before, after):
+    """Large ignored files with matching size and time but unknown contents."""
+    return sorted(path for path, value in after.items()
+                  if value.startswith(_LARGE) and before.get(path) == value)
 
 
 def _config_problem(root):
@@ -1256,11 +1329,15 @@ def _launch_and_judge(args, task, root, branch, row, exe, scope):
         _say("CODEX DEV TREE UNKNOWN: the worktree's changes could not be listed")
         return EXIT_TREE
     ignored = ignored_changes(before["ignored"], ignored_after)
+    unchecked = ignored_unchecked(before["ignored"], ignored_after)
     lines = ([f"changed: {path}" for path in files]
-             + [f"ignored-changed: {path}" for path in ignored])
+             + [f"ignored-changed: {path}" for path in ignored]
+             + [f"ignored-unchecked: {path}" for path in unchecked])
     if speed:
         lines.append(f"speed: {speed}")
     tail = f"; {len(ignored)} ignored file(s) added, changed or removed" if ignored else ""
+    if unchecked:
+        tail += f"; {len(unchecked)} ignored file(s) too large to compare"
     _say(f"CODEX DEV OK: ran on codex {row['model']}; changed {len(files)} file(s){tail}",
          "\n".join(lines + ["", kimi_probe.redact(message)]))
     return EXIT_OK

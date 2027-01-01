@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.348: re-bump only - a line count in BUDGETS.md was corrected after this number was set, so this ships as 2.0.349 (CLDDEV-200)
 - crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.342: re-bump only - a test fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
@@ -173,6 +174,19 @@ read entries under any `## [` heading.
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 - A line without such a word is judged once, as before. No config key.
+
+### Changed - crew 2.0.349: stricter checks around a Codex developer run (CLDDEV-200)
+
+- **Summary.** Before a Codex developer run, crew now starts Codex only with the exact options crew builds itself, and a very large ignored file is named for you to check instead of being read whole.
+- Ignored files up to 64 MiB are still hashed before and after the run. A larger one is compared by size and time: a difference is `ignored-changed:`, and no difference is the new `ignored-unchecked:` line, because crew could not tell. Inspect or delete both kinds before running anything in the worktree.
+- A new test kills a run while it holds the Stop gate's lock and checks that the next Stop takes the lock back and runs the checks.
+
+### Fixed - obsidian-vault 0.5.22: vault recall finishes before its time limit on a large vault (CLDDEV-129)
+
+- **Summary.** Recall on a vault of about 4,000 notes is faster, so its 2.5 second limit no longer cuts the search short.
+- Measured on Windows with the CPU busy, 60 recalls each, old and new in turn: the 95th percentile went from 2,753 ms to 1,972 ms, and searches cut short went from 11 to 0. A slower disk or a larger vault can still reach the limit.
+- The time went on matching every line of every note that held a query word. Recall now matches the whole note at once and splits a note into blocks only when it is about to be returned.
+- Results, ranking, options and the limit are unchanged. There is still no cache.
 
 ### Fixed - crew 2.0.345: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
 
