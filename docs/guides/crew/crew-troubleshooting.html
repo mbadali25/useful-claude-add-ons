@@ -146,118 +146,86 @@ no: retry the call, and free memory or processes if it repeats. A real deny neve
 <table>
 <thead>
 <tr>
-<th>Event</th>
-<th>Script</th>
+<th>Event and script</th>
 <th>What it does</th>
-<th>Switch</th>
-<th>Default</th>
+<th>Switch and default</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>SessionStart</code></td>
-<td><code>handoff-read.sh</code></td>
+<td><code>SessionStart</code><br><code>handoff-read.sh</code></td>
 <td>resets its once-per-session markers; reads back <code>.work/HANDOFF.md</code> only if the context hook did not inject it</td>
-<td>— (always runs)</td>
-<td>on</td>
+<td>— (always runs)<br>Default: on</td>
 </tr>
 <tr>
-<td><code>SessionStart</code></td>
-<td><code>platform-sync.sh</code></td>
-<td>detects/repairs <code>platform.{os,wsl,shell,windowsHostIp}</code></td>
-<td>— (always runs)</td>
-<td>on</td>
+<td><code>SessionStart</code><br><code>platform-sync.sh</code></td>
+<td>detects/repairs <code>platform.os</code>, <code>platform.wsl</code>, <code>platform.shell</code> and <code>platform.windowsHostIp</code></td>
+<td>— (always runs)<br>Default: on</td>
 </tr>
 <tr>
-<td><code>SessionStart</code> / <code>UserPromptSubmit</code> / <code>PostToolUse</code> / <code>SubagentStart</code></td>
-<td><code>crew-context.sh</code></td>
+<td><code>SessionStart</code> / <code>UserPromptSubmit</code> / <code>PostToolUse</code> / <code>SubagentStart</code><br><code>crew-context.sh</code></td>
 <td>injects code-map slices and vault recall, adds crew's shared rule at a session or subagent start, tracks the token budget</td>
-<td><code>context.enabled</code> (whole hook; injection itself has no separate switch since 1.0.0)</td>
-<td><code>context.enabled: true</code></td>
+<td><code>context.enabled</code> (whole hook; injection itself has no separate switch since 1.0.0)<br>Default: <code>context.enabled: true</code></td>
 </tr>
 <tr>
-<td><code>UserPromptSubmit</code></td>
-<td><code>approval-hook.sh</code></td>
+<td><code>UserPromptSubmit</code><br><code>approval-hook.sh</code></td>
 <td>records or refuses a <code>/crew:approve &lt;id&gt;</code> receipt</td>
-<td>always records; enforcement depends on <code>scope.mode</code></td>
-<td>n/a</td>
+<td>always records; enforcement depends on <code>scope.mode</code><br>Default: n/a</td>
 </tr>
 <tr>
-<td><code>PreToolUse</code> (<code>Bash</code>/<code>PowerShell</code>)</td>
-<td><code>promote-gate.sh</code></td>
+<td><code>PreToolUse</code> (<code>Bash</code>, <code>PowerShell</code>)<br><code>promote-gate.sh</code></td>
 <td>the six command/production guards plus <code>mergeGate</code></td>
-<td><code>guards.profile</code>, or <code>guards.overrides.&lt;guard&gt;</code> for <code>terraformApply</code>, <code>forcePush</code>, <code>adminMerge</code>, <code>mergeGate</code>, <code>cloudDestructive</code>, <code>sqlDestructive</code>, <code>prodDatabase</code>, <code>prodServer</code></td>
-<td><code>block</code> / <code>none</code> (the strictest tier)</td>
+<td><code>guards.profile</code>, or <code>guards.overrides.&lt;guard&gt;</code> for <code>terraformApply</code>, <code>forcePush</code>, <code>adminMerge</code>, <code>mergeGate</code>, <code>cloudDestructive</code>, <code>sqlDestructive</code>, <code>prodDatabase</code>, <code>prodServer</code><br>Default: <code>block</code> / <code>none</code> (the strictest tier)</td>
 </tr>
 <tr>
-<td><code>PreToolUse</code> (<code>Write</code>|<code>Edit</code>)</td>
-<td><code>role-write-guard.sh</code></td>
+<td><code>PreToolUse</code> (<code>Write</code>, <code>Edit</code>)<br><code>role-write-guard.sh</code></td>
 <td>refuses a write outside the dispatched role's declared scope</td>
-<td><code>guards.overrides.roleWrites</code> (<code>block</code>/<code>report</code>/<code>off</code>), or <code>guards.profile</code></td>
-<td><code>off</code></td>
+<td><code>guards.overrides.roleWrites</code> (<code>block</code> / <code>report</code> / <code>off</code>), or <code>guards.profile</code><br>Default: <code>off</code></td>
 </tr>
 <tr>
-<td><code>PreToolUse</code> (<code>Bash</code>|<code>PowerShell</code>)</td>
-<td><code>cloud-guard.sh</code></td>
-<td>destructive <code>aws</code>/<code>az</code> commands, wrong-identity commands, and dispatches of workflows listed in <code>environments.workflows</code> (<code>guards.overrides.deployWorkflow</code>) — judged only when every word on the line is a plain literal or a single-quoted word; anything else asks, and is refused unattended</td>
-<td><code>guards.overrides.cloudGuard</code> (<code>block</code>/<code>report</code>/<code>off</code>), or <code>guards.profile</code></td>
-<td><code>off</code></td>
+<td><code>PreToolUse</code> (<code>Bash</code>, <code>PowerShell</code>)<br><code>cloud-guard.sh</code></td>
+<td>destructive <code>aws</code> / <code>az</code> commands, wrong-identity commands, and dispatches of workflows listed in <code>environments.workflows</code> — judged only when every word on the line is a plain literal or a single-quoted word; anything else asks, and is refused unattended</td>
+<td><code>guards.overrides.cloudGuard</code> (<code>block</code> / <code>report</code> / <code>off</code>), or <code>guards.profile</code><br>Default: <code>off</code><br>Workflow dispatches: <code>guards.overrides.deployWorkflow</code></td>
 </tr>
 <tr>
-<td><code>PreToolUse</code> (<code>Bash</code>|<code>PowerShell</code>)</td>
-<td><code>env-guard.sh</code></td>
+<td><code>PreToolUse</code> (<code>Bash</code>, <code>PowerShell</code>)<br><code>env-guard.sh</code></td>
 <td>a command that prints the whole environment or a credential-named variable into the agent's context; a command it cannot read is could-not-tell (L-0772)</td>
-<td><code>guards.overrides.envGuard</code> (<code>block</code>/<code>report</code>/<code>off</code>), or <code>guards.profile</code></td>
-<td><code>off</code></td>
+<td><code>guards.overrides.envGuard</code> (<code>block</code> / <code>report</code> / <code>off</code>), or <code>guards.profile</code><br>Default: <code>off</code></td>
 </tr>
 <tr>
-<td><code>PreToolUse</code> (<code>Bash</code>|<code>PowerShell</code>)</td>
-<td><code>cloud-guard.sh</code>, environment layer (T-0005)</td>
+<td><code>PreToolUse</code> (<code>Bash</code>, <code>PowerShell</code>)<br><code>cloud-guard.sh</code>, environment layer (T-0005)</td>
 <td>a terraform apply judged by its target environment, and a destroy never applied unattended</td>
-<td><code>environments.nonProd</code> (repo only; globs naming non-production workspaces), <code>environments.prodUnattended</code> (both layers; true only when <strong>both</strong> say <code>true</code>)</td>
-<td><code>[]</code>, <code>false</code></td>
+<td><code>environments.nonProd</code> (repo only; globs naming non-production workspaces), <code>environments.prodUnattended</code> (both layers; true only when <strong>both</strong> say <code>true</code>)<br>Default: <code>[]</code>, <code>false</code></td>
 </tr>
 <tr>
-<td><code>PreToolUse</code> (<code>Write</code>|<code>Edit</code>|<code>MultiEdit</code>|<code>NotebookEdit</code>|<code>Bash</code>|<code>PowerShell</code>)</td>
-<td><code>scope-guard.sh</code></td>
+<td><code>PreToolUse</code> (<code>Write</code>, <code>Edit</code>, <code>MultiEdit</code>, <code>NotebookEdit</code>, <code>Bash</code>, <code>PowerShell</code>)<br><code>scope-guard.sh</code></td>
 <td>plan-approval + ticket scope guard</td>
-<td><code>scope.mode</code> (<code>off</code>/<code>report</code>/<code>block</code>/<code>auto</code>), <code>scope.allowCliApproval</code></td>
-<td><code>off</code>, <code>false</code></td>
+<td><code>scope.mode</code> (<code>off</code> / <code>report</code> / <code>block</code> / <code>auto</code>), <code>scope.allowCliApproval</code><br>Default: <code>off</code>, <code>false</code></td>
 </tr>
 <tr>
-<td><code>PreCompact</code></td>
-<td><code>handoff-write.sh</code></td>
+<td><code>PreCompact</code><br><code>handoff-write.sh</code></td>
 <td>writes the handoff note before compaction</td>
-<td>— (always on; the handoff path is fixed at <code>.work/HANDOFF.md</code>)</td>
-<td>on</td>
+<td>— (always on; the handoff path is fixed at <code>.work/HANDOFF.md</code>)<br>Default: on</td>
 </tr>
 <tr>
-<td><code>Notification</code></td>
-<td><code>notify.sh</code> (<code>crew_notify.py hook</code>)</td>
+<td><code>Notification</code><br><code>notify.sh</code> (<code>crew_notify.py hook</code>)</td>
 <td>a <code>Question</code> / <code>Needs permission</code> ping when Claude stopped on a permission prompt, an AskUserQuestion or an elicitation; never <code>idle_prompt</code>; once per waiting episode</td>
-<td><code>notify.provider</code> (<code>none</code> or null disables it), <code>notify.events</code></td>
-<td>off</td>
+<td><code>notify.provider</code> (<code>none</code> or null disables it), <code>notify.events</code><br>Default: off</td>
 </tr>
 <tr>
-<td><code>Stop</code></td>
-<td><code>verify-gate.sh</code></td>
+<td><code>Stop</code><br><code>verify-gate.sh</code></td>
 <td>runs <code>.crew/verify.json</code>'s checks</td>
-<td><code>verifyGate</code> (boolean)</td>
-<td><code>true</code></td>
+<td><code>verifyGate</code> (boolean)<br>Default: <code>true</code></td>
 </tr>
 <tr>
-<td><code>Stop</code></td>
-<td><code>context-watch.sh</code></td>
+<td><code>Stop</code><br><code>context-watch.sh</code></td>
 <td>nags for a handoff near the context budget, drives auto-clear</td>
-<td><code>context.enabled</code>, <code>context.warnAt</code>, <code>context.reserveTokens</code>, <code>context.autoClear.*</code></td>
-<td>on, <code>warnAt: 0.4</code></td>
+<td><code>context.enabled</code>, <code>context.warnAt</code>, <code>context.reserveTokens</code>, <code>context.autoClear.*</code><br>Default: on, <code>warnAt: 0.4</code></td>
 </tr>
 <tr>
-<td><code>Stop</code></td>
-<td><code>completion-audit.sh</code></td>
+<td><code>Stop</code><br><code>completion-audit.sh</code></td>
 <td>diffs the whole tree against the ticket's scope base</td>
-<td><code>scope.mode</code></td>
-<td><code>off</code></td>
+<td><code>scope.mode</code><br>Default: <code>off</code></td>
 </tr>
 </tbody>
 </table>
@@ -1024,7 +992,8 @@ guard. Stop and ask the owner; do not save the program to a file to get it run.<
 is the root folder. Write the folder out: <code>cp -r a /g/out/</code>.</p>
 <p>In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
 every drive. A lone <code>/</code> beside a copy command, such as <code>cp a b; ls /</code>, is refused too.
-A copy to <code>"$d"/</code> is refused as well, because the <code>/</code> after the quotes is read as the root folder: write the folder out.</p>
+A copy to <code>"$d"/</code> is refused as well, because the <code>/</code> after the quotes is read as the root folder. That holds even
+when the same command sets <code>d</code> to a folder first: write the folder out.</p>
 <p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>. A branch such as
 <code>ci/speed</code> is not either when <code>git fetch</code>, <code>log</code>, <code>diff</code>, <code>ls-tree</code> or <code>rev-parse</code> names it, every program in the
 command is on the short list above, and the command does not mention <code>.claude</code> or <code>crew</code>.</p>
@@ -1896,129 +1865,110 @@ but returns immediately without judging anything; "off" for <code>verifyGate</co
 <table>
 <thead>
 <tr>
-<th>Key</th>
-<th>Lives in</th>
+<th>Key and layer</th>
 <th>Values</th>
 <th>What "off"/floor means</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>autopilot.mode</code></td>
-<td>repo only</td>
-<td><code>off</code>/<code>plan</code></td>
+<td><code>autopilot.mode</code><br>repo only</td>
+<td><code>off</code> / <code>plan</code></td>
 <td><code>off</code> (the default): <code>/crew:autopilot</code> runs no phase; only the exact string <code>plan</code> arms it</td>
 </tr>
 <tr>
-<td><code>guards.profile</code></td>
-<td>both layers (expands per layer)</td>
-<td><code>off</code>/<code>standard</code>/<code>strict</code></td>
+<td><code>guards.profile</code><br>both layers (expands per layer)</td>
+<td><code>off</code> / <code>standard</code> / <code>strict</code></td>
 <td><code>off</code> (the default): the cloud, environment and role-write guards are off and the others sit at their narrowest tier. Set one guard away from the profile with <code>guards.overrides.&lt;guard&gt;</code>; the narrower layer wins per guard</td>
 </tr>
 <tr>
-<td><code>guards.overrides.cloudGuard</code></td>
-<td>both layers, ratchets</td>
-<td><code>block</code>/<code>report</code>/<code>off</code></td>
+<td><code>guards.overrides.cloudGuard</code><br>both layers, ratchets</td>
+<td><code>block</code> / <code>report</code> / <code>off</code></td>
 <td><code>off</code>: the hook reads this key and exits</td>
 </tr>
 <tr>
-<td><code>guards.overrides.envGuard</code></td>
-<td>both layers, ratchets</td>
-<td><code>block</code>/<code>report</code>/<code>off</code></td>
+<td><code>guards.overrides.envGuard</code><br>both layers, ratchets</td>
+<td><code>block</code> / <code>report</code> / <code>off</code></td>
 <td><code>off</code>: the hook reads this key and exits</td>
 </tr>
 <tr>
-<td><code>guards.overrides.roleWrites</code></td>
-<td>both layers, ratchets</td>
-<td><code>block</code>/<code>report</code>/<code>off</code></td>
+<td><code>guards.overrides.roleWrites</code><br>both layers, ratchets</td>
+<td><code>block</code> / <code>report</code> / <code>off</code></td>
 <td><code>off</code>: every Write/Edit is allowed unconditionally</td>
 </tr>
 <tr>
-<td><code>guards.overrides.&lt;guard&gt;</code> for <code>terraformApply</code>, <code>forcePush</code>, <code>adminMerge</code>, <code>mergeGate</code>, <code>cloudDestructive</code>, <code>sqlDestructive</code></td>
-<td>both layers, ratchets</td>
-<td><code>block</code>/<code>ask</code>/<code>allow</code></td>
+<td><code>guards.overrides.&lt;guard&gt;</code> for <code>terraformApply</code>, <code>forcePush</code>, <code>adminMerge</code>, <code>mergeGate</code>, <code>cloudDestructive</code>, <code>sqlDestructive</code><br>both layers, ratchets</td>
+<td><code>block</code> / <code>ask</code> / <code>allow</code></td>
 <td>there is no "off" — <code>allow</code> is the most permissive tier, still logged</td>
 </tr>
 <tr>
-<td><code>guards.overrides.deployWorkflow</code></td>
-<td>both layers, ratchets</td>
-<td><code>block</code>/<code>ask</code>/<code>allow</code></td>
+<td><code>guards.overrides.deployWorkflow</code><br>both layers, ratchets</td>
+<td><code>block</code> / <code>ask</code> / <code>allow</code></td>
 <td><code>block</code> is default and floor; <code>allow</code> covers nonProd only — production without <code>environments.prodUnattended</code> in both layers, and an unknown environment, still ask (denied unattended)</td>
 </tr>
 <tr>
-<td><code>environments.nonProd</code></td>
-<td>repo only</td>
+<td><code>environments.nonProd</code><br>repo only</td>
 <td>list of globs</td>
 <td><code>[]</code>: nothing is nonProd, so every terraform apply asks (denied unattended)</td>
 </tr>
 <tr>
-<td><code>environments.preProduction</code></td>
-<td>repo only</td>
+<td><code>environments.preProduction</code><br>repo only</td>
 <td>object: exact name to <code>reason</code> (10+ characters) and optional exact <code>targets</code></td>
-<td><code>{}</code>: nothing is exempt. A listed environment is judged non-production by the cloud guard (non-destroying apply and dispatch; <code>prodDatabase</code>/<code>prodServer</code> for its exact targets), with an audit line on screen, stderr and <code>.crew/guard.log</code>; a destroy, <code>block</code> policies and every unlisted target are unchanged</td>
+<td><code>{}</code>: nothing is exempt. A listed environment is judged non-production by the cloud guard (non-destroying apply and dispatch; <code>prodDatabase</code> / <code>prodServer</code> for its exact targets), with an audit line on screen, stderr and <code>.crew/guard.log</code>; a destroy, <code>block</code> policies and every unlisted target are unchanged</td>
 </tr>
 <tr>
-<td><code>environments.prodUnattended</code></td>
-<td>both layers, ratchets (true only when both say <code>true</code>)</td>
+<td><code>environments.prodUnattended</code><br>both layers, ratchets (true only when both say <code>true</code>)</td>
 <td>bool</td>
 <td><code>false</code> in either layer holds it down: production applies and dispatches ask</td>
 </tr>
 <tr>
-<td><code>guards.overrides.prodDatabase</code>, <code>guards.overrides.prodServer</code></td>
-<td>both layers, ratchets</td>
-<td><code>none</code>/<code>read</code>/<code>full</code></td>
+<td><code>guards.overrides.prodDatabase</code>, <code>guards.overrides.prodServer</code><br>both layers, ratchets</td>
+<td><code>none</code> / <code>read</code> / <code>full</code></td>
 <td><code>none</code> is both the default and the floor</td>
 </tr>
 <tr>
-<td><code>scope.mode</code></td>
-<td>repo only</td>
-<td><code>off</code>/<code>report</code>/<code>block</code>/<code>auto</code></td>
+<td><code>scope.mode</code><br>repo only</td>
+<td><code>off</code> / <code>report</code> / <code>block</code> / <code>auto</code></td>
 <td><code>off</code>: neither the edit guard nor the completion audit runs</td>
 </tr>
 <tr>
-<td><code>scope.allowCliApproval</code></td>
-<td>repo only</td>
+<td><code>scope.allowCliApproval</code><br>repo only</td>
 <td>bool</td>
 <td><code>false</code>: only a <code>/crew:approve</code> typed by the user counts (no <code>cli</code> or <code>autopilot</code> receipt)</td>
 </tr>
 <tr>
-<td><code>verifyGate</code></td>
-<td>repo only</td>
+<td><code>verifyGate</code><br>repo only</td>
 <td>bool</td>
 <td><code>false</code>: the Stop verify gate does not run at all</td>
 </tr>
 <tr>
-<td><code>context.enabled</code></td>
-<td>both layers</td>
+<td><code>context.enabled</code><br>both layers</td>
 <td>bool</td>
 <td><code>false</code>: <code>context-watch.sh</code> (the Stop nag) does nothing</td>
 </tr>
 <tr>
-<td><code>context.autoClear.enabled</code></td>
-<td>both layers</td>
+<td><code>context.autoClear.enabled</code><br>both layers</td>
 <td>bool</td>
 <td><code>false</code> disables the clear leg of the wrap-up/clear loop (the wrap-up itself is always on)</td>
 </tr>
 <tr>
-<td><code>notify.provider</code></td>
-<td>both layers (a repo null inherits the global one)</td>
-<td><code>telegram</code>/<code>teams</code>/<code>none</code></td>
+<td><code>notify.provider</code><br>both layers (a repo null inherits the global one)</td>
+<td><code>telegram</code> / <code>teams</code> / <code>none</code></td>
 <td>a repo <code>none</code> opts out even when the global file names a provider: no <code>question</code> ping, no <code>deploy</code> result (<code>crew_notify.py config --root .</code> says so)</td>
 </tr>
 <tr>
-<td><code>change.requireForProduction</code></td>
-<td>both layers, ratchets (may only turn ON)</td>
+<td><code>change.requireForProduction</code><br>both layers, ratchets (may only turn ON)</td>
 <td>bool</td>
 <td><code>false</code>: promoting needs no approved change request</td>
 </tr>
 <tr>
-<td><code>install.policy</code></td>
-<td>both layers, ratchets</td>
-<td>see <code>docs/crew/config-rationale.md</code>, "install.policy"</td>
+<td><code>install.policy</code><br>both layers, ratchets</td>
+<td>see below</td>
 <td>narrowest tier refuses more install actions</td>
 </tr>
 </tbody>
 </table>
+<p>For <code>install.policy</code> values, see <code>docs/crew/config-rationale.md</code>, "install.policy".</p>
 <p><strong>A destroy is never applied unattended</strong>, at any setting: <code>destroy</code>, <code>apply -destroy</code>, <code>-replace</code>,
 <code>workspace delete</code>, a saved plan whose sidecar lists a delete, or an apply with no sidecar at all
 asks when you are there and is denied unattended — <code>guards.overrides.terraformApply: allow</code> and
@@ -2208,68 +2158,59 @@ cleanly, clear, and pick up where it stopped.</p>
    in another terminal on the same worktree waits. A note written by Bash or by hand waits.</p>
 <h3 id="turning-it-on-and-off">Turning It on and Off</h3>
 <p>Wrap-up and resume are on by default, and fixed that way: <code>context.autoWrapUp</code>, <code>context.autoResume</code> and <code>memory.inject</code> were removed, so the wrap-up instruction and the handoff injection cannot be switched off. Auto-clear is <strong>off</strong> by default. You turn it on per machine,
-in the machine-global config, because it drives this machine's keyboard:</p>
+in the machine-global config, because it drives this machine's keyboard. On Windows,
+<code>~/.claude/crew/config.json</code> is <code>%USERPROFILE%\.claude\crew\config.json</code>.</p>
 <table>
 <thead>
 <tr>
-<th>Where</th>
-<th>Key</th>
+<th>Key and file</th>
 <th>Value</th>
 <th>Effect</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>~/.claude/crew/config.json</code> (Windows: <code>%USERPROFILE%\.claude\crew\config.json</code>)</td>
-<td><code>context.autoClear.enabled</code></td>
+<td><code>context.autoClear.enabled</code><br><code>~/.claude/crew/config.json</code></td>
 <td><code>true</code></td>
 <td>turns auto-clear on for every crew repo on this machine</td>
 </tr>
 <tr>
-<td>same</td>
-<td><code>context.autoClear.method</code></td>
+<td><code>context.autoClear.method</code><br><code>~/.claude/crew/config.json</code></td>
 <td><code>"auto"</code> (default), <code>"tmux"</code>, <code>"xdotool"</code>, <code>"notify"</code>, <code>"none"</code> (<code>"sendkeys"</code> was removed in crew 1.2.61 and is refused)</td>
 <td>how the cycle acts — see "Which method, and what it does" below</td>
 </tr>
 <tr>
-<td>same</td>
-<td><code>context.autoClear.delaySeconds</code></td>
+<td><code>context.autoClear.delaySeconds</code><br><code>~/.claude/crew/config.json</code></td>
 <td><code>3</code></td>
 <td>wait before typing, so the prompt exists</td>
 </tr>
 <tr>
-<td>same</td>
-<td><code>context.autoClear.minHandoffLines</code></td>
+<td><code>context.autoClear.minHandoffLines</code><br><code>~/.claude/crew/config.json</code></td>
 <td><code>5</code></td>
 <td>a shorter handoff counts as a stub</td>
 </tr>
 <tr>
-<td><code>.crew/config.json</code> (the repo)</td>
-<td><code>context.autoClear.enabled</code></td>
+<td><code>context.autoClear.enabled</code><br><code>.crew/config.json</code> (the repo)</td>
 <td><code>false</code></td>
 <td>switches auto-clear off in this repo. A repo can switch it off, but <code>true</code> here does not switch it on.</td>
 </tr>
 <tr>
-<td><code>~/.claude/crew/config.json</code></td>
-<td><code>resume.auto</code></td>
+<td><code>resume.auto</code><br><code>~/.claude/crew/config.json</code></td>
 <td><code>true</code></td>
 <td>names the next command from the handoff's <code>resume:</code> line after <code>/clear</code> or a manual <code>/compact</code> (off by default)</td>
 </tr>
 <tr>
-<td><code>.crew/crew.json</code> or <code>.crew/config.json</code> (the repo)</td>
-<td><code>resume.auto</code></td>
+<td><code>resume.auto</code><br><code>.crew/crew.json</code> or <code>.crew/config.json</code> (the repo)</td>
 <td><code>false</code></td>
 <td>vetoes auto-resume in this repo. <code>true</code> here does not switch it on.</td>
 </tr>
 <tr>
-<td><code>~/.claude/crew/config.json</code></td>
-<td><code>context.autoClear.wrapUp</code></td>
+<td><code>context.autoClear.wrapUp</code><br><code>~/.claude/crew/config.json</code></td>
 <td><code>true</code></td>
 <td>turns the wrap-up into the wrap-up procedure and makes the clear wait for its results (off by default; acts only where <code>enabled</code> is armed). A repo <code>false</code> vetoes it; a repo <code>true</code> does nothing.</td>
 </tr>
 <tr>
-<td><code>.crew/config.json</code></td>
-<td><code>context.enabled</code></td>
+<td><code>context.enabled</code><br><code>.crew/config.json</code></td>
 <td><code>false</code></td>
 <td>turns off the whole context watcher, wrap-up included</td>
 </tr>
