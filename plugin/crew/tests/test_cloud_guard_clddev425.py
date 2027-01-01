@@ -200,13 +200,14 @@ def test_stricter_tie(decision):
     def row(target):
         return ("rule", "policy", decision or "report:allow", target)
 
-    earlier = dict(decision=decision, rows=[row("both"), row("first")], unpinned=["both", "first"],
-                   audit=["first"], reason="reason one", note="note one")
-    later = dict(decision=decision, rows=[row("last"), row("both")], unpinned=["last", "both"],
-                 audit=["last"], reason="reason two", note="note two")
-    assert cloud._stricter(earlier, later) == dict(
-        decision=decision, rows=[row("last"), row("both"), row("first")], unpinned=["last", "both", "first"],
-        audit=["last", "first"], reason="reason two | reason one", note="note two | note one")
+    earlier = {"decision": decision, "rows": [row("both"), row("first")], "unpinned": ["both", "first"],
+               "audit": ["first"], "reason": "reason one", "note": "note one"}
+    later = {"decision": decision, "rows": [row("last"), row("both")], "unpinned": ["last", "both"],
+             "audit": ["last"], "reason": "reason two", "note": "note two"}
+    assert cloud._stricter(earlier, later) == {
+        "decision": decision, "rows": [row("last"), row("both"), row("first")],
+        "unpinned": ["last", "both", "first"], "audit": ["last", "first"],
+        "reason": "reason two | reason one", "note": "note two | note one"}
     repeated = dict(earlier, rows=[row("first")] * 2)
     assert cloud._stricter(repeated, repeated.copy()) == repeated
 
