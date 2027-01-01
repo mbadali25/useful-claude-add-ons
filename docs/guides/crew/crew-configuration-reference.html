@@ -107,8 +107,9 @@ exceptions, each named in the Layer column below:</p>
   <code>guards.overrides</code> expand to, <code>change.requireForProduction</code>,
   <code>environments.prodUnattended</code>) resolves to the narrower of the two values, so
   a cloned repo cannot widen what your machine allows.</li>
-<li>A <strong>machine-armed</strong> key (<code>resume.auto</code>, <code>context.autoClear.enabled</code>) can be
-  turned on only in the machine file. A repo can only switch it off.</li>
+<li>A <strong>machine-armed</strong> key (<code>resume.auto</code>, <code>context.autoClear.enabled</code>,
+  <code>dev.codex.fastMode</code>) can be turned on only in the machine file. A repo can
+  only switch it off.</li>
 <li>A <strong>personal</strong> key (the five <code>autopilot.*</code> keys) resolves per key to the
   stricter of the layers that set it; a layer that says nothing imposes
   nothing. A machine value is your default for every repo, which a repo may
@@ -582,7 +583,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <h2 id="reference-generated">Reference (Generated)</h2>
 <p>Generated from the code by <code>python3 docs/guides/crew/src/config_reference.py --write</code>. Do not edit by hand:
 <code>python3 scripts/check-marketplace.py</code> fails when this file is stale.</p>
-<p><strong>128 keys</strong>: 89 settable in the machine-global file, 39 repo-only.</p>
+<p><strong>129 keys</strong>: 90 settable in the machine-global file, 39 repo-only.</p>
 <p>Each row gives:</p>
 <ul>
 <li><strong>Layer</strong>: which file may set the key.</li>
@@ -719,6 +720,11 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>dev.codex.reasoningEffort</code><br>Layer: both<br>Since: 0.14.6</td>
 <td>Default: <code>null</code><br>Values: <code>none</code> | <code>minimal</code> | <code>low</code> | <code>medium</code> | <code>high</code> | <code>xhigh</code> | <code>max</code> (listed in <code>plugin/crew/commands/review.md</code>; not validated)</td>
 <td>Codex reasoning effort for implementation.</td>
+</tr>
+<tr>
+<td><code>dev.codex.fastMode</code><br>Layer: machine-arms<br>Since: 2.0.319</td>
+<td>Default: <code>null</code><br>Values: <code>null</code> | <code>true</code> | <code>false</code> (checked in <code>plugin/crew/hooks/scripts/crew_codex_dev.py</code>)</td>
+<td>Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly <code>true</code>); a repo <code>false</code> turns it off.</td>
 </tr>
 <tr>
 <td><code>dev.copilot.model</code><br>Layer: both<br>Since: 0.14.6</td>

@@ -222,7 +222,8 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
     "fallback": "claude-sonnet-5-6",
     "codex": {
       "model": "gpt-6.2-sol",
-      "reasoningEffort": null
+      "reasoningEffort": null,
+      "fastMode": null
     },
     "copilot": {
       "model": null

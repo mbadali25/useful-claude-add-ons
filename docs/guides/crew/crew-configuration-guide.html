@@ -127,7 +127,7 @@ the top of <code>keys.json</code>; each key's <code>layer</code> field names its
 <li><code>both, widening warned</code>: either file, the repo wins, and a widening write is flagged
   (<code>pm.authority</code>).</li>
 <li><code>machine-arms</code>: only the machine file can turn it on with <code>true</code>; a repo may only veto it with
-  <code>false</code> (for example <code>resume.auto</code>, <code>context.autoClear.enabled</code>).</li>
+  <code>false</code> (for example <code>resume.auto</code>, <code>context.autoClear.enabled</code>, <code>dev.codex.fastMode</code>).</li>
 <li><code>human-only opt-out</code>: the protected keys of section 4.</li>
 </ul>
 <p>A <strong>blank</strong> is a complete file for one layer with every key at its default. Copying a blank into a
@@ -251,9 +251,20 @@ Only <code>/crew:init</code> sets <code>schema</code>. The repo writer refuses i
 python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --set dev.codex.model=gpt-6.3-astra
 </code></pre>
 <p>A missing <code>codex</code> CLI or an unpinned or rejected model stops the run with <code>CODEX DEV UNAVAILABLE</code>; crew does not
-quietly write the code on Claude instead. No key is added: <code>dev.codex.model</code> and <code>dev.codex.reasoningEffort</code> are
-the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
-best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.</p>
+quietly write the code on Claude instead. <code>dev.codex.reasoningEffort</code> sets the effort. Codex's sandbox is what
+keeps the run in the worktree; crew's checks after the run are a best-effort tripwire with known limits, listed
+under "Codex dev run" in that skill file.</p>
+<p>To have those builds run in Codex's fast mode, set <code>dev.codex.fastMode</code> in the machine file:</p>
+<pre><code>python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --set dev.codex.fastMode=true --global
+</code></pre>
+<ul>
+<li>It is off by default because Codex describes it as faster with increased usage.</li>
+<li>Only the machine file can turn it on. <code>false</code> in a repo file turns it off for that repo; a repo <code>true</code> does nothing.</li>
+<li>If the installed Codex does not offer fast mode, the build runs at standard speed and the result says why.</li>
+<li>It applies to Codex developer builds only, never to reviews. A <code>service_tier</code> in your own Codex config still applies
+  to both, whatever this key says.</li>
+<li>To turn it off again, set it to <code>false</code> or <code>null</code>.</li>
+</ul>
 <p><strong>Operating mode</strong> (<a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/plugin/crew/docs/configuration/examples/machine-mode-guided.json">machine example</a>).
 With your approval, <code>/crew:init</code> adds <code>mode: guided</code> to the machine file when the key is absent.
 Only the machine owner can opt in to <code>directive</code>, a protected widening. A repo can set
