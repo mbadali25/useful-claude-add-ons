@@ -33,6 +33,7 @@ _F = "tests/test_crew_hook_faults.py::"
 _S = "tests/test_hooks_json_shape.py::"
 _INSTALL = "tests/test_crew_hook_python_install.py::"
 _NP = "tests/test_crew_hook_no_python.py::"
+_WD = "tests/test_crew_hook_watchdog.py::"
 _A = _NP + "test_the_launcher_gives_the_tables_answer"
 # crew-hook.sh's _value: a key that is there twice has no value, against its first value.
 _ONE_VALUE = ('  [ "$COUNT" = 1 ] || return 2\n'
@@ -49,6 +50,21 @@ _DT = "tests/test_crew_hook_direct_table.py::"
 _ST = "tests/test_crew_hook_direct_states.py::"
 _SWITCH = '    direct = env.get("CREW_HOOK_DIRECT") != "0" if direct is None else direct\n'
 _PLANNED = "                if direct and argv[0] in DIRECT else None)\n"
+
+_POLLER = """  ) || {
+    (
+      exec 3<&-
+      from=$SECONDS
+      while kill -0 $victims; do
+        if [ "$((SECONDS - from))" -ge "$secs" ]; then
+          kill -KILL $victims
+          exit 0
+        fi
+        sleep 1
+      done
+    ) >/dev/null 2>&1 &
+  }
+"""
 
 CREW_HOOK_MUTATIONS = (
     ("a PreToolUse row (cloud-guard) is dropped from TABLE", HOOK,
@@ -321,16 +337,58 @@ CREW_HOOK_MUTATIONS = (
      '    echo "the call cannot be read"\n    return 2\n',
      "    return 0\n",
      _A + "[U22-empty]"),
-    # Security re-read of the fixes (2026-10-20): the PowerShell launcher's exit code on an unexpected
-    # error, and the no-python watchdog's sleeper.
+    # Security re-read (2026-10-20): the PowerShell launcher's exit code on an unexpected error.
     ("an unexpected error in the ps1 launcher is exit 0 again (an allow)", PS1,
      "  if (@('PreToolUse', 'UserPromptSubmit', 'Stop') -contains $HookEvent -and $crewCatchArmed) { exit 2 }\n",
      "  if (@('PreToolUse', 'UserPromptSubmit', 'Stop') -contains $HookEvent -and $crewCatchArmed) { exit 0 }\n",
      _S + "test_the_ps1_launcher_catches_an_unexpected_error_and_exits_2_for_an_armed_blocking_event"),
-    ("the no-python watchdog's sleeper can outlive its stop and hold the launcher's pipes", SH,
-     '    sleep "$secs" >/dev/null 2>&1 &\n',
-     '    sleep "$secs" &\n',
-     _S + "test_the_sh_watchdog_sets_its_trap_before_the_sleeper_starts_and_ends_it_through_the_job_table"),
+    # CLDDEV-289. 17b-0 catches dropping set +o posix on bash 3.2, 17c-2 on bash 5.2.
+    ("the watchdog starts in POSIX mode", SH,
+     "set +e +o posix\n", "set +e\n",
+     _WD + "test_armed_python"),
+    ("the launcher inherits errexit", SH,
+     "set +e +o posix\n", "set +o posix\n",
+     _WD + "test_inherited_errexit[SHELLOPTS-plain-2]"),
+    ("errexit stops the watchdog on a read timeout", SH,
+     '      IFS= read -r -t "$secs" line || :\n', '      IFS= read -r -t "$secs" line\n',
+     _WD + "test_watchdog_with_errexit"),
+    ("a failed watchdog redirection kills python immediately", SH,
+     _POLLER, "  ) || kill -KILL $victims 2>/dev/null\n",
+     _WD + "test_unarmed_python[17a-2]"),
+    ("a failed watchdog redirection starts no poller", SH,
+     _POLLER, "  ) || :\n",
+     _WD + "test_hang_without_dev_fd[True-2]"),
+    ("the watchdog poller never kills", SH,
+     "          kill -KILL $victims\n", "          :\n",
+     _WD + "test_hang_without_dev_fd[True-2]"),
+    ("the watchdog poller kills immediately", SH,
+     '        if [ "$((SECONDS - from))" -ge "$secs" ]; then\n', "        if true; then\n",
+     _WD + "test_unarmed_python[17a-2]"),
+    ("the watchdog kills early when the launcher dies", SH,
+     '      [ "$left" -le 0 ] || sleep "$left"\n', "",
+     _WD + "test_killing_the_launcher_preserves_the_victims_limit[normal]"),
+    ("the launcher sends TERM to stop the watchdog again", SH,
+     "  echo done 2>/dev/null >&4\n", '  kill "$!" 2>/dev/null\n',
+     _WD + "test_unwatch_neither_signals_nor_waits"),
+    ("the launcher leaves done buffered after a broken pipe", SH,
+     "  echo >/dev/null 2>&1\n", "",
+     _WD + "test_unwatch_flushes_buffered_done_to_dev_null"),
+    ("the watchdog ignores done and kills at the old limit", SH,
+     '      [ "$line" = done ] && exit 0\n', "",
+     _WD + "test_first_limit_cannot_kill_the_second_victim"),
+    ("the watchdog leaves a hung judgement running", SH,
+     "\n      kill -KILL $victims\n", "\n      :\n",
+     _WD + "test_bounded_ends_the_whole_group_at_the_limit"),
+    ("the launcher leaves fd 4 open after stopping the watchdog", SH,
+     "  exec 4>&-\n  trap - PIPE\n", "  trap - PIPE\n",
+     _WD + "test_successive_watchdogs_close_fd_4_and_keep_separate_limits"),
+    # The background sleep holds no launcher output pipes, so only the leftover check can catch it before timeout.
+    ("a sleeper stays behind after done", SH,
+     '      [ "$line" = done ] && exit 0\n', '      [ "$line" = done ] && { sleep 20 & exit 0; }\n',
+     _WD + "test_no_watchdog_or_sleeper_remains[normal]"),
+    ("the watchdog sleeps after the launcher could not open /dev/fd", SH,
+     "      [ -e /dev/fd/0 ] || exit 0\n", "",
+     _WD + "test_no_watchdog_or_sleeper_remains[17a]"),
     # PR A (hook-timeout classification): the retry, the UNKNOWN labels, and the fail-closed floor under them.
     ("a final guard timeout is read as an allow once the retry has run", HOOK,
      "    if faults and armed_fn(root):\n",

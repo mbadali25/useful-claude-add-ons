@@ -544,10 +544,11 @@ def test_the_answers_leave_nothing_behind(world):
 def test_no_exit_trap_is_there_for_a_watchdog_to_inherit():
     """bash 5.3 ran an inherited one in about 1 of 160 children ended right after their fork, so the temporary
     folder went while the launcher still used it. That is too rare to wait for here."""
-    with open(os.path.join(SCRIPTS, "crew-hook.sh"), encoding="utf-8") as handle:
-        traps = [line for line in handle if re.match(r"\s*trap\b", line)]
-
-    assert [line.split()[-1] for line in traps] == ["TERM"]
+    text = h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
+    stop = text.split("_unwatch() {", 1)[1].split("\n}", 1)[0]
+    traps = r"^[ \t]*(trap\b.*)$"
+    assert re.findall(traps, text, re.MULTILINE) == re.findall(traps, stop, re.MULTILINE) == [
+        "trap '' PIPE", "trap - PIPE"]
 
 
 # --- what the launcher no longer does --------------------------------------------------------------
