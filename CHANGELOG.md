@@ -152,7 +152,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.332: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
+### Fixed - crew 2.0.332 - batch: CLDDEV-277, CLDDEV-280
+
+#### Fixed - crew: the troubleshooting guide's tables fit the page (CLDDEV-277)
+
+- **Summary.** In Word, you can now read all three troubleshooting tables without losing text at the right edge.
+- The guide check now fails when a table's longest unbreakable text needs more width than the page has.
+- The DOCX and PDF files attached to the current release still have cut-off tables. The fix will appear when the guides are built for a new release.
+
+#### Fixed - crew: three more scripts accept the longer commit ids of a SHA-256 repository (CLDDEV-280)
 
 - **Summary.** The GitHub deploy check, the planned-actions check and the integrations document check now work in a repository that uses 64-character commit ids.
 - `crew_ghdeploy.py` reads HEAD, `crew_actions.py` reads `ref` and `revision`, and `crew_reference.py` reads the Generated header. Each takes a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are refused as before, and the header still takes a short id.
