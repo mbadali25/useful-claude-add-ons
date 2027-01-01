@@ -32,7 +32,8 @@ intended. Renaming or removing means the same places, in reverse.
 2026-09-26. Docs are part of the ticket, not something noticed nearby, so they go in the spec's Touch
 list; otherwise the scope guard blocks the doc edits at implement time. The set to check:
 `plugin/crew/README.md`, `plugin/crew/CONFIG.md`, the command and skill files that describe the
-behaviour, `plugin/PLUGINS.md`'s row, `docs/guides/crew/src/*.md` plus the rebuilt HTML, DOCX and PDF
+behaviour, `plugin/PLUGINS.md`'s row, `docs/guides/crew/src/*.md` plus the rebuilt HTML (the
+DOCX and PDF are not committed; see "Documentation")
 (`docs/guides/crew/src/build.py`), the crew, configuration and autopilot guides once T-0048 and
 T-0054 land, `.crew/codemap/`, and `docs/diagrams/`. In this repo that overrides
 `commands/implement.md` step 6's "none is common and correct" for crew itself. A crew change with
@@ -180,8 +181,10 @@ and re-pin both.
 
 ## Documentation - HTML/PDF/DOCX for humans, Markdown for the repo, all under docs/
 
-A guide a person reads ships rendered: each guide's folder under `docs/guides/` holds DOCX and
-PDF, most also HTML (crew's are built from `docs/guides/crew/src/` by `build.py`). Markdown is
+A guide a person reads ships rendered: each guide's folder under `docs/guides/` except crew's
+holds DOCX and PDF, most also HTML. Crew's are built from `docs/guides/crew/src/` by `build.py`:
+the HTML is committed, the DOCX and PDF are not committed; `publish-guides.yml` builds and attaches
+them when a release is published (v1.2 is the first to carry them). Markdown is
 right for the repo's own files: READMEs, this file, ADRs in `docs/adr/`, the code map.
 
 ## Reporting - errors verbatim, say what you did NOT verify
