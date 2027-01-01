@@ -155,10 +155,10 @@ def _sha_cases(repo):
         "sha-input-missing": (dev, "carries no `-f sha=<sha>`"),
         "sha-input-twice": (f"{dev} -f sha={full} -f sha={full}", "2 times"),
         "sha-input-not-head": (f"{dev} -f sha={repo.wt_full}", "but the tree the deploy runs"),
-        "sha-input-short": (f"{dev} -f sha={full[:7]}", "not 40 lowercase hex"),
-        "sha-input-uppercase": (f"{dev} -f sha={full.upper()}", "not 40 lowercase hex"),
+        "sha-input-short": (f"{dev} -f sha={full[:7]}", "not 40 or 64 lowercase hex"),
+        "sha-input-uppercase": (f"{dev} -f sha={full.upper()}", "not 40 or 64 lowercase hex"),
         "sha-input-non-literal": (f"{dev} -f sha=$(git rev-parse HEAD)", "not a plain literal"),
-        "sha-input-branch-name": (f"{dev} -f sha=main", "not 40 lowercase hex"),
+        "sha-input-branch-name": (f"{dev} -f sha=main", "not 40 or 64 lowercase hex"),
     }
 
 

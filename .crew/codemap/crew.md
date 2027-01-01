@@ -289,7 +289,9 @@ refused; unarmed runs `_judge_call` (`_judge_role` for a write tool against `RES
 and PowerShell, any payload `_plain` cannot vouch for is refused). `UserPromptSubmit`: `_judge_prompt` refuses the three
 approval commands. `Stop`: armed is refused unless `_judge_stop` sees one `stop_hook_active: true`. `PreCompact`:
 `_clear_records` removes `precompact-*.json` or leaves a `.stuck` mark. Each judgement runs under `_bounded` (its own
-process group, a watchdog, any status but 0 is not a pass). `_when_no_python_runs` sends a `python3` that exited
+process group, a watchdog, any status but 0 is not a pass).
+DERIVED: `_watchdog` reads a pipe with a timeout and `_unwatch` writes `done` to stop it (`test_crew_hook_watchdog.py`).
+`_when_no_python_runs` sends a `python3` that exited
 above 1 without reading the payload the same way. `crew-hook.ps1` (registered by nothing) still fails an armed repo
 closed on the three blocking events. Tests: `test_crew_hook_no_python.py` (the table of answers),
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
