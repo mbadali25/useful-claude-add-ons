@@ -178,6 +178,13 @@ read entries under any `## [` heading.
 - An edit of a target that the guard cannot read, such as `"$F"`, is refused when the same command names such a file or starts a build tool. An edit beside a copy, move or link that gives a file such a name is refused too.
 - This applies with `scope.mode` off and outside a repository, and no receipt releases it. There is no config key. In-place edits of other files are judged as before.
 
+### Fixed - obsidian-vault 0.5.22: vault recall finishes before its time limit on a large vault (CLDDEV-129)
+
+- **Summary.** Recall on a vault of about 4,000 notes is faster, so its 2.5 second limit no longer cuts the search short.
+- Measured on Windows with the CPU busy, 60 recalls each, old and new in turn: the 95th percentile went from 2,753 ms to 1,972 ms, and searches cut short went from 11 to 0. A slower disk or a larger vault can still reach the limit.
+- The time went on matching every line of every note that held a query word. Recall now matches the whole note at once and splits a note into blocks only when it is about to be returned.
+- Results, ranking, options and the limit are unchanged. There is still no cache.
+
 ### Fixed - crew 2.0.345: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
 
 - **Summary.** On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
