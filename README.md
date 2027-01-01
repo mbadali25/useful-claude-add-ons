@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **doc-builder 1.7.8**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
 - **crew 2.0.339**: The promote gate works in a SHA-256 repository. You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
-- **crew 2.0.338**: A hook on macOS no longer waits up to 27 seconds when no Python works. On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
