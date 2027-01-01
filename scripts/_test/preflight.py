@@ -181,7 +181,8 @@ class Runs(Case):
         folder = pathlib.Path(self.tmp, "archive").as_posix() if os.name == "nt" else "a:b"
         for command in (script, script.replace("--force-local ", "")):
             done = subprocess.run([bash, "-c", command, "tar-round-trip", folder],
-                                  env=env, cwd=self.repo.work, capture_output=True, timeout=30)
+                                  env=env, cwd=self.repo.work, capture_output=True,
+                                  timeout=30, check=False)
             if command == script:
                 self.assertEqual(done.returncode, 0, done.stderr)
             else:
