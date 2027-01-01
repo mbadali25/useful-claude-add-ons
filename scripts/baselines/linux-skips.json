@@ -511,17 +511,22 @@
    {
     "reason": "needs a real Windows host: the python handoff to approval-hook.sh is wrong under pwsh-on-POSIX (measured, see the test's docstring), and spec A10 makes the native run the evidence",
     "tests": [
-     "test_crew_hook_stop_gate::test_the_approval_hook_records_an_approval_through_the_dispatcher"
+     "test_crew_hook_stop_gate::test_the_approval_hook_records_an_approval_through_the_dispatcher[ps1]",
+     "test_crew_hook_stop_gate::test_the_approval_hook_records_an_approval_through_the_dispatcher[sh]"
     ]
    },
    {
     "reason": "needs a real Windows host: the win-repo-2 run is spec A10's evidence, and a skip there is a failed acceptance",
     "tests": [
-     "test_crew_hook_windows::test_a_power_shell_cloud_call_is_denied_natively",
-     "test_crew_hook_windows::test_a_power_shell_declared_deploy_is_blocked_natively",
+     "test_crew_hook_windows::test_a_power_shell_cloud_call_is_denied_natively[ps1]",
+     "test_crew_hook_windows::test_a_power_shell_cloud_call_is_denied_natively[sh]",
+     "test_crew_hook_windows::test_a_power_shell_declared_deploy_is_blocked_natively[ps1]",
+     "test_crew_hook_windows::test_a_power_shell_declared_deploy_is_blocked_natively[sh]",
      "test_crew_hook_windows::test_notify_and_handoff_write_side_effects_are_counted_once",
-     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[clear]",
-     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[compact]",
+     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[clear-ps1]",
+     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[clear-sh]",
+     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[compact-ps1]",
+     "test_crew_hook_windows::test_session_start_clear_and_compact_yield_the_auto_resume_status_line[compact-sh]",
      "test_crew_hook_windows::test_the_approval_hook_is_refused_with_git_bash_hidden",
      "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[Notification/idle.armed]",
      "test_crew_hook_windows::test_the_one_registration_equals_the_golden_single_result[Notification/permission.armed]",
