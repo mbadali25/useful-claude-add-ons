@@ -85,8 +85,8 @@ How it writes, whatever the arguments say:
   owns it), `schema`, `scope.mode` and `scope.allowCliApproval` (the scope
   guard's trust root, a hand edit by the owner or `/crew:init`), and
   `context.autoClear.onlyRepos` / `.onlySessions` (read from the machine file
-  only); `context.autoClear.enabled` and `resume.auto` take only a veto
-  (`false`) or `null` at the repo layer.
+  only); `context.autoClear.enabled`, `resume.auto` and `dev.codex.fastMode`
+  take only a veto (`false`) or `null` at the repo layer.
 - **`worktrees.root` (crew 1.3.19).** A plain string write in either layer
   (the repo wins): an absolute directory, `~` allowed, outside the repo. A
   relative path or one inside the repo is not rejected at write time but is

@@ -23,8 +23,9 @@ exceptions, each named in the Layer column below:
   `guards.overrides` expand to, `change.requireForProduction`,
   `environments.prodUnattended`) resolves to the narrower of the two values, so
   a cloned repo cannot widen what your machine allows.
-- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`) can be
-  turned on only in the machine file. A repo can only switch it off.
+- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`,
+  `dev.codex.fastMode`) can be turned on only in the machine file. A repo can
+  only switch it off.
 - A **personal** key (the five `autopilot.*` keys) resolves per key to the
   stricter of the layers that set it; a layer that says nothing imposes
   nothing. A machine value is your default for every repo, which a repo may
@@ -507,7 +508,7 @@ by tier (R-01, R-35, R-A1, R-36) calls `crew_tiers.resolve`.
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand:
 `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-**128 keys**: 89 settable in the machine-global file, 39 repo-only.
+**129 keys**: 90 settable in the machine-global file, 39 repo-only.
 
 Columns:
 
@@ -558,6 +559,7 @@ Columns:
 | `dev.fallback` | both | `"claude-sonnet-5-6"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | both | `"gpt-6.2-sol"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `plugin/crew/commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
+| `dev.codex.fastMode` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `plugin/crew/hooks/scripts/crew_codex_dev.py`) | 2.0.312 | Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off. |
 | `dev.copilot.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `dev.roles` | both | `{}` | object of role pins; each pin's provider is checked (checked in `plugin/crew/hooks/scripts/crew_config.py`) | 0.16.6 | Per-role dev pins, as `qa.roles`. |

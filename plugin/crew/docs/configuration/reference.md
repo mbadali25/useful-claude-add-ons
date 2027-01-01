@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-128 keys: 89 settable in the machine-global file, 39 repo-only.
+129 keys: 90 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -20,8 +20,8 @@ column:
 - A ratcheted key resolves to the NARROWER of the two layers, so a cloned repo
   can tighten what your machine allows and never loosen it.
 - A machine-arms key (`resume.auto`, `context.autoClear.enabled`,
-  `context.autoClear.wrapUp`) is turned on only in the machine file; a repo can
-  only veto it with `false`.
+  `context.autoClear.wrapUp`, `dev.codex.fastMode`) is turned on only in the
+  machine file; a repo can only veto it with `false`.
 - A personal key (`crew_guards.PERSONAL_KEYS`) resolves per key to the stricter
   of the layers that set it; a layer that says nothing imposes nothing.
 - A human-only opt-out key (`humanOnly.*`) has its own rules, below.
@@ -472,7 +472,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | Family | Keys |
 |---|---|
 | `core` | 50 |
-| `providers` | 18 |
+| `providers` | 19 |
 | `guards` | 3 |
 | `cloud` | 16 |
 | `trackers` | 5 |
@@ -537,7 +537,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `load.overloadedFreeMemPct` | machine-only | `10` | percentage from 0 to 100 (coerced in `hooks/scripts/crew_config.py`) | 1.3.337 | Free memory falls below this percentage for overloaded load. |
 | `verifyTrust.autoOwners` | machine-only | `[]` | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
-## `providers` keys (18)
+## `providers` keys (19)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
@@ -553,6 +553,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `dev.fallback` | both | `"claude-sonnet-5-6"` | not validated - read by `skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | both | `"gpt-6.2-sol"` | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
+| `dev.codex.fastMode` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_codex_dev.py`) | 2.0.312 | Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off. |
 | `dev.copilot.model` | both | `null` | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `dev.roles` | both | `{}` | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role dev pins, as `qa.roles`. |

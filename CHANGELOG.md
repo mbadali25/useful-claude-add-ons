@@ -140,6 +140,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Added - crew 2.0.312: Codex developer builds can use Codex's fast mode (CLDDEV-421)
+
+- **Summary.** Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
+- Only the machine file turns it on. A repo file can turn it off with `false`; a repo `true` does nothing, and the result says so.
+- Crew checks `codex features list` first. If your Codex does not offer fast mode, the build runs at standard speed and the result says why.
+- The result says `speed: fast requested`, because Codex does not report the speed it used. A failed build is never retried without the flag.
+- A value other than `null`, `true` or `false`, or `fastMode` inside a role pin, stops the run before Codex starts.
+- Reviews and the other dev roles are unchanged. With the key unset, `null` or `false`, the Codex command is the same as before.
+- New config key: `dev.codex.fastMode` (default `null`).
+
 ### Added - crew 2.0.308: every session and subagent is told to verify, and to delete only its own folders (CLDDEV-420)
 
 - **Summary.** Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.

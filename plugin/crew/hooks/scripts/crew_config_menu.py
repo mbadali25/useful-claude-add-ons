@@ -65,6 +65,8 @@ AREAS = (
 # qa/dev.codex.reasoningEffort, and every free-text key (paths, env var names,
 # ids, numbers).
 _KNOWN_VALUES = {
+    # plugin/crew/hooks/scripts/crew_codex_dev.py fast_mode: machine true, repo false vetoes.
+    "dev.codex.fastMode": (True, False, None),
     # plugin/crew/commands/jira-sync.md:11, plugin/crew/commands/sdp-sync.md:11,
     # plugin/crew/commands/obsidian-sync.md:11; `files` is the default.
     "tracker": ("files", "jira", "sdp", "obsidian"),
