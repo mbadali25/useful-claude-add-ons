@@ -36,7 +36,7 @@ def _gate(call, before, after, case):
 
 
 def _wrapper(name, module, case):
-    find = f'"$PY" {_FLAGS}"$DIR/{module}.py"'
+    find = f'"$PY" {_FLAGS}"{module}"'
     return (f"python launch: {name} has no flags", os.path.join(SCRIPTS, name), find, find.replace(_FLAGS, ""),
             _HAND.format(case))
 
@@ -57,8 +57,8 @@ PYTHON_LAUNCH_MUTATIONS = WINDOWS_ENTRIES + (
     _launcher("loses -B", _FLAGS.replace("${PYTHONDONTWRITEBYTECODE:+-B} ", ""),
               _BYTECODE.format("PreToolUse-bash-plain")),
     ("python launch: scope-guard.sh uses -I, which drops the folder of crew's own modules",
-     os.path.join(SCRIPTS, "scope-guard.sh"), f'"$PY" {_FLAGS}"$DIR/scope_guard.py"',
-     f'"$PY" {_FLAGS.replace("-E -s", "-I")}"$DIR/scope_guard.py"',
+     os.path.join(SCRIPTS, "scope-guard.sh"), f'"$PY" {_FLAGS}"$GUARD_PY"',
+     f'"$PY" {_FLAGS.replace("-E -s", "-I")}"$GUARD_PY"',
      _T + "test_an_awkward_but_ordinary_setup_judges_as_before[wrapper]"),
     ("python launch: a direct row has no flags unless it names some", HOOK,
      "defaults=(OWN_FLAGS,))\n", "defaults=((),))\n", _T + "test_every_direct_row_has_the_flags"),
@@ -82,9 +82,9 @@ PYTHON_LAUNCH_MUTATIONS = WINDOWS_ENTRIES + (
      _CHILD, "[sys.executable,", _HAND.format("judge")),
     ("python launch: the scope guard's further reading has no flags", os.path.join(SCRIPTS, "scope_built.py"),
      _CHILD, "[sys.executable,", _HAND.format("fold")),
-    _wrapper("scope-guard.sh", "scope_guard", "judge"),
-    _wrapper("approval-hook.sh", "approval_hook", "approval"),
-    _wrapper("completion-audit.sh", "completion_audit", "audit"),
+    _wrapper("scope-guard.sh", "$GUARD_PY", "judge"),
+    _wrapper("approval-hook.sh", "$DIR/approval_hook.py", "approval"),
+    _wrapper("completion-audit.sh", "$DIR/completion_audit.py", "audit"),
     _gate("inflight-settle", "  ", "inflight-settle", "stop-killed-run"),
     _gate("first tree-snapshot", "TREE_PRE=$(", "tree-snapshot --stable", "ci"),
     _gate("first coverage snapshot", "COVER_SNAP0=$(", "tree-snapshot", "all-coverage"),

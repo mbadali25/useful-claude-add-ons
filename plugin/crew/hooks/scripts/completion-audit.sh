@@ -10,7 +10,7 @@
 # off, which from bash means the file is absent -- and blocks at most ONCE IN
 # A ROW per session and project (a marker file, below), so a python that stays
 # broken can never loop the Stop.
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && { pwd -W 2>/dev/null || pwd; })"
 . "$DIR/_common.sh"
 
 INPUT=$(cat)

@@ -2709,6 +2709,7 @@ MUTATIONS += (REVIEW_FIX_MUTATIONS + CONTEXT_MUTATIONS + MIGRATE_FIX_MUTATIONS +
 MUTATIONS += (__import__("sabotage_reach_notice").REACH_NOTICE_MUTATIONS + __import__("sabotage_quiet").QUIET_MUTATIONS
               + __import__("sabotage_crew_hook").CREW_HOOK_MUTATIONS
               + __import__("sabotage_python_launch").PYTHON_LAUNCH_MUTATIONS
+              + __import__("sabotage_awkward_paths").AWKWARD_PATH_MUTATIONS
               + __import__("sabotage_trust").TRUST_MUTATIONS
               + __import__("sabotage_false_matches").FALSE_MATCH_MUTATIONS
               + __import__("sabotage_refusal_words").REFUSAL_WORD_MUTATIONS

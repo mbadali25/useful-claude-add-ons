@@ -568,6 +568,14 @@ def kill_process_group(proc):
         pass
 
 
+def bash_command(argv):
+    """A Git Bash start with every argument quoted. Python quotes only for a
+    space, and Git Bash then reads an apostrophe or a brace itself."""
+    if os.name != "nt":
+        return argv
+    return " ".join(f'"{arg}"' for arg in argv)
+
+
 def run_gate(cmd, *, timeout=GATE_SUBPROCESS_TIMEOUT_S, input=None,  # pylint: disable=redefined-builtin
              check=False, capture_output=False, text=None, stdin=None,
              stdout=None, stderr=None, cwd=None, env=None):
