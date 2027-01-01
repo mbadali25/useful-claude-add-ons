@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.316**: A working Python check no longer prints "child setpgid" on macOS; links between guides work in downloaded copies, and the configuration reference fits the page.
-- **crew 2.0.308**: Every session and subagent is told to verify, and to delete only its own folders. Crew now starts every Claude Code session and subagent with one short rule: check before you state, label what is verified or inferred, take no report or refusal at face value, and delete only your own temp folders by full path.
+- **crew 2.0.316**: A working Python check no longer prints "child setpgid" on macOS. On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
+- **crew 2.0.315**: A promotion check whose git question failed no longer reads as "no deployment map". When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

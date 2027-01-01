@@ -142,14 +142,24 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.316 - batch: CLDDEV-289, CLDDEV-277
-
-#### Fixed - crew: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
+### Fixed - crew 2.0.316: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
 
 - **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
 - macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
 - Anything else bash says at that one moment, such as a failed fork, is silenced too, on every system. The check's answer and its time limit are unchanged.
 - It had failed the macOS hook tests twice, each time in a different test.
+
+### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
+
+- **Summary.** When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
+- **Refused now, allowed before.** The gate no longer reads its own failed git question as "no map" on a PowerShell call, and it reads the map that git's index still lists when HEAD does not show one. A deploy that copy declares is refused until the map is back and committed.
+- **Refused now, allowed before, for Bash and PowerShell.** A map that is present but that git cannot compare with HEAD counts as changed, so a deploy it declares is refused.
+- After a merge conflict the index holds several copies of the map; a deploy that any readable copy declares is refused. With no readable copy the call is refused, and the message says how to put the map back.
+- On Windows a `/c/...` project folder is translated for a PowerShell call, as it already was for Bash.
+- Not changed: the hook dispatcher still passes, with a message, when git answers its own check with an error, and the launcher on a machine with no Python still does not ask the index.
+- `/crew:status` names a generated `.codex/hooks.json` that still starts the old `crew-hook.ps1`.
+- Repository tools: `scripts/measure-crew-hooks.py` works with and without the `CREW_HOOK_DIRECT` switch and the ps1 launcher, and `scripts/ci-select.py` no longer runs the obsidian-vault tests for a change to `crew-hook.ps1`.
+- No config key.
 
 #### Fixed - crew: links between guides work in downloaded copies, and the configuration reference fits the page (CLDDEV-277)
 
