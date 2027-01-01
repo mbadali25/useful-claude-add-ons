@@ -1704,6 +1704,19 @@ def _sha256_repo(tmp_path, monkeypatch):
     return root
 
 
+def test_sha256_integrations_anchored_at_the_full_head_id(tmp_path, monkeypatch):
+    root = _sha256_repo(tmp_path, monkeypatch)
+    _commit(root, "src/app.py", "print('changed')\n")
+    _reference(root, _INTEGRATIONS, _git(root, "rev-parse", "HEAD"), ["src/app.py"])
+
+    fresh = _check(root)
+    _commit(root, "src/app.py", "print('changed again')\n")
+    stale = _check(root)
+
+    assert (_artifact(fresh, "reference", "integrations")["status"],
+            _artifact(stale, "reference", "integrations")["status"]) == ("fresh", "stale"), (fresh, stale)
+
+
 def test_sha256_codemap_anchored_at_the_full_head_id(tmp_path, monkeypatch):
     root = _sha256_repo(tmp_path, monkeypatch)
     _commit(root, "src/app.py", "print('changed')\n")

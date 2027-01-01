@@ -70,7 +70,7 @@ INPUT_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}")
 _PLAIN_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _WORKFLOW = re.compile(r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml")
-_HEX40 = re.compile(r"[0-9a-f]{40}")
+_COMMIT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 _POLICY_ARN = re.compile(r"arn:aws[a-z-]*:iam::(?:aws|[0-9]{12}):policy/[A-Za-z0-9+=,.@_/-]+")
@@ -173,7 +173,7 @@ def _check_inputs(value):
 
 
 TEXT = _text("a non-empty string with no wildcard")
-HEX40 = _text("40 lower-case hex digits", _HEX40)
+COMMIT_ID = _text("40 or 64 lower-case hex digits", _COMMIT_ID)
 SHA256 = _text("64 lower-case hex digits", _HEX64)
 DIGEST = _text("sha256:<64 lower-case hex digits>", _DIGEST)
 EXPIRY = _text("YYYY-MM-DDTHH:MM:SSZ or 'permanent'", extra=_timestamp_or_permanent)
@@ -184,14 +184,14 @@ KINDS = {
     "workflow-dispatch": {
         "repo": _text("owner/name", _REPO),
         "workflow": _text("a .yml or .yaml file directly under .github/workflows/", _WORKFLOW),
-        "ref": HEX40,
+        "ref": COMMIT_ID,
         "inputs": Field("object", "input name -> string value ({} for no inputs)", _check_inputs),
     },
     "terraform-apply": {
         "workspace": TEXT,
         "backend": TEXT,
         "plan_sha256": SHA256,
-        "revision": HEX40,
+        "revision": COMMIT_ID,
         "manifest_digest": SHA256,
     },
     "permission-grant": {

@@ -46,13 +46,13 @@ and every environment the gates apply to it) and runs nothing else.
 One detail line, always, with no pipe character:
 
 ```
-- deploy <env> <sha40> github <workflow>@<ref> run <id|none> <pass|FAIL|unknown|could-not-tell> <url|-> at <UTC> - <reason>
+- deploy <env> <full-sha> github <workflow>@<ref> run <id|none> <pass|FAIL|unknown|could-not-tell> <url|-> at <UTC> - <reason>
 ```
 
 On anything but pass, also: `previous all-pass sha for <env>: <sha|none>`,
 the last 40 lines of `gh run view <id> --log-failed` (colour codes removed,
 every `|` shown as `/`, each line clipped to 300 characters, indented), and
-the row `| <UTC> | <env> | <sha40> | not-run | not-run | not-run | <actor> |`.
+the row `| <UTC> | <env> | <full-sha> | not-run | not-run | not-run | <actor> |`.
 The file is rebuilt whole and replaced, never written in place. `.work/` is
 gitignored, so the excerpt is never committed; it relies on GitHub's secret
 masking and is bounded to 40 short lines.
