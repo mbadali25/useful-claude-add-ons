@@ -142,6 +142,8 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
+
 ### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
 
 - **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
