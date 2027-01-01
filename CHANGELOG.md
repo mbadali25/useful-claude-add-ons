@@ -139,6 +139,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.306: the scope guard no longer refuses two kinds of harmless command (ANEWINF-3331)
+
+- **Summary.** The scope guard now lets you save a note that names its trust settings with `cat > notes.md <<'EOF'` beside plain commands, and read `ci.yml` with common reading commands.
+- The note must go to a `.md` or `.txt` file, and everything else in the command must be a short list of plain commands; otherwise the text is checked as before.
+- `ci.yml` and `ci.yaml` given to `cat`, `grep`, `head`, `ls`, `sed -n`, `tail` or `wc` are read as files, not as the copy command `ci`, except in a command that names `.claude`, `crew`, `apply`, `patch` or `am`.
+- No config key.
+
 ### Fixed - crew 2.0.303 - batch: CLDDEV-419
 
 #### Fixed - crew: the scope guard compares files by identity (CLDDEV-419)
