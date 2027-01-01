@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.347**: In-place edits of build and repository control files are refused. In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
+- **crew 2.0.348**: In-place edits of build and repository control files are refused. In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
 - **crew 2.0.345**: Crew works on Windows from a folder with an apostrophe in its name. On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

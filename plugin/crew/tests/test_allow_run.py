@@ -1592,6 +1592,13 @@ def test_with_a_class_on_a_shape_no_excuse_recognises_is_still_refused(
         code, err = guard(capsys, shell(repo, command, tool=tool_name))
         assert (code, "verifyTrust.autoOwners" in err) == (2, True)
         monkeypatch.setattr(scope_moves, "refusal", lambda *_args: None)
+    if ident in ("msg-launder-sed-pytest", "msg-launder-sed-doctest", "sed-gitconfig-extdiff",
+                 "sed-gitconfig-fsmonitor", "sed-script-names-hook"):
+        # These edit a file under .git in place, which is refused by itself (CLDDEV-409). The other
+        # edits in this table are of ordinary files, and stay allowed with the class off.
+        code, err = guard(capsys, shell(repo, command, tool=tool_name))
+        assert (code, scope_moves.EDIT_REFUSAL in err) == (2, True)
+        monkeypatch.setattr(scope_moves, "edit_refusal", lambda *_args: None)
     assert guard(capsys, shell(repo, command, tool=tool_name))[0] == 0
     turn_on()
 

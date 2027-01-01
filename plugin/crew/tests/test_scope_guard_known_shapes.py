@@ -256,7 +256,7 @@ PLACED_EDITS = {
     "folder-pattern": "find .git -name config -exec " + CHANGE + "{} +",
     "folder-any": "find .git -type f -exec " + CHANGE + "{} +",
     "start-file": "find Makefile -exec " + CHANGE + "{} +",
-    "second-part": "find . -exec cp {} backup \\; -exec " + CHANGE + "a.csproj \\;",
+    "second-part": "find . -exec make -C {} \\; -exec " + CHANGE + "a.csproj \\;",
     "two-patterns": "find . \\( -name '*.txt' -o -name '*.csproj' \\) -exec " + CHANGE + "{} +",
     "short-expression": "sed -i --expr='s/a/b/' a.csproj",
     "short-file": "sed -i --fil=x.sed a.csproj",
