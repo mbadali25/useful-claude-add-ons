@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.347.
 - crew 2.0.344: re-bump only - a review fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.343: re-bump only - main moved before this landed, so it ships as 2.0.345 (CLDDEV-418)
 - crew 2.0.342: re-bump only - a test fix came after this number was set, so this ships as 2.0.345 (CLDDEV-418)
@@ -169,7 +170,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.305: the scope guard reads a git listing or a printed header beside a config read
+### Fixed - crew 2.0.347: the scope guard reads a git listing or a printed header beside a config read
 
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - `git branch`, `git remote`, `git worktree list` and `git rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
