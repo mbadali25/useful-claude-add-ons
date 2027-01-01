@@ -28,7 +28,9 @@
 #
 # In POSIX mode bash 3.2 cannot parse >( and a failed exec redirection on 5.2
 # ends the launcher with exit 1, which allows the call.
-set +o posix
+# Errexit inherited through SHELLOPTS or BASH_ENV would end the launcher
+# at its own wait before it can answer.
+set +e +o posix
 
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
@@ -208,9 +210,9 @@ _say_install_python() {
 # _unwatch writes done on fd 4 to stop the timer. Bash 3.2 gives read status 1
 # for both timeout and EOF. If the launcher dies, sleep the time left so the
 # dispatcher can still end its children at the deadline.
-# If the pipe cannot open, the launcher kills the victims at once. Without
-# /dev/fd the watchdog exits too, so losing the launcher before that kill can
-# leave victims running. Other open failures can leave a watchdog behind.
+# If the pipe cannot open (no /dev/fd), a polling watchdog enforces the
+# same limit and answers stay the same. It needs no stop signal and exits
+# within a second of the victim.
 # If bash cannot fork at all, its exit status still allows the call.
 _watchdog() {
   local secs="$1"
@@ -223,14 +225,26 @@ _watchdog() {
       exec 3<&-
       from=$SECONDS
       line=
-      IFS= read -r -t "$secs" line
+      IFS= read -r -t "$secs" line || :
       [ "$line" = done ] && exit 0
       [ -e /dev/fd/0 ] || exit 0
       left=$((secs - (SECONDS - from)))
       [ "$left" -le 0 ] || sleep "$left"
       kill -KILL $victims
     } >/dev/null 2>&1
-  ) || kill -KILL $victims 2>/dev/null
+  ) || {
+    (
+      exec 3<&-
+      from=$SECONDS
+      while kill -0 $victims; do
+        if [ "$((SECONDS - from))" -ge "$secs" ]; then
+          kill -KILL $victims
+          exit 0
+        fi
+        sleep 1
+      done
+    ) >/dev/null 2>&1 &
+  }
 }
 
 _unwatch() {

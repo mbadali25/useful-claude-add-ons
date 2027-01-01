@@ -125,6 +125,8 @@ On bash 3.2 TERM could arrive as the watchdog entered `wait`, delaying the trap 
 The watchdog now uses `read -t` on a pipe. The launcher writes `done` to stop it (CLDDEV-289).
 An unconditional `echo` to `/dev/null` flushes any `done` left in stdout's buffer after EPIPE on macOS bash 3.2.
 If the launcher dies, the watchdog sleeps the time left so the dispatcher can end its children.
+Where the pipe cannot open (no `/dev/fd`), a watchdog that looks once a second does the same job with the same limit.
+The launcher starts with `set +e`: with errexit inherited it ended at its own `wait`, before it could refuse.
 
 Noted, not fixed: a watchdog can signal a pid its script has already reaped, only at the deadline; the
 no-python path counts a non-guard script that crashes as a fault on blocking events (it over-blocks, never under-blocks; gone since CLDDEV-338 P2);

@@ -260,17 +260,20 @@ def test_the_ps1_launcher_catches_an_unexpected_error_and_exits_2_for_an_armed_b
     assert "Test-CrewArmed" in catch and "-and $crewCatchArmed) { exit 2 }" in catch and catch.rstrip().endswith("}")
 
 
-def test_the_sh_watchdog_stops_on_done_and_keeps_none_of_the_callers_pipes():
+def test_the_sh_watchdog_stops_on_done_and_does_not_hold_the_payload():
     commands = [line.strip() for line in SH_TEXT.splitlines() if line.strip() and not line.lstrip().startswith("#")]
-    assert commands[0] == "set +o posix"
+    assert commands[0] == "set +e +o posix"
     stop = commands[commands.index("_unwatch() {") + 1:]
     assert not re.search(r"\b(kill|wait)\b", "\n".join(stop[:stop.index("}")]))
 
     watch = commands[commands.index("_watchdog() {") + 1:]
     watch = watch[:watch.index("}")]
+    fallback = watch[watch.index(") || {") + 1:]
+    assert fallback[:2] == ["(", "exec 3<&-"]
+    assert fallback[-1] == ") >/dev/null 2>&1 &"
     child = watch[watch.index("exec 4> >(") + 1:watch.index("} >/dev/null 2>&1")]
     assert child[:2] == ["{", "exec 3<&-"]
-    read = child.index('IFS= read -r -t "$secs" line')
+    read = child.index('IFS= read -r -t "$secs" line || :')
     assert child[read + 1:read + 3] == ['[ "$line" = done ] && exit 0', "[ -e /dev/fd/0 ] || exit 0"]
 
 

@@ -1,11 +1,12 @@
 """CLDDEV-289: the launcher's watchdog, including the bash 3.2 stop race.
 
-Windows omits all cases that hide /dev/fd (17a, 17c and unarmed ls), both /proc checks
-and the bash 3 race test from collection. These cases were NOT run on Windows.
+Windows collects neither the bash 3 race test nor cases that hide /dev/fd or read /proc.
+These cases were NOT run on Windows.
 """
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,9 +16,10 @@ import uuid
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+from crew_fixtures import run_gate
 from crew_hook_harness import WINDOWS
 from record_golden_hooks import env_for
-from test_crew_hook_no_python import BASH, CASES, LS, ROOTLESS, SCRIPTS, World, _stub, launch
+from test_crew_hook_no_python import BASH, CASES, LS, ROOTLESS, SCRIPTS, World, _pre, _prompt, _put, _stub, launch
 from test_python_probe_signals import _function_raw_source
 
 SH = Path(SCRIPTS) / "crew-hook.sh"
@@ -176,7 +178,26 @@ _unwatch
     assert result.returncode == 0, result
 
 
-def test_killing_the_launcher_preserves_the_victims_limit(world):
+def test_watchdog_with_errexit(world):
+    result = _drive(world, r"""
+set -e
+sleep 15 &
+victim=$!
+start=$SECONDS
+_watchdog 2 "$victim"
+status=0
+wait "$victim" 2>/dev/null || status=$?
+elapsed=$((SECONDS - start))
+set +e  # The watchdog is gone, so writing "done" fails. The launcher never runs _unwatch with errexit on.
+_unwatch
+(( status == 137 && elapsed >= 2 && elapsed < 10 ))
+""")
+    assert result.returncode == 0, result
+
+
+@pytest.mark.parametrize("state", ["normal"] if WINDOWS else ["normal", "17a"])
+def test_killing_the_launcher_preserves_the_victims_limit(world, state, namespace):
+    assert bool(namespace) == (state == "17a")
     cwd, env = world.repo("folder")
     stubs = Path(world.base) / "hang"
     _stub(stubs, "python3", 'echo "$$" > victim\nexec sleep 15')
@@ -200,8 +221,11 @@ if kill -0 "$victim" 2>/dev/null; then
   exit 15
 fi
 """
-    result = subprocess.run([BASH, "-c", driver, "driver", SH.as_posix()], cwd=cwd, env=full,
+    result = subprocess.run([*namespace, BASH, "-c", driver, "driver", SH.as_posix()], cwd=cwd, env=full,
                             input=LS.encode("utf-8"), capture_output=True, check=False, timeout=20)
+    if namespace:
+        assert result.stdout.startswith(b"ready\n"), result
+        result.stdout = result.stdout[6:]
     assert result.returncode == 0, result
 
 
@@ -252,8 +276,8 @@ def _namespace(request, state):
     return request.getfixturevalue("hidden") if state in ("17a", "17c") else []
 
 
-def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=None):
-    cwd, env = world.repo("folder")
+def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=None, event="PreToolUse"):
+    cwd, env = world.repo("committed" if tools == "real" else "folder")
     if armed:
         (Path(cwd) / ".crew").mkdir()
     env = dict(env)
@@ -261,18 +285,33 @@ def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=Non
         env["POSIXLY_CORRECT"] = "1"
     if marker:
         env[marker] = "1"
-    path = world.path(tools)
-    if tools == "slow-zero":
-        stubs = Path(world.base) / "slow"
-        _stub(stubs, "python3", "cat >/dev/null\nsleep 1\nexit 0")
+    bodies = {
+        "real": f'exec {shlex.quote(sys.executable)} "$@"',
+        "slow-zero": "cat >/dev/null\nsleep 1\nexit 0",
+        "slow-two": "cat >/dev/null\nsleep 1\nexit 2",
+        "hang": "exec sleep 20",
+    }
+    path = world.path("plain" if tools in bodies else tools)
+    if tools in bodies:
+        stubs = Path(world.base) / "custom"
+        _stub(stubs, "python3", bodies[tools])
         path = os.pathsep.join([str(stubs), path])
-    if not namespace:
-        return launch("PreToolUse", data, cwd, env, path, world.base)
+    if not namespace and state not in ("SHELLOPTS", "BASH_ENV"):
+        return launch(event, data, cwd, env, path, world.base)
     full = env_for(cwd, env["HOME"], path=path)
-    full.update(env)
+    full.update(env, TMPDIR=world.base)
+    if state == "SHELLOPTS":
+        full["SHELLOPTS"] = "errexit"
+    elif state == "BASH_ENV":
+        _put(cwd, "startup", "set -e\n")
+        full["BASH_ENV"] = (Path(cwd) / "startup").as_posix()
+    if tools == "hang":
+        full["CREW_HOOK_DEADLINE"] = str(int((time.time() + 3) * 1000))
     start = time.monotonic()
-    proc = subprocess.run([*namespace, BASH, str(SH), "PreToolUse"], env=full, cwd=cwd, input=data.encode("utf-8"),
-                          capture_output=True, timeout=35, check=False)
+    proc = run_gate([*namespace, BASH, SH.as_posix(), event], env=full, cwd=cwd, input=data.encode("utf-8"),
+                    capture_output=True, timeout=35)
+    if not namespace:
+        return proc.returncode, proc.stdout, proc.stderr, time.monotonic() - start
     # A setup error with exit 2 must never count as a refusal.
     assert proc.stdout.startswith(b"ready\n"), proc.stderr
     return proc.returncode, proc.stdout[6:], proc.stderr, time.monotonic() - start
@@ -281,7 +320,20 @@ def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=Non
 @pytest.mark.parametrize("state,answer", [(s, a) for s in STATES for a in (2, 0)])
 def test_armed_python(world, state, answer, namespace):
     code, _, err, _ = _run(world, state, namespace, LS, "reads-2" if answer else "slow-zero")
-    assert code == (answer if state == "17b" else 2), err
+    assert code == answer, err
+
+
+@pytest.mark.parametrize("state,tools,answer", [
+    ("SHELLOPTS", "reads-2", 2), ("SHELLOPTS", "hang", 2), ("SHELLOPTS", "plain", 2),
+    ("SHELLOPTS", "reads-0", 0), ("BASH_ENV", "hang", 2),
+])
+def test_inherited_errexit(world, state, tools, answer):
+    code, _, err, took = _run(world, state, [], LS, tools)
+    assert code == answer, err
+    if tools == "hang":
+        assert 3 <= took < 15
+    elif tools == "reads-2":
+        assert took < 15
 
 
 @pytest.mark.parametrize("state", STATES)
@@ -293,9 +345,35 @@ def test_no_python(world, state, name, namespace):
 
 
 if not WINDOWS:
+    @pytest.mark.parametrize("event,data,answer", [
+        ("PreToolUse", _pre("Bash", command="deploy-prod"), 2),
+        ("UserPromptSubmit", _prompt("/crew:approve T-1"), 2),
+        ("PreToolUse", LS, 0),
+    ], ids=["deploy", "approve", "ls"])
+    def test_real_dispatcher_without_dev_fd(world, hidden, event, data, answer):
+        code, _, err, _ = _run(world, "17a", hidden, data, "real", armed=False, event=event)
+        assert code == answer, err
+
+    @pytest.mark.parametrize("state,answer", [(s, a) for s in ("17a", "17c") for a in (2, 0)])
+    def test_unarmed_python(world, state, answer, namespace):
+        # Give a watchdog that kills immediately time to overrule the answer.
+        code, _, err, _ = _run(world, state, namespace, LS, "slow-two" if answer else "slow-zero", armed=False)
+        assert code == answer, err
+
+    def test_install_without_dev_fd(world, hidden):
+        data = _pre("Bash", command="brew install python3")
+        code, _, err, _ = _run(world, "17a", hidden, data, "exits-1")
+        assert code == 0, err
+
+    @pytest.mark.parametrize("armed,answer", [(True, 2), (False, 0)])
+    def test_hang_without_dev_fd(world, hidden, armed, answer):
+        code, _, err, took = _run(world, "17a", hidden, LS, "hang", armed=armed)
+        assert code == answer, err
+        assert 3 <= took < 15
+
     def test_unarmed_ls_without_python_or_dev_fd(world, hidden):
         code, _, err, _ = _run(world, "17a", hidden, LS, armed=False)
-        assert code == 2, err
+        assert code == 0, err
 
     @pytest.mark.skipif(sys.platform != "linux", reason="needs Linux /proc/*/environ - case was NOT run")
     @pytest.mark.parametrize("state", ["17a", "normal"])
@@ -304,7 +382,7 @@ if not WINDOWS:
         before = {proc.name for proc in Path("/proc").iterdir() if proc.name.isdigit()}
         code, _, err, took = _run(world, state, namespace, LS, "reads-2", marker=marker)
         assert code == 2 and took < 10, err
-        time.sleep(0.3)  # let a child that read done finish exiting
+        time.sleep(2 if namespace else 0.3)  # The fallback checks once per second.
         left = []
         uid = Path("/proc/self").stat().st_uid
         for proc in Path("/proc").iterdir():
