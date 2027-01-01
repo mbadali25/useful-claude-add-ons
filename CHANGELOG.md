@@ -162,6 +162,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.340: crew works on Windows from a folder with an apostrophe in its name (CLDDEV-418)
+
+- **Summary.** On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
+- Brackets, a semicolon or braces in a folder name work too, and so does a session with `MSYS_NO_PATHCONV` set.
+- An approval of the verify map given before this update still counts. Other folders behave as before, and nothing changes on Linux or macOS.
+
 ### Fixed - crew 2.0.339: the promote gate works in a SHA-256 repository (CLDDEV-280)
 
 - **Summary.** You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
