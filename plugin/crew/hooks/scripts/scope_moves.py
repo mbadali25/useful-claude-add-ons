@@ -2057,8 +2057,9 @@ _PLACES = frozenset((
 _PLACE_OPTION_RE = re.compile(r"(?:--target-directory|-t|(?i:-destination|-newname))(?:[=:](.*))?")
 _SEDS = frozenset(("sed", "gsed"))
 _HANDS_ON = frozenset(("find", "xargs", "gxargs", "parallel", "wsl", "doas"))
-_RUNS = frozenset(("-exec", "-execdir", "-ok", "-okdir"))
-_KNOWN_PROGRAMS = _SEDS | {"perl"} | _SHELL_NAMES | _PLACES | _BUILDS | {"eval"}
+_NEST_LIMIT = 40
+_TARGET_DIR = frozenset(("cp", "mv", "install", "ln"))
+_KNOWN_PROGRAMS = _SEDS | _SHELL_NAMES | _PLACES | _BUILDS | {"perl", "eval", "find"}
 _VALUE_MARK = "\ue1f4"  # in a word: a value that is not known
 _INNER_RE = re.compile(r"\$\{_\ue1f5([0-9]+)\}")
 _VALUE_MARK_RE = re.compile(r"\$\{[^{}]*\}|\$(?:\w+:)?\w+|\$[@*#?!$-]|[$`]")
@@ -2104,7 +2105,7 @@ def _lifted(text, powershell, budget):
         elif kind == "opens" and token == "(" and not frames:
             out.append(token)  # a group: its commands stand in the text
         elif kind == "opens" or kind == "tick" and not ticked:
-            if len(frames) >= _SHELL_DEPTH:
+            if len(frames) >= _NEST_LIMIT:
                 raise _Spent
             frames.append((out, quoted, token))
             out, quoted = [], False
@@ -2188,7 +2189,7 @@ def _sed_files(args, budget):
         elif word.startswith("--"):
             name, given, value = word[2:].partition("=")
             place = place or bool(name) and "in-place".startswith(name)
-            option = name[:1] if name in ("expression", "line-length", "file") else ""
+            option = _sed_option(name)
             by_option = by_option or option in ("e", "f")
             if option == "e" and given:
                 scripts.append(value)
@@ -2219,6 +2220,13 @@ def _sed_files(args, budget):
             written.extend(re.findall(r"""[wW][ \t]+([^\s;}'"]+)""", script))
     written = [name for name in dict.fromkeys(written) if name not in ("", "/dev/stdout", "/dev/stderr")]
     return (operands if place else None), written
+
+
+def _sed_option(name):
+    """The short spelling of a long option that takes a value."""
+    if name and ("expression".startswith(name) or "line-length".startswith(name)):
+        return name[0]
+    return "f" if len(name) >= 2 and "file".startswith(name) else ""
 
 
 def _perl_files(args, budget):
@@ -2278,6 +2286,7 @@ class _Edits:
 
     def __init__(self, budget, cwd):
         self.budget, self.start, self.values = budget, cwd, {}
+        self.previous = cwd
         self.edited, self.unread, self.control, self.beside, self.placed = False, None, None, None, None
 
     def reason(self):
@@ -2303,15 +2312,16 @@ class _Edits:
         self._stages(text, powershell, folders, depth, pending)
         while pending:
             self.budget.check()
-            self._stages(pending.popitem()[1], powershell, folders, depth + 1, pending)
+            self._stages(pending.popitem()[1], powershell, folders, depth, pending, 1)
         if unsplit and self.edited:
             self.unread = self.unread or "text with an open quote"
             self._beside(re.sub(r"""["'`;&|()<>]""", " ", text).split())
 
-    def _stages(self, text, powershell, folders, depth, pending):
+    def _stages(self, text, powershell, folders, depth, pending, level=0):
         """Read a substitution in the folder of the command around it."""
-        if depth > _SHELL_DEPTH:
+        if level > _NEST_LIMIT:
             raise _Spent
+        previous = self.previous
         for words in _commands_of(text, powershell, self.budget):
             self.budget.check()
             for _, written in words:
@@ -2319,8 +2329,9 @@ class _Edits:
                 for index in _INNER_RE.findall(written):
                     self.budget.check()
                     if int(index) in pending:
-                        self._stages(pending.pop(int(index)), powershell, folders, depth + 1, pending)
+                        self._stages(pending.pop(int(index)), powershell, folders, depth, pending, level + 1)
             folders = self._command(words, powershell, folders, depth)
+        self.previous = previous
 
     def _known(self, word):
         if len(word) > _FOLDER_LIMIT or "$" not in word:
@@ -2343,6 +2354,14 @@ class _Edits:
             return self._moved(values[-1], folders)
         if name not in _KNOWN_PROGRAMS:
             name, at = self._handed_on(values, name, at)
+        if name == "find":
+            self._find(values, at, powershell, folders, depth)
+        else:
+            self._run(name, at, values, powershell, folders, depth)
+        return folders
+
+    def _run(self, name, at, values, powershell, folders, depth):
+        """Read a program and report whether it edits the names supplied by find."""
         args = values[at + 1:]
         self._beside(values)
         if name in _SEDS or name == "perl":
@@ -2358,8 +2377,11 @@ class _Edits:
                 r"-[a-z]*c|-command", word, re.IGNORECASE)), None)
             if given is not None:
                 shell = name in ("pwsh", "powershell")
+                while not shell and given + 1 < len(args) and args[given + 1].startswith(("-", "+")):
+                    self.budget.check()
+                    given += 1
                 self.read(" ".join(args[given + 1:] if shell else args[given + 1:given + 2]), shell, folders, depth + 1)
-        return folders
+        return False
 
     def _handed_on(self, values, name, at):
         """The program given to a wrapper, or the move in git mv."""
@@ -2370,9 +2392,7 @@ class _Edits:
                 self.budget.check()
                 index += 2
             return ("mv", index) if values[index:index + 1] == ["mv"] else (name, at)
-        if name == "find":
-            start = next((i + 1 for i, value in enumerate(values) if value in _RUNS), len(values))
-        elif name in _HANDS_ON or not _LEADING_WORDS.isdisjoint(names[:at]):
+        if name in _HANDS_ON or not _LEADING_WORDS.isdisjoint(names[:at]):
             start = at + 1
         else:
             return name, at
@@ -2384,6 +2404,9 @@ class _Edits:
 
     def _moved(self, target, folders):
         """The folders after a `cd` to `target`, which may not last, so the first one stays."""
+        last, self.previous = self.previous, folders[-1]
+        if target == "-":
+            return tuple(dict.fromkeys((self.start, last)))
         target = self._known(target).replace("\\", "/")
         folder = target if re.match(r"[/~$]|[A-Za-z]:", target) else f"{folders[-1]}/{target}"
         folder = posixpath.normpath(folder)
@@ -2396,7 +2419,7 @@ class _Edits:
         kinds = set()
         for text in dict.fromkeys((word, self._known(word))):
             self.budget.check()
-            text = re.sub(r"\$\{[^{}]*\}", _VALUE_MARK, text)
+            text = re.sub(r"\$\{[^{}]*\}", _VALUE_MARK, text).replace("{}", _VALUE_MARK)
             spelled = _written_out(text, self.budget) if "{" in text else [text]
             for one in spelled if spelled is not None else ["$"]:
                 self.budget.check()
@@ -2416,26 +2439,83 @@ class _Edits:
                     self.beside = one
                     return
 
+    def _find(self, values, at, powershell, folders, depth):
+        """Read every action, sharing the starting paths and name tests."""
+        start = at + 1
+        while start < len(values) and re.fullmatch(r"-[HLP]|-O[0-9]?|-D.*", values[start]):
+            self.budget.check()
+            start += 2 if values[start] == "-D" else 1
+        end = start
+        while end < len(values) and not values[end].startswith(("-", "!", "(")):
+            self.budget.check()
+            end += 1
+        roots = values[start:end]
+        self._beside(values[:end])
+        expression = values[end:]
+        patterns = self._patterns(expression)
+        supplied = False
+        for run in _exec_runs(zip(expression, expression), self.budget):
+            self.budget.check()
+            action = ["find"]
+            for value, _ in run:
+                self.budget.check()
+                action.append(value)
+            name, index = self._handed_on(action, "find", 0)
+            if self._run(name, index, action, powershell, folders, depth):
+                supplied = True
+        if supplied:
+            # A -name matches only the basename. Check the directory component of every
+            # join once per root, and its final component once per pattern.
+            self._targets(roots, folders)
+            for root in roots:
+                self.budget.check()
+                if self._kind(root + "/x", folders) == "control":
+                    self._targets([root + "/" + (patterns[0] if patterns else "$_")], folders)
+                    break
+            self._targets(patterns or ["$_"], folders)
+
+    def _patterns(self, expression):
+        """Positive name tests and other words beside a find action."""
+        patterns, beside, running = [], [], False
+        for index, value in enumerate(expression):
+            self.budget.check()
+            if running:
+                running = value not in (";", "+")
+            elif value in ("-exec", "-execdir", "-ok", "-okdir"):
+                running = True
+            elif index and expression[index - 1] in ("-name", "-iname", "-path", "-ipath"):
+                if index >= 2 and expression[index - 2] in ("!", "-not"):
+                    continue
+                if expression[index + 1:index + 2] == ["-prune"]:
+                    continue
+                beside.append(value)
+                if expression[index - 1] in ("-name", "-iname"):
+                    patterns.append(value)
+            else:
+                beside.append(value)
+        self._beside(beside)
+        return patterns
+
     def _edit(self, name, args, before, folders):
         """Take in a sed or a perl with the words `args`, where `before` runs it."""
-        if "find" in before:
-            ends = next((index for index, one in enumerate(args) if one in (";", "+")), len(args))
-            args = args[:ends]
         if name in _SEDS:
             files, written = _sed_files(args, self.budget)
         else:
             files, written = _perl_files(args, self.budget), []
         if files is None and not written:
-            return folders
+            return False
         self.edited = True
         targets = [*(files or ()), *written]
         names = [re.split(r"[\\/]", value)[-1].lower() for value in before]
-        if files is not None and "find" in names:
-            patterns = [before[index + 1] for index, one in enumerate(before[:-1]) if one in ("-name", "-iname")]
-            if "{}" in targets or not files:
-                targets = [target for target in targets if target != "{}"] + (patterns or ["$_"])
+        supplied = files is not None and "find" in names and ("{}" in targets or not files)
+        if supplied:
+            targets = [target for target in targets if target != "{}"]
         elif files is not None and {"xargs", "gxargs", "parallel"} & set(names):
             targets.append("$_")  # what it reads from the pipe
+        self._targets(targets, folders)
+        return supplied
+
+    def _targets(self, targets, folders):
         for target in targets:
             self.budget.check()
             kind = self._kind(target, folders)
@@ -2443,7 +2523,6 @@ class _Edits:
                 self.control = target
             elif kind == "unread" and self.unread is None:
                 self.unread = target
-        return folders
 
     def _place(self, name, args, folders):
         """Take in a copy, a move or a link: the name that it gives, and for a link the one it has too."""
@@ -2451,6 +2530,8 @@ class _Edits:
         for word in args:
             self.budget.check()
             hit = _PLACE_OPTION_RE.fullmatch(word)
+            if name not in _TARGET_DIR and word.startswith("-t"):
+                hit = None
             if take:
                 given.append(word)
                 take = False
@@ -2458,17 +2539,20 @@ class _Edits:
                 take = hit[1] is None
                 if not take:
                     given.append(hit[1])
-            elif word.startswith("-t") and len(word) > 2:
+            elif name in _TARGET_DIR and word.startswith("-t") and len(word) > 2:
                 given.append(word[2:])
             elif word and not word.startswith("-"):
                 plain.append(word)
         if name == "ln":
             given.extend(plain)
+        elif name not in _TARGET_DIR and name != "rsync":
+            given.extend(plain[1:])
         elif not given:
             given.extend(plain[-1:])
         for word in given:
             self.budget.check()
-            if self.placed is None and word and self._kind(word, folders) == "control":
+            if self.placed is None and word and "control" in (
+                    self._kind(word, folders), self._kind(word.rstrip("/\\") + "/x", folders)):
                 self.placed = word
 
 
@@ -2484,6 +2568,38 @@ def _edit_text(text, guard):
     return text
 
 
+_BODY_OPEN = re.compile(r"""(?<!<)<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([^\s'"\\;&|<>()]+))""")
+
+
+def _edit_readings(readings, budget):
+    """Also read each text without its here-document bodies, but for those on a line that names a shell."""
+    for text in readings:
+        budget.check()
+        yield text
+        if "<<" not in text:
+            continue
+        lines = iter(text.split("\n"))
+        kept = []
+        for line in lines:
+            budget.check()
+            kept.append(line)
+            runs = "<<" in line and not _SHELL_NAMES.isdisjoint(re.findall(r"\w+", line.lower()))
+            for hit in _BODY_OPEN.finditer(line):
+                budget.check()
+                for body in lines:
+                    budget.check()
+                    end = body.rstrip("\r")
+                    if (end.lstrip("\t") if hit[1] else end) == (hit[2] or hit[3] or hit[4]):
+                        break
+                    if runs:
+                        kept.append(body)
+                else:
+                    break
+        outside = "\n".join(kept)
+        if outside != text:
+            yield outside
+
+
 def edit_refusal(readings, data, budget, guard):
     """Why a command that every other rule allowed is refused for an in-place edit, or None. Past the time limit,
     or on any error, it is refused."""
@@ -2493,8 +2609,10 @@ def edit_refusal(readings, data, budget, guard):
             return None
         budget.end = budget.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
         cwd = str(data.get("cwd") or ".").replace("\\", "/")
+        # Only a spelling supplied by the command makes a name unread.
+        cwd = re.sub(r"~(?=[0-9])|:", "_", cwd)
         for powershell in (False,) if data["tool_name"] == "Bash" else (True, False):
-            for text in readings:
+            for text in _edit_readings(readings, budget):
                 budget.check()
                 edits = _Edits(budget, cwd)
                 edits.read(_edit_text(text, guard), powershell, (cwd,))

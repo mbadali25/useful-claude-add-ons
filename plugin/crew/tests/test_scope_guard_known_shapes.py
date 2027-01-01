@@ -241,11 +241,41 @@ TICKET_EDITS = {  # the edit of PROJECTS with no copy in front of it
         '<Exec Command="python3 tool.py" />', '<Import Project="b.targets" />'), 1)
 }
 CHANGED_TEXT = CHANGE + "a.txt; "
+
+
+def _nested_edit(level, target):
+    return "x=" + "$(echo " * (level - 1) + "$(" + CHANGE + target + ")" * level
+
+
 PLACED_EDITS = {
+    "find-as-a-user": "sudo -u me find . -name '*.csproj' -exec " + CHANGE + "{} +",
+    "find-in-wsl": "wsl find . -name '*.csproj' -exec " + CHANGE + "{} +",
+    "after-an-escaped-marker": "tee f.txt <<\\E\ndon't\nE\n" + CHANGE + "a.csproj",
+    "after-a-marker-with-a-dash": "tee f.txt <<'END-1'\ndon't\nEND-1\n" + CHANGE + "a.csproj",
+    "shell-body-after-a-body": "tee f.txt <<A\ndon't\nA\nbash <<B\n" + CHANGE + "a.csproj\nB\n",
+    "folder-pattern": "find .git -name config -exec " + CHANGE + "{} +",
+    "folder-any": "find .git -type f -exec " + CHANGE + "{} +",
+    "start-file": "find Makefile -exec " + CHANGE + "{} +",
+    "second-part": "find . -exec cp {} backup \\; -exec " + CHANGE + "a.csproj \\;",
+    "two-patterns": "find . \\( -name '*.txt' -o -name '*.csproj' \\) -exec " + CHANGE + "{} +",
+    "short-expression": "sed -i --expr='s/a/b/' a.csproj",
+    "short-file": "sed -i --fil=x.sed a.csproj",
+    "times": CHANGE + "a.txt; rsync -t a.txt Makefile",
+    "folder-target": CHANGE + "a.txt; mv a.txt .husky/",
+    "action": CHANGE + "a.txt; Copy-Item a.txt Makefile -ErrorAction Stop",
+    "shell-options": 'bash -c -- "' + CHANGE + 'a.csproj"',
+    "shell-value": 'ls *.csproj | xargs -I{} sh -c "' + CHANGE + '{}"',
+    "previous": "cd .git; cd ..; cd -; " + CHANGE + "config",
+    "after-body": "tee f.txt <<E\ndon't\nE\n" + CHANGE + "a.csproj",
+    "between-bodies": "cat <<'A' > x\ndon't\nA\n" + CHANGE + "a.csproj\ncat <<'B' > y\ncan't\nB\n",
+    "short-target": CHANGE + "GIT~1/config; make",
+    "short-folder": "cd GIT~1; " + CHANGE + "config; make",
+    **{f"nested-{n}": _nested_edit(n, "a.csproj") for n in (4, 39)},
     # where the edit stands
     **{f"by-{name}": f"{tool} -i 's/old/new/' a.csproj" for name, tool in {
-        "gsed": "gsed", "path": "/usr/bin/sed", "exe": "sed.exe", "env": "env sed", "split": "s''ed", "sudo": "sudo sed",
-        "sudo-user": "sudo -u me sed", "timeout": "timeout 5 sed", "busybox": "busybox sed", "capitals": "SED"}.items()},
+        "gsed": "gsed", "path": "/usr/bin/sed", "exe": "sed.exe", "env": "env sed", "split": "s''ed",
+        "sudo": "sudo sed", "sudo-user": "sudo -u me sed", "timeout": "timeout 5 sed", "busybox": "busybox sed",
+        "capitals": "SED"}.items()},
     "short-long-option": "sed --in-pl 's/old/new/' a.csproj",
     "option-last": "sed 's/old/new/' a.csproj -i",
     "if": "if " + CHANGE + "a.csproj; then :; fi",
@@ -302,6 +332,10 @@ REFUSED_BEFORE = {  # by an older rule, whose words they keep
     "copy-first-3": project('<WriteLinesToFile File="$(X)/a.json" Lines="@(L)"/>'),
 }
 ORDINARY_EDITS = {
+    **{f"nested-text-{n}": _nested_edit(n, "a.txt") for n in (4, 39)},
+    "except-name": "find docs -type f ! -name package.json -exec " + CHANGE + "{} +",
+    "except-path": "find . -name '*.md' -not -path './.git/*' -exec " + CHANGE + "{} +",
+    "pruned": "find . -name .git -prune -o -name '*.md' -exec " + CHANGE + "{} +",
     "other-folder": "cd src; " + CHANGE + "config",
     "back-again": "cd .git; cd ..; " + CHANGE + "notes.txt",
     "find-docs": "find docs -name '*.md' -exec " + CHANGE + "{} +; npm test",
@@ -358,6 +392,27 @@ def test_project_edit_after_a_copy_still_blocked(command, tool):
 @rows(ORDINARY_EDITS)
 def test_ordinary_edit_allowed(command, tool):
     assert refusal(command, tool) is None
+
+
+@BOTH_TOOLS
+@rows({"nested-41": _nested_edit(41, "a.csproj"), "nested-text-41": _nested_edit(41, "a.txt")})
+def test_edit_nesting_limit(command, tool):
+    assert "ran out of time reading what sed or perl would edit" in refusal(command, tool)
+
+
+SHORT_FOLDER_EDITS = {
+    "source": CHANGE + "src/A.cs; dotnet build",
+    "backup": CHANGE + "a.txt; cp -t backup Makefile",
+    "item": CHANGE + "b.txt; Copy-Item Makefile b.txt",
+    "remote": CHANGE + "b.txt; rsync -t Makefile host:/tmp/b",
+}
+
+
+@BOTH_TOOLS
+@rows(SHORT_FOLDER_EDITS)
+def test_short_folder_edit_allowed(command, tool):
+    data = {"tool_name": tool, "cwd": "C:/Users/RUNNER~1/x", "tool_input": {"command": command}}
+    assert scope_guard.trust_refusal(data) is None
 
 
 def edit_reason(command, tool, budget):
