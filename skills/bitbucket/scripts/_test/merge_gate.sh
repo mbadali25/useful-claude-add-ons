@@ -272,10 +272,8 @@ cat > "$CASE_DIR/export.json" <<'JSON'
   {"id":802,"kind":"require_passing_builds_to_merge","branch_match_kind":"glob","pattern":"main"},
   {"id":803,"kind":"enforce_merge_checks","branch_match_kind":"branching_model"}]}
 JSON
-# A live object that is itself malformed - no scope at all. Nothing in the
-# desired set may be matched against it.
 printf '%s' '{"pagelen":100,"page":1,"size":1,"values":[
-  {"id":804,"kind":"require_approvals_to_merge","value":9}]}' > "$CASE_DIR/stub/1.body"
+  {"id":804,"kind":"require_approvals_to_merge","value":9,"pattern":"release"}]}' > "$CASE_DIR/stub/1.body"
 run_gate enable ws repo --from-export "$CASE_DIR/export.json"
 want_nonzero_rc "exits non-zero when an entry cannot be restored"
 want_count "all three are failed" "$(printf '%s' "$OUT" | grep -c 'failed 3')" "1"
@@ -284,7 +282,7 @@ want_count "nothing was PUT" "$(calls_of PUT)" "0"
 want_contains "a glob entry with no pattern is failed" "$ERR" "glob scope with no pattern"
 want_contains "a branching_model entry with no branch_type is failed" "$ERR" "no branch_type"
 want_contains "a value kind with no value is failed" "$ERR" "nothing to restore it to"
-want_missing "the malformed live object was not adopted as already-present" "$OUT" "already-present 1"
+want_missing "the release restriction was not adopted as already-present" "$OUT" "already-present 1"
 
 echo "== main-branch resolution when --branch is omitted =="
 new_case
@@ -459,6 +457,83 @@ three_restrictions "$PRODUCTION"
 run_gate disable ws repo --branch main --branch-type , --export-to "$CASE_DIR/backup.json"
 want_refusal 2 "--branch-type" DELETE
 
+echo "== enable: empty live list despite reported size =="
+new_case
+printf '%s' '{"size":4,"values":[]}' > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --branch main
+want_refusal 1 "holds 0 restriction(s) but the API reported 4" POST PUT
+
+for source in preset export; do
+  echo "== enable: short live list with $source =="
+  new_case
+  printf '{"size":2,"values":[%s]}' "$APPROVAL" > "$CASE_DIR/stub/1.body"
+  if [ "$source" = preset ]; then
+    run_gate enable ws repo --branch main
+  else
+    printf '{"count":1,"values":[%s]}' "$COMMENTS" > "$CASE_DIR/export.json"
+    run_gate enable ws repo --from-export "$CASE_DIR/export.json"
+  fi
+  want_refusal 1 "holds 1 restriction(s) but the API reported 2" POST PUT
+done
+
+echo "== enable: pagination without size =="
+new_case
+printf '{"values":[%s],"next":"https://api.bitbucket.org/2.0/page2"}' "$PUSH" > "$CASE_DIR/stub/1.body"
+printf '{"values":[%s]}' "$COMMENTS" > "$CASE_DIR/stub/2.body"
+run_gate enable ws repo --branch main
+want_refusal 1 size POST PUT
+
+refuse_live() { # description, object, field
+  echo "== enable: $1 =="
+  new_case
+  printf '{"size":1,"values":[%s]}' "$2" > "$CASE_DIR/stub/1.body"
+  run_gate enable ws repo --branch main
+  want_refusal 3 "$3" POST PUT
+  want_contains "reported on stderr" "$ERR" "UNDETERMINED"
+}
+
+refuse_live "missing kind" '{"id":1,"pattern":"main","value":1}' kind
+refuse_live "missing pattern" '{"id":1,"kind":"require_approvals_to_merge","value":1}' pattern
+refuse_live "null element" null id
+refuse_live "missing value" '{"id":1,"kind":"require_approvals_to_merge","pattern":"main"}' value
+refuse_live "missing branch type" '{"id":1,"kind":"push","branch_match_kind":"branching_model"}' branch_type
+refuse_live "unknown scope" '{"id":1,"kind":"push","branch_match_kind":"other","pattern":"main"}' branch_match_kind
+refuse_live "missing id" '{"kind":"push","pattern":"main"}' id
+refuse_live "empty kind" '{"id":1,"kind":"","pattern":"main"}' kind
+for bad_value in null 1.5 '"1"'; do
+  refuse_live "invalid value $bad_value" \
+    '{"id":1,"kind":"require_approvals_to_merge","pattern":"main","value":'"$bad_value"'}' value
+done
+
+echo "== enable: unrelated unreadable restrictions after matches block even a PUT =="
+new_case
+printf '{"size":4,"values":[%s,{"id":2,"kind":"require_tasks_to_be_completed","pattern":"main"},
+  {"id":3,"kind":"push","pattern":false},{"id":4,"kind":"other","branch_type":42,"pattern":"release"}]}' \
+  "$APPROVAL" > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --branch main
+want_refusal 3 pattern POST PUT
+want_contains "also reports invalid branch_type" "$ERR" "branch_type"
+want_count "both unreadable rows" "$(grep -c UNDETERMINED <<< "$ERR")" 2
+
+echo "== enable: readable write protection, unknown kind and branching model =="
+new_case
+printf '{"size":3,"values":[%s,{"id":2,"kind":"other","pattern":"main"},%s]}' \
+  "$PUSH" "$PRODUCTION" > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --branch main
+want_count "exits 0" "$RC" 0
+want_count "all four POSTed" "$(calls_of POST)" 4
+want_count "no PUT" "$(calls_of PUT)" 0
+
+echo "== enable: empty branch_match_kind is a glob =="
+new_case
+printf '%s' '{"size":1,"values":[{"id":1,"kind":"enforce_merge_checks","branch_match_kind":"","pattern":"main"}]}' \
+  > "$CASE_DIR/stub/1.body"
+run_gate enable ws repo --branch main
+want_count "exits 0" "$RC" 0
+want_contains "one already present" "$OUT" "already-present 1"
+want_count "only three POSTed" "$(calls_of POST)" 3
+want_count "no PUT" "$(calls_of PUT)" 0
+
 echo "== restore: a live match with a different value but no id =="
 new_case
 printf '{"count":1,"values":[%s]}' "$APPROVAL" > "$CASE_DIR/export.json"
@@ -466,7 +541,7 @@ printf '%s' '{"size":1,"values":[
   {"kind":"require_approvals_to_merge","value":5,"branch_match_kind":"glob","pattern":"main"}]}' \
   > "$CASE_DIR/stub/1.body"
 run_gate enable ws repo --from-export "$CASE_DIR/export.json"
-want_refusal 4 "id" POST PUT
+want_refusal 3 "id" POST PUT
 
 echo "== restore: .values must be an array even when its contents look valid =="
 new_case

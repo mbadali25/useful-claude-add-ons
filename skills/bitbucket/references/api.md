@@ -283,6 +283,11 @@ scripts/merge_gate.sh enable  <ws> <repo> [--branch NAME] [--from-export FILE]
 - `enable` applies a preset by default: `require_approvals_to_merge` 1,
   `require_tasks_to_be_completed`, `require_passing_builds_to_merge` 1,
   `enforce_merge_checks`. Everything else is left absent.
+- `enable` checks the live list before its first write, and writes nothing if the
+  list is unsafe to use. It exits with code 1 when the count differs from the
+  API's `size`, or a paged list has no `size`. It exits with code 3 when any live
+  object has an unreadable `id`, `kind` or scope, or no integer `value` on a kind
+  that carries one.
 - `enable --from-export FILE` restores by POSTing **fresh** objects built from
   `kind` + `value` + scope. Ids are not stable across delete/recreate, so the
   recorded ones are never reused.

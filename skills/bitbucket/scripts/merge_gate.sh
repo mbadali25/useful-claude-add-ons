@@ -37,8 +37,8 @@ else
   BB=(bash "$HERE/bb.sh")
 fi
 
-# Exit codes: 1 API/IO failure, 2 usage, 3 plan undetermined (nothing deleted),
-# 4 one or more entries failed.
+# Exit codes: 1 API/IO failure, 2 usage, 3 undetermined (nothing deleted by
+# disable or written by enable), 4 one or more entries failed.
 E_FAIL=1
 E_USAGE=2
 E_UNDETERMINED=3
@@ -338,6 +338,23 @@ scope_label() { # <branch_match_kind> <pattern> <branch_type>
 
 # ----------------------------------------------------------------- disable --
 
+read_live_fields() { # sets the caller's id, kind, pattern, bmk, btype and reason
+  local obj="$1"
+  reason=""
+  id="$(read_field "$obj" id)" || reason="missing or invalid id"
+  kind="$(read_field "$obj" kind)" || reason="could not read kind"
+  pattern="$(read_field "$obj" pattern)" || reason="could not read pattern"
+  bmk="$(read_field "$obj" branch_match_kind)" || reason="could not read branch_match_kind"
+  btype="$(read_field "$obj" branch_type)" || reason="could not read branch_type"
+  if [ -z "$id" ]; then
+    reason="missing or invalid id"
+  elif [ -z "$kind" ]; then
+    reason="missing or invalid kind"
+  elif [ "$bmk" = "branching_model" ] && [ -z "$btype" ]; then
+    reason="branching_model scope with no branch_type"
+  fi
+}
+
 cmd_disable() {
   [ "$#" -ge 2 ] || usage
   WS="$1"; REPO="$2"; shift 2
@@ -380,19 +397,7 @@ cmd_disable() {
   printf 'plan:\n'
   while IFS= read -r obj; do
     [ -n "$obj" ] || continue
-    reason=""
-    id="$(read_field "$obj" id)" || reason="missing or invalid id"
-    kind="$(read_field "$obj" kind)" || reason="could not read kind"
-    pattern="$(read_field "$obj" pattern)" || reason="could not read pattern"
-    bmk="$(read_field "$obj" branch_match_kind)" || reason="could not read branch_match_kind"
-    btype="$(read_field "$obj" branch_type)" || reason="could not read branch_type"
-    if [ -z "$id" ]; then
-      reason="missing or invalid id"
-    elif [ -z "$kind" ]; then
-      reason="missing or invalid kind"
-    elif [ "$bmk" = "branching_model" ] && [ -z "$btype" ]; then
-      reason="branching_model scope with no branch_type"
-    fi
+    read_live_fields "$obj"
     if [ -n "$reason" ]; then
       printf "  UNDETERMINED id=%-8s %-40s %s\n" "${id:-?}" "${kind:-?}" "$reason"
       unreadable=$((unreadable + 1)); continue
@@ -476,12 +481,55 @@ cmd_disable() {
 
 # ------------------------------------------------------------------ enable --
 
+validate_live_list() {
+  local expected actual checked=0 unreadable=0 obj id kind pattern bmk btype reason value
+  if ! expected="$(expected_count)"; then
+    if [ "$HAD_NEXT" -eq 1 ]; then
+      die "the API paginated but reported no 'size' - nothing was written."
+    fi
+    die "could not count the live restrictions - nothing was written."
+  fi
+  actual="$(jq -e 'arrays | length' "$WORK/values.json")" \
+    || die "could not count the live restrictions - nothing was written."
+  [ "$actual" = "$expected" ] \
+    || die "the live list holds $actual restriction(s) but the API reported $expected - nothing was written."
+
+  jq -c '.[]' "$WORK/values.json" > "$WORK/objects.jsonl" \
+    || die "could not list live restrictions - nothing was written."
+  while IFS= read -r obj; do
+    [ -n "$obj" ] || continue
+    checked=$((checked + 1))
+    read_live_fields "$obj"
+    if [ -z "$reason" ]; then
+      case "$bmk" in
+        glob|"") [ -n "$pattern" ] || reason="glob scope with no pattern" ;;
+        branching_model) ;;
+        *) reason="unrecognised branch_match_kind '$bmk'" ;;
+      esac
+    fi
+    if [ -z "$reason" ] && in_list "$kind" "$KINDS_WITH_VALUE"; then
+      if ! value="$(read_field "$obj" value)" || [ -z "$value" ]; then
+        reason="missing or invalid integer value"
+      fi
+    fi
+    if [ -n "$reason" ]; then
+      printf "  UNDETERMINED id=%-8s %-40s %s\n" "${id:-?}" "${kind:-?}" "$reason" >&2
+      unreadable=$((unreadable + 1))
+    fi
+  done < "$WORK/objects.jsonl"
+  if [ "$checked" != "$expected" ] || [ "$unreadable" -gt 0 ]; then
+    echo "ERROR: checked $checked of $expected live restriction(s), $unreadable unreadable. Nothing was written." >&2
+    exit "$E_UNDETERMINED"
+  fi
+}
+
 find_existing() { # <desired obj> -> the matching live object, or JSON null
   jq -c --argjson d "$1" '
+    def match_kind: if .branch_match_kind == null or .branch_match_kind == "" then "glob" else .branch_match_kind end;
     arrays | map(select(
       .kind == $d.kind
-      and ((.branch_match_kind // "glob") == (($d.branch_match_kind // "glob")))
-      and (if (($d.branch_match_kind // "glob") == "branching_model")
+      and (match_kind == ($d | match_kind))
+      and (if match_kind == "branching_model"
            then (.branch_type // null) == ($d.branch_type // null)
            else (.pattern // null) == ($d.pattern // null) end)
     )) | .[0]' "$WORK/values.json"
@@ -563,6 +611,7 @@ cmd_enable() {
 
   # What is already there, so a re-run does not POST duplicates.
   fetch_restrictions "$WS" "$REPO"
+  validate_live_list
 
   local applied=0 present=0 noplan=0 failed=0 kind value existing body
   local label scope bmk pat btype live_value live_id

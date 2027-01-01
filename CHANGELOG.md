@@ -186,7 +186,7 @@ read entries under any `## [` heading.
 - API: `GET workspaces` is replaced by `GET user/workspaces`, all six merge strategies are listed, and uuid braces must be URL-encoded. The old text said curl accepts them as they are, which answers 400.
 - Warnings for what `bb.sh` does not handle yet: PR diffs redirect and print nothing, and step logs answer 406. Variable lists hold 10 per page, so a later one reads as absent.
 - `merge_gate.sh disable` now also removes `require_all_comments_resolved`, which Atlassian's API description now lists. It is tested offline only.
-- `merge_gate.sh disable` deletes nothing if it cannot read every restriction or verify the plan. `enable` skips and reports any entry it cannot read or look up.
+- `merge_gate.sh disable` deletes nothing if it cannot read every restriction or verify the plan. `enable` writes nothing if the live list is incomplete or holds an entry it cannot read, and it skips and reports any entry to restore that it cannot read.
 
 ### Security - crew 2.0.358: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
 
