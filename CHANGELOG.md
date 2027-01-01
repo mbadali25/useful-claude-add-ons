@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.331: re-bump only - main moved before this landed, so it ships as 2.0.337.
 - crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
 - crew 2.0.320: re-bump only - main was merged after this number was set, so this ships as 2.0.322 (CLDDEV-402)
@@ -152,7 +153,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.331 - batch: CLDDEV-400
+### Fixed - crew 2.0.337 - batch: CLDDEV-400
 
 #### Fixed - crew: the audit's kill test no longer signals in the middle of an exec (CLDDEV-400)
 
