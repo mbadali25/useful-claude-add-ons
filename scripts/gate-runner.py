@@ -147,7 +147,8 @@ before that line. A relative venv path is made absolute before the heavy-run cal
 which runs from --root.
 
 Each launched table step gets a temp directory. We list leftovers and try
-to remove it, reporting uncertainty without changing the verdict. Windows
+to remove it, reporting uncertainty without changing the verdict. A runner that
+is itself killed leaves the running step's directory (gstep-*) behind. Windows
 sets only TMPDIR, so writes through TEMP or TMP alone are unseen. Map mode
 (_run_command) keeps its existing environment and has no temp report.
 
@@ -1615,6 +1616,7 @@ def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: st
                 res = new_result(step, ctx)
                 res["state"] = CNT
                 res["reason"] = f"{why} before this step recorded a result"
+                res["temp"] = finish_temp(None, "no result recorded")
             take(step.name, res)
             if step.name not in printed:
                 printed.add(step.name)

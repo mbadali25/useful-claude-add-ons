@@ -3241,7 +3241,16 @@ def case_temp_errors(tmp: str) -> None:
         assert runner.summary_line(dict(row, temp=bad)).endswith("temp: could not tell")
 
 
+def case_temp_heavy_call_killed(tmp: str) -> None:
+    heavy = fake_heavy_run(tmp, "kill -9 $$\n")
+    _, out, status = run_gate(tmp, [sh_step("a", "heavy", "true", "A")], heavy=heavy)
+    row = by_name(status)["a"]
+    assert row["state"] == row["temp"]["state"].upper().replace(" ", "-") == "COULD-NOT-TELL", out
+    assert "temp: could not tell (no result recorded)" in out, out
+
+
 CASES = [
+    case_temp_heavy_call_killed,
     case_temp_steps,
     case_temp_groups,
     case_temp_links,
@@ -3360,7 +3369,8 @@ def main() -> int:
             continue
         tmp = tempfile.mkdtemp(prefix="gate-runner-test-")
         try:
-            os.environ.update(HOME=tmp, USERPROFILE=tmp)
+            # TMPDIR: a case that SIGKILLs the runner leaves its step folder behind, in here.
+            os.environ.update(HOME=tmp, USERPROFILE=tmp, TMPDIR=tmp)
             os.makedirs(os.path.join(tmp, ".claude", "crew"))
             write(os.path.join(tmp, ".claude", "crew", "config.json"), '{"load":{"mode":"off"}}')
             case(tmp)
