@@ -358,7 +358,7 @@ function Find-SharedCore {
         $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
             Select-Object -First 1
         if (-not $found) { continue }
-        $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>$null
+        $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>$null
         if ($LASTEXITCODE -eq 0) { $script:SharedPython = $found.Source; return $path }
     }
     return $null
@@ -2420,7 +2420,7 @@ if ((Test-Selected 'prereqs') -and $script:IsElevated) {
 # for Rust from rustup's own installer, pinned below (rustup then fetches the toolchain
 # itself, checked against its own manifest); no download is piped into a shell. The .sh
 # has the same steps in the same order with the same wording.
-$script:RequiredPython = '3.6'
+$script:RequiredPython = '3.8'
 $script:RequiredRust = '1.85'      # the first release that builds edition 2024
 $script:RustToolchain = '1.101.0'  # the channel in rust-toolchain.toml, in rust/crew-hook or plugin/crew/hooks/native/crew-hook
 # rustup's installer, for when winget and Chocolatey cannot provide rustup. The .sh says
@@ -2456,10 +2456,13 @@ function Test-VersionAtLeast {
 }
 
 function Get-WorkingPython {
+    $script:OldPython = $null
     # Runs each candidate: the Microsoft Store puts a 'python' on PATH that is not one.
     foreach ($name in 'python3', 'python', 'py') {
         $ver = Invoke-Probe $name @('-I', '-c', "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        if ($ver -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { continue }
         if (Test-VersionAtLeast $ver $script:RequiredPython) { return "$name $ver" }
+        if (-not $script:OldPython) { $script:OldPython = "$name $ver" }
     }
     return $null
 }
@@ -2489,6 +2492,9 @@ function Confirm-RequiredPython {
     Install-RequiredPackage 'Python.Python.3.13' @('--scope', 'user') 'python' { Get-WorkingPython }
     $found = Get-WorkingPython
     if (-not $found) {
+        if ($script:OldPython) {
+            throw "$script:OldPython is older than Python $script:RequiredPython. This script does not replace it. Get Python from https://www.python.org/downloads/, put it ahead of the old one on PATH and re-run."
+        }
         throw "no Python $script:RequiredPython or later runs after trying to install it with winget or an elevated Chocolatey. Install it yourself from https://www.python.org/downloads/."
     }
     $script:Summary.Installed++

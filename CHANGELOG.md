@@ -46,6 +46,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.353: re-bump only - main moved before this landed, so it ships as 2.0.359 (CLDDEV-425)
+- crew 2.0.352: re-bump only - a lint fix came after this number was set, and another PR holds it, so this ships as 2.0.359 (CLDDEV-425)
+- crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.357: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
 - crew 2.0.356: re-bump only - a test fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
 - crew 2.0.355: re-bump only - a lint fix came after this number was set, so this ships as 2.0.358 (CLDDEV-429)
@@ -138,6 +141,7 @@ read entries under any `## [` heading.
 - Install links (no version): they now fetch the installers as merged in #1138, with the menu key fixes (CLDDEV-336).
 - Install links (no version): they now fetch the installers as merged in #1144, whose only installer change is a comment (CLDDEV-336).
 - scripts/check-marketplace.py (no version): the two installers' menus are now also compared on every label, every plugin source and every item that is off by default. A note, never a failure, says when the one-line install would fetch a different script from the one here (CLDDEV-336).
+- install-prerequisites.sh and .ps1 (no version): both installers now require Python 3.8 or later for crew hooks. If only an older Python runs, they stop and explain how to add a newer one without replacing the system Python (CLDDEV-404).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also decides whether each ticked plugin is installed, updated or left alone. One known difference, in both scripts with Python: once an update has rewritten `installed_plugins.json`, the module sees the new commit and skips a redundant `claude plugin update`. Without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script decides itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, both now read the installed marketplaces, plugins and MCP servers through `scripts/installer_state.py`. Output is unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, each script reads them itself as before (CLDDEV-336).
@@ -176,6 +180,11 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
+
+- **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
+- A line without such a word is judged once, as before. No config key.
 
 ### Security - crew 2.0.358: the scope guard is stricter about programs that fill a folder (CLDDEV-429)
 
