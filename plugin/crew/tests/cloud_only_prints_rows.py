@@ -184,6 +184,15 @@ _HOSTILE["C6"] = [
     "perl -I lib -e 'print $ARGV[0]' '@X@|'",
 ]
 
+_HOSTILE["C7"] = [
+    prefix + f"perl {opts}{flags} print {arg}"
+    for prefix, opts, arg in (
+        ("", "", "'@X@|'"), ("", "-I lib ", "'@X@|'"), ("", "-w ", "'@X@|'"),
+        ("", "-l ", "'@X@|'"), ("", "", "'@AWS@|'"), ("read y; ", "", '"$y"'),
+    )
+    for flags in ("-ae", "-F, -e")
+]
+
 _WRITES = [
     "@X@", "@T@ @D@", "@T@.exe @V@", "@G@ run-all @V@", "@U@ @D@", "bash -c '@X@'",
     "php -r 'echo 1;'; @X@", "@AWS@", "@AZ@", "@PUSH@", "@MERGE@", "mysql -e '@SQL@'", "@EC2@",
@@ -213,6 +222,8 @@ _ALLOW = [
     "perl -I lib -ne 'print' -e 'print if /a|b/' f",
     "perl -I lib -F'|' -lane 'print' f", "perl -I lib -e 'print 1' -e 'print 2'",
     "ruby -I lib -e 'puts 1' -e 'puts 2'",
+    "perl -ae 'print' f", "perl -F'|' -lane 'print' f", "perl -F'|' -ae 'print' f",
+    "perl -MStorable -e 'print 1' \"$f\"",
 ]
 _EXTRA = [
     "php artisan x -r foo", "php a.php -user x", *(f"php a.php -{flag} foo" for flag in "BRE"),

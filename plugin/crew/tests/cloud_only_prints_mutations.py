@@ -41,6 +41,9 @@ def _mutations():
     for flag, case in (("i", "C6.9"), ("F", "C6.10")):
         yield _change("tail " + flag, "iFMmxdDV", "iFMmxdDV".replace(flag, ""), case)
     yield _change("runtime option", "if index in unknown and not parts and", "if False and", "C6.11")
+    for flag, case in (("a", "C7.1"), ("F", "C7.2")):
+        yield _change("implicit loop " + flag, '"npiaF"', '"npiaF"'.replace(flag, ""), case)
+    yield _change("module letters", '"npi"', '"npiaF"', "allow.63")
     for family, other, case in (("perl", "ruby", "C1.1"), ("ruby", "perl", "C1.2")):
         yield _change("dynamic " + family, 'dynamic and family in ("perl", "ruby")', f'dynamic and family == "{other}"',
                       case)

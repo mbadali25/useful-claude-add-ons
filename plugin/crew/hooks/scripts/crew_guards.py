@@ -2968,7 +2968,7 @@ def _joined_readings(spec, words, codes, unknown, top):
                 if named is not None:
                     return named
     if spec[7] == "perl" and parts:
-        return _magic_operand(words, parts, unknown, letters, operands)
+        return _magic_operand(words, parts, unknown, letters.intersection("npiaF"), operands)
     return None
 
 
@@ -3698,21 +3698,24 @@ def _judge_code(code, spec, top, runtime, whole=False):
 
 
 def _perl_magic(spec, words, codes, unknown):
-    """Perl's `-n`/`-p`/`-i` (or `<>` in its code) opens each operand with
-    the two-argument `open`, which runs `cmd|` as a command: an operand that
-    holds a `|` or is made at run time, or None."""
+    """Check only -n, -p and -i here. This reading includes letters from
+    module names, so leave -a and -F to the exact option parser."""
     if spec[7] != "perl" or not codes:
         return None
     first = codes[0][0]
     opts = [w for w in words[:first + 1] if w.startswith("-")
             and not w.startswith("--")]
     letters = {c for word in opts for c in word[1:]}
-    return _magic_operand(words, codes, unknown, letters, range(codes[-1][0] + 1, len(words)))
+    return _magic_operand(words, codes, unknown, letters.intersection("npi"), range(codes[-1][0] + 1, len(words)))
 
 
-def _magic_operand(words, codes, unknown, letters, operands):
-    """Check only operands of a reading that opens them."""
-    if not letters.intersection("npi") and not any("<>" in c or "ARGV" in c for _, c in codes):
+def _magic_operand(words, codes, unknown, opening_flags, operands):
+    """Find a pipe or runtime operand that Perl's two-argument open could run.
+
+    Since Perl 5.20, -F implies -a and -a implies -n, so the exact reading
+    includes both alongside -n, -p and -i.
+    """
+    if not opening_flags and not any("<>" in c or "ARGV" in c for _, c in codes):
         return None
     for index in operands:
         if index in unknown or "|" in words[index]:
