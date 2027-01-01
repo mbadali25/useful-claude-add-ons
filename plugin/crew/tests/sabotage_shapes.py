@@ -30,7 +30,8 @@ SHAPE_MUTATIONS = (
      'command = re.sub("/(?=>)", " ", scope_data.without_cmd_switches(command))',
      _K_ + "test_an_edit_of_a_file_that_a_program_then_reads_blocked[program]"),
     ("scope guard: an unpack in a session is no unpack (CLDDEV-402)", GUARD,
-     'command = _strip_heredocs(command, tool, "prose")',
-     'command = _strip_heredocs(command.replace(\'b.zip" $d\', \'b.zip" x\'), tool, "prose")',
+     'command = _strip_heredocs(scope_data.without_plain_notes(command, tool, data.get("cwd")), tool, "prose")',
+     'command = _strip_heredocs(scope_data.without_plain_notes(command.replace(\'b.zip" $d\', \'b.zip" x\'), tool,\n'
+     '                                                          data.get("cwd")), tool, "prose")',
      _K_ + "test_an_unpack_in_a_session_blocked[short]"),
 )
