@@ -169,7 +169,7 @@ KEY_META = {
     "dev.codex.fastMode": _row("Codex fast mode for developer builds (faster, uses more of the "
                                "Codex allowance). Only the machine file can turn it on (exactly "
                                "`true`); a repo `false` turns it off.",
-                               "branch", (None, True, False), "2.0.313", _S + "crew_codex_dev.py"),
+                               "branch", (None, True, False), "2.0.319", _S + "crew_codex_dev.py"),
     "dev.copilot.model": _unv("Copilot model for implementation.", "0.14.6",
                               "skills/crew-providers/SKILL.md", "string or null"),
     "dev.kimi.model": _unv("Kimi Code model id for implementation and crew's Kimi agents; "
