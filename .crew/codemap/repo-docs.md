@@ -214,7 +214,7 @@ guide HTML/DOCX/PDF are the generated parts; `scripts/check-crew-docs.py`/`build
   `docs/runbooks/rollback.md` names this file as a site to re-pin.
 - **`docs/runbooks/rollback.md:3` reads `last verified: 2026-09-05`**: 51 days before 2026-10-26. This note cannot refresh it.
 - **`docs/HANDOFF.md`**: newest entry `## 2026-08-23 ...` (`:9`), 64 days old at 2026-10-26. Re-measure each pass.
-- **`docs/runbooks/INDEX.md` still does not exist**: `docs/runbooks/` holds `rollback.md` alone. `plugin/crew/skills/crew-runbooks/SKILL.md:80` describes
+- **`docs/runbooks/INDEX.md` still does not exist**: `docs/runbooks/` holds `rollback.md` and `run-a-workflow.md` (CLDDEV-236). `plugin/crew/skills/crew-runbooks/SKILL.md:80` describes
   it as a symptom-keyed index. `plugin/crew/README.md` no longer mentions it (`grep -n INDEX.md plugin/crew/README.md` hits only unrelated
   `.work/INDEX.md` lines), so that half of the old claim is dropped, and the `:2331`-style position history is dropped with it.
 - **`/crew:handoff` still writes `.work/HANDOFF.md`, not `docs/HANDOFF.md`.** `plugin/crew/commands/handoff.md:7`; `plugin/crew/skills/crew-context/SKILL.md:70`

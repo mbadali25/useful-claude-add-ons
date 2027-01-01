@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
+- docs/runbooks/run-a-workflow.md (no version): new. Do not switch claude.ai account while a workflow is running, and what to do if it happened (CLDDEV-236).
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
 - crew 2.0.300: re-bump only - main moved before this landed, so it ships as 2.0.303.
 - crew 2.0.301: re-bump only - main was merged after this number was set, so this ships as 2.0.302 (CLDDEV-334)
