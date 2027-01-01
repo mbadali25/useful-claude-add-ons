@@ -184,10 +184,12 @@ read entries under any `## [` heading.
 ### Fixed - github 1.0.1: merge_gate.sh refuses when it cannot read the gate in full
 
 - **Summary.** The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
-- `disable` checks every ruleset's id, name, rules and branch conditions, and checks its plan against what it read, before the first delete.
-- `status` exits 3 when it cannot tell whether a ruleset covers the branch.
+- A classic 200 response needs a boolean `enforce_admins.enabled` and valid protection settings. Otherwise `status`, `export` and `disable` exit 3. The backup records the reason and null protection.
+- `disable` checks every listed id and the delete plan. It validates the written backup before any delete, including rulesets it will leave in place.
+- Branch patterns follow GitHub's path rules. `*` and `?` stay within one segment. `**/` at a segment boundary spans zero or more directories. Other runs of stars must agree under both readings. Brackets, braces, backslashes and unknown selectors are unresolved. `status` and `disable` exit 3 when scope is unknown.
+- Active branch gates need an include list. A missing `exclude` means no exclusions. Null conditions are allowed for push, tag, disabled and evaluate rulesets.
 - `status`, `export` and `disable` stop when the repository's default branch cannot be read, even with `--branch`, because a ruleset can refer to it.
-- `enable` checks the whole export first and reads every page of the live rulesets, so it no longer reports success after restoring nothing or adds a ruleset that is already there.
+- `enable` validates classic protection and every ruleset before any request. A bad entry exits 1 and names the problem. It reads every page of live names before writing. Restore preserves `false` and leaves absent optional fields out.
 - Tested offline only, against a stub in place of `gh`.
 
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)

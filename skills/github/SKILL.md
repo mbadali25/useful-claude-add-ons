@@ -61,12 +61,11 @@ one document, with a per-surface state** — not "whichever the repo uses", and 
 list, a detail with the wrong id or missing rules, and a signed-commits
 response without a boolean `enabled` all count as failed reads.
 
-The export is re-read from disk and checked against what the API declared before
-a single `DELETE` is sent: the ruleset count must account for every row the list
-returned, and `classic.state: "present"` must carry a non-empty protection object.
-Either mismatch aborts with nothing written and nothing deleted — an export that
-validates clean and then cannot be restored is the worst of the failure modes,
-because the delete has already happened by the time anyone finds out.
+A classic 200 response must be one object with a boolean
+`enforce_admins.enabled`. The script also checks the other toggles, status
+checks, review settings and actor lists. If a check fails, the export records
+`unreadable`, the reason and a null protection document. The script skips the
+signed-commits read in that case.
 
 **Why that distinction is load-bearing, with the evidence:** reading a protected
 branch you do not own answers
@@ -112,15 +111,33 @@ because a ruleset can refer to `~DEFAULT_BRANCH`.
 | 1 | API or IO failure, invalid backup, or failed restore preflight |
 | 2 | usage |
 | 3 | a read, scope decision or delete plan was incomplete, or an inherited gate blocked removal. **Nothing was deleted** |
-| 4 | a write or restore entry failed, or fewer deletes ran than planned. Some writes may have succeeded |
+| 4 | a write, response read, body conversion or live name lookup failed, or fewer deletes ran than planned. Some writes may have succeeded |
 
 Both `status` and `disable` exit 3 when a surface cannot be read in full or a
 ruleset's scope is undetermined. This includes missing target, enforcement or
-source information and malformed branch conditions. Active branch rulesets
-need both `include` and `exclude` arrays of strings. An empty `include` matches
-no branch. An unknown selector can leave scope undetermined.
+source information and unknown targets. An active branch ruleset needs a
+`conditions.ref_name.include` array. Missing, null or empty conditions leave
+its scope unknown. An empty `include` array matches no branch. A missing
+`exclude` means no exclusions. A null `exclude` is invalid. Both lists accept
+only strings without control characters.
 
-`disable` also exits 3 in two cases.
+### How branch patterns match
+
+The script matches the whole `refs/heads/<branch>` using GitHub's documented
+path rules. `*` stays within one path segment. `?` matches one character
+other than `/`. A whole `**/` segment matches zero or more directories.
+For example, `qa/*` covers `qa/x` only one level down. `qa/**/*` also covers
+`qa/foo/bar`. Other runs of stars are tried both with and without crossing
+`/`. If the answers differ, the match is undetermined.
+
+`~ALL` matches every branch. `~DEFAULT_BRANCH` uses the resolved default.
+Tag refs never match. Unknown selectors, brackets, braces and backslashes
+leave a match undetermined. One definite include suffices. A matching
+exclude wins. An unresolved exclusion blocks removal.
+
+### Checks before deleting or restoring
+
+`disable` also exits 3 in these cases.
 
 1. The plan cannot account for the classic entry and every listed ruleset,
    or its delete count differs from the number of queued deletes.
@@ -132,17 +149,23 @@ no branch. An unknown selector can leave scope undetermined.
    that refusal into exit 0 on a branch that is still gated**, so the run also
    prints a `WARNING:` on stderr naming how many stand. Never report such a run
    as "the gate is off" on the exit code alone.
+3. The written backup fails the same checks that `enable` runs before its first
+   request. This check runs after planning and before the first delete.
 
-`export` and `disable` keep a validated backup as evidence even when a surface
-is unreadable (exit 3). If the backup itself fails validation, including an
-empty protection object, they exit 1 without replacing the destination.
+`export` and `disable` keep a backup as evidence even when a surface is
+unreadable (exit 3). Before replacing the destination they check the recorded
+classic state and account for every listed ruleset. A failed check here
+exits 1 and leaves the destination intact.
 
-`enable` checks the export before any request. It requires a known classic
-state, a complete ruleset array consistent with any declared count, and a
-recorded boolean for signed commits whenever classic protection is present.
-It then checks every page of live ruleset names and sources before writing.
-Either preflight failure leaves the gate unchanged. A later field or name
-lookup failure skips that entry and makes the run exit 4.
+`enable` checks the whole export before even a GET. It checks the branch,
+surface states, declared count, classic document and signed-commits flag.
+It checks every ruleset's name, source, target, enforcement, rules, bypass
+actors and conditions, including inherited entries. Active repository branch
+rulesets need a readable include list. Other entries can omit conditions or
+record null or `{}`. If `ref_name` is present, its lists must be valid.
+An invalid entry stops the run with exit 1 and identifies the index, field
+and name when readable. The script then needs every page of live ruleset
+names and sources before it can write.
 
 ### There is no preset — `enable` restores or does nothing
 
@@ -163,10 +186,12 @@ reading the API first.
 
 ### What a restore does and does not put back
 
-- Classic protection goes back as one `PUT`. The GET and PUT shapes are not the
-  same document — GET returns actors as objects and carries `url` keys PUT
-  rejects — so the script converts, rather than echoing the GET body back, which
-  answers 422.
+- Classic protection goes back as one `PUT`. The script converts actors to
+  logins and slugs and flattens toggles. It preserves `false`. All four required
+  keys are sent, with null for absent settings.
+- Restore adds no defaults for missing optional fields. A ruleset POST omits
+  absent or null conditions. It preserves recorded conditions as written.
+  Missing `exclude` and `bypass_mode` stay missing.
 - **"Require signed commits" has its own endpoint** and is not part of the
   protection document. `DELETE .../protection` takes it down and
   `PUT .../protection` does not put it back; the script restores it separately.
@@ -185,12 +210,8 @@ reading the API first.
 - Never claim a run turned *the* merge gate off. Say which surfaces it removed
   and name anything left standing — an inherited ruleset, a push ruleset, an
   `evaluate`-mode ruleset.
-- `scripts/merge_gate.sh` skips rulesets whose `target` is `push` or `tag`: those
-  are write protection, not merge checks, and `disable` must not quietly open a
-  branch to direct pushes.
-- Ruleset ref patterns are matched with bash globbing, whose `*` crosses `/`
-  where GitHub's does not. The judgement errs toward "covering", and every object
-  judged covering is printed before it is deleted — read the plan.
+- `disable` skips `push`, `tag` and inherited `repository` targets. Review the
+  plan for the exact branch gates selected for deletion.
 - Never force-push or delete a branch without explicit confirmation.
 
 Offline checks for the script: `scripts/_test/merge_gate.sh` — no network, no

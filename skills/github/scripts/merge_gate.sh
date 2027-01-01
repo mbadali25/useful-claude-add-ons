@@ -171,20 +171,68 @@ resolve_default_branch() { # <owner> <repo>
   [ -n "$BRANCH" ] || BRANCH="$DEFAULT_BRANCH"
 }
 
+# Keep the GET shapes and the fields used to build the PUT in step.
+TOGGLES='def toggles: ["required_linear_history", "allow_force_pushes", "allow_deletions",
+  "block_creations", "required_conversation_resolution", "lock_branch", "allow_fork_syncing"];'
+
+# The variables in the single-quoted definitions belong to jq.
+# shellcheck disable=SC2016
+CLASSIC_VALIDATOR="$TOGGLES"'
+  def check(ok; $field): if ok then . else error("invalid or missing \($field)") end;
+  def integer: type == "number" and . == floor;
+  def nonempty: type == "string" and length > 0;
+  def toggle: type == "object" and (.enabled | type == "boolean");
+  def actors($key):
+    def members($id): type == "array" and all(.[]; type == "object" and (.[$id] | nonempty));
+    if .[$key] == null then . else
+      check(.[$key] | type == "object"; $key) |
+      check(.[$key].users | members("login"); "\($key).users[].login") |
+      check(.[$key].teams | members("slug"); "\($key).teams[].slug") |
+      check(.[$key] | (has("apps") | not) or (.apps | members("slug")); "\($key).apps[].slug")
+    end;
+  def validate_classic:
+    check(type == "object"; "protection object") |
+    check(.enforce_admins | toggle; "enforce_admins.enabled (expected boolean)") |
+    reduce toggles[] as $k (.; check(.[$k] == null or (.[$k] | toggle); "\($k).enabled")) |
+    if .required_status_checks != null then
+      .required_status_checks |= (
+        check(type == "object"; "required_status_checks") |
+        check(.strict | type == "boolean"; "required_status_checks.strict") |
+        check(.checks != null or .contexts != null; "required_status_checks.checks or contexts") |
+        check(.checks == null or (.checks | type == "array" and all(.[];
+          type == "object" and (.context | nonempty) and (.app_id == null or (.app_id | integer))));
+          "required_status_checks.checks (context or app_id)") |
+        check(.contexts == null or (.contexts | type == "array" and all(.[]; type == "string"));
+          "required_status_checks.contexts"))
+    else . end |
+    if .required_pull_request_reviews != null then
+      .required_pull_request_reviews |= (
+        check(type == "object"; "required_pull_request_reviews") |
+        check(.dismiss_stale_reviews | type == "boolean"; "dismiss_stale_reviews") |
+        check(.require_code_owner_reviews | type == "boolean"; "require_code_owner_reviews") |
+        check(.required_approving_review_count | integer and . >= 0; "required_approving_review_count") |
+        check((has("require_last_push_approval") | not) or (.require_last_push_approval | type == "boolean");
+          "require_last_push_approval") |
+        actors("dismissal_restrictions") | actors("bypass_pull_request_allowances"))
+    else . end |
+    actors("restrictions");'
+
 # classic: one of present | absent | unreadable, and never inferred.
 CLASSIC_STATE=""
 CLASSIC_WHY=""
 
 read_classic() { # <owner> <repo> <branch> -> $WORK/classic.json, CLASSIC_STATE
-  local owner="$1" repo="$2" branch="$3"
+  local owner="$1" repo="$2" branch="$3" protection
   printf 'null' > "$WORK/classic.json"
   printf 'null' > "$WORK/signatures.json"
   if gh_call GET "repos/$owner/$repo/branches/$branch/protection"; then
-    printf '%s' "$GH_BODY" | jq -es 'select(length == 1) | .[0]' > "$WORK/classic.json" 2>/dev/null || {
+    protection="$(printf '%s' "$GH_BODY" | jq -ces "$CLASSIC_VALIDATOR"'
+      check(length == 1; "one JSON protection document") | .[0] | validate_classic' 2>"$WORK/classic.err")" || {
       CLASSIC_STATE="unreadable"
-      CLASSIC_WHY="the 200 response to the classic protection read is not JSON"
+      CLASSIC_WHY="the 200 response to the classic protection read is not a recognisable protection document: $(<"$WORK/classic.err")"
       return
     }
+    printf '%s\n' "$protection" > "$WORK/classic.json" || die "could not record classic protection."
     CLASSIC_STATE="present"
     CLASSIC_WHY="classic branch protection is configured on '$branch'"
     return
@@ -417,33 +465,100 @@ write_validated_export() { # <destination>
   return 0
 }
 
+# Return the single validated document. Both commands check the file on disk.
+validate_export() {
+  jq -ces "$CLASSIC_VALIDATOR"'
+    def clean: type == "string" and (test("[[:cntrl:]]") | not);
+    def refs: type == "array" and all(.[]; clean);
+    def validate_ruleset:
+      check(type == "object"; "ruleset object") |
+      check(.name | clean and nonempty; ".name") |
+      check(.source_type == "Repository" or .source_type == "Organization" or .source_type == "Enterprise"; ".source_type") |
+      check(.target == "branch" or .target == "tag" or .target == "push" or
+        (.target == "repository" and .source_type != "Repository"); ".target") |
+      check(.enforcement == "active" or .enforcement == "disabled" or .enforcement == "evaluate"; ".enforcement") |
+      check(.rules | type == "array"; ".rules") |
+      reduce (.rules | keys[]) as $i (.;
+        check(.rules[$i] | type == "object" and (.type | nonempty); ".rules[\($i)].type") |
+        check(.rules[$i] | (has("parameters") | not) or (.parameters | type == "object"); ".rules[\($i)].parameters")) |
+      if .bypass_actors != null then
+        check(.bypass_actors | type == "array"; ".bypass_actors") |
+        reduce (.bypass_actors | keys[]) as $i (.;
+          check(.bypass_actors[$i] | type == "object" and (.actor_type | nonempty); ".bypass_actors[\($i)].actor_type") |
+          check(.bypass_actors[$i] | .actor_id == null or (.actor_id | integer); ".bypass_actors[\($i)].actor_id") |
+          check(.bypass_actors[$i] | (has("bypass_mode") | not) or (.bypass_mode | nonempty); ".bypass_actors[\($i)].bypass_mode"))
+      else . end |
+      check(.conditions == null or (.conditions | type == "object"); ".conditions") |
+      if .conditions | has("ref_name") then
+        check(.conditions.ref_name | type == "object"; ".conditions.ref_name") |
+        check(.conditions.ref_name.include | refs; ".conditions.ref_name.include") |
+        check(.conditions.ref_name | (has("exclude") | not) or (.exclude | refs); ".conditions.ref_name.exclude")
+      else
+        check(.source_type != "Repository" or .target != "branch" or .enforcement != "active";
+          ".conditions.ref_name.include for active branch ruleset")
+      end;
+    if length != 1 or (.[0] | type) != "object" then error("expected one JSON object")
+    else .[0] end |
+    if (.classic | type) != "object" or (.rulesets | type) != "object" or
+       (.rulesets | has("values") | not) then
+      error("has no .classic and .rulesets.values - refusing to silently restore nothing")
+    elif .classic.state == "unreadable" or .rulesets.state == "unreadable" or
+         .classic.required_signatures.state == "unreadable" then
+      error("records a gate surface it could not read. Restoring from it would put back a partial gate and report success. \(.classic.detail) \(.rulesets.detail) \(.classic.required_signatures.detail)")
+    elif .classic.state != "present" and .classic.state != "absent" then error("invalid .classic.state")
+    elif .rulesets.state != "read" then error("invalid .rulesets.state")
+    elif (.rulesets.values | type) != "array" then error("expected .rulesets.values array")
+    elif (.rulesets | has("unreadable") and .unreadable != []) then error("expected empty .rulesets.unreadable array")
+    elif (.rulesets | has("declared") and .declared != (.values | length)) then error(".rulesets.declared differs from values length")
+    elif .classic.state == "present" and (.classic.required_signatures |
+         .state != "read" or (.enabled | type) != "boolean")
+      then error("expected read .classic.required_signatures with boolean enabled")
+    else . end |
+    check(.branch | clean and nonempty; ".branch") |
+    if .classic.state == "present" then
+      .classic.protection |= (try validate_classic catch error(".classic.protection: \(.)"))
+    else . end |
+    reduce (.rulesets.values | keys[]) as $i (.;
+      .rulesets.values[$i] |= (
+        (if type == "object" and (.name | clean and nonempty) then " (\(.name))" else "" end) as $label |
+        try validate_ruleset catch error(".rulesets.values[\($i)]\($label): \(.)")))' "$1"
+}
+
 # ------------------------------------------------------- scope resolution --
 
 COVER=""      # yes | no | undetermined | inherited
 COVER_WHY=""
 
 ref_matches() { # <ruleset> <include|exclude> <branch> -> yes|no|undetermined
-  local obj="$1" key="$2" ref="refs/heads/$3" entry expected seen=0 hit=no
-  expected="$(printf '%s' "$obj" | jq -er --arg k "$key" '
-    .conditions.ref_name[$k] | arrays |
-    select(all(.[]; type == "string" and (test("[[:cntrl:]]") | not))) | length')" || return 1
-  printf '%s' "$obj" | jq -r --arg k "$key" '.conditions.ref_name[$k][]' > "$WORK/refs" || return 1
-  while IFS= read -r entry; do
-    entry="${entry%$'\r'}"
-    seen=$((seen + 1))
-    case "$entry" in
-      '~ALL') hit=yes ;;
-      '~DEFAULT_BRANCH') if [ "$DEFAULT_BRANCH" = "$3" ]; then hit=yes; fi ;;
-      refs/heads/*)
-        # Bash globs deliberately match across / here.
-        # shellcheck disable=SC2053
-        if [[ $ref == $entry ]]; then hit=yes; fi ;;
-      refs/tags/*) ;;
-      *) [ "$hit" = yes ] || hit=undetermined ;;
-    esac
-  done < "$WORK/refs"
-  [ "$seen" = "$expected" ] || return 1
-  printf '%s' "$hit"
+  printf '%s' "$1" | jq -er --arg key "$2" --arg branch "$3" --arg default "$DEFAULT_BRANCH" '
+    def pattern($many):
+      # Only a whole **/ segment can consume zero or more directories.
+      [scan("(?<=/)\\*\\*/|\\*+|[^*]") |
+        if . == "**/" then "(?:[^/]+/)*"
+        elif . == "*" then "[^/]*"
+        elif startswith("**") then $many
+        elif . == "?" then "[^/]"
+        elif . as $c | ".^$+()|" | contains($c) then "\\" + .
+        else . end] | "\\A" + join("") + "\\z";
+    def match_ref:
+      ("refs/heads/" + $branch) as $ref |
+      if . == "~ALL" then true
+      elif . == "~DEFAULT_BRANCH" then $branch == $default
+      elif startswith("refs/tags/") then false
+      elif (startswith("refs/heads/") | not) or test("[[\\]\\\\{}]") then null
+      elif (test("[*?]") | not) then . == $ref
+      else
+        pattern("[^/]*") as $narrow | pattern(".*") as $wide |
+        ($ref | test($narrow)) as $hit |
+        if $hit == ($ref | test($wide)) then $hit else null end
+      end;
+    .conditions.ref_name | objects |
+    if $key == "exclude" and (has($key) | not) then [] else .[$key] end |
+    arrays | select(all(.[]; type == "string" and (test("[[:cntrl:]]") | not))) |
+    map(match_ref) |
+    if index(true) != null then "yes"
+    elif index(null) != null then "undetermined"
+    else "no" end'
 }
 
 # Read even the display fields before deciding. The id and label also go
@@ -461,19 +576,21 @@ classify_ruleset() { # <ruleset json> <branch>
   source_type="$(read_field "$obj" source_type)" || { COVER_WHY="could not read source_type"; return; }
   RULESET_LABEL="$name [$target/$enforcement/$source_type]"
 
-  if [ "$target" != "branch" ]; then
-    COVER="no"; COVER_WHY="target '$target' is not a branch gate"; return
-  fi
+  case "$target" in
+    branch) : ;;
+    tag|push|repository) COVER="no"; COVER_WHY="target '$target' is not a branch gate"; return ;;
+    *) COVER_WHY="unrecognised target '$target'"; return ;;
+  esac
   case "$enforcement" in
     disabled) COVER="no"; COVER_WHY="enforcement is already 'disabled'"; return ;;
     evaluate) COVER="no"; COVER_WHY="enforcement 'evaluate' reports but does not block a merge"; return ;;
     active) : ;;
     *) COVER="undetermined"; COVER_WHY="unrecognised enforcement '$enforcement'"; return ;;
   esac
+  include="$(ref_matches "$obj" include "$branch")" \
+    || { COVER_WHY="unknown branch scope: expected conditions.ref_name.include as an array of strings"; return; }
   exclude="$(ref_matches "$obj" exclude "$branch")" \
     || { COVER_WHY="could not read conditions.ref_name.exclude as an array of strings"; return; }
-  include="$(ref_matches "$obj" include "$branch")" \
-    || { COVER_WHY="could not read conditions.ref_name.include as an array of strings"; return; }
   if [ "$exclude" = "undetermined" ]; then
     COVER="undetermined"
     COVER_WHY="an entry in conditions.ref_name.exclude is not a form this script can evaluate"
@@ -718,6 +835,8 @@ cmd_disable() {
     exit "$E_UNDETERMINED"
   fi
 
+  validate_export "$export_to" >/dev/null || plan_error "the export cannot be restored"
+
   printf '\n'
   local deleted=0 failed=0 kind
   : > "$WORK/landed.txt"
@@ -779,51 +898,43 @@ protection_put_body() { # <classic protection object as GET returned it>
   # objects and carries url/contexts_url keys PUT rejects; PUT wants logins and
   # slugs, and all four top-level keys present even when null. Round-tripping
   # the GET body answers 422.
-  printf '%s' "$1" | jq -c '
-    def actors: {
-      users: [(.users // [])[] | .login // empty],
-      teams: [(.teams // [])[] | .slug // empty],
-      apps:  [(.apps  // [])[] | .slug // empty]
-    };
-    def flag(k): if (.[k] // null) == null then {} else {(k): (.[k].enabled // false)} end;
+  printf '%s' "$1" | jq -ce "$TOGGLES"'
+    def actors:
+      if . == null then null else
+        {users: [.users[].login], teams: [.teams[].slug]}
+        + (if has("apps") then {apps: [.apps[].slug]} else {} end)
+      end;
+    def opt($k): if has($k) then {($k): .[$k]} else {} end;
+    def actor_list($k): if .[$k] == null then {} else {($k): (.[$k] | actors)} end;
     {
-      required_status_checks: (
-        if (.required_status_checks // null) == null then null
-        else {strict: (.required_status_checks.strict // false)}
-             + (if (.required_status_checks.checks // null) != null
-                then {checks: [.required_status_checks.checks[] | {context: .context, app_id: .app_id}]}
-                else {contexts: (.required_status_checks.contexts // [])} end)
+      required_status_checks: (.required_status_checks |
+        if . == null then null
+        elif .checks != null then {strict, checks: [.checks[] | {context} + opt("app_id")]}
+        else {strict, contexts} end),
+      enforce_admins: .enforce_admins.enabled,
+      required_pull_request_reviews: (.required_pull_request_reviews |
+        if . == null then null else
+          {dismiss_stale_reviews, require_code_owner_reviews, required_approving_review_count}
+          + opt("require_last_push_approval")
+          + actor_list("dismissal_restrictions") + actor_list("bypass_pull_request_allowances")
         end),
-      enforce_admins: (if (.enforce_admins // null) == null then null else (.enforce_admins.enabled // false) end),
-      required_pull_request_reviews: (
-        if (.required_pull_request_reviews // null) == null then null
-        else {
-          dismiss_stale_reviews: (.required_pull_request_reviews.dismiss_stale_reviews // false),
-          require_code_owner_reviews: (.required_pull_request_reviews.require_code_owner_reviews // false),
-          required_approving_review_count: (.required_pull_request_reviews.required_approving_review_count // 0),
-          require_last_push_approval: (.required_pull_request_reviews.require_last_push_approval // false)
-        }
-        + (if (.required_pull_request_reviews.dismissal_restrictions // null) == null then {}
-           else {dismissal_restrictions: (.required_pull_request_reviews.dismissal_restrictions | actors)} end)
-        + (if (.required_pull_request_reviews.bypass_pull_request_allowances // null) == null then {}
-           else {bypass_pull_request_allowances: (.required_pull_request_reviews.bypass_pull_request_allowances | actors)} end)
-        end),
-      restrictions: (if (.restrictions // null) == null then null else (.restrictions | actors) end)
+      restrictions: (.restrictions | actors)
     }
-    + flag("required_linear_history") + flag("allow_force_pushes") + flag("allow_deletions")
-    + flag("block_creations") + flag("required_conversation_resolution")
-    + flag("lock_branch") + flag("allow_fork_syncing")'
+    + (to_entries | map(select(.key as $k | (toggles | index($k)) != null and .value != null)
+        | .value = .value.enabled) | from_entries)'
 }
 
 ruleset_post_body() { # <ruleset detail as GET returned it>
   # id, node_id, source, source_type, created_at, updated_at, _links and
   # current_user_can_bypass are server-owned. A restore POSTs a fresh object;
   # the id is not stable across delete/recreate and is never sent back.
-  printf '%s' "$1" | jq -c '
-    {name: .name, target: (.target // "branch"), enforcement: (.enforcement // "active"),
-     conditions: (.conditions // {}), rules: (.rules // [])}
-    + (if (.bypass_actors // null) == null then {}
-       else {bypass_actors: [.bypass_actors[] | {actor_id, actor_type, bypass_mode}]} end)'
+  printf '%s' "$1" | jq -ce '
+    {name, target, enforcement, rules}
+    + (if .conditions == null then {} else {conditions} end)
+    + (if .bypass_actors == null then {}
+       else {bypass_actors: [.bypass_actors[] | {actor_type}
+         + (if has("actor_id") then {actor_id} else {} end)
+         + (if has("bypass_mode") then {bypass_mode} else {} end)]} end)'
 }
 
 cmd_enable() {
@@ -851,26 +962,7 @@ cmd_enable() {
   # Work only from the single document that passed preflight.
   local snapshot="$WORK/restore.json"
   [ -f "$from_export" ] || die "no such export file: $from_export. Nothing was changed."
-  jq -ces '
-    if length != 1 or (.[0] | type) != "object" then error("expected one JSON object")
-    else .[0] end |
-    if (.classic | type) != "object" or (.rulesets | type) != "object" or
-       (.rulesets | has("values") | not) then
-      error("has no .classic and .rulesets.values - refusing to silently restore nothing")
-    elif .classic.state == "unreadable" or .rulesets.state == "unreadable" or
-         .classic.required_signatures.state == "unreadable" then
-      error("records a gate surface it could not read. Restoring from it would put back a partial gate and report success. \(.classic.detail) \(.rulesets.detail) \(.classic.required_signatures.detail)")
-    elif .classic.state != "present" and .classic.state != "absent" then error("invalid .classic.state")
-    elif .rulesets.state != "read" then error("invalid .rulesets.state")
-    elif (.rulesets.values | type) != "array" then error("expected .rulesets.values array")
-    elif (.rulesets | has("unreadable") and .unreadable != []) then error("expected empty .rulesets.unreadable array")
-    elif (.rulesets | has("declared") and .declared != (.values | length)) then error(".rulesets.declared differs from values length")
-    elif .classic.state == "present" and (.classic.protection | type != "object" or length == 0)
-      then error("missing or empty .classic.protection")
-    elif .classic.state == "present" and (.classic.required_signatures |
-         .state != "read" or (.enabled | type) != "boolean")
-      then error("expected read .classic.required_signatures with boolean enabled")
-    else . end' "$from_export" > "$snapshot" || die "invalid export $from_export. Nothing was changed."
+  validate_export "$from_export" > "$snapshot" || die "invalid export $from_export. Nothing was changed."
 
   local cstate exp_owner exp_repo exp_branch expected sigs
   if ! cstate="$(jq -er '.classic.state' "$snapshot")" ||
@@ -946,18 +1038,8 @@ cmd_enable() {
   local name source_type new_id
   for ((i = 0; i < listed; i++)); do
     obj="${entries[i]}"
-    if ! name="$(read_field "$obj" name)"; then
-      printf '  %-16s a ruleset in the export has no name - nothing to recreate it as\n' "failed" >&2
-      failed=$((failed + 1)); continue
-    fi
-    if ! printf '%s' "$obj" | jq -e '.rules | type == "array"' >/dev/null 2>&1; then
-      # The list endpoint's rows carry no `rules`. Restoring one would create an
-      # empty ruleset with the right name and no protection at all.
-      printf '  %-16s ruleset %s - the export entry carries no .rules, so it cannot be rebuilt\n' "failed" "$name" >&2
-      failed=$((failed + 1)); continue
-    fi
-    if ! source_type="$(read_field "$obj" source_type)"; then
-      printf '  %-16s ruleset %s - could not read source_type\n' "failed" "$name" >&2
+    if ! name="$(read_field "$obj" name)" || ! source_type="$(read_field "$obj" source_type)"; then
+      printf '  %-16s could not read name or source_type for ruleset %s\n' "failed" "$i" >&2
       failed=$((failed + 1)); continue
     fi
     if [ "$source_type" != "Repository" ]; then
@@ -976,7 +1058,11 @@ cmd_enable() {
       failed=$((failed + 1)); continue
     fi
     if gh_call POST "repos/$OWNER/$REPO/rulesets" "$body"; then
-      new_id="$(printf '%s' "$GH_BODY" | jq -er '.id // "?"')" || new_id="?"
+      if ! new_id="$(printf '%s' "$GH_BODY" | jq -er '.id // "?"')"; then
+        printf '  %-16s ruleset %s was created but its POST response could not be read\n' "failed" "$name" >&2
+        new_id="?"
+        failed=$((failed + 1))
+      fi
       printf '  %-16s ruleset %s (new id %s)\n' "applied" "$name" "$new_id"
       printf 'ruleset %s\n' "$name" >> "$WORK/landed.txt"
       applied=$((applied + 1))

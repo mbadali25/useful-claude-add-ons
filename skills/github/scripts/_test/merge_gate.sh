@@ -243,22 +243,16 @@ want_count "exits 3" "$RC" "3"
 want_count "no DELETE was issued" "$(calls_of DELETE)" "0"
 want_contains "quotes what the API said" "$(jq -r '.classic.detail' "$CASE_DIR/backup.json" 2>/dev/null)" "admin rights"
 
-echo "== the export is refused if classic says present but carries no object =="
-# A 200 whose body is valid JSON but not a protection document. `jq -e .` accepts
-# it, so the state becomes "present" while `.protection` holds nothing that can be
-# PUT back. Validating only the ruleset count lets that through, the delete lands,
-# and the file only fails hours later at restore time. Catch it before the delete.
+echo "== export: an unrecognisable classic 200 is recorded as unreadable =="
 new_case
 stub 1 "$REPO_BODY"
 stub 2 '[]'
-stub 3 "$SIGNATURES"
-stub 4 '[]'
-run_gate disable o r --branch main --export-to "$CASE_DIR/backup.json"
-want_nonzero_rc "refuses the run"
-want_count "nothing was deleted" "$(calls_of DELETE)" "0"
-want_contains "names the contradiction" "$ERR" "present but holds no protection object"
-want_contains "says nothing landed" "$ERR" "nothing was written and nothing was deleted"
-want_no_file "and no export was left behind" "$CASE_DIR/backup.json"
+stub 3 '[]'
+run_gate export o r "$CASE_DIR/backup.json"
+want_count "exits 3" "$RC" 3
+want_count "unreadable classic with no protection data" \
+  "$(jq -r '.classic | .state == "unreadable" and .protection == null' "$CASE_DIR/backup.json")" true
+want_contains "says why" "$(jq -r '.classic.detail' "$CASE_DIR/backup.json")" "object"
 
 echo "== exit 3: a ruleset listed but unreadable blocks every delete =="
 new_case
@@ -509,10 +503,10 @@ cat > "$CASE_DIR/export.json" <<'JSON'
 JSON
 stub 1 '[]'
 run_gate enable o r --from-export "$CASE_DIR/export.json"
-want_count "exits 4" "$RC" "4"
-want_count "nothing was POSTed" "$(calls_of POST)" "0"
-want_contains "names why it cannot be rebuilt" "$ERR" "carries no .rules"
-want_contains "and says nothing landed" "$ERR" "nothing - every restore failed"
+want_count "exits 1" "$RC" 1
+want_count "no request" "$(total_calls)" 0
+want_contains "names why it cannot be rebuilt" "$ERR" ".rules"
+want_contains "explicit refusal" "$ERR" "Nothing was changed."
 
 echo "== restore is idempotent: a ruleset already there is not duplicated =="
 new_case
@@ -675,18 +669,32 @@ bad_detail '.conditions = null' "ref_name"
 bad_detail 'del(.conditions.ref_name.include)' "include"
 bad_detail '.conditions.ref_name.include = [false]' "include"
 bad_detail '.conditions.ref_name |= (.include = ["~ALL"] | .exclude = "refs/heads/main")' "exclude"
-bad_detail 'del(.conditions.ref_name.exclude)' "exclude"
+bad_detail '.conditions.ref_name.exclude = null' "exclude"
+bad_detail 'del(.conditions)' "ref_name"
+bad_detail '.target = "future"' "unrecognised target"
+bad_detail '.enforcement = "disabled" | .rules = [null]' "rules[0]"
+want_contains "names the unrestorable second entry" "$ERR" "Release gate"
 
-both_surfaces
-stub 2 '{}'
-disable_case
-want_refusal 1 "present but holds no protection object"
-want_no_file "no empty protection backup" "$CASE_DIR/backup.json"
-
-both_surfaces
-stub 2 '{}'
-run_gate status o r
-want_refusal 3 "non-empty classic protection"
+echo "== classic 200 must be recognisable before reading signatures =="
+for body in '{}' '[]' '{"message":"Server Error"}' '{"foo":1}' '{"url":"..."}' \
+    '{"enforce_admins":{}}' '{"enforce_admins":{"enabled":null}}' \
+    '{"enforce_admins":{"enabled":true},"lock_branch":{"enabled":0}}'; do
+  for mode in disable status; do
+    new_case
+    stub 1 "$REPO_BODY"
+    stub 2 "$body"
+    stub 3 '[]'
+    if [ "$mode" = disable ]; then
+      disable_case
+      want_count "unreadable $body" "$(jq -r '.classic.state' "$CASE_DIR/backup.json")" unreadable
+      want_count "no protection saved" "$(jq '.classic.protection' "$CASE_DIR/backup.json")" null
+    else
+      run_gate status o r
+    fi
+    want_refusal 3 "not a recognisable protection document"
+    want_count "$mode skips signatures for $body" "$(calls_of GET)" 3
+  done
+done
 
 both_surfaces
 stub 3 '{"enabled":null}'
@@ -799,6 +807,79 @@ want_count "restores classic" "$(calls_of PUT)" 1
 want_count "restores signatures and the removed ruleset" "$(calls_of POST)" 2
 want_contains "signatures on their own endpoint" "$(writes)" "required_signatures"
 
+echo "== match the whole ref, respecting path segments =="
+while IFS=' ' read -r include exclude branch result; do
+  new_case
+  stub 1 "$REPO_BODY"
+  stub 2 "$NOT_PROTECTED"; stub_status 2 404
+  stub 3 '[{"id":11}]'
+  stub 4 "$(printf '%s' "$DETAIL_11" | jq -c --arg inc "$include" --arg exc "$exclude" '
+    .conditions.ref_name = {include: ($inc | split(",")), exclude: ($exc | split(",") - ["-"])}')"
+  run_gate disable o r --branch "$branch" --export-to "$CASE_DIR/backup.json"
+  rc=0; expected=""
+  case "$result" in
+    delete) expected=$'DELETE\trepos/o/r/rulesets/11\t' ;;
+    unknown) rc=3; want_contains "scope unresolved" "$OUT" "UNDETERMINED id=11" ;;
+    skip) ;;
+    *) exit 1 ;;
+  esac
+  want_count "$include except $exclude on $branch: exit" "$RC" "$rc"
+  want_count "$include except $exclude on $branch: deletes" "$(deletes)" "$expected"
+done <<'CASES'
+refs/heads/**/* - main delete
+refs/heads/**/* - release/1.0 delete
+refs/heads/* - main delete
+refs/heads/* - feature/x skip
+refs/heads/qa/* - qa/foo/bar skip
+refs/heads/qa/**/* - qa/foo/bar delete
+refs/heads/qa/**/* - qa/foo delete
+refs/heads/qa**/**/* - qa/foo delete
+~ALL refs/heads/* release/1.0 delete
+~ALL refs/heads/* main skip
+refs/heads/** - main delete
+refs/heads/** - release/1.0 unknown
+~ALL refs/heads/** release/1.0 unknown
+refs/heads/v? - v1 delete
+refs/heads/v? - v10 skip
+refs/heads/[m]ain - main unknown
+refs/heads/{main} - main unknown
+refs/heads/v1.0 - v1x0 skip
+refs/heads/a+b - a+b delete
+refs/heads/a+b.* - a+b.x delete
+refs/heads/a+b.* - aaab.x skip
+refs/heads/*** - qa/foo unknown
+refs/heads/qa** - qa/foo unknown
+refs/heads/qa** - main skip
+refs/heads/ma\in - main unknown
+~UNKNOWN,~ALL - main delete
+~ALL ~UNKNOWN main unknown
+CASES
+
+echo "== round trip optional conditions, exclusions and bypass fields =="
+new_case
+stub 1 "$REPO_BODY"
+stub 2 "$NOT_PROTECTED"; stub_status 2 404
+stub 3 '[{"id":11},{"id":22},{"id":23},{"id":24},{"id":25},{"id":26}]'
+stub 4 "$(printf '%s' "$DETAIL_11" | jq -c 'del(.conditions.ref_name.exclude, .bypass_actors[0].bypass_mode)')"
+stub 5 '{"id":22,"name":"Push","source_type":"Repository","target":"push","enforcement":"active","conditions":null,"rules":[]}'
+stub 6 '{"id":23,"name":"Tag","source_type":"Repository","target":"tag","enforcement":"active","conditions":null,"rules":[]}'
+stub 7 '{"id":24,"name":"Off","source_type":"Repository","target":"branch","enforcement":"disabled","conditions":null,"rules":[]}'
+stub 8 '{"id":25,"name":"Dry","source_type":"Repository","target":"branch","enforcement":"evaluate","conditions":null,"rules":[]}'
+stub 9 '{"id":26,"name":"Org","source_type":"Organization","target":"repository","enforcement":"active","conditions":null,"rules":[]}'
+disable_case
+want_count "optional fields accepted" "$RC" 0
+want_count "only the branch gate removed" "$(deletes)" $'DELETE\trepos/o/r/rulesets/11\t'
+backup="$CASE_DIR/backup.json"
+new_case
+stub 1 '[]'
+run_gate enable o r --from-export "$backup"
+want_count "restore succeeds" "$RC" 0
+want_count "restores all repository entries" "$(calls_of POST)" 5
+want_contains "branch keeps include" "$(writes)" '"include":["refs/heads/main"]'
+want_missing "no invented exclude" "$(writes)" '"exclude"'
+want_missing "no invented mode" "$(writes)" '"bypass_mode"'
+want_count "only the branch gate has conditions" "$(writes | grep -c '"conditions"')" 1
+
 echo "== enable validates the entire export before its first request =="
 restore_fixture() {
   new_case
@@ -811,7 +892,7 @@ restore_fixture() {
 
 bad_export() {
   restore_fixture
-  jq -c "$1" "$CASE_DIR/export.json" > "$CASE_DIR/bad.json"
+  jq -c "$1" "$CASE_DIR/export.json" > "$CASE_DIR/bad.json" || exit 1
   run_gate enable o r --from-export "$CASE_DIR/bad.json"
   want_refusal 1 "$2"
   want_count "no request for $1" "$(total_calls)" 0
@@ -827,6 +908,47 @@ bad_export '.rulesets.declared = 2' ".rulesets.declared"
 bad_export 'del(.rulesets.state)' ".rulesets.state"
 bad_export '.rulesets.unreadable = [{}]' ".rulesets.unreadable"
 bad_export '.rulesets.unreadable = null' ".rulesets.unreadable"
+bad_export '.classic.protection = {"foo":1}' "enforce_admins"
+bad_export '.classic.protection.enforce_admins = {}' "enforce_admins"
+bad_export '.classic.protection.allow_deletions.enabled = 1' "allow_deletions"
+bad_export 'del(.classic.protection.restrictions.users[0].login)' "login"
+bad_export '.classic.protection.required_status_checks.checks[0].app_id = 1.5' "app_id"
+bad_export 'del(.classic.protection.required_status_checks | .checks, .contexts)' "checks"
+bad_export '.classic.protection.required_pull_request_reviews.required_approving_review_count = -1' "required_approving_review_count"
+
+bad_second() {
+  bad_export ".rulesets |= (.declared = 2 | .values += [(.values[0] | .name = \"Second\" | $1)])" "$2"
+  want_contains "index of bad entry" "$ERR" "values[1]"
+  case "$1" in null|*'.name'*) ;; *) want_contains "name of bad entry" "$ERR" "Second" ;; esac
+}
+bad_second 'null' "object"
+bad_second 'del(.name)' ".name"
+bad_second '.name = "bad\nname"' ".name"
+bad_second 'del(.rules)' ".rules"
+bad_second 'del(.conditions)' "ref_name"
+bad_second 'del(.enforcement)' "enforcement"
+bad_second 'del(.target)' "target"
+bad_second 'del(.source_type)' "source_type"
+bad_second '.source_type = "Other"' "source_type"
+bad_second '.target = "repository"' "target"
+bad_second '.conditions.ref_name.include = null' "include"
+bad_second '.conditions.ref_name.exclude = null' "exclude"
+bad_second '.rules = [null]' "rules[0]"
+bad_second '.rules[0].parameters = null' "parameters"
+bad_second '.bypass_actors = {}' "bypass_actors"
+bad_second '.bypass_actors[0].bypass_mode = null' "bypass_mode"
+
+echo "== false survives PUT and missing options stay omitted =="
+restore_fixture
+jq '.classic.protection |= (.enforce_admins.enabled = false | .required_status_checks.strict = false |
+    del(.required_status_checks.checks[0].app_id, .restrictions.apps, .required_pull_request_reviews.require_last_push_approval))' \
+  "$CASE_DIR/export.json" > "$CASE_DIR/false.json" || exit 1
+run_gate enable o r --from-export "$CASE_DIR/false.json"
+want_count "restore succeeds" "$RC" 0
+want_count "PUT preserves false and absent fields" "$(grep '^PUT' "$LOG" | cut -f3 | jq '
+  .enforce_admins == false and .required_status_checks.strict == false and .allow_deletions == false and
+  (.required_status_checks.checks[0] | has("app_id") | not) and (.restrictions | has("apps") | not) and
+  (.required_pull_request_reviews | has("require_last_push_approval") | not)')" true
 
 echo "== enable needs every page of live names before even a classic PUT =="
 for page in '' 'not JSON' '[{"id":11,"source_type":"Repository"}]' '[{"id":11,"name":"Main gate"}]'; do
@@ -855,10 +977,12 @@ printf '{"branch":"main","classic":{"state":"absent"},"rulesets":{"state":"read"
   > "$CASE_DIR/export.json"
 stub 1 '[]'
 run_gate enable o r --from-export "$CASE_DIR/export.json"
-want_refusal 4 "source_type"
+want_refusal 1 "source_type"
+want_count "no request" "$(total_calls)" 0
+want_contains "explicit refusal" "$ERR" "Nothing was changed."
 
 new_case
-printf '{"branch":"main","classic":{"state":"absent"},"rulesets":{"state":"read","values":[{"name":"-n","source_type":"Repository","rules":[]}]}}' \
+printf '{"branch":"main","classic":{"state":"absent"},"rulesets":{"state":"read","values":[{"name":"-n","source_type":"Repository","target":"push","enforcement":"active","rules":[]}]}}' \
   > "$CASE_DIR/export.json"
 stub 1 '[{"id":22,"name":"-n","source_type":"Repository"}]'
 run_gate enable o r --from-export "$CASE_DIR/export.json"
@@ -937,7 +1061,7 @@ sweep_jq() {
     if [ ! -f "$CASE_DIR/jq.calls.failed" ]; then
       bad+=" $n"
     elif [ "$mode" = enable ]; then
-      if { [ "$RC" -eq 0 ] && [ "$(writes)" != "$clean" ]; } || grep -Fq 'Release gate' "$LOG"; then
+      if [ "$RC" -eq 0 ] || grep -Fq 'Release gate' "$LOG"; then
         bad+=" $n"
       fi
     elif [ "$RC" -eq 0 ] || [ -n "$(writes)" ]; then
