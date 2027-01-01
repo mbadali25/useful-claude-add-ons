@@ -142,15 +142,24 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+- crew 2.0.316: re-bump only - main was merged after this number was set, so this ships as 2.0.317 (CLDDEV-289)
+
 ### Fixed - crew 2.0.318: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
 
 - **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
 - The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
-- No time limit changed, and nothing that was refused is now allowed.
+- No time limit changed, and nothing that was refused is now allowed, apart from the `POSIXLY_CORRECT` case below.
 - **Refused now, allowed before, only where the system has no `/dev/fd`.** The timer cannot start there, so a call that Python would have allowed in a guarded repo is refused. So is a call outside one when no Python works either. The command that installs Python still passes.
 - With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
 - bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
 - No config key.
+
+### Fixed - crew 2.0.317: a working Python check no longer prints "child setpgid" on macOS (CLDDEV-289)
+
+- **Summary.** On macOS, crew's hooks no longer now and then print `child setpgid (N to N): Operation not permitted`.
+- macOS's bash 3.2 writes that line itself while starting the Python check, before the check's own output is silenced. The check still found Python. `crew_py`, `crew_py_strict` and the copy in `role-write-guard.sh` now silence the start as well.
+- Anything else bash says at that one moment, such as a failed fork, is silenced too, on every system. The check's answer and its time limit are unchanged.
+- It had failed the macOS hook tests twice, each time in a different test.
 
 ### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
 
