@@ -382,6 +382,10 @@ CREW_HOOK_MUTATIONS = (
     ("the launcher leaves fd 4 open after stopping the watchdog", SH,
      "  exec 4>&-\n  trap - PIPE\n", "  trap - PIPE\n",
      _WD + "test_successive_watchdogs_close_fd_4_and_keep_separate_limits"),
+    # The background sleep holds no launcher output pipes, so only the leftover check can catch it before timeout.
+    ("a sleeper stays behind after done", SH,
+     '      [ "$line" = done ] && exit 0\n', '      [ "$line" = done ] && { sleep 20 & exit 0; }\n',
+     _WD + "test_no_watchdog_or_sleeper_remains[normal]"),
     ("the watchdog sleeps after the launcher could not open /dev/fd", SH,
      "      [ -e /dev/fd/0 ] || exit 0\n", "",
      _WD + "test_no_watchdog_or_sleeper_remains[17a]"),

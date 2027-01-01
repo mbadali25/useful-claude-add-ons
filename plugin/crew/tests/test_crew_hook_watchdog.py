@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import time
-import uuid
 
 import pytest
 
@@ -276,15 +275,13 @@ def _namespace(request, state):
     return request.getfixturevalue("hidden") if state in ("17a", "17c") else []
 
 
-def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=None, event="PreToolUse"):
+def _run(world, state, namespace, data, tools="plain", *, armed=True, session_file=None, event="PreToolUse"):
     cwd, env = world.repo("committed" if tools == "real" else "folder")
     if armed:
         (Path(cwd) / ".crew").mkdir()
     env = dict(env)
     if state in ("17b", "17c"):
         env["POSIXLY_CORRECT"] = "1"
-    if marker:
-        env[marker] = "1"
     bodies = {
         "real": f'exec {shlex.quote(sys.executable)} "$@"',
         "slow-zero": "cat >/dev/null\nsleep 1\nexit 0",
@@ -296,7 +293,7 @@ def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=Non
         stubs = Path(world.base) / "custom"
         _stub(stubs, "python3", bodies[tools])
         path = os.pathsep.join([str(stubs), path])
-    if not namespace and state not in ("SHELLOPTS", "BASH_ENV"):
+    if session_file is None and not namespace and state not in ("SHELLOPTS", "BASH_ENV"):
         return launch(event, data, cwd, env, path, world.base)
     full = env_for(cwd, env["HOME"], path=path)
     full.update(env, TMPDIR=world.base)
@@ -307,8 +304,12 @@ def _run(world, state, namespace, data, tools="plain", *, armed=True, marker=Non
         full["BASH_ENV"] = (Path(cwd) / "startup").as_posix()
     if tools == "hang":
         full["CREW_HOOK_DEADLINE"] = str(int((time.time() + 3) * 1000))
+    argv = [*namespace, BASH, SH.as_posix(), event]
+    if session_file is not None:
+        # run_gate makes this shell the session leader. Job control changes only the group.
+        argv = [BASH, "-c", 'echo "$$" > "$1"; shift; exec "$@"', "session", str(session_file), *argv]
     start = time.monotonic()
-    proc = run_gate([*namespace, BASH, SH.as_posix(), event], env=full, cwd=cwd, input=data.encode("utf-8"),
+    proc = run_gate(argv, env=full, cwd=cwd, input=data.encode("utf-8"),
                     capture_output=True, timeout=35)
     if not namespace:
         return proc.returncode, proc.stdout, proc.stderr, time.monotonic() - start
@@ -375,27 +376,27 @@ if not WINDOWS:
         code, _, err, _ = _run(world, "17a", hidden, LS, armed=False)
         assert code == 0, err
 
-    @pytest.mark.skipif(sys.platform != "linux", reason="needs Linux /proc/*/environ - case was NOT run")
+    @pytest.mark.skipif(sys.platform != "linux", reason="needs Linux /proc/*/stat - case was NOT run")
     @pytest.mark.parametrize("state", ["17a", "normal"])
     def test_no_watchdog_or_sleeper_remains(world, state, namespace):
-        marker = "CREW_WATCH_" + uuid.uuid4().hex
-        before = {proc.name for proc in Path("/proc").iterdir() if proc.name.isdigit()}
-        code, _, err, took = _run(world, state, namespace, LS, "reads-2", marker=marker)
+        session_file = Path(world.base) / "session"
+        code, _, err, took = _run(world, state, namespace, LS, "reads-2", session_file=session_file)
         assert code == 2 and took < 10, err
+        assert session_file.is_file()
+        session = int(session_file.read_bytes())
+        assert session > 0 and session != os.getsid(0)
         time.sleep(2 if namespace else 0.3)  # The fallback checks once per second.
         left = []
-        uid = Path("/proc/self").stat().st_uid
         for proc in Path("/proc").iterdir():
-            if not proc.name.isdigit() or proc.name in before:
+            if not proc.name.isdigit():
                 continue
             try:
-                environ = (proc / "environ").read_bytes()
+                stat = (proc / "stat").read_bytes()
             except (FileNotFoundError, ProcessLookupError):
                 continue
-            except PermissionError:
-                if proc.exists() and proc.stat().st_uid == uid:
-                    raise
-                continue
-            if f"{marker}=1".encode("ascii") in environ.split(b"\0"):
-                left.append(proc.name)
+            # The command name can itself contain spaces and closing parentheses.
+            command, fields = stat.rsplit(b")", 1)
+            status, _, _, sid = fields.split()[:4]
+            if status != b"Z" and int(sid) == session:
+                left.append(command + b")")
         assert not left

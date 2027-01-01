@@ -66,6 +66,7 @@ PLATFORM_ONLY = {
     "a failed watchdog redirection starts no poller": (_LINUX, _WATCHDOG_WHY),
     "the watchdog poller never kills": (_LINUX, _WATCHDOG_WHY),
     "the watchdog poller kills immediately": (_LINUX, _WATCHDOG_WHY),
+    "a sleeper stays behind after done": (_LINUX, "its target reads /proc"),
     "the watchdog sleeps after the launcher could not open /dev/fd": (_LINUX, _WATCHDOG_WHY),
     "provider launch: the child looks in its working directory": (_WIN, _LOOKUP_WHY),
     "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),
