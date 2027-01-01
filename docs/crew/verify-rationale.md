@@ -380,7 +380,9 @@ L-0727 (crew-hook-dispatcher). hooks.json registers one launcher per event per s
 
 ## python-launch
 
-CLDDEV-417 (2026-12-31): crew starts its Python files the same way everywhere. The rule maps the launchers, the dispatcher, the wrappers and children that carry the flags, and verify-gate.sh, and runs the two files that start each of them for real: test_crew_hook_launch.py (every event on both routes, the guards' children, a deploy, Codex's Windows command) and test_crew_hook_launch_gate.py (the gate's record calls in --ci, Stop and --all). test_crew_hook_launch.py also reads the files for a start without the flags, against a list of the ones left as they are.
+CLDDEV-417 (2026-12-31): crew starts its Python files the same way everywhere. The rule maps the launchers, the dispatcher, the wrappers and children that carry the flags, and verify-gate.sh, and runs the launch checks in: test_crew_hook_launch.py (every event on both routes, the guards' children, a deploy, Codex's Windows command) and test_crew_hook_launch_gate.py (the gate's record calls in --ci, Stop and --all). test_crew_hook_launch.py also reads the files for a start without the flags, against a list of the ones left as they are.
+
+CLDDEV-418 adds test_awkward_paths.py for Windows launchers and wrappers and test_verify_gate_awkward_paths.py for project, config and temporary paths. The rule also maps sabotage_python_launch.py and sabotage_awkward_paths.py.
 
 ## kimi-provider
 

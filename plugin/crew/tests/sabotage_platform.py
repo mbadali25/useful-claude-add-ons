@@ -34,6 +34,7 @@ import xml.etree.ElementTree as ET
 
 import sabotage_bound
 import sabotage_encoding
+import sabotage_awkward_paths
 import sabotage_python_launch
 import sabotage_root
 
@@ -108,6 +109,8 @@ PLATFORM_ONLY = {
     ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
     **dict.fromkeys((entry[0] for entry in sabotage_root.ROOT_MUTATIONS),
                     (_WIN, "only Git Bash on Windows shows the drives in `/`")),
+    **dict.fromkeys((entry[0] for entry in sabotage_awkward_paths.WINDOWS_ENTRIES),
+                    (_WIN, "Linux cannot show Git Bash's Windows path handling")),
     **dict.fromkeys((entry[0] for entry in sabotage_python_launch.WINDOWS_ENTRIES),
                     (_WIN, "crew-hook.ps1 and Codex's Windows command run on Windows")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.WINDOWS_ENTRIES),

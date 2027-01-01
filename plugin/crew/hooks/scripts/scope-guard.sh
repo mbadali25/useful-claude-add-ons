@@ -51,8 +51,12 @@ PY=$(crew_py_strict) || {
   exit 2
 }
 
-PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/scope_guard.py"
-status=$?
+if crew_py_script "$DIR/scope_guard.py" GUARD_PY; then
+  PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$GUARD_PY"
+  status=$?
+else
+  status=1
+fi
 
 if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
   if _scope_provably_off; then

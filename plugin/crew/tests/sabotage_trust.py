@@ -262,7 +262,7 @@ TRUST_MUTATIONS = (
      '    gate_dir_outside "$_tpd" || continue\n    case', '    case',
      _G + "test_gate_a_python_on_a_repo_path_entry_is_never_run_for_the_trust_check"),
     ("trust gate: the check does not say there is something to run (CLDDEV-351)", GATE,
-     'check --expect-target --root "$PWD"', 'check --root "$PWD"',
+     'check --expect-target --root "$GATE_PROJECT_DIR"', 'check --root "$GATE_PROJECT_DIR"',
      "tests/test_verify_gate_search_path.py::test_the_gate_tells_the_trust_check_there_is_something_to_run"),
     ("trust store: nothing found where something was expected is trusted (CLDDEV-351)", TRUST,
      '    if verdict.code == EXIT_TRUSTED and args.expect_target and "digest" not in verdict.facts:\n',

@@ -51,7 +51,9 @@ matched seven others.
    `uname -s` MINGW*/MSYS*/CYGWIN*, and on `OS=Windows_NT` only when uname names no POSIX kernel (an
    environment variable cannot stand the guards down on Linux or macOS), while `crew-hook.ps1` tells a real
    Windows host by the platform and not by `$env:OS`. The dispatcher runs `.sh` children through
-   `crew_shell.resolve_gitbash(strict=True)` and never a `usr/bin/bash.exe` or a PATH `bash`. A `PowerShell`
+   `crew_shell.resolve_gitbash(strict=True)` and never a `usr/bin/bash.exe` or a PATH `bash`. On Windows the dispatcher
+   double-quotes every argument for `.sh` rows so Git Bash preserves names such as `O'Brien` (CLDDEV-418).
+   A `PowerShell`
    tool call goes to a row's PowerShell twin when the file exists (cloud-guard, env-guard, promote-gate;
    `cloud_guard.py` and `env_guard.py` stand down for exactly that call), and to the `.sh` otherwise, so no
    slice leaves PowerShell cloud or environment-dump commands unjudged. With no strict Git Bash an armed

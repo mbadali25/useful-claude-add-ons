@@ -32,10 +32,11 @@
 # at its own wait before it can answer.
 set +e +o posix
 
+# Give native Python a Windows path even when Git Bash skips conversion.
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
-  */*) DIR="$(cd "${_src%/*}" && pwd)" ;;
-  *) DIR="$(pwd)" ;;
+  */*) DIR="$(cd "${_src%/*}" && { pwd -W 2>/dev/null || pwd; })" ;;
+  *) DIR="$(pwd -W 2>/dev/null || pwd)" ;;
 esac
 
 EVENT="${1:-}"

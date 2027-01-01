@@ -65,6 +65,12 @@ GATE_PLUGIN_ROOT="$(CDPATH='' cd -- "$_crew_srcdir/../.." >/dev/null 2>&1 &&
 GATE_SCRIPT_DIR="$(CDPATH='' cd -- "$_crew_srcdir" >/dev/null 2>&1 &&
   { pwd -W 2>/dev/null || pwd; })"
 
+gate_set_project_dir() {
+  GATE_PROJECT_DIR="$(pwd -W 2>/dev/null || pwd)"
+  [ -n "$GATE_PROJECT_DIR" ] || GATE_PROJECT_DIR="$PWD"
+  export -n GATE_PROJECT_DIR
+}
+
 # --- verify trust (L-0888) -------------------------------------------------
 # .crew/verify.json `run` strings reach `eval` and the smoke scripts reach
 # `bash`; both are repo-authored. verify_trust.py decides whether THIS machine
@@ -329,7 +335,7 @@ gate_trust_check() {
     -u GIT_SSH -u GIT_SSH_COMMAND -u GIT_ASKPASS -u GIT_EXTERNAL_DIFF -u GIT_PAGER \
     -u GIT_TEMPLATE_DIR -u GIT_NAMESPACE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
     PATH="$_tpath" \
-    "$_tp" -E -s "$_tdir/verify_trust.py" check --expect-target --root "$PWD" "$@" 2>/dev/null) || _trc=$?
+    "$_tp" -E -s "$_tdir/verify_trust.py" check --expect-target --root "$GATE_PROJECT_DIR" "$@" 2>/dev/null) || _trc=$?
   _tmsg=${_tmsg//$'\r'/}
   if [ "$_trc" -eq 0 ]; then
     # verify_trust.py prints one line for every verdict. A status 0 with no
@@ -367,7 +373,8 @@ gate_trust_check() {
 # against the real map unless you mean to commit the result.
 if [ "${1:-}" = "--price" ]; then
   cd "${CLAUDE_PROJECT_DIR:-.}" || exit 1
-  PRICE_DIR="$(cd "$_crew_srcdir" && pwd)"
+  gate_set_project_dir
+  PRICE_DIR="$GATE_SCRIPT_DIR"
   gate_prepare_safe || true
   PRICE_PY=$(gate_helper_py) || { echo "verify-gate --price: no python available" >&2; exit 1; }
   shift
@@ -384,6 +391,7 @@ if [ "${1:-}" = "--price" ]; then
       *) PRICE_TARGET="$a" ;;
     esac
   done
+  case "$PRICE_TARGET" in /*) _crew_native_path_into PRICE_TARGET "$PRICE_TARGET" ;; esac
   # L-0888: pricing RUNS every rule's command, so it needs the same trust the
   # Stop gate does, for the map it is about to run. The repo's own map is
   # judged like a Stop; any other file is judged by its own bytes (a hash
@@ -893,6 +901,7 @@ cd "${CLAUDE_PROJECT_DIR:-.}" || {
   [ "$CI_MODE" -eq 1 ] && { echo "verify-gate --ci: cannot cd into ${CLAUDE_PROJECT_DIR:-.} - nothing was checked" >&2; exit 2; }
   exit 0
 }
+gate_set_project_dir
 # L-0888, round 10: from here to the trust decision every external command the
 # gate runs (git, grep, tr, sed, wc, cut, head, date) is found on the SAME sanitized
 # PATH the interpreter is: the user's PATH minus every relative entry and every
@@ -1356,7 +1365,7 @@ if [ -z "$CHANGED" ]; then
   # all mean "say nothing extra", never "invent a status".
   gate_prepare_safe || true
   REPORT_PY=$(gate_helper_py 2>/dev/null) || REPORT_PY=""
-  REPORT_DIR="$(cd "$_crew_srcdir" && pwd)"
+  REPORT_DIR="$GATE_SCRIPT_DIR"
   if [ -n "$REPORT_PY" ] && [ -f "$REPORT_DIR/verify_record.py" ]; then
     gate_record_report "$REPORT_PY" "$REPORT_DIR/verify_record.py" || true
   fi
@@ -1495,11 +1504,11 @@ fi
 # left by an earlier run would pass a change it never looked at.
 gate_prepare_safe || true
 FP_PY=$(gate_helper_py 2>/dev/null) || FP_PY=""
-FP_DIR="$(cd "$_crew_srcdir" && pwd)"
+FP_DIR="$GATE_SCRIPT_DIR"
 FP_FILE=".crew/.verify-gate.fingerprint"
 FINGERPRINT=""
 if [ -n "$FP_PY" ] && [ -f "$FP_DIR/verify_fingerprint.py" ] && [ -z "$BUDGET_FLAG" ]; then
-  FINGERPRINT=$(printf '%s\n' "$CHANGED" | "$FP_PY" -E -s "$FP_DIR/verify_fingerprint.py" "$PWD" 2>/dev/null)
+  FINGERPRINT=$(printf '%s\n' "$CHANGED" | "$FP_PY" -E -s "$FP_DIR/verify_fingerprint.py" "$GATE_PROJECT_DIR" 2>/dev/null)
   if [ -n "$FINGERPRINT" ] && [ -f "$FP_FILE" ] \
      && [ "$FINGERPRINT" = "$(gate_marker_text "$FP_FILE")" ]; then
     echo "verify-gate: nothing the gate depends on has changed since the last CLEAN run (fingerprint $FINGERPRINT) - checks were SKIPPED, not re-run. Edit a file, or run the gate with --all, to force them." >&2
@@ -1940,11 +1949,8 @@ fi
 # PowerShell flavours must not drift, and the ticket is
 # resolved by crew_state.read_work, whose rules (done markers, table status,
 # None rather than a guess) are not worth re-deriving twice in two shells.
-# $DIR is NOT defined in this script -- only `dirname` inline at the top. An
-# earlier draft used "$DIR/scope_report.py", which expanded to "/scope_report.py"
-# and MSYS rewrote that to "C:\Program Files\Git\scope_report.py". The gate then
-# printed a python "No such file" line as its scope report. Resolve it here.
-SCOPE_DIR="$(cd "$_crew_srcdir" && pwd)"
+# Use the script directory resolved before changing to the project.
+SCOPE_DIR="$GATE_SCRIPT_DIR"
 # The same interpreter the fingerprint helper resolved above: one proving probe, not two
 # (each probe is a process, and on Windows a process is what the gate's wall clock pays for).
 SCOPE_PY="$FP_PY"
@@ -1958,7 +1964,7 @@ elif [ ! -f "$SCOPE_DIR/scope_report.py" ]; then
   echo "outside-scope: (scope_report.py not found at $SCOPE_DIR/scope_report.py; scope not checked)" >&2
 else
   printf '%s
-' "$CHANGED" | "$SCOPE_PY" -X utf8 -E -s "$SCOPE_DIR/scope_report.py" "$PWD" || true
+' "$CHANGED" | "$SCOPE_PY" -X utf8 -E -s "$SCOPE_DIR/scope_report.py" "$GATE_PROJECT_DIR" || true
 fi
 : # keep the scope report from ever deciding this script's status
 
@@ -2047,6 +2053,7 @@ fi
 # NOTE: deliberately no trap. A `trap ... EXIT INT TERM` above already releases
 # the lock, and a second EXIT trap would REPLACE it and leak the lock directory.
 CHANGED_FILE=$(mktemp 2>/dev/null) || { echo "VERIFY GATE: cannot create temp file. Verification did NOT run. Work is not complete." >&2; exit 2; }
+_crew_native_path_into CHANGED_FILE "$CHANGED_FILE"
 printf '%s
 ' "$CHANGED" > "$CHANGED_FILE"
 
@@ -2062,6 +2069,7 @@ fi
 # `-X utf8` on every inline step from here on (CLDDEV-364): without it python uses
 # the machine's own code page for argv and the pipes, `-I` ignores PYTHONUTF8, and on
 # Windows one file name outside that page stopped the matcher.
+case "$CREW_REPO_CONFIG" in /*) _crew_native_path_into CREW_REPO_CONFIG "$CREW_REPO_CONFIG" ;; esac
 MATCHED=$(CREW_REPO_CONFIG="$CREW_REPO_CONFIG" "$PY" -X utf8 -I - "$CHANGED_FILE" "$BUDGET_FLAG" "$FP_DIR" "$TREE_PRE" << 'PY'
 import json,sys,fnmatch,io,os,re,hashlib
 try:
@@ -3292,6 +3300,7 @@ PROGRESS_EXTRAS=""
 if [ -n "$PY" ] && [ -n "$EXTRAS" ] && [ -f "$FP_DIR/verify_record.py" ]; then
   PROGRESS_EXTRAS=$(mktemp 2>/dev/null) || PROGRESS_EXTRAS=""
   if [ -n "$PROGRESS_EXTRAS" ]; then
+    _crew_native_path_into PROGRESS_EXTRAS "$PROGRESS_EXTRAS"
     printf '%s\n' "$EXTRAS" > "$PROGRESS_EXTRAS" 2>/dev/null || PROGRESS_EXTRAS=""
     _crew_gate_progress_cleanup() { rm -f "${PROGRESS_EXTRAS:-}"; }
     _crew_gate_register_cleanup _crew_gate_progress_cleanup
@@ -3800,6 +3809,7 @@ if [ -n "$PY" ] && [ -n "$EXTRAS" ]; then
     if [ -z "$EXTRAS_FILE" ]; then
       echo "verify-gate: could not create a temp file for the record sync; NOT advancing the marker" >&2
     else
+      _crew_native_path_into EXTRAS_FILE "$EXTRAS_FILE"
       printf '%s\n' "$EXTRAS" > "$EXTRAS_FILE"
       "$PY" -X utf8 -I -c '
 import json, sys
