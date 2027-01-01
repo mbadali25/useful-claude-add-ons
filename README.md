@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.319**: Codex developer builds can use Codex's fast mode. Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
 - **crew 2.0.323**: A hook on macOS no longer waits up to 27 seconds when no Python works. On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
+- **crew 2.0.319**: Codex developer builds can use Codex's fast mode. Set `dev.codex.fastMode` to `true` in your machine config and crew asks Codex for its fast mode on developer builds; it is off by default because it uses more of your Codex allowance.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
