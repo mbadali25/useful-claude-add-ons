@@ -12,20 +12,15 @@ An ABSENT `verify.json` is a repo that opted out of deploy gating and still
 exits 0. That distinction is the whole point: absent is a decision somebody
 made, unreadable is a file nobody can read, and the two were one answer.
 
-Both flavours, with one asymmetry stated rather than smoothed over: PowerShell
-7's `ConvertFrom-Json` ACCEPTS a trailing comma where python's `json` rejects
-it, so the stray comma that motivated this work is caught by the bash flavour
-and parses cleanly in the PowerShell one. It is asserted below for bash only.
-Closing that gap would mean shipping a second JSON parser; what matters is that
-neither flavour treats a map it could not read as a map that gates nothing, and
-both are checked for that on the inputs they can both see.
+Both flavours: promote-gate.sh on a Bash call, and the Python gate reading a
+PowerShell call (`_promote_gate.py --language powershell`). One reader serves
+both, so a stray comma is refused in each.
 
 SABOTAGE-TEST THIS FILE before trusting it: see `sabotage.py`.
 """
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 
@@ -35,15 +30,9 @@ import crew_fixtures
 
 _HOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       os.pardir, "hooks", "scripts")
-_GATE_SH = os.path.join(_HOOKS, "promote-gate.sh").replace("\\", "/")
-_GATE_PS1 = os.path.join(_HOOKS, "promote-gate.ps1")
 
 _BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
-needs_pwsh = pytest.mark.skipif(
-    not sys.platform.startswith("win") or _PWSH is None,
-    reason="promote-gate.ps1 is the native-Windows flavour; needs Windows + pwsh")
 
 _DEPLOY = "deploy-prod"
 
@@ -98,22 +87,12 @@ def _fixture(tmp_path, body, name="repo"):
     return root
 
 
-def _sh(root, command=_DEPLOY):
+def _sh(root, command=_DEPLOY, flavour="sh"):
     payload = json.dumps({"tool_name": "Bash",
                           "tool_input": {"command": command}})
-    return subprocess.run(
-        [_BASH, _GATE_SH], input=payload, capture_output=True, text=True,
-        check=False, cwd=str(root),
-        env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
-
-
-def _ps1(root, command=_DEPLOY):
-    payload = json.dumps({"tool_name": "PowerShell",
-                          "tool_input": {"command": command}})
-    return subprocess.run(
-        [_PWSH, "-NoProfile", "-NonInteractive", "-File", _GATE_PS1],
-        input=payload, capture_output=True, text=True, check=False,
-        cwd=str(root), env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+    argv, env = crew_fixtures.bash_gate(flavour, _HOOKS, dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+    return subprocess.run(argv, input=payload, capture_output=True, text=True,
+                          check=False, cwd=str(root), env=env)
 
 
 def _python_route(root, command=_DEPLOY):
@@ -137,7 +116,7 @@ def _marker(root):
 def test_sh_blocks_on_a_map_it_cannot_read(tmp_path, label):
     root = _fixture(tmp_path, _UNREADABLE[label])
 
-    proc = _sh(root)
+    proc = _sh(root, flavour="wrapper")
 
     assert proc.returncode == 2, f"{label}: exit {proc.returncode}"
     assert "PROMOTION BLOCKED" in proc.stderr
@@ -145,7 +124,6 @@ def test_sh_blocks_on_a_map_it_cannot_read(tmp_path, label):
     assert not _marker(root), "a blocked deploy must leave no in-flight marker"
 
 
-@needs_bash
 def test_sh_blocks_on_the_stray_comma_that_started_this(tmp_path):
     """The exact trigger from the ticket: one comma, in a file that otherwise
     declares a complete and valid environment. Asserted for bash only -- see
@@ -160,7 +138,6 @@ def test_sh_blocks_on_the_stray_comma_that_started_this(tmp_path):
     assert not _marker(root)
 
 
-@needs_bash
 def test_sh_blocks_when_the_map_is_not_a_file_at_all(tmp_path):
     """A directory named `.crew/verify.json`. The test for the map's presence
     was `-f`, which answers false for a directory, so this exited 0 as though
@@ -175,45 +152,9 @@ def test_sh_blocks_when_the_map_is_not_a_file_at_all(tmp_path):
     assert "could not be read" in proc.stderr
 
 
-@needs_pwsh
-@pytest.mark.parametrize("label", sorted(_UNREADABLE))
-def test_ps1_blocks_on_a_map_it_cannot_read(tmp_path, label):
-    root = _fixture(tmp_path, _UNREADABLE[label])
-
-    proc = _ps1(root)
-
-    assert proc.returncode == 2, f"{label}: exit {proc.returncode}"
-    assert "PROMOTION BLOCKED" in proc.stderr
-    assert "NOT a pass" in proc.stderr
-    assert not _marker(root)
-
-
-@needs_pwsh
-def test_ps1_blocks_when_the_map_is_not_a_file_at_all(tmp_path):
-    """`Get-Content` fails NON-TERMINATINGLY without `-ErrorAction Stop`, so
-    the catch never fired, `$vm` stayed null, and `-not $vm.environments` read
-    the corruption as "no environments declared" -- exit 0, with a red
-    PowerShell error on stderr and the deploy allowed."""
-    root = _fixture(tmp_path, None)
-    (root / ".crew" / "verify.json").mkdir()
-
-    proc = _ps1(root)
-
-    assert proc.returncode == 2, proc.stderr
-    assert "PROMOTION BLOCKED" in proc.stderr
-    # WHICH line refused matters, not only that one did. The null $vm also
-    # trips the "does not hold a JSON object" check two lines further down, so
-    # asserting the exit code alone would pass with `-ErrorAction Stop`
-    # removed -- the belt tested while the braces held. Pinning the message
-    # keeps "crew could not OPEN the file" distinct from "the file's contents
-    # are the wrong shape", which are different things for the reader to fix.
-    assert "could not be read or parsed" in proc.stderr
-
-
 # --- must allow ------------------------------------------------------------
 
 
-@needs_bash
 def test_sh_an_absent_map_is_still_an_opt_out(tmp_path):
     """The distinction the fix rests on. A repo that never wrote a verify.json
     is not gated, and turning that into a refusal would make every deploy in
@@ -223,7 +164,6 @@ def test_sh_an_absent_map_is_still_an_opt_out(tmp_path):
     assert _sh(root).returncode == 0
 
 
-@needs_bash
 def test_sh_a_readable_map_still_gates_and_still_allows(tmp_path):
     """The control that stops "block everything" passing as a fix: the gate
     must still run the real checks and still allow when they are met, and it
@@ -236,7 +176,6 @@ def test_sh_a_readable_map_still_gates_and_still_allows(tmp_path):
     assert _marker(root), "an allowed deploy must record itself"
 
 
-@needs_bash
 def test_sh_an_unrelated_command_passes_straight_through(tmp_path):
     root = _fixture(tmp_path, json.dumps(_GOOD))
 
@@ -244,7 +183,6 @@ def test_sh_an_unrelated_command_passes_straight_through(tmp_path):
     assert not _marker(root)
 
 
-@needs_bash
 def test_sh_a_string_deploy_matches_the_whole_string_not_its_letters(tmp_path):
     """`deploy: "deploy-prod"` -- a string where the schema shows a list -- was
     iterated CHARACTER BY CHARACTER, so `"d" in cmd` matched any command with a
@@ -253,7 +191,7 @@ def test_sh_a_string_deploy_matches_the_whole_string_not_its_letters(tmp_path):
     then demands a PROMOTIONS row for. Both halves are asserted -- the string
     still matches its own command, and an unrelated one no longer does --
     because dropping the string form entirely would break every map that uses
-    it, the PowerShell flavour included.
+    it.
     """
     body = json.dumps({"environments": {"prod": {
         "deploy": _DEPLOY, "rollback": "none", "rollbackReason": "x",
@@ -268,46 +206,7 @@ def test_sh_a_string_deploy_matches_the_whole_string_not_its_letters(tmp_path):
     assert _marker(root), "the declared command must still be recognised"
 
 
-@needs_pwsh
-def test_ps1_an_absent_map_is_still_an_opt_out(tmp_path):
-    root = _fixture(tmp_path, None)
-
-    assert _ps1(root).returncode == 0
-
-
-@needs_pwsh
-def test_ps1_a_readable_map_still_gates_and_still_allows(tmp_path):
-    root = _fixture(tmp_path, json.dumps(_GOOD))
-
-    proc = _ps1(root)
-
-    assert proc.returncode == 0, proc.stderr
-    assert _marker(root)
-
-
-@needs_pwsh
-def test_ps1_an_unrelated_command_passes_straight_through(tmp_path):
-    root = _fixture(tmp_path, json.dumps(_GOOD))
-
-    assert _ps1(root, "npm test").returncode == 0
-    assert not _marker(root)
-
-
-@needs_pwsh
-def test_ps1_a_string_deploy_is_one_command(tmp_path):
-    body = json.dumps({"environments": {"prod": {
-        "deploy": _DEPLOY, "rollback": "none", "rollbackReason": "x",
-        "requireReview": False, "reviewReason": "x",
-        "reviewWaiverSha": TRAIN_BASE}}})
-    root = _fixture(tmp_path, body)
-
-    assert _ps1(root, "echo done").returncode == 0
-    assert not _marker(root)
-    assert _ps1(root, _DEPLOY).returncode == 0
-    assert _marker(root)
-
-
-# --- the Python route: the successors of the .ps1 cases above (CLDDEV-334) --
+# --- the Python route, for a PowerShell call (CLDDEV-334) --------------------
 
 
 @pytest.mark.parametrize("label", sorted(_UNREADABLE))

@@ -17,9 +17,6 @@ policy.
 A guard that can BLOCK carries must-block and must-allow cases (repo
 CLAUDE.md); each new branch has a mutation in promote_tree_mutations.py.
 Every repository is built under tmp_path; `CLAUDE_PROJECT_DIR` names it.
-
-The ps1 cases are `wallclock` (L-0759): the gate's 16s deadline counts from
-PowerShell's start, and under `-n 16` contention start-up alone spends it.
 """
 import json
 import os
@@ -36,18 +33,10 @@ import crew_fixtures
 from _train_base import TRAIN_BASE, train_base_repo
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
-_BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 _GIT = shutil.which("git")
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="PATH shims are POSIX scripts")
 
-FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
-    pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None,
-                                                  reason="no PowerShell 7 on this machine"),
-                               pytest.mark.wallclock]),
-    "powershell",
-]
+FLAVOURS = ["sh", "powershell"]
 
 _ROLLBACK = {"rollback": "none", "rollbackReason": "fixture"}
 _WAIVER = {"requireReview": False, "reviewReason": "fixture: the branch's own waiver",
@@ -110,21 +99,17 @@ def _repo(tmp_path):
 
 
 def run_gate(flavour, repo, command, cwd, path=None):
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(cwd)}
     child = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main))
     child.pop("CREW_PROMOTE_REVIEW_BUDGET", None)
     if path is not None:
         child["PATH"] = path
-    if flavour == "sh":
-        argv = [_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()]
-    elif flavour == "powershell":
-        child["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(_SCRIPTS, path=path)
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, child = crew_fixtures.bash_gate(flavour, _SCRIPTS, child, path=path)
     else:
         child["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File",
-                str(_SCRIPTS / "promote-gate.ps1")]
+        argv = crew_fixtures.python_gate_argv(_SCRIPTS, path=path)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
                           check=False, env=child, cwd=str(repo.main), timeout=90)
     return proc.returncode, proc.stderr

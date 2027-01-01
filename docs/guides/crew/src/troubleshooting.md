@@ -61,9 +61,9 @@ or behaves like an older release.
 ## Hook noise
 
 Every hook crew runs, and the config key that turns its behaviour up or down. `plugin/crew/hooks/hooks.json`
-registers one bash launcher per event (`crew-hook.sh`; `crew-hook.ps1` is only Codex's `commandWindows`);
+registers one bash launcher per event (`crew-hook.sh`);
 the launcher starts one dispatcher, `crew_hook.py <Event>`, which runs that event's scripts below at once and
-combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the `Stop` completion audit's, the notification hook's, platform sync's and the two handoff hooks' too (set `CREW_HOOK_DIRECT=0` to go back to their `.sh` wrappers), so no event fires twice. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory runs its wrapper from the start; so does one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
+combines what they print. On Windows the same bash launcher is the only registration, so no event fires twice. On every system the dispatcher runs each hook's Python directly; only `verify-gate` keeps its `.sh` wrapper, and a run that gives no decision goes to the wrapper. Set `CREW_HOOK_DIRECT=0` to go back to the `.sh` wrappers. A promotion gate that reaches its own time limit is refused (`PROMOTION BLOCKED`) in every repository: retry the call. A message that git could not tell whether `.crew/verify.json` is committed means the call passed without the promotion check: run `git status` there and repair what it names. A completion audit whose project directory is unknown (`CLAUDE_PROJECT_DIR` unset) or whose `TMPDIR` is set to something that is not a directory has no wrapper behind it, so a crash there blocks the Stop in a repo crew governs; the same goes for one with `TMPDIR` unset (the ordinary case under Git Bash) when the launcher's `CREW_HOOK_POSIX_TMP` is missing or was not rewritten to a Windows directory (`MSYS_NO_PATHCONV=1` or `MSYS2_ENV_CONV_EXCL` in the environment), since crew 1.3.147. Any other completion audit that crashes runs its wrapper, and one that times out is `UNKNOWN (guard timeout)`, a block in an armed repo, never a pass. When the
 launcher or dispatcher itself fails in a repo crew governs, `PreToolUse`, `UserPromptSubmit` and `Stop` refuse
 with `crew-hook: ... failing closed (armed repo)` and the cause, rather than let the call through unjudged. One exception, on `UserPromptSubmit` only: when the prompt is wholly one harness `<task-notification>` and the failing guard is `approval-hook` (the only guard on that event), a fault (a timeout, the wrapper itself dying or exiting with no decision, or the dispatcher raising) lets the notification through with a note on stderr instead of replacing it with the hook error. A crash of `approval_hook.py` is a decision (exit 2), not a fault, and still blocks. A guard's decision (exit 2), any other event, any other guard row and any prompt that is not exactly one notification still fail closed, and the bare word `approve` now starts the approval hook only at the start of the prompt, so a notification that says "approved" never waits for Python. Only the four stateless PreToolUse judges (`role-write-guard`, `cloud-guard`, `env-guard`, `scope-guard`) are run
 once more after a timeout, and only when the dispatch deadline leaves room for a second timeout's cleanup; at the
@@ -82,7 +82,7 @@ no: retry the call, and free memory or processes if it repeats. A real deny neve
 |---|---|---|---|---|
 | `SessionStart` | `handoff-read.sh` | resets its once-per-session markers; reads back `.work/HANDOFF.md` only if the context hook did not inject it | — (always runs) | on |
 | `SessionStart` | `platform-sync.sh` | detects/repairs `platform.{os,wsl,shell,windowsHostIp}` | — (always runs) | on |
-| `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `SubagentStart` | `crew-context.sh` | injects code-map slices and vault recall, tracks the token budget | `context.enabled` (whole hook; injection itself has no separate switch since 1.0.0) | `context.enabled: true` |
+| `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `SubagentStart` | `crew-context.sh` | injects code-map slices and vault recall, adds crew's shared rule at a session or subagent start, tracks the token budget | `context.enabled` (whole hook; injection itself has no separate switch since 1.0.0) | `context.enabled: true` |
 | `UserPromptSubmit` | `approval-hook.sh` | records or refuses a `/crew:approve <id>` receipt | always records; enforcement depends on `scope.mode` | n/a |
 | `PreToolUse` (`Bash`/`PowerShell`) | `promote-gate.sh` | the six command/production guards plus `mergeGate` | `guards.profile`, or `guards.overrides.<guard>` for `terraformApply`, `forcePush`, `adminMerge`, `mergeGate`, `cloudDestructive`, `sqlDestructive`, `prodDatabase`, `prodServer` | `block` / `none` (the strictest tier) |
 | `PreToolUse` (`Write`\|`Edit`) | `role-write-guard.sh` | refuses a write outside the dispatched role's declared scope | `guards.overrides.roleWrites` (`block`/`report`/`off`), or `guards.profile` | `off` |
@@ -366,16 +366,15 @@ contract itself. This section is what goes wrong with the approval and the audit
   those, never merged with the main checkout's - delete them to inherit. `/crew:status` names
   that case: `... the main checkout's (<path>) is not read ...`. A lane made before 1.0.69 almost
   always has one, a default that crew's SessionStart heal wrote there. `(unknown)` means git
-  could not name the main checkout; then no default is written either. Of the shell and
-  PowerShell readers (T-0096), the incident stand-down read (`_common.sh`,
-  `promote-gate.ps1`), the cloud-guard no-python fallback and `auto-clear.sh` inherit too; in
+  could not name the main checkout; then no default is written either. Of the shell
+  readers (T-0096), the incident stand-down read (`_common.sh`), the cloud-guard no-python fallback and `auto-clear.sh` inherit too; in
   the cloud guard's fallback `unknown` counts as armed. So do the session hooks (`notify`, the
   handoff scripts, `context-watch`; crew 1.0.343, L-0680): a lane notifies with the main
   checkout's settings, and a relative handoff path still names a file in the lane. Since
   L-0681 the verify gate (both flavours), `review_gate.py` and the scope and completion
   wrappers inherit as well: an inherited `"verifyGate": false` stands a lane's Stop gate down,
-  and with no python a lane whose main checkout has a config blocks writes and the Stop (the
-  PowerShell 7 wrappers still allow one that strictly says `scope.mode: off`).
+  and with no python a lane whose main checkout has a config blocks every tool call but the
+  Python install commands, and the Stop.
 - **Symptom: which tickets still need my approval?**
   **Check:** `/crew:status --approvals`. It prints one ready-to-paste `/crew:approve <id>` line, with a
   `  why: <why>` line under it, per open ticket whose approval is missing, stale or unaccepted, and nothing for merged,
@@ -481,8 +480,16 @@ contract itself. This section is what goes wrong with the approval and the audit
   or only the Windows Store placeholder, so crew's guards refuse what they cannot judge. Run exactly the command the
   message gives, or ask Claude to: crew lets that one command through (`winget`, `apt-get`, `dnf` or `brew`) and
   refuses it with anything added. Then start a new session.
+- **What is refused until Python is there:** in a repo crew governs, every other tool call, even with `scope.mode`
+  or a guard set to `off`, and the first `Stop` of each turn. In any other repo only a write by a read-only role, a
+  Bash or PowerShell call where a deployment map is committed, and a call crew cannot read. A prompt that names
+  `/crew:approve`, `/crew:confirm-config` or `/crew:allow-run` is refused everywhere, because nothing would be
+  recorded. The launcher answers by itself and starts no hook script; before a compaction it copies no transcript
+  and writes no skeleton handoff.
 
-- **No-python fail-closed, and why it is not a bug:** if none of `python3`/`python`/`py` resolves to
+- **No-python fail-closed, and why it is not a bug:** this is what a hook script does when you run it by hand, or
+  when Python stops working while the hooks run; otherwise the launcher has already answered. If none
+  of `python3`/`python`/`py` resolves to
   a *proved* working interpreter, `scope-guard.sh` (and `completion-audit.sh`, byte-for-byte the same
   logic) does **not** silently allow the write. It checks whether `.crew/config.json` **provably**
   sets `scope.mode` to `off` — a crude, non-JSON textual check, because it runs in exactly the
@@ -653,8 +660,14 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   means the second Python process that checks long commands failed. The command is refused.
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
-- “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand. In Bash, reading the file is not a change to it: `sha256sum`,
+- “May change `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.322 the lines
+  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it,
+  and then “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If it was
+  not meant to, ask the owner. Do not move the refused command into a script. Two rarer refusals lack these lines:
+  when a program builds the name, only the first line is shown, and when git gives no answer, a line with a git
+  command to run follows it. Neither allows the command: stop there too.
+  In Bash, reading the file is not a change to it: `sha256sum`,
   `cmp` and `diff` with their common read-only options may be given it, alone or piped to `head`. A redirect to a
   file, another option or another program on the line is judged as before.
   `jq` reads it too, with `-r`, `-c`, `-e`, `-S`, `-M`, `-j`, `-a` or their long names, one filter and at most one
@@ -672,11 +685,17 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   commands with `;`. A `for` loop over a wildcard is still judged as before: give the wildcard to `grep` itself.
   The same message appears for text that only mentions a copy: a word such as `copy`, `move`, `install` or
   `CI`, and later a `/` standing alone (`M / H`, `split("/", x)`), read like a copy to the root of the drive.
-  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The `\(` of a `find` is not such a `/` when every word of the command is plain and
-  none begins `-exec` or `-ok`. With any other word (`$x`, `~`, a brace, a wildcard) it is refused as before.
+  The guard cannot tell the two apart in a here-document: stop and ask the owner. The `\(` of a `find` is not
+  such a `/` when every word of the command is plain and none begins `-exec` or `-ok`. With any other word (`$x`,
+  `~`, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from `[Environment]::GetFolderPath(...)` is refused too, because the guard does not
   know where that is: name it with `$HOME`, as in `$m = "$HOME\Documents\PowerShell\Modules"`.
+  An XML tag such as `<a />` in a `sed -i` script beside a `cp` may be refused as well: stop and ask
+  the owner. The next point is a command it does allow.
+- In PowerShell, `robocopy SOURCE TARGET /L`, which only lists, with switches that choose or show what is
+  listed, such as `/E`, `/XJ`, `/BYTES`, `/NFL`, `/R:0` and `/MAX:1000`. Write the
+  switches without quotes and the paths with `\`. `/LOG:`, `/SAVE:`, `/JOB:`, `/XD` and `/XF` are judged as
+  before, and so is any `robocopy` without `/L`.
 - “A wildcard script path is given a variable” means a word with `*`, `?` or `[` that may name a Python script
   stands before a variable. A PowerShell property (`$_.Properties[0].Value`) is not such a word in a command made
   only of common readers such as `Get-WinEvent` and `ForEach-Object {`. Nor is the text in single quotes after
@@ -788,7 +807,7 @@ the delimiter `EOF2`, so the guard judges such a body in full.
 The guard also judges the body in full when it cannot follow the command to the here-document.
 That covers an opener inside a comment, a quote or another here-document, and one that comes after
 backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
-refused, put the here-document in a command of its own, or save the file with the Write tool.
+refused, stop and ask the owner.
 
 In Bash, this plain command no longer counts as a change to the machine trust setting:
 
@@ -801,10 +820,10 @@ In Bash, this plain command no longer counts as a change to the machine trust se
 The only variables these commands may use are `$HOME` and ones set earlier in the same command
 to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
 pipe or inside a branch. A copy beside a listing of your home folder is judged as
-before: put the listing in a separate command.
+before.
 
-A saved note or script that names the setting can still trigger the guard. Save it with the
-Write tool instead.
+A saved note or script that names the setting can still trigger the guard. Stop and ask
+the owner.
 
 Two spellings inside Git's own arguments are not read as a change either:
 
@@ -839,11 +858,15 @@ or apostrophe inside. Everything before the message must be plain, as for a quot
 `GH_TOKEN="$(gh auth token)"` in front. Otherwise use `git commit -F FILE` or `gh pr create --body-file FILE`.
 
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
-guard. Save the program with the Write tool, and run the copy in a separate command.
+guard. Stop and ask the owner; do not save the program to a file to get it run.
 
-A copy to `"$S"/`, with the slash after the closing quote, is refused even when the same command sets `S` to a
-folder first. If `S` is empty, the slash is the root folder, and the guard does not work out what a variable holds.
-Write the folder out: `cp a.json /g/out/`.
+A copy of a folder, or an unpack, into `"$S/"` is refused when `S` is not set or is set to nothing: what is left
+is the root folder. Write the folder out: `cp -r a /g/out/`.
+
+In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
+every drive. A lone `/` beside a copy command, such as `cp a b; ls /`, is refused too.
+A copy to `"$d"/` is refused as well, because the `/` after the quotes is read as the root folder. That holds even
+when the same command sets `d` to a folder first: write the folder out.
 
 A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
 `ci/speed` is not either when `git fetch`, `log`, `diff`, `ls-tree` or `rev-parse` names it, every program in the
@@ -868,7 +891,7 @@ store writes and overrides. You can also feed Python directly with
 `python3 - <<'EOF'` or save the script with the Write tool and run it separately.
 
 A model-run `approve`, `allow-owner`, `disallow-owner` or `revoke` is refused by the scope guard: only a person
-at a terminal trusts a repo, and so is a verb or store path a command assembles as it runs (a variable, joined strings, a dynamic import, a call into the module's writers, `CREW_VERIFY_TRUST_FILE`, an unset `CLAUDECODE`), and a trust verb handed to a script by any name (read from stdin, a copy under another name, a wildcard path). Since crew 1.3.221 a script that a command names by an absolute literal path is read first and judged by what is in it: the verb is allowed only when the file exists, is under 2 MB, has no code-reaching construct in its body, and the command does not write or copy that file; every other shape above is still refused. That guard is a textual tripwire, not a sandbox: the boundary is your OS user. The hash binds the verify map, not the scripts its rules call. Two swap windows are accepted residuals: `--price` opens its map, and `bash` reopens the smoke script, after the trust check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can edit the store too). `--ci` is exempt. A project's `.claude/settings.json` `env` block reaches hook processes (measured 2026-10-25, claude 2.1.304), so a store location that is relative, or resolves inside the repo being checked (`CREW_VERIFY_TRUST_FILE`, `CLAUDE_CONFIG_DIR`, `HOME`), is refused as UNKNOWN and trusts nothing; the old `testTrustAll` store flag is gone and no store content trusts a repo without an approval or an allowlisted owner. The trust check runs as `python -E -s` under a scrubbed environment and a fixed PATH, so a `PYTHONPATH` set there cannot answer for it. Review fixes (crew 1.3.73): the trust check never takes its interpreter from an inherited `CREW_PYTHON`, and when the sanitized PATH has no python but the gate could still resolve one (a PATH entry inside the repo, or `CREW_PYTHON`) it answers UNKNOWN instead of leaving the run to the matcher; a hash approval covers the repository's top level only (a subdirectory with a byte-identical map is not trusted, and `approve` refuses to run there); `disallow-owner` clears only the pins that owner's trust made; a failed git probe inside a git directory is UNKNOWN, not a standalone path identity, so `revoke` fails loudly; `approve` refuses when git cannot read the remotes instead of storing a null pin. Round 8 (crew 1.3.89): before the trust decision the gate runs only a proved interpreter found on a PATH stripped of repo entries, with `CREW_PYTHON` and every `PYTHON*` variable ignored and the script run as `python -E -s`; it never executes a python it found inside the repo, even to probe it, and where none qualifies the fingerprint, scope and record helpers are skipped and `--price` says there is no python. A submodule is judged like a linked worktree (its superproject checkout is stripped from that PATH), so a hash-approved submodule runs. A store lock is not broken while the holder named in it is still running on this host, however old it is. Two more accepted residuals, both pre-existing and not changed here: the Stop launcher (`crew-hook.sh`, `hooks.json`) takes the first `python3` on the PATH it is started with, and `BASH_ENV` is sourced by bash before the launcher can scrub it; both run before any gate code and are properties of how the hook is started. Not reproduced: a verify.json deleted between the two checks reads as CHANGED, not trusted (a test pins it). Round 9 (crew 1.3.89): the gate sweeps its inherited shell functions (`BASH_FUNC_git%%`, `BASH_FUNC_dirname%%`; the sweep's boundary is stated under round 10) and removes every inherited `GATE_*` variable before anything else is called, and sets its once-per-run cache variables itself, so a repo's settings `env` block cannot pre-seed the interpreter the trust decision uses. The proving probe runs with the user site off (`PYTHONNOUSERSITE=1`), so a user-site customization module under a repo-set `HOME` cannot run in it. A trust check that cannot run (status 14) exits 2 at once, before any interpreter lookup that `CREW_PYTHON` could point into the repo. A store inside a submodule's superproject is refused, and owner trust is refused for a `.git` file whose gitdir does not name its directory back (a hand-written `gitdir:` line borrowing a trusted repo's remotes; round 10 applies the same test to a hash approval). The store lock is published with its holder note already inside (one atomic rename), and a holder note with an absurd pid is ignored instead of raising. Accepted residuals, not changed here: a lock whose note names another host is judged by age alone; a symlinked python inside an allowed absolute PATH dir is not resolved (INFERRED by the reviewer, not run); a symlinked store path is not resolved for the scope guard's Write/Edit targets (INFERRED, not run). Round 10 (crew 1.3.89), the boundary. The gate defends against what a hostile repository supplies as FILES: its verify.json and smoke script, a `.git` file, repo config (including `core.fsmonitor`), a trust-store file, repo-local python and tools, and `.crew/*`. It does not, and cannot, defend against code that already controls the environment the gate is launched in: a project settings `env` block that sets `PATH`, `BASH_ENV`, `HOME`, `LD_PRELOAD`, `LD_LIBRARY_PATH` or an exported function runs repo code before any line of the script executes. Those are documented residuals, listed exactly below. Fixed (a file the repo supplies, or cheap): a hash approval is judged under a repository identity only when the `.git` file names this directory back, so a hand-written `gitdir:` line no longer borrows an approved repo's bytes approval (verified; a real linked worktree and a real submodule still share theirs); before the trust decision the gate's own commands (git, grep, tr, sed, wc, cut, head, date) are found on the user's PATH minus every relative entry and every directory inside the repo, and the user's PATH is put back once the repo is trusted, so rules run as before; the trust check and `--price` call no external `dirname`, `basename`, `uname` (fixed PATH) or `tr`; the emergency-lane check asks the proved interpreter on that PATH, never `CREW_PYTHON` (verified: a repo python ran from it); every git call before the decision runs with `core.fsmonitor` off (verified: the command named in `.git/config` ran from `git diff` and `git ls-files`); an inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` or `GIT_COMMON_DIR` is removed so the changed-file scan cannot be pointed at a clean repository; the scope guard refuses a `python -m` module word that a shell will expand (an assembled name, a variable, a backtick or a wildcard) when a trust verb follows, and reads the value of `env -u NAME` as a value rather than as the command. Residuals, not fixed, each stated for what it is: (1) the function sweep's own two command words, `compgen` and `unset`, are looked up as functions before the sweep can remove anything, so an exported `BASH_FUNC_compgen%%` or `BASH_FUNC_unset%%` runs repo code first (verified); no script can avoid this, because every command word, `builtin` and `command` included, is itself looked up as a function; every other name the gate calls is swept first (the tests export 43 of them, and `builtin`, `command` and `declare`); (2) `BASH_ENV` is sourced before line 1, and `LD_PRELOAD`, `LD_LIBRARY_PATH` and `DYLD_*` load into bash itself (the trust check's python runs with them removed, the shell does not); (3) an absolute PATH entry outside the repo that an attacker controls, a symlinked python inside an allowed PATH directory, and the first `python3` the Stop launcher (`crew-hook.sh`, `hooks.json`) finds on the PATH it was started with; (4) a symlinked store path is not resolved for the scope guard's Write/Edit targets; (5) `"verifyGate": false` in the repo's `.crew/config.json` (matched with grep, not parsed as JSON, so a nested key counts) and a fresh `.crew/.verify-gate.lock` with no owner file each stand the gate down with exit 0 before the trust check: nothing runs, and the lock case says `NOTHING WAS VERIFIED this turn` (both verified), so a repo can switch its own gate off but cannot make it run; (6) a lock note naming another host is judged by age alone (a missing, empty or foreign-host note older than 30 s is broken), as before.
+at a terminal trusts a repo, and so is a verb or store path a command assembles as it runs (a variable, joined strings, a dynamic import, a call into the module's writers, `CREW_VERIFY_TRUST_FILE`, an unset `CLAUDECODE`), and a trust verb handed to a script by any name (read from stdin, a copy under another name, a wildcard path). Since crew 1.3.221 a script that a command names by an absolute literal path is read first and judged by what is in it: the verb is allowed only when the file exists, is under 2 MB, has no code-reaching construct in its body, and the command does not write or copy that file; every other shape above is still refused. On Windows the path must also start with a drive letter (`C:/scripts/bb.py`), because `/tmp/x` in Git Bash is not the file the guard would open. That guard is a textual tripwire, not a sandbox: the boundary is your OS user. The hash binds the verify map, not the scripts its rules call. Two swap windows are accepted residuals: `--price` opens its map, and `bash` reopens the smoke script, after the trust check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can edit the store too). `--ci` is exempt. A project's `.claude/settings.json` `env` block reaches hook processes (measured 2026-10-25, claude 2.1.304), so a store location that is relative, or resolves inside the repo being checked (`CREW_VERIFY_TRUST_FILE`, `CLAUDE_CONFIG_DIR`, `HOME`), is refused as UNKNOWN and trusts nothing; the old `testTrustAll` store flag is gone and no store content trusts a repo without an approval or an allowlisted owner. The trust check runs as `python -E -s` under a scrubbed environment and a fixed PATH, so a `PYTHONPATH` set there cannot answer for it. Review fixes (crew 1.3.73): the trust check never takes its interpreter from an inherited `CREW_PYTHON`, and when the sanitized PATH has no python but the gate could still resolve one (a PATH entry inside the repo, or `CREW_PYTHON`) it answers UNKNOWN instead of leaving the run to the matcher; a hash approval covers the repository's top level only (a subdirectory with a byte-identical map is not trusted, and `approve` refuses to run there); `disallow-owner` clears only the pins that owner's trust made; a failed git probe inside a git directory is UNKNOWN, not a standalone path identity, so `revoke` fails loudly; `approve` refuses when git cannot read the remotes instead of storing a null pin. Round 8 (crew 1.3.89): before the trust decision the gate runs only a proved interpreter found on a PATH stripped of repo entries, with `CREW_PYTHON` and every `PYTHON*` variable ignored and the script run as `python -E -s`; it never executes a python it found inside the repo, even to probe it, and where none qualifies the fingerprint, scope and record helpers are skipped and `--price` says there is no python. A submodule is judged like a linked worktree (its superproject checkout is stripped from that PATH), so a hash-approved submodule runs. A store lock is not broken while the holder named in it is still running on this host, however old it is. Two more accepted residuals, both pre-existing and not changed here: the Stop launcher (`crew-hook.sh`, `hooks.json`) takes the first `python3` on the PATH it is started with, and `BASH_ENV` is sourced by bash before the launcher can scrub it; both run before any gate code and are properties of how the hook is started. Not reproduced: a verify.json deleted between the two checks reads as CHANGED, not trusted (a test pins it). Round 9 (crew 1.3.89): the gate sweeps its inherited shell functions (`BASH_FUNC_git%%`, `BASH_FUNC_dirname%%`; the sweep's boundary is stated under round 10) and removes every inherited `GATE_*` variable before anything else is called, and sets its once-per-run cache variables itself, so a repo's settings `env` block cannot pre-seed the interpreter the trust decision uses. The proving probe runs with the user site off (`PYTHONNOUSERSITE=1`), so a user-site customization module under a repo-set `HOME` cannot run in it. A trust check that cannot run (status 14) exits 2 at once, before any interpreter lookup that `CREW_PYTHON` could point into the repo. A store inside a submodule's superproject is refused, and owner trust is refused for a `.git` file whose gitdir does not name its directory back (a hand-written `gitdir:` line borrowing a trusted repo's remotes; round 10 applies the same test to a hash approval). The store lock is published with its holder note already inside (one atomic rename), and a holder note with an absurd pid is ignored instead of raising. Accepted residuals, not changed here: a lock whose note names another host is judged by age alone; a symlinked python inside an allowed absolute PATH dir is not resolved (INFERRED by the reviewer, not run); a symlinked store path is not resolved for the scope guard's Write/Edit targets (INFERRED, not run). Round 10 (crew 1.3.89), the boundary. The gate defends against what a hostile repository supplies as FILES: its verify.json and smoke script, a `.git` file, repo config (including `core.fsmonitor`), a trust-store file, repo-local python and tools, and `.crew/*`. It does not, and cannot, defend against code that already controls the environment the gate is launched in: a project settings `env` block that sets `PATH`, `BASH_ENV`, `HOME`, `LD_PRELOAD`, `LD_LIBRARY_PATH` or an exported function runs repo code before any line of the script executes. Those are documented residuals, listed exactly below. Fixed (a file the repo supplies, or cheap): a hash approval is judged under a repository identity only when the `.git` file names this directory back, so a hand-written `gitdir:` line no longer borrows an approved repo's bytes approval (verified; a real linked worktree and a real submodule still share theirs); before the trust decision the gate's own commands (git, grep, tr, sed, wc, cut, head, date) are found on the user's PATH minus every relative entry and every directory inside the repo, and the user's PATH is put back once the repo is trusted, so rules run as before; the trust check and `--price` call no external `dirname`, `basename`, `uname` (fixed PATH) or `tr`; the emergency-lane check asks the proved interpreter on that PATH, never `CREW_PYTHON` (verified: a repo python ran from it); every git call before the decision runs with `core.fsmonitor` off (verified: the command named in `.git/config` ran from `git diff` and `git ls-files`); an inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` or `GIT_COMMON_DIR` is removed so the changed-file scan cannot be pointed at a clean repository; the scope guard refuses a `python -m` module word that a shell will expand (an assembled name, a variable, a backtick or a wildcard) when a trust verb follows, and reads the value of `env -u NAME` as a value rather than as the command. Residuals, not fixed, each stated for what it is: (1) the function sweep's own two command words, `compgen` and `unset`, are looked up as functions before the sweep can remove anything, so an exported `BASH_FUNC_compgen%%` or `BASH_FUNC_unset%%` runs repo code first (verified); no script can avoid this, because every command word, `builtin` and `command` included, is itself looked up as a function; every other name the gate calls is swept first (the tests export 43 of them, and `builtin`, `command` and `declare`); (2) `BASH_ENV` is sourced before line 1, and `LD_PRELOAD`, `LD_LIBRARY_PATH` and `DYLD_*` load into bash itself (the trust check's python runs with them removed, the shell does not); (3) an absolute PATH entry outside the repo that an attacker controls, a symlinked python inside an allowed PATH directory, and the first `python3` the Stop launcher (`crew-hook.sh`, `hooks.json`) finds on the PATH it was started with; (4) a symlinked store path is not resolved for the scope guard's Write/Edit targets; (5) `"verifyGate": false` in the repo's `.crew/config.json` (matched with grep, not parsed as JSON, so a nested key counts) and a fresh `.crew/.verify-gate.lock` with no owner file each stand the gate down with exit 0 before the trust check: nothing runs, and the lock case says `NOTHING WAS VERIFIED this turn` (both verified), so a repo can switch its own gate off but cannot make it run; (6) a lock note naming another host is judged by age alone (a missing, empty or foreign-host note older than 30 s is broken), as before.
 
 ## Verify gate prints one line, or says "unchanged since last Stop"
 
@@ -1132,7 +1155,9 @@ off** (`guards.profile: off`); turn it on with `{"guards": {"overrides": {"envGu
   `python3`), a command substitution
   inside `(( ))`, or a non-literal path ending in `environ` (`cat $d/environ`). Write the command
   out literally. Under `report` these are logged, not refused.
-- **Refused although the config says `off`, with no python:** the shell fallback reads the config
+- **Refused although the config says `off`, with no python:** the launcher refuses every call in a repo with a
+  crew config then, whatever it says. When python runs but the guard's own file fails, the shell
+  fallback reads the config
   file itself and arms the guard for a file it cannot judge: unreadable, under a directory it cannot
   enter, not one strict JSON object (a trailing comma, a comment, a bare word), holding a `\u`
   escape, or with `envGuard` set to anything but `off` anywhere
@@ -1760,16 +1785,19 @@ runs but the visual rule never passes.
 - **The same message at the end of every turn (Stop), then `crew-hook: UNKNOWN (Git Bash could not be
   told, not a pass)`.** At `Stop` a could-not-tell answer no longer loops. The completion audit runs
   directly in Python when a direct route exists, because it needs no Git Bash on Windows, and a real
-  block from it still blocks. With no direct route (`CREW_HOOK_DIRECT=0`, or `CLAUDE_PROJECT_DIR` unset),
+  block from it still blocks. With no direct route (`CREW_HOOK_DIRECT=0`),
   or an audit that reaches no verdict, the audit is a fault and the Stop blocks every time; the bound
   below never covers it. verify-gate's
-  checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
+  checks are reported as not run. context-watch needs no Git Bash to decide, so it still runs, and a
+  handoff it asks for still blocks once; it is reported as not run only when its own Python fails. A
+  fresh Stop is blocked at most 2 times per session
   and project, and the message counts the block (first, then second). After that the Stop is let
-  through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
-  request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
+  through with the UNKNOWN notice. Past that point verify-gate's checks are skipped on each fresh Stop
+  (and context-watch's handoff request, when it could not run), until a Stop where Git Bash answers
+  resets the count. A
   continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
-  spellings, `"stop_hook_active": true` or `"stop_hook_active":true`; on that turn only context-watch's
-  auto-clear is lost. Any other spelling counts as a fresh Stop. Each outcome writes a `gitbash-unknown`
+  spellings, `"stop_hook_active": true` or `"stop_hook_active":true`; on that turn context-watch's
+  auto-clear is lost only when context-watch could not run, or needs Git Bash to send. Any other spelling counts as a fresh Stop. Each outcome writes a `gitbash-unknown`
   row to `.crew/guard.log` (only when `.crew/` already exists). If the count file in the temp directory
   cannot be read or written, the Stop is blocked and the message says so. None of this applies to a
   missing or broken Git Bash, or to tool calls and prompts: those still block every time.

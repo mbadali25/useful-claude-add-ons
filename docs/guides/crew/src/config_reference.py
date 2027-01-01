@@ -103,6 +103,13 @@ def _cell(text):
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _guide_row(*cells):
+    """One table row of the guide's reference; each cell is a tuple of lines.
+    Six separate columns did not fit a printed page (CLDDEV-277), so short
+    facts are stacked in three."""
+    return "| " + " | ".join("<br>".join(_cell(line) for line in cell) for cell in cells) + " |"
+
+
 def _since(since):
     if since is None:
         return "unreleased"
@@ -641,8 +648,9 @@ exceptions, each named in the Layer column below:
   `guards.overrides` expand to, `change.requireForProduction`,
   `environments.prodUnattended`) resolves to the narrower of the two values, so
   a cloned repo cannot widen what your machine allows.
-- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`) can be
-  turned on only in the machine file. A repo can only switch it off.
+- A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`,
+  `dev.codex.fastMode`) can be turned on only in the machine file. A repo can
+  only switch it off.
 - A **personal** key (the five `autopilot.*` keys) resolves per key to the
   stricter of the layers that set it; a layer that says nothing imposes
   nothing. A machine value is your default for every repo, which a repo may
@@ -741,7 +749,7 @@ def render_reference(model=None):
            f"**{total} keys**: {machine} settable in the machine-global file, "
            f"{repo_only} repo-only.",
            "",
-           "Columns:",
+           "Each row gives:",
            "",
            "- **Layer**: which file may set the key.",
            "- **Default**: what `default_config()` returns. Where the machine "
@@ -761,14 +769,14 @@ def render_reference(model=None):
         groups.setdefault(head, []).append(key)
     for head, members in groups.items():
         out += [f"### `{head}`" if head != "(top level)" else "### Top-level keys", "",
-                "| Setting | Layer | Default | Values | Since | Summary |",
-                "|---|---|---|---|---|---|"]
+                "| Setting | Default and values | Summary |", "|---|---|---|"]
         for key in members:
             row = keys.KEY_META[key]
-            out.append("| " + " | ".join(_cell(c) for c in (
-                f"`{key}`", keys.layer_of(key), model.default(key),
-                model.values(key, prefix="plugin/crew/"), _since(row["since"]),
-                row["summary"])) + " |")
+            out.append(_guide_row(
+                (f"`{key}`", f"Layer: {keys.layer_of(key)}", f"Since: {_since(row['since'])}"),
+                (f"Default: {model.default(key)}",
+                 f"Values: {model.values(key, prefix='plugin/crew/')}"),
+                (row["summary"],)))
         out.append("")
     out += ["## Coming (not in code yet)", "",
             "Keys from approved tickets that have not landed. Each moves into the "
@@ -779,13 +787,13 @@ def render_reference(model=None):
         tickets.setdefault(row["ticket"], []).append(row)
     for ticket in sorted(tickets):
         out += [f"### {ticket}", "",
-                "| Setting | Change | Layer | Default | Values | Summary |",
-                "|---|---|---|---|---|---|"]
+                "| Setting | Default and values | Summary |", "|---|---|---|"]
         for row in tickets[ticket]:
             vals = " | ".join(_code(v) for v in row["values"]) if row["values"] else ""
-            out.append("| " + " | ".join(_cell(c) for c in (
-                f"`{row['key']}`", row["change"], row["layer"], row["default"], vals,
-                row["summary"])) + " |")
+            out.append(_guide_row(
+                (f"`{row['key']}`", f"Change: {row['change']}", f"Layer: {row['layer']}"),
+                (f"Default: {row['default']}",) + ((f"Values: {vals}",) if vals else ()),
+                (row["summary"],)))
         out.append("")
     return "\n".join(out).rstrip("\n") + "\n"
 
@@ -813,8 +821,8 @@ column:
 - A ratcheted key resolves to the NARROWER of the two layers, so a cloned repo
   can tighten what your machine allows and never loosen it.
 - A machine-arms key (`resume.auto`, `context.autoClear.enabled`,
-  `context.autoClear.wrapUp`) is turned on only in the machine file; a repo can
-  only veto it with `false`.
+  `context.autoClear.wrapUp`, `dev.codex.fastMode`) is turned on only in the
+  machine file; a repo can only veto it with `false`.
 - A personal key (`crew_guards.PERSONAL_KEYS`) resolves per key to the stricter
   of the layers that set it; a layer that says nothing imposes nothing.
 - A human-only opt-out key (`humanOnly.*`) has its own rules, below.
@@ -880,6 +888,10 @@ and a fresh lock each exit 0 first. Do not read a quiet Stop as proof the repo i
 refused as UNKNOWN: a project's `.claude/settings.json` `env` block reaches hook processes
 (measured 2026-10-25, claude 2.1.304), so `CREW_VERIFY_TRUST_FILE`, `CLAUDE_CONFIG_DIR` and
 `HOME` must name an absolute path outside the repo being checked.
+
+Since crew 2.0.297 the map's commands differ in what they get of your `PYTHON*` variables. The gate's rules get them
+as they are. An environment's `externalReview` command, which the promotion gate runs, does not get `PYTHONPATH`: one
+that needs it fails and the deploy is refused, so let the command find its modules itself.
 
 Accepted residuals: `--price` opens its map, and `bash` reopens the smoke script, after the trust
 check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can

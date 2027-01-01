@@ -51,7 +51,7 @@ PY=$(crew_py_strict) || {
   exit 2
 }
 
-PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" "$DIR/scope_guard.py"
+PYTHONUTF8=1 PYTHONIOENCODING=utf-8 "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/scope_guard.py"
 status=$?
 
 if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then

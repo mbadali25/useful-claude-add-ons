@@ -79,6 +79,32 @@ matches `.github/workflows/`. `--map .crew/verify.json --changed-file F --tier f
 `--slice <K>/<N>` (add `--plan` to only print the selection) selects the rules a diff requires
 and runs one tier or one slice of them; it is opt-in and not yet wired into the verify gate (R-81).
 
+### Before a push: preflight
+
+`python3 scripts/preflight.py` runs the quick CI checks, pylint and ruff, and the test files that are
+changed or named after a changed file, on HEAD merged with a freshly fetched main. It works in a
+throwaway checkout and leaves the branch alone. On Windows it also runs the tests on Linux through WSL.
+
+- `--full` adds every test the repository's maps connect to the change. It is slow (20 minutes or more).
+  Without it, each test it would add is listed as `NOT RUN` and a green run says `QUICK PASS`.
+- A test step is a pass only when every selected test ran and passed, or is a skip CI has too: one listed in
+  `scripts/baselines/windows-skips.json` (crew tests on Windows) or `linux-skips.json` (Linux). Any other skip makes
+  the result `INCOMPLETE`; an unlisted crew skip on Windows fails, as in CI. If the skip is right, add it to the list
+  in the same change. Script suites have no list, so a skipped case there is always `INCOMPLETE`.
+- A `slow`, `wallclock` or `quarantine` test in a selected file is never run here, `--full` included, and makes the
+  result `INCOMPLETE`. A step or a platform on which no test ran is `NOT RUN`, whatever its exit code.
+- A failing test step is run again on main alone. If it fails there too, the report says `main also fails here`
+  beside it. That is a note only: the step stays `FAIL` and the exit code 1. It says that the same test or suite
+  fails on main, not that it fails for the same reason. The quick checks are not run on main.
+- A Linux run that is stopped or times out is still a `FAIL` when a step had already failed.
+- `tar-round-trip` unpacks an archive in the scratch folder by its full path, as `tar --force-local -xf G:/...`. Git
+  Bash's tar takes `G:` for a remote host without that flag. It runs on this machine only, not in the WSL part.
+- A script suite may take four times the `seconds` of its `.crew/verify.json` rule, and at least 15 minutes.
+- `--stage build` is for a draft whose version bump comes at landing; `--plan` only lists the steps.
+- Exit 0: everything selected ran and passed on both platforms. Exit 1: a failure. Exit 3: nothing failed, but
+  something is `NOT RUN`, which is not a pass.
+- It runs part of what CI runs. A green preflight does not replace layers 3 to 6.
+
 ### 5. Regression
 
 `bash _verify/run-all.sh`: the same registration checks as smoke, plus the checks too slow for it.

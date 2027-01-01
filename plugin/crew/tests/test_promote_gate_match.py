@@ -13,7 +13,7 @@ blocked as production).
 The declared command run verbatim, with arguments after it, or wrapped
 (`cd <dir> && <declared>`) is gated as before. The PowerShell flavour's two
 sites use one literal, case-insensitive containment test. Both flavours run
-every case (`ps1` slow, skipped without PowerShell 7).
+every case (`powershell` slow).
 """
 import json
 import os
@@ -24,6 +24,7 @@ import sys
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_fixtures
 from _train_base import TRAIN_BASE
 import _promote_match
 import crew_ghdeploy
@@ -147,18 +148,19 @@ def test_a_literal_case_insensitive_match(flavour, deploy, command, tmp_path):
 
 _LOW, _UP = "\u1fb3", "\u1fbc"
 _GATE_PY = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts" / "_promote_gate.py"
-_LANGUAGES = [pytest.param("bash", marks=literal.needs_bash), "powershell"]
+_LANGUAGES = ["bash", "powershell"]
 
 
 def _judge(language, repo, command, cwd=None):
-    """The gate for `language`: promote-gate.sh, or the Python gate that judges a PowerShell call."""
+    """The gate for `language`: the Python gate, as the dispatcher starts it for either call."""
     payload = {"tool_name": "Bash" if language == "bash" else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(cwd or repo.root)}
-    argv = ([literal._BASH, literal._SH.as_posix()] if language == "bash"  # pylint: disable=protected-access
-            else [sys.executable, str(_GATE_PY), "--language", "powershell"])
+    argv = [sys.executable, str(_GATE_PY), "--language", "powershell"]
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.root))
+    if language == "bash":
+        argv, env = crew_fixtures.bash_gate("sh", _GATE_PY.parent, env)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, encoding="utf-8",
-                          errors="replace", check=False, cwd=str(repo.root), timeout=120,
-                          env=dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.root)))
+                          errors="replace", check=False, cwd=str(repo.root), timeout=120, env=env)
     return proc.returncode, proc.stderr
 
 

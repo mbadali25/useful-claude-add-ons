@@ -5,10 +5,10 @@
 
 crew 1.3.60: crew's `hooks.json` no longer registers a PowerShell hook (one bash launcher per event;
 the `shell: "powershell"` entry cost about 0.4 s per hook on Windows and ran every guard twice). The
-`.ps1` it still ships are the ones Codex's `commandWindows` runs (`crew-hook.ps1`, listed from
-`crew_instructions.codex_hooks`, so this stays derived), and they keep the guard below: Codex on
-Linux or macOS can still start them. Before that, `hooks.json` registered EVERY event twice - a bash
-`command` and a `shell: "powershell"` command running the `.ps1` twin. That was correct: a
+`.ps1` launcher it still ships, `crew-hook.ps1`, is started only by a `.codex/hooks.json` that a crew
+before CLDDEV-338 P7 wrote and nobody has regenerated, so it is named in `SHIPPED_LAUNCHER` below and
+keeps the guard: Codex on Linux or macOS can still start it. Before 1.3.60, `hooks.json` registered
+EVERY event twice - a bash `command` and a `shell: "powershell"` command running the `.ps1` twin. That was correct: a
 single-shell machine then always got exactly one flavour. On a host with BOTH
 interpreters it is not, and until PowerShell was installed on this repository's
 Linux host the second registration merely printed a red `hook error` per event.
@@ -69,7 +69,7 @@ makes a network call.
 ## Matched pair
 
 This file is the same in every plugin that registers PowerShell hooks except for the crew-only
-addition in `registered_powershell_hooks` (the Codex `commandWindows` launcher): it derives the
+addition in `registered_powershell_hooks` (`SHIPPED_LAUNCHER`): it derives the
 plugin root from its own location and reads that plugin's `hooks.json`. Change one copy, check the
 other.
 
@@ -92,6 +92,9 @@ PLUGIN = SCRIPTS.parent.parent
 HOOKS_JSON = PLUGIN / "hooks" / "hooks.json"
 
 GUARD_TEXT = "if ($env:OS -ne 'Windows_NT') { exit 0 }"
+# (file name, first argument) of the launcher no registration names but the plugin still ships. A missing
+# file fails the parse in `first_statements`, so deleting it means deleting this line in the same change.
+SHIPPED_LAUNCHER = ("crew-hook.ps1", "SessionStart")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DEBUG_ROW = re.compile(r"^DEBUG:\s+(\d+)\+")
 
@@ -141,19 +144,7 @@ def registered_powershell_hooks():
                 tail = m.group(2).split(";")[0].strip()
                 args = _split_args(tail)
                 found.setdefault(path, args)
-    # crew 1.3.60: the .ps1 launcher Codex's `commandWindows` runs, derived from the generator.
-    sys.path.insert(0, str(SCRIPTS))
-    try:
-        import crew_instructions  # pylint: disable=import-outside-toplevel
-    except ImportError:
-        return sorted(found.items())
-    for entries in crew_instructions.codex_hooks(str(PLUGIN))["hooks"].values():
-        for entry in entries:
-            for hook in entry.get("hooks", []):
-                m = re.search(r'-File "(.+?\.ps1)"(.*)', hook.get("commandWindows", ""))
-                if m:
-                    found.setdefault(SCRIPTS / pathlib.PureWindowsPath(m.group(1)).name,
-                                     _split_args(m.group(2).strip())[:1])
+    found.setdefault(SCRIPTS / SHIPPED_LAUNCHER[0], [SHIPPED_LAUNCHER[1]])
     return sorted(found.items())
 
 
@@ -487,34 +478,6 @@ def main():
                           "nothing past the guard executed. Trace:\n"
                           + "\n".join(ANSI.sub("", proc.stderr + proc.stdout)
                                       .splitlines()[:20]))
-
-    # --- the blocking hooks still block ------------------------------------
-    # CLAUDE.md: a hook that can BLOCK needs must-block and must-allow cases.
-    # For THIS change those are: under Windows the block is still reached, and
-    # off Windows the hook stands down rather than blocking. The second half is
-    # case 4 above (exit 0 for every script). This is the first half, for the
-    # one blocker whose block is reachable without a real interpreter:
-    # promote-gate refuses a deploy it cannot attribute to a commit.
-    blockers = [(p, a) for p, a in hooks if p.name == "promote-gate.ps1"]
-    if blockers:
-        print("\n-- must-block: a blocker still blocks under OS=Windows_NT --")
-        for path, args in blockers:
-            with tempfile.TemporaryDirectory(prefix="flavour-guard-") as tmp:
-                fixture = build_fixture(tmp)
-                proc = run_hook(path, args, "Windows_NT", False, fixture)
-                check(proc.returncode == 2,
-                      f"{path.name}: blocks a gated deploy (exit 2)",
-                      f"rc={proc.returncode}\n{non_debug(proc.stderr)}")
-                check("PROMOTION BLOCKED" in non_debug(proc.stderr),
-                      f"{path.name}: says why it blocked",
-                      non_debug(proc.stderr))
-            with tempfile.TemporaryDirectory(prefix="flavour-guard-") as tmp:
-                fixture = build_fixture(tmp)
-                proc = run_hook(path, args, None, False, fixture)
-                check(proc.returncode == 0,
-                      f"{path.name}: the SAME deploy is not blocked off Windows "
-                      "(the bash flavour owns it there)",
-                      f"rc={proc.returncode}\n{non_debug(proc.stderr)}")
 
     print(f"\nRESULT: {PASS} passed, {FAIL} failed")
     return 1 if FAIL else 0

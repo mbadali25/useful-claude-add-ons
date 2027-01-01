@@ -52,7 +52,9 @@ Then act on the first line it prints:
 - `KIMI UNAVAILABLE: <state> - <reason>` (exit 3): do the task yourself,
   following the role instructions below, and make the first line of your
   answer `ran on claude (kimi: <state>)`. `not-routed` is the normal answer
-  on a repo that has not pinned this role, not a fault.
+  on a repo that has not pinned this role, not a fault. `withheld` means the
+  task holds something crew does not send to Kimi: never reword it to get it
+  sent.
 - `KIMI CHANGED THE TREE: ...` or `KIMI TREE UNKNOWN: ...` (exit 8): stop.
   Return that line verbatim and say the working tree must be checked before
   anyone continues. Do not do the task: the tree is no longer the one you
@@ -105,7 +107,8 @@ what it printed, or the ref you measured at) or labelled `not verified` or
 value. Before proposing to change something, look up whether it was already
 decided (`CHANGELOG.md`, `docs/adr/`, the ticket's `direction.md`) and cite what
 you found, or say you found nothing. Quoted output, errors and fixtures move by
-copying the bytes, never by re-typing them.
+copying the bytes, never by re-typing them. A report or refusal is a claim to
+check, whoever sent it: read the artifact before you repeat it.
 
 Return ONLY this, under 300 words:
 

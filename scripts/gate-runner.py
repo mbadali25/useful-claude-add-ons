@@ -287,16 +287,20 @@ TABLE = (
          ci=(("marketplace.yml", "python3 scripts/check-changelog.py"),)),
     _py_suite("check-changelog-suite", "scripts/_test/check-changelog.py"),
     _py_suite("ci-timings-suite", "scripts/_test/ci-timings.py"),
+    _py_suite("preflight-suite", "scripts/_test/preflight.py", timeout=600),
     # CLDDEV-166: local-only until marketplace.yml runs it (no ci= pin, so --check-ci
     # does not demand a workflow line; table steps CI does not run are allowed).
     Step("next-free-version-suite", "cheap", (PY, "scripts/_test/next-free-version.py")),
+    _py_suite("land-prep-suite", "scripts/_test/land-prep.py", timeout=600),
     Step("install-prerequisites-syntax", "cheap", ("bash", "-n", "scripts/install-prerequisites.sh"),
          needs=("bash",), ci=(("marketplace.yml", "bash -n scripts/install-prerequisites.sh"),)),
     _bash_suite("menu-groups", "scripts/_test/menu-groups.sh", "marketplace.yml",
                 ci_cmd="./scripts/_test/menu-groups.sh"),
-    # CLDDEV-336: the real installers beside the Python selection; 250 s on Windows.
-    _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=600),
-    _py_suite("installer-state", "scripts/_test/installer-state.py"),
+    # CLDDEV-336: Windows, three shells, menus included; 733 s on a busy host (2026-12-31).
+    _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=1800),
+    # CLDDEV-336: Windows, three shells; 1444 s on a fully loaded host (2026-12-31).
+    _py_suite("installer-state", "scripts/_test/installer-state.py", timeout=1800),
+    _py_suite("installer-requirements", "scripts/_test/installer-requirements.py"),
     _py_suite("installer-python-isolated", "scripts/_test/installer-python-isolated.py"),
     _py_suite("bootstrap-port", "scripts/_test/bootstrap-port.py", timeout=900),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
@@ -342,6 +346,11 @@ TABLE = (
               + " ".join(COMBINED_CONFIG) + ' -n "$WORKERS" --dist worksteal -m "not wallclock" -v'
               + CI_SPLIT),
              ("pytest-crew.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
+              + " ".join(COMBINED_CONFIG) + ' -m "not wallclock" --collect-only > crew-ci/collected.txt'),
+             ("pr-tests.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
+              + " ".join(COMBINED_CONFIG) + ' -n "$WORKERS" --dist worksteal -m "not wallclock" -v'
+              + CI_SPLIT),
+             ("pr-tests.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
               + " ".join(COMBINED_CONFIG) + ' -m "not wallclock" --collect-only > crew-ci/collected.txt'))),
     # crew-shell-matrix's ubuntu leg: the full bash/pwsh hook matrix, which
     # plugin/crew/tests/conftest.py deselects from every run not naming `slow`.
@@ -363,11 +372,13 @@ TABLE = (
     Step("pytest-cisco-meraki", "heavy",
          (PY, "-m", "pytest", "skills/cisco-meraki/tests/", "-n", "4", *NO_CACHE),
          group="B", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest skills/cisco-meraki/tests/ -v" + CI_HANG + " 2>&1"),)),
+         ci=tuple((wf, "pytest skills/cisco-meraki/tests/ -v" + CI_HANG + " 2>&1")
+                  for wf in ("pytest-crew.yml", "pr-tests.yml"))),
     Step("pytest-wazuh-onprem", "heavy",
          (PY, "-m", "pytest", "skills/wazuh-onprem/scripts/_test/", "-n", "4", *NO_CACHE),
          group="B", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest skills/wazuh-onprem/scripts/_test/ -v" + CI_HANG + " 2>&1"),)),
+         ci=tuple((wf, "pytest skills/wazuh-onprem/scripts/_test/ -v" + CI_HANG + " 2>&1")
+                  for wf in ("pytest-crew.yml", "pr-tests.yml"))),
     Step("mcp-servers-npm-test", "heavy", ("npm", "test"), group="B", cwd="mcp-servers", timeout=900,
          needs=("npm", "path:mcp-servers/node_modules"), ci=(("mcp-servers.yml", "npm test"),)),
 
@@ -381,8 +392,10 @@ TABLE = (
 )
 
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
-                      "pylint.yml", "pytest-crew.yml", "shell-suites.yml")
+                      "pr-tests.yml", "pylint.yml", "pytest-crew.yml", "shell-suites.yml")
 EXCLUDED_WORKFLOWS = (
+    ("crew-hooks-macos.yml", "runs crew's hook dispatcher tests on hosted macOS (CLDDEV-338); a lane runs the "
+                             "same files through pytest-combined"),
     ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
                      "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
     ("plugin-evals.yml", "real, billed model calls behind a repository secret"),
@@ -390,8 +403,11 @@ EXCLUDED_WORKFLOWS = (
                            "checks no change"),
     ("publish-mcp-servers.yml", "tag-only npm publish; its npm test is mcp-servers.yml's"),
     ("runner-autostart.yml", "dispatches a start of the self-hosted runner host; checks nothing"),
-    ("rust-hook.yml", "builds rust/crew-hook on five hosted targets and needs a Rust toolchain (CLDDEV-357); "
-                      "a lane's check is .crew/verify.json's rust-hook rule"),
+    ("rust-hook.yml", "builds crew-hook (in rust/crew-hook or plugin/crew/hooks/native/crew-hook) on five hosted "
+                      "targets and needs a Rust toolchain (CLDDEV-357); a lane's check is .crew/verify.json's "
+                      "rust-hook rule"),
+    ("vault-hooks.yml", "runs the vault hook launcher suite on hosted Windows and macOS (CLDDEV-360); a lane "
+                        "runs the same file through obsidian-vault-run-tests"),
     ("verify-gate.yml", "runs verify-gate.sh --all on the self-hosted pool and uploads its receipt "
                         "(L-0555); the lane's own gate is that same command, not a CI suite"),
 )
@@ -417,7 +433,8 @@ EXCLUDED_CI = (
     ("pytest-crew.yml", "python -m pip install *", INSTALL),
     ("pytest-crew.yml", "pip install *", INSTALL),
     ("pytest-crew.yml",
-     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml)",
+     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml "
+     "scripts/baselines/windows-durations.json scripts/build-windows-durations.py)",
      "crew-windows-decide: whether the Windows jobs run on a PR (T-0110, L-0577); checks nothing"),
     ("pytest-crew.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
     ("pytest-crew.yml", "tee crew-ci/*", "keeps a pytest step's log in the artifact"),
@@ -428,12 +445,25 @@ EXCLUDED_CI = (
     ("pytest-crew.yml", "python3 scripts/check-windows-shards.py *",
      "the Windows fan-in (L-0577): reads CI job results and artifacts, which a lane does not "
      "have; its suite scripts/_test/windows-shards.py is the windows-shards step"),
+    ("pr-tests.yml", "python -m pip install *", INSTALL),
+    ("pr-tests.yml", "pip install *", INSTALL),
+    ("pr-tests.yml",
+     "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pr-tests.yml "
+     "scripts/baselines/windows-durations.json scripts/build-windows-durations.py)",
+     "crew-windows-decide: whether the Windows jobs run on a PR; checks nothing"),
+    ("pr-tests.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
+    ("pr-tests.yml", "tee crew-ci/*", "keeps a pytest step's log in the artifact"),
+    ("pr-tests.yml", "tail -n 40 crew-ci/collected.txt", "prints a failed collection's end"),
+    ("pr-tests.yml", "python3 scripts/check-linux-shards.py *",
+     "the Linux fan-in, as in pytest-crew.yml; its suite is the linux-shards step"),
+    ("pr-tests.yml", "python3 scripts/check-windows-shards.py *",
+     "the Windows fan-in, as in pytest-crew.yml; its suite is the windows-shards step"),
     ("mcp-servers.yml", "npm ci", INSTALL + "; the npm test step SKIPs without node_modules"),
 ) + tuple(
     (wf, "python3 scripts/ci-select.py *",
      "C-0001: which suites a PR selects, from its diff; checks nothing. A lane runs every "
      "suite; its suite scripts/_test/ci-select.py is the ci-select step")
-    for wf in ("pytest-crew.yml", "pylint.yml", "shell-suites.yml", "mcp-servers.yml"))
+    for wf in ("pytest-crew.yml", "pr-tests.yml", "pylint.yml", "shell-suites.yml", "mcp-servers.yml"))
 
 
 class Refusal(Exception):
@@ -702,6 +732,12 @@ def write_status(path: str, data: dict) -> None:
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
+    # Windows refuses to replace a file that a reader has open: wait it out, at most 5 s.
+    for _ in range(100):
+        with contextlib.suppress(PermissionError):
+            os.replace(tmp, path)
+            return
+        time.sleep(0.05)
     os.replace(tmp, path)
 
 

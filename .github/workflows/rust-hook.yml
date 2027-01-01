@@ -1,19 +1,19 @@
 name: Rust hook crate
 
-# CLDDEV-357. Builds and tests rust/crew-hook on the five targets crew would ship, on GitHub-hosted runners
-# only, and reports each file's size and SHA-256. Nothing is committed or released: the files are kept as
-# short-lived workflow artifacts. Not a required check, so a path filter is safe here.
+# CLDDEV-357. Builds and tests plugin/crew/hooks/native/crew-hook on the five targets crew would ship, on
+# GitHub-hosted runners only, and reports each file's size and SHA-256. Nothing is committed or released: the
+# files are kept as short-lived workflow artifacts. Not a required check, so a path filter is safe here.
 on:
   push:
     branches: [main]
     paths:
-      - "rust/**"
+      - "plugin/crew/hooks/native/**"
       - "scripts/_test/rust-hook-parity.py"
       - "plugin/crew/hooks/scripts/crew_hook.py"
       - ".github/workflows/rust-hook.yml"
   pull_request:
     paths:
-      - "rust/**"
+      - "plugin/crew/hooks/native/**"
       - "scripts/_test/rust-hook-parity.py"
       - "plugin/crew/hooks/scripts/crew_hook.py"
       - ".github/workflows/rust-hook.yml"
@@ -51,18 +51,18 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the pinned toolchain and this target
-        working-directory: rust/crew-hook
+        working-directory: plugin/crew/hooks/native/crew-hook
         run: |
           rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt --target "$TARGET"
           rustc --version
       - name: Format, lint and unit tests
-        working-directory: rust/crew-hook
+        working-directory: plugin/crew/hooks/native/crew-hook
         run: |
           cargo fmt --check
           cargo clippy --locked --target "$TARGET" --all-targets -- -D warnings
           cargo test --locked --release --target "$TARGET"
       - name: Build twice
-        working-directory: rust/crew-hook
+        working-directory: plugin/crew/hooks/native/crew-hook
         run: |
           cargo build --locked --release --target "$TARGET" --target-dir target/first
           cargo build --locked --release --target "$TARGET" --target-dir target/second
@@ -70,15 +70,15 @@ jobs:
         run: |
           exe=crew-hook
           if [ "$RUNNER_OS" = Windows ]; then exe=crew-hook.exe; fi
-          CREW_HOOK_BIN="rust/crew-hook/target/first/$TARGET/release/$exe" python scripts/_test/rust-hook-parity.py
+          CREW_HOOK_BIN="plugin/crew/hooks/native/crew-hook/target/first/$TARGET/release/$exe" python scripts/_test/rust-hook-parity.py
       - name: Report size, hash and whether the two builds are identical
         run: |
           exe=crew-hook
           if [ "$RUNNER_OS" = Windows ]; then exe=crew-hook.exe; fi
-          python rust/crew-hook/report.py "rust/crew-hook/target/first/$TARGET/release/$exe" "rust/crew-hook/target/second/$TARGET/release/$exe"
+          python plugin/crew/hooks/native/crew-hook/report.py "plugin/crew/hooks/native/crew-hook/target/first/$TARGET/release/$exe" "plugin/crew/hooks/native/crew-hook/target/second/$TARGET/release/$exe"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crew-hook-${{ matrix.target }}
-          path: rust/crew-hook/target/first/${{ matrix.target }}/release/crew-hook${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          path: plugin/crew/hooks/native/crew-hook/target/first/${{ matrix.target }}/release/crew-hook${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           if-no-files-found: error
           retention-days: 7

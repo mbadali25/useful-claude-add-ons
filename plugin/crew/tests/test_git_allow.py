@@ -35,8 +35,6 @@ from scope_fixtures import make_repo
 
 KEY = crew_gitallow.KEY
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
-_BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 
 
 # --- fixtures ------------------------------------------------------------------------
@@ -806,38 +804,30 @@ def _gate_repo(tmp_path):
 
 
 def run_gate(flavour, root, home, command):
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(root)}
     env = crew_fixtures.isolated_home_env(home)
     env["CLAUDE_PROJECT_DIR"] = str(root)
-    if flavour == "sh":
-        argv = [_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()]
-    elif flavour == "powershell":
-        env["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(_SCRIPTS)
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, env = crew_fixtures.bash_gate(flavour, _SCRIPTS, env)
     else:
         env["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File",
-                str(_SCRIPTS / "promote-gate.ps1")]
+        argv = crew_fixtures.python_gate_argv(_SCRIPTS)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
                           check=False, env=env, cwd=str(root), timeout=180)
     return proc.returncode, proc.stderr
 
 
 FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
-    pytest.param("ps1", marks=[pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7"),
-                               pytest.mark.slow]),
+    "sh",
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
 _HEREDOC = {"sh": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'",
-            "ps1": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'"}
-_HEREDOC["powershell"] = _HEREDOC["ps1"]
+            "powershell": "git commit --allow-empty -m 'notes: run deploy-prod after cd x'"}
 # Round 6: the heredoc / here-string spellings are no longer read, so they stay gated.
 _HEREDOC_BODY = {
     "sh": "git commit --allow-empty -F - <<'EOF'\nnotes: run deploy-prod after cd x\nEOF\n",
-    "ps1": "git commit --allow-empty -m @'\nnotes: run deploy-prod after cd x\n'@"}
-_HEREDOC_BODY["powershell"] = _HEREDOC_BODY["ps1"]
+    "powershell": "git commit --allow-empty -m @'\nnotes: run deploy-prod after cd x\n'@"}
 
 
 @pytest.mark.parametrize("flavour", FLAVOURS)
@@ -885,8 +875,6 @@ def test_gate_still_gates_a_heredoc_message_with_all(tmp_path, machine, flavour)
 
 
 def test_gate_honours_the_allowlist(tmp_path, machine):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     _arm(machine, ["status"])
     code, err = run_gate("sh", root, tmp_path / "home", _HEREDOC["sh"])
@@ -904,22 +892,22 @@ def test_gate_python_exemption_in_process(tmp_path, machine, monkeypatch):
     _arm(machine, "all")
     assert crew_gitallow.promote_exempt(command, "bash", str(root)) is True
     assert crew_gitallow.promote_exempt("git push prod-remote main", "bash", str(root)) is False
-    assert crew_gitallow.promote_exempt(_HEREDOC["ps1"], "powershell", str(root)) is True
+    assert crew_gitallow.promote_exempt(_HEREDOC["powershell"], "powershell", str(root)) is True
     assert crew_gitallow.promote_exempt(_HEREDOC_BODY["sh"], "bash", str(root)) is False
-    assert crew_gitallow.promote_exempt(_HEREDOC_BODY["ps1"], "powershell", str(root)) is False
+    assert crew_gitallow.promote_exempt(_HEREDOC_BODY["powershell"], "powershell", str(root)) is False
 
 
 def test_dispatch_prints_the_allow_record_for_powershell(tmp_path, machine, monkeypatch, capsys):
-    """promote-gate.ps1's one python call carries the answer (`allow<TAB>...`)."""
+    """one `_promote_dispatch.py` call carries the answer (`allow<TAB>...`)."""
     import _promote_dispatch  # pylint: disable=import-outside-toplevel
     root = _gate_repo(tmp_path)
     monkeypatch.chdir(root)
     monkeypatch.setenv("CREW_HEAD_MAP", "")
     monkeypatch.setenv("CREW_MAP_DIRTY", "")
-    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["ps1"]])
+    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["powershell"]])
     assert "allow\t" not in capsys.readouterr().out
     _arm(machine, "all")
-    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["ps1"]])
+    _promote_dispatch.main(["x", "--shell", "powershell", _HEREDOC["powershell"]])
     assert capsys.readouterr().out == "allow\tguards.git.allow\n"
     _promote_dispatch.main(["x", "--shell", "bash", "git commit --allow-empty -m 'deploy-prod'"])
     assert "allow\t" not in capsys.readouterr().out, "the bash gate asks crew_gitallow itself"
@@ -1163,8 +1151,6 @@ _GATE_EXPANDS = [
 
 @pytest.mark.parametrize("command", _GATE_EXPANDS)
 def test_gate_still_gates_an_expanded_or_plumbing_program_with_all(tmp_path, machine, command):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     code, err = run_gate("sh", root, tmp_path / "home", command)
     assert code == 2, err
@@ -1480,8 +1466,6 @@ def test_round4_config_write_is_not_promote_exempt(tmp_path, machine, monkeypatc
 
 @pytest.mark.parametrize("command", CONFIG_WRITES[:2])
 def test_round4_gate_still_gates_a_config_write_with_all(tmp_path, machine, command):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     _arm(machine, "all")
     code, err = run_gate("sh", root, tmp_path / "home", command)
@@ -1661,8 +1645,6 @@ def test_round5_force_push_with_a_closed_descriptor_stays_refused_with_all(tmp_p
     "git push >&---receive-pack=deploy-prod origin main",
     "git 2>&1 push --receive-pack=deploy-prod o m"])
 def test_round5_gate_still_gates_a_redirection_repro_with_all(tmp_path, machine, command):
-    if _BASH is None:
-        pytest.skip("no MSYS/POSIX bash")
     root = _gate_repo(tmp_path)
     code, err = run_gate("sh", root, tmp_path / "home", command)
     assert code == 2, err

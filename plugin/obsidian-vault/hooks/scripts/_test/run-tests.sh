@@ -26,7 +26,6 @@ if [ -z "$PY" ]; then
 fi
 PASS=0
 FAIL=0
-SKIP=0
 
 winpath() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
@@ -480,56 +479,24 @@ py_suite "the four bridge states, told apart" test_bridge_states.py
 py_suite "adopt roles, import, recall, gardener bounds, schedule units, per-host capture" \
   test_memory_ops.py
 
-echo "== the guard WRAPPERS: python resolution (own PATH, own HOME) =="
+echo "== the LAUNCHER: python resolution (own PATH, own HOME) =="
 
 # Everything above drives vault_guard.py with THIS suite's own interpreter, so
-# none of it touches how vault-guard.sh finds one -- which is where the
+# none of it touches how vault-hook.sh finds one -- which is where the
 # 2026-09-22 defect was (a WindowsApps stub resolved, was exec'd, and the hook
-# exited 49 with zero bytes on stderr). Counted as one case here, with its own
-# output shown only when it fails; run it directly for the per-case list.
-sh_suite() {
-  local desc="$1" script="$2" out rc skip_lines skip_count
-  out="$(bash "$DIR/_test/$script" 2>&1)"
-  rc=$?
-  # A sub-suite's own "SKIP:" lines (cases this host cannot run) are only
-  # visible in $out when the whole file FAILS, below - a
-  # clean exit folds straight into PASS with $out discarded, and until this
-  # fold existed, that discarded output was the ONLY place a skip was ever
-  # recorded. Grepped and re-echoed here regardless of pass/fail so this
-  # file's own RESULT line, not just the sub-suite's, shows it.
-  skip_lines="$(printf '%s\n' "$out" | grep '^SKIP:' || true)"
-  if [ -n "$skip_lines" ]; then
-    skip_count="$(printf '%s\n' "$skip_lines" | grep -c '^SKIP:')"
-    SKIP=$((SKIP+skip_count))
-    printf '%s\n' "$skip_lines"
-  fi
-  if [ "$rc" -eq 0 ]; then
-    PASS=$((PASS+1))
-  else
-    FAIL=$((FAIL+1))
-    echo "FAIL: $desc (exit $rc)"
-    echo "$out"
-  fi
-}
-
-sh_suite "vault-guard.sh: stubs, absence, launch failure" test_vault_guard_sh.sh
-sh_suite "bridge-status.sh + vault-capture.sh: stubs, absence, must-run" \
-  test_bridge_capture_sh.sh
+# exited 49 with zero bytes on stderr).
+py_suite "vault-hook.sh + vault_hook.py: all four events, stubs, hangs, sabotage" \
+  test_vault_hook_launcher.py
 py_suite "vault_guard.py as its own entry point: blocks, allows, stands down" \
   test_vault_guard_entry.py
-py_suite "all three probes: proof of Python 3.8+, bounded, process tree killed" \
+py_suite "vault_capture.py + bridge_status.py as their own entry points" \
+  test_bridge_capture_entry.py
+py_suite "the probe: proof of Python 3.8+, bounded, process tree killed" \
   test_python_probe_proof.py
-py_suite "all three probes: nothing imported from the session's directory" \
+py_suite "the launcher: nothing imported from the session's directory" \
   test_probe_isolated.py
 
 echo
-echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"
+echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
-# A sub-suite can degrade cases to SKIP without failing anything -
-# that used to exit 0 here, and the Stop gate (and any CI step reading this
-# script's exit code) reads 0 as PASS whether or not every check actually
-# ran. Exit 77 instead, this repo's SKIP convention (render.sh does the
-# same for a missing mmdc): "some of this suite did not run" must never
-# read as "this suite ran and passed".
-[ "$SKIP" -eq 0 ] || exit 77
 exit 0

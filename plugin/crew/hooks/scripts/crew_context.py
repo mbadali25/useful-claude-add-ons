@@ -12,6 +12,15 @@ PM-pulse emitters it replaced. What it injects, per event:
 | PostToolUse Read/Edit/Write | the slice for the touched file's subsystem | shares the per-turn 2,000 |
 | SubagentStart | slices + recall for the task the subagent was given | 2,000 |
 
+**The shared rule** (`crew_value.TEXT`, CLDDEV-420) is added to both start
+events, after the git line and incident banner or after the subagent header.
+The budget of an emission that carries it grows by its length plus one (`fit`
+counts the line break), and by one line at startup, so nothing else gives way;
+the constants below never change, so an emission without it is what it was.
+Not for Codex, `reviewer` or `session-relay` (`_NO_VALUE_AGENTS`). It holds no
+state: it has no id, so it is never deduplicated, and a lock timeout or an
+unsaved state still emits it.
+
 Every emission is also cut at HARD_CAP, whatever its event budget says, and
 cut at item boundaries so no slice is injected half-labelled.
 
@@ -45,7 +54,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -535,6 +543,49 @@ def inert_line(root):
 
 
 # --------------------------------------------------------------------------
+# the shared rule (CLDDEV-420)
+
+# crew:reviewer's output is a machine contract the rule's "label each claim"
+# would break, and the relay passes facts on without judging them.
+_NO_VALUE_AGENTS = frozenset({"reviewer", "session-relay", "crew:reviewer", "crew:session-relay"})
+
+
+def value_item(root, payload, harness):
+    """The item carrying `crew_value.TEXT` for this payload, else None.
+
+    Claude Code's SessionStart and SubagentStart only. Codex gets none: a Codex
+    reviewer is a whole session nothing here can tell from any other, and the
+    Codex developer has the text in its own instructions. Imported here, so a
+    missing or broken module costs this line and one `value-failed` log record,
+    never the rest of the context."""
+    event = payload.get("hook_event_name") or ""
+    if harness != "claude" or event not in ("SessionStart", "SubagentStart"):
+        return None
+    if event == "SubagentStart" and str(payload.get("agent_type") or "") in _NO_VALUE_AGENTS:
+        return None
+    try:
+        import crew_value  # pylint: disable=import-outside-toplevel
+        text = crew_value.TEXT
+        if not isinstance(text, str) or not text.strip() or "\n" in text:
+            raise ValueError("crew_value.TEXT is not one line of text")
+    except Exception as exc:  # pylint: disable=broad-except
+        append_log(root, {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "harness": harness,
+                          "event": event, "session": payload.get("session_id") or "", "chars": 0,
+                          "value": "value-failed", "reason": f"{exc.__class__.__name__}: {exc}"[:200]})
+        return None
+    return {"id": "", "text": text, "source": {"kind": "value"}}
+
+
+def with_value(items, budget, max_lines, value, at):
+    """(items, budget, max_lines) with `value` placed at index `at` and the
+    budget grown by exactly what it costs; all three unchanged when it is None."""
+    if value is None:
+        return items, budget, max_lines
+    return (items[:at] + [value] + items[at:], budget + len(value["text"]) + 1,
+            None if max_lines is None else max_lines + 1)
+
+
+# --------------------------------------------------------------------------
 # assembling an emission
 
 def fit(items, budget, max_lines=None):
@@ -712,14 +763,44 @@ _SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 RESUME_TYPING_TIMEOUT = 10
 
 
+_NO_RESUME_PLAN = "could not read the resume plan from crew_autocycle.py"
+
+
 def _resume_typing_cmd(root, session, source):
-    """The sender in resume mode, or None when there is no bash. There is one
-    sender, `auto-clear.sh`: on native Windows the dispatcher runs this hook's
-    `.sh` under Git Bash, so it is the sender there too (L-0727 slice 3
-    deleted `auto-clear.ps1`)."""
-    bash = shutil.which("bash")
-    return None if not bash else [bash, os.path.join(_SCRIPTS, "auto-clear.sh"), "--resume",
-                                  "--session", session, "--source", source, "--root", root]
+    """The sender in resume mode: crew_auto_clear.py as `auto-clear.sh --resume`
+    runs it, with no shell (CLDDEV-335). The dispatcher starts this hook with no
+    Git Bash on Windows, where a bare `bash` is WSL's or missing."""
+    root = root.replace("\\", "/") if os.name == "nt" else root
+    # root session source resume dry_run force
+    return [sys.executable, "-I", "-X", "utf8", os.path.join(_SCRIPTS, "crew_auto_clear.py"),
+            root, session, source, "1", "0", "0"]
+
+
+def _resume_typing_env(env, windows=os.name == "nt"):
+    """`env` naming the bash the detached sender runs in. Only method tmux starts
+    one, so without $TMUX no Git Bash is looked for; never a bare `bash`. The
+    recorded one comes first: a self-test can use up this hook's own limit."""
+    env = dict(env)
+    if windows and env.get("TMUX"):
+        import crew_shell  # pylint: disable=import-outside-toplevel
+        lkg = crew_shell.LastKnownGood()
+        found = lkg.recorded()
+        if not found or not lkg.trusts(found):
+            found = crew_shell.resolve_gitbash(strict=True, lkg=lkg)[0]
+        env["CREW_AC_BASH"] = found or "crew-no-git-bash"
+    return env
+
+
+def _resume_sender_failed(root):
+    """The module always exits 0, so any other status means it did not run
+    through: logged and said as auto-clear.sh does."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        with open(os.path.join(root, ".crew", ".autoclear.log"), "ab") as handle:
+            handle.write(f"{stamp}\trefusing - auto-resume: {_NO_RESUME_PLAN}\n".encode("ascii"))
+    except OSError:
+        pass  # the context line still says it
+    return {"status": "refused", "text": f"refused - {_NO_RESUME_PLAN}"}
 
 
 def start_resume_typing(root, payload, flavour, harness="claude"):
@@ -742,12 +823,13 @@ def start_resume_typing(root, payload, flavour, harness="claude"):
             return None
         session = payload.get("session_id")
         cmd = _resume_typing_cmd(root, session if isinstance(session, str) else "", source)
-        if cmd is None:
-            return {"status": "failed", "text": "no interpreter for the sh sender"}
-        done = subprocess.run(cmd, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        done = subprocess.run(cmd, cwd=root, env=_resume_typing_env(os.environ), stdin=subprocess.DEVNULL,
+                              capture_output=True, encoding="utf-8", errors="replace",
                               timeout=RESUME_TYPING_TIMEOUT, check=False)
     except Exception as exc:  # pylint: disable=broad-except
         return {"status": "failed", "text": f"the sender did not run ({exc.__class__.__name__})"}
+    if done.returncode != 0:
+        return _resume_sender_failed(root)
     lines = [line[len("autoresume: "):] for line in (done.stdout or "").splitlines()
              if line.startswith("autoresume: ")]
     if not lines:
@@ -997,6 +1079,7 @@ def build(root, payload, cfg, state, harness, typing=None):
         banner = incident_line(root, cfg)
         if banner:
             items.append({"id": "", "text": banner, "source": {"kind": "incident"}})
+        value_at = len(items)
         inert = inert_line(root)
         if inert:
             items.append({"id": "", "text": inert, "source": {"kind": "inert"}})
@@ -1054,6 +1137,8 @@ def build(root, payload, cfg, state, harness, typing=None):
             items.append({"id": "", "text": resume_text, "source": {"kind": "resume"}})
         query = next_action(handoff) if handoff else ""
         query = query or f"{os.path.basename(root)} {branch}"
+        items, budget, max_lines = with_value(items, budget, max_lines, value_item(root, payload, harness),
+                                              value_at)
         return event, items, budget, max_lines, "main", extra, query
     if event == "UserPromptSubmit":
         prompt = payload.get("prompt") or ""
@@ -1105,17 +1190,18 @@ def build(root, payload, cfg, state, harness, typing=None):
             del consumed[:-50]
         header = {"id": "", "text": f"crew context for this {agent_type or 'general'} subagent "
                   "(code map + vault recall; each line names its source):", "source": {"kind": "header"}}
+        lead, budget, _lines = with_value([header], SUBAGENT_CHARS, None, value_item(root, payload, harness), 1)
         if how == "ambiguous":
             # Not attributable: the generic slice for the main agent's last
             # prompt, the same for every sibling, and no recall query at all.
             extra["query_from"] = "ambiguous"
             generic = codemap_items(root, subsystems_for_text(subs, state.get("lastPrompt") or ""), head)
-            return event, [header] + generic, SUBAGENT_CHARS, None, \
+            return event, lead + generic, budget, None, \
                 payload.get("agent_id") or "subagent", extra, ""
         extra["query_from"] = "transcript" if task else ("last-prompt" if state.get("lastPrompt") else "none")
         task = task or state.get("lastPrompt") or ""
-        items = [header] + codemap_items(root, subsystems_for_text(subs, task), head)
-        return event, items, SUBAGENT_CHARS, None, payload.get("agent_id") or "subagent", extra, task
+        items = lead + codemap_items(root, subsystems_for_text(subs, task), head)
+        return event, items, budget, None, payload.get("agent_id") or "subagent", extra, task
     return event, [], 0, None, "main", {"skipped": "unknown-event"}, ""
 
 
@@ -1140,10 +1226,16 @@ def run(payload, raw, harness="claude", flavour=None):
     if not acquire_lock(lock):
         # Fail closed: without the lock the turn budget cannot be read and
         # written as one step, and parallel hooks would each spend it.
-        append_log(root, {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "harness": harness,
-                          "event": payload.get("hook_event_name") or "", "session": session,
-                          "chars": 0, "skipped": "state-lock-timeout"})
-        return ""
+        # The shared rule needs no state, so a start event still gets it.
+        value = value_item(root, payload, harness)
+        record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "harness": harness,
+                  "event": payload.get("hook_event_name") or "", "session": session,
+                  "chars": 0, "skipped": "state-lock-timeout"}
+        if value is not None:
+            record.update(chars=len(value["text"]), sources=_log_sources([value]),
+                          agent_id=payload.get("agent_id") or "")
+        append_log(root, record)
+        return value["text"] if value is not None else ""
     try:
         return _run_locked(root, payload, cfg, session, harness, typing)
     finally:
@@ -1193,9 +1285,11 @@ def _run_locked(root, payload, cfg, session, harness, typing=None):
         # Fail closed on budget: state that did not reach disk means the next
         # event re-spends this turn's budget and re-injects what dedup saw.
         # SessionStart keeps its minimum (branch and HEAD, and the incident
-        # banner when there is one); every other event emits nothing.
+        # banner when there is one); every other event emits nothing. The
+        # shared rule holds no state, so it stays wherever it was added.
         extra["stateWrite"] = "failed"
-        kept = [i for i in kept if i["source"]["kind"] in ("git", "incident")] if event == "SessionStart" else []
+        minimum = ("git", "incident", "value") if event == "SessionStart" else ("value",)
+        kept = [i for i in kept if i["source"]["kind"] in minimum]
         text, cut = "\n".join(i["text"] for i in kept), True
     worth_a_line = extra.get("vaultTool") or extra.get("stateWrite") or extra.get("query_from") == "ambiguous" \
         or extra.get("route") == "error"

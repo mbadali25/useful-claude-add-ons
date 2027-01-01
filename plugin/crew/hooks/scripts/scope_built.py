@@ -11,7 +11,8 @@ calls a writer and holds a piece of a protected name, or character codes. Those 
 machine leaves no time to judge them; no other command is.
 
 `Scripts` also lives here (scope_guard.py is at its length limit): it reads the scripts a command hands a
-trust verb to, in limited time.
+trust verb to, in limited time. So do `Reason` and `hint` (CLDDEV-402): what a refusal for the machine config
+says it read. They run once the refusal is decided, and decide nothing.
 """
 import json
 import os
@@ -99,7 +100,11 @@ class _Late(Exception):
 
 
 def script_bytes(path):
-    """The bytes of the regular file `path`; None when it cannot be read or is over the size limit."""
+    """The bytes of the regular file `path`; None when it cannot be read or is over the size limit.
+    On Windows a path with no drive letter is not read: Git Bash's `/tmp/x` is a file in its own `/tmp`, and
+    PowerShell's is on the drive it stands on, while Python opens `C:\\tmp\\x`, so another file would be judged."""
+    if os.name == "nt" and not re.match(r"[A-Za-z]:[\\/]", path):
+        return None
     try:
         if not os.path.isfile(path) or os.path.getsize(path) > _SCRIPT_BYTES:
             return None
@@ -183,6 +188,49 @@ def unjudged_scripts(exc):
     return f"the guard {why}, and a command it cannot judge is refused; name fewer scripts in one command"
 
 
+class Reason(str):
+    """A refusal and what decided it: (kind, path, word), or nothing. It equals its plain text, so a rule that
+    compares the reason sees no difference."""
+    evidence = ()
+
+
+_EDGE = r"""\s'"`;&|<>()=,"""     # what ends a path word in scope_guard.py's `_PATH_WORD`
+_SHOWN_PATH_RE = re.compile(r"[A-Za-z0-9._/~:${}%-]{1,60}")
+_FOLDER_RE = re.compile(r"\b(?:cd|sl|chdir|pushd|popd|(?:Set|Push|Pop)-Location)\b", re.IGNORECASE)
+_ROOTED_RE = re.compile(r"[/~$%]|[A-Za-z]:")
+_READ_LINE = "the guard reads the text and does not run it."
+_STOP_LINE = ("  Stop: if this is meant to change crew's config, only the owner does that. "
+              "Approving trust does not change this.")
+_DETERMINED = {
+    "above": "the text holds the copy, move or unpack word `{word}` and the path `{path}`, a folder "
+             "above crew's config",
+    "key": "the text holds `{word}`, the name of that setting",
+    "config": "the text names crew's config file or folder, `{path}`",
+    "parts": "the text names `{path}`, which may be crew's config folder",
+}
+
+
+def hint(reason, command):
+    """The lines under a refusal that read `command` as a change of the machine config: what the guard determined, what
+    it could not tell, and to stop. A word is shown only where the command as sent holds it whole. No line offers
+    another way, not even another tool: the guard cannot tell a harmless text from a change."""
+    kind, path, word = getattr(reason, "evidence", ()) or ("none", "", "")
+    sent = command.replace("\\", "/")
+    patterns = [re.compile(rf"(?<![\w-]){re.escape(word)}(?!\w)", re.IGNORECASE)] if word else []
+    if path:
+        patterns.append(re.compile(re.escape(path) + r"(?![\w-])" if kind == "parts"
+                                   else rf"(?<![^{_EDGE}]){re.escape(path)}(?![^{_EDGE}])"))
+    known = bool(patterns) and all(one.search(sent) for one in patterns)
+    if path and not _SHOWN_PATH_RE.fullmatch(path):
+        known = False
+    if path and kind != "parts" and not _ROOTED_RE.match(path) and _FOLDER_RE.search(command):
+        known = False      # the guard read it from the folder of the call
+    if not known:
+        return [f"  Could not tell: which words decided it, or whether anything is changed; {_READ_LINE}", _STOP_LINE]
+    return [f"  Determined: {_DETERMINED[kind].format(path=path, word=word)}.",
+            f"  Could not tell: whether anything is changed there; {_READ_LINE}", _STOP_LINE]
+
+
 def after(data):
     """The exit code for a payload that every other rule allows: 0, or 2 with the reason on stderr."""
     tool_input = data.get("tool_input") if isinstance(data, dict) else None
@@ -197,7 +245,8 @@ def after(data):
     else:
         try:
             child = subprocess.run(
-                [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scope_fold.py")],
+                [sys.executable, "-E", "-s", "-X", "utf8", *(["-B"] if sys.dont_write_bytecode else []),
+                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "scope_fold.py")],
                 input=json.dumps(data).encode("utf-8"), capture_output=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             why = f"the names it builds were still being read after {seconds:.1f} s"

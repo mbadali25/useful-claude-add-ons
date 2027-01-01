@@ -1,4 +1,4 @@
-"""The shell and PowerShell config readers inherit the main checkout's repo
+"""The shell config readers and the promote gate inherit the main checkout's repo
 config in a linked worktree, by the same rules as the Python resolver (T-0096).
 
 T-0088 routed every Python reader of `.crew/config.json` through
@@ -6,22 +6,23 @@ T-0088 routed every Python reader of `.crew/config.json` through
 the worktree's own file, which a lane never has (`.crew/*` is gitignored). In
 the guards' no-python fallbacks "absent" is the proof of off, so a lane whose
 main checkout armed the cloud guard let a command through unjudged. This file
-holds the two shell resolvers to the Python one case by case, and the readers
+holds the shell resolver to the Python one case by case, and the readers
 this slice routes (`_common.sh`'s incident stand-down, the cloud-guard
-fallback, promote-gate.ps1's stand-down, auto-clear.sh's repo veto) to the
+fallback, the promote gate's stand-down, auto-clear.sh's repo veto) to the
 inherited layer, with must-block and must-allow cases. L-0680 adds the session
 hooks (notify, handoff-read, handoff-write, context-watch): they read the
 resolved file, and everything they write stays in the lane.
 
 Every case builds throwaway repositories under tmp_path; nothing reads the real
-repository's config. bash cases skip where bash is absent, PowerShell cases
-where pwsh is absent: written and skipped, not passed.
+repository's config. bash cases skip where bash is absent: written and
+skipped, not passed.
 """
 import json
 import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
@@ -32,6 +33,7 @@ import crew_common
 import crew_config
 import crew_fixtures
 import crew_guards
+import record_golden_hooks
 from review_fixtures import git, init_repo
 from scope_fixtures import make_repo
 
@@ -39,17 +41,7 @@ SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=pro
 COMMON_SH = os.path.join(SCRIPTS, "_common.sh")
 
 _BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 needs_bash = pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")
-needs_pwsh = pytest.mark.skipif(
-    _PWSH is None, reason="pwsh is not installed here; the .ps1 cases are written and skipped")
-
-# The .ps1 files that carry their own copy of Get-CrewRepoConfigDir. L-0869
-# deleted verify-gate.ps1, scope-guard.ps1 and completion-audit.ps1, so
-# promote-gate.ps1 is the last copy - which is also why
-# test_powershell_resolver_copies_are_identical still earns its keep: it holds
-# that copy to the same bytes as any future one, and to crew_common's answer.
-PS_COPIES = ("promote-gate",)
 SHELL_SOURCE = {crew_common.SOURCE_OWN: "own", crew_common.SOURCE_MAIN: "main",
                 crew_common.SOURCE_UNKNOWN: "unknown"}
 NO_PYTHON = {"PYTHONHOME": "/nonexistent-python-home"}
@@ -172,26 +164,6 @@ def bash_resolve(root):
     return source, directory
 
 
-def ps_function(stem, name="Get-CrewRepoConfigDir"):
-    src = pathlib.Path(SCRIPTS, stem + ".ps1").read_text(encoding="utf-8")
-    start = src.index(f"function {name}(")
-    return src[start:src.index("\n}\n", start) + 3]
-
-
-def pwsh_resolve(tmp_path, root):
-    """(source, dir) from promote-gate.ps1's copy of `Get-CrewRepoConfigDir`."""
-    script = tmp_path / "resolve.ps1"
-    script.write_text(ps_function("promote-gate") +
-                      "$r = Get-CrewRepoConfigDir $args[0]\n"
-                      "Write-Output $r.Source\nWrite-Output $r.Dir\n", encoding="utf-8")
-    proc = subprocess.run([_PWSH, "-NoProfile", "-NonInteractive", "-File", str(script),
-                           str(root)], capture_output=True, text=True, check=False,
-                          timeout=120, stdin=subprocess.DEVNULL)
-    assert proc.returncode == 0, proc.stderr
-    source, directory = proc.stdout.splitlines()[-2:]
-    return source, directory
-
-
 def _python(root):
     directory, source, _detail = crew_common.repo_config_dir(str(root))
     return SHELL_SOURCE[source], os.path.realpath(directory)
@@ -205,85 +177,6 @@ def test_bash_resolver_agrees_with_python(tmp_path, case):
 
     assert _python(root)[0] == EXPECTED[case]
     assert (source, os.path.realpath(directory)) == _python(root)
-
-
-@needs_pwsh
-@pytest.mark.parametrize("case", list(CASES))
-def test_powershell_resolver_agrees_with_python(tmp_path, case):
-    root = CASES[case](tmp_path)
-    source, directory = pwsh_resolve(tmp_path, root)
-
-    assert (source, os.path.realpath(directory)) == _python(root)
-
-
-@needs_pwsh
-@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt",
-                    reason="needs unprivileged symlinks")
-def test_powershell_resolver_never_reads_main_through_a_symlinked_common_dir(tmp_path):
-    """Windows PowerShell 5.1 cannot resolve a symlink the way realpath does,
-    so a link in a path the resolver compares reads `unknown`, never `main`:
-    here the common directory is a link named `.git` to a bare repository,
-    which Python resolves to `own`."""
-    wt = _case_bare_worktree(tmp_path)
-    holder = tmp_path / "holder"
-    holder.mkdir()
-    os.symlink(tmp_path / "repo.git", holder / ".git")
-    (holder / ".crew").mkdir()
-    (holder / ".crew" / "config.json").write_text("{}", encoding="utf-8")
-    (wt / ".git").write_text("gitdir: " + str(holder / ".git" / "worktrees" / "wt") + "\n",
-                             encoding="utf-8")
-
-    assert pwsh_resolve(tmp_path, wt)[0] in ("unknown", _python(wt)[0])
-    assert pwsh_resolve(tmp_path, wt)[0] != "main"
-
-
-@needs_pwsh
-def test_powershell_resolver_reads_a_non_ascii_lane_path_whatever_the_console_encoding(tmp_path):
-    """git prints paths as UTF-8; PowerShell decodes a native command's output
-    with [Console]::OutputEncoding, the OEM code page on Windows. Under a
-    Latin-1 console a lane below `José` read `unknown` until the resolver
-    pinned UTF-8 around its git call."""
-    base = tmp_path / "Jos\u00e9"
-    base.mkdir()
-    _main, wt = _lane(base, {"scope": {"mode": "block"}})
-    script = tmp_path / "resolve_latin1.ps1"
-    script.write_text("[Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding(28591)\n" +
-                      ps_function("promote-gate") +
-                      "$before = [Console]::OutputEncoding.CodePage\n"
-                      "$r = Get-CrewRepoConfigDir $args[0]\n"
-                      "Write-Output $r.Source\n"
-                      "Write-Output ($before -eq [Console]::OutputEncoding.CodePage)\n",
-                      encoding="utf-8-sig")
-    proc = subprocess.run([_PWSH, "-NoProfile", "-NonInteractive", "-File", str(script), str(wt)],
-                          capture_output=True, text=True, check=False, timeout=120,
-                          stdin=subprocess.DEVNULL)
-    assert proc.returncode == 0, proc.stderr
-    source, restored = proc.stdout.splitlines()[-2:]
-    assert (source, restored) == ("main", "True"), proc.stderr
-
-
-def _ps_copies_bytes(name):
-    """{script name: the function's bytes} for every .ps1 in hooks/scripts that
-    defines `name`, found by search rather than a hand list."""
-    marker = f"function {name}(".encode()
-    found = {}
-    for entry in sorted(os.listdir(SCRIPTS)):
-        if not entry.endswith(".ps1"):
-            continue
-        data = pathlib.Path(SCRIPTS, entry).read_bytes()
-        start = data.find(marker)
-        if start >= 0:
-            found[entry] = data[start:data.index(b"\n}\n", start) + 3]
-    return found
-
-
-@pytest.mark.parametrize("name,expected", [
-    ("Get-CrewRepoConfigDir", {s + ".ps1" for s in PS_COPIES}),
-])
-def test_powershell_resolver_copies_are_identical(name, expected):
-    copies = _ps_copies_bytes(name)
-    assert expected <= set(copies), sorted(copies)
-    assert len(set(copies.values())) == 1, f"{name} differs between {sorted(copies)}"
 
 
 @needs_bash
@@ -400,10 +293,10 @@ def _incident_active_sh(root):
     return proc.stdout.strip().splitlines()[-1] == "rc=0"
 
 
-def _promote_ps1(root, argv=None):
+def _promote_powershell(root):
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root), OS="Windows_NT")
     proc = subprocess.run(
-        argv or [_PWSH, "-NoProfile", "-NonInteractive", "-File", os.path.join(SCRIPTS, "promote-gate.ps1")],
+        crew_fixtures.python_gate_argv(SCRIPTS),
         input=json.dumps({"tool_name": "PowerShell", "tool_input": {"command": "./deploy.sh prod"}}),
         cwd=str(root), env=env, capture_output=True, text=True, check=False, timeout=120)
     assert proc.returncode in (0, 2), proc.stderr
@@ -411,17 +304,46 @@ def _promote_ps1(root, argv=None):
 
 
 @pytest.mark.parametrize("flavour", [pytest.param("sh", marks=needs_bash),
-                                     pytest.param("promote-gate.ps1", marks=needs_pwsh),
                                      "python-route"])
 @pytest.mark.parametrize("lane_cfg,active", [(None, False), ({}, True)],
                          ids=["inherits-standDown-false", "own-config-without-the-key"])
 def test_incident_stand_down_false_is_inherited(tmp_path, flavour, lane_cfg, active):
     wt = _incident_lane(tmp_path, lane_cfg)
-    if flavour == "python-route":
-        stood_down = _promote_ps1(wt, argv=crew_fixtures.python_gate_argv(SCRIPTS))
-    else:
-        stood_down = _incident_active_sh(wt) if flavour == "sh" else _promote_ps1(wt)
+    stood_down = _incident_active_sh(wt) if flavour == "sh" else _promote_powershell(wt)
     assert stood_down is active
+
+
+# Run by a child that owns a private console, so no shared one changes.
+_LATIN1_CONSOLE = (
+    "import ctypes, subprocess, sys; k = ctypes.windll.kernel32; "
+    "assert k.SetConsoleCP(28591) and k.SetConsoleOutputCP(28591); "
+    "sys.exit(subprocess.run(sys.argv[1:], check=False).returncode)")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs a Windows console")
+@pytest.mark.parametrize("route", ["python-route",
+                                   pytest.param("wrapper", marks=[needs_bash, pytest.mark.slow])])
+def test_the_gate_reads_a_non_ascii_lane_path_on_a_latin1_console(tmp_path, route):
+    """git prints paths as UTF-8. A lane below `Jos\u00e9` still finds its main
+    checkout, whose `standDown: false` keeps an open incident from standing the
+    gate down (CLDDEV-334)."""
+    base = tmp_path / "Jos\u00e9"
+    base.mkdir()
+    wt = _incident_lane(base, None)
+    argv = (crew_fixtures.python_gate_argv(SCRIPTS) if route == "python-route"
+            else [_BASH, _posix(os.path.join(SCRIPTS, "promote-gate.sh"))])
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(wt), OS="Windows_NT")
+    for name in ("PYTHONUTF8", "PYTHONIOENCODING"):
+        env.pop(name, None)
+    proc = subprocess.run(
+        [sys.executable, "-c", _LATIN1_CONSOLE, *argv],
+        input=json.dumps({"tool_name": "PowerShell",
+                          "tool_input": {"command": "./deploy.sh prod"}}).encode("utf-8"),
+        cwd=str(wt), env=env, capture_output=True, check=False, timeout=120,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    err = proc.stderr.decode("utf-8", "replace")
+    assert proc.returncode == 2, err
+    assert "PROMOTION BLOCKED" in err, err
 
 
 # --- auto-clear.sh's repo veto -----------------------------------------------------------
@@ -859,10 +781,24 @@ _WRAPPERS = {
 WRAPPER_DRIVERS = [pytest.param(w, marks=needs_bash) for w in _WRAPPERS]
 
 
-def _run_wrapper(tmp_path, root, wrapper):
+# Not NO_PYTHON: these wrappers start Python with -E, which ignores PYTHONHOME. How Python is unusable -> what is said.
+NO_USABLE_PYTHON = pytest.mark.parametrize("python,said", [
+    ("fails", b" did not run to a "), ("missing", b"no usable python")], ids=["fails", "missing"])
+
+
+def _env_without_python(tmp_path, root, python):
+    env = _guard_env(tmp_path, root, "sh")
+    for name in ("PYTHONHOME", "CREW_PYTHON"):
+        env.pop(name, None)
+    if python == "fails":
+        return dict(env, **crew_fixtures.no_working_python(tmp_path / "nopy"))
+    return dict(env, PATH=record_golden_hooks.no_python_path(str(tmp_path)))
+
+
+def _run_wrapper(tmp_path, root, wrapper, python):
     script = os.path.join(SCRIPTS, wrapper)
     argv = [_BASH, script]
-    env = _guard_env(tmp_path, root, "sh")
+    env = _env_without_python(tmp_path, root, python)
     tmp = str(tmp_path)
     env = dict(env, TMPDIR=tmp, TEMP=tmp, TMP=tmp)
     with crew_fixtures.msys_tmp_pinned(_BASH, env):
@@ -870,28 +806,34 @@ def _run_wrapper(tmp_path, root, wrapper):
                               cwd=str(root), timeout=120, check=False)
 
 
+@NO_USABLE_PYTHON
 @pytest.mark.parametrize("wrapper", WRAPPER_DRIVERS)
 def test_scope_wrapper_without_python_blocks_in_a_lane_whose_main_checkout_has_a_config(
-        tmp_path, wrapper):
+        tmp_path, wrapper, python, said):
     _main, wt = _lane(tmp_path, {"scope": {"mode": "block"}})
-    proc = _run_wrapper(tmp_path, wt, wrapper)
+    proc = _run_wrapper(tmp_path, wt, wrapper, python)
     assert proc.returncode == 2, proc.stderr
+    assert said in proc.stderr
 
 
+@NO_USABLE_PYTHON
 @pytest.mark.parametrize("wrapper", WRAPPER_DRIVERS)
-def test_scope_wrapper_without_python_blocks_when_git_cannot_tell(tmp_path, wrapper):
+def test_scope_wrapper_without_python_blocks_when_git_cannot_tell(tmp_path, wrapper, python, said):
     root = _case_git_file_naming_a_missing_dir(tmp_path)
-    proc = _run_wrapper(tmp_path, root, wrapper)
+    proc = _run_wrapper(tmp_path, root, wrapper, python)
     assert proc.returncode == 2, proc.stderr
+    assert said in proc.stderr
 
 
+@NO_USABLE_PYTHON
 @pytest.mark.parametrize("wrapper", WRAPPER_DRIVERS)
 @pytest.mark.parametrize("where", ["lane", "plain-repo"])
 def test_scope_wrapper_without_python_allows_when_no_checkout_has_a_config(
-        tmp_path, wrapper, where):
+        tmp_path, wrapper, where, python, said):
     main, wt = _lane(tmp_path, None)
-    proc = _run_wrapper(tmp_path, wt if where == "lane" else main, wrapper)
+    proc = _run_wrapper(tmp_path, wt if where == "lane" else main, wrapper, python)
     assert proc.returncode == 0, proc.stderr
+    assert said in proc.stderr
 
 
 # There used to be a `..._ps1_without_python_allows_an_inherited_strict_off`
@@ -910,8 +852,7 @@ def test_scope_wrapper_without_python_allows_when_no_checkout_has_a_config(
 # config path outside a comment is a user-facing message (echo / WriteLine), and
 # these are the counts; anything else must be in OWN_PATH_ALLOWED.
 # promote-gate.sh: 0 since crew 1.3.33 - its one message moved into _promote_gate.py.
-OWN_PATH_MESSAGES = {"promote-gate.ps1": 1, "scope-guard.sh": 2,
-                     "verify-gate.sh": 3}
+OWN_PATH_MESSAGES = {"scope-guard.sh": 2, "verify-gate.sh": 3}
 
 
 def test_no_hook_script_names_the_own_config_path():

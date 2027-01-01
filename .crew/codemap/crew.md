@@ -189,8 +189,9 @@ only `reviewer.md` itself (naming its own predecessor in prose),
 DERIVED at `8f2267e60` (L-0850, L-0727 slice 2; parsed from the JSON and from
 `crew_hook.TABLE`). SUPERSEDED at crew 1.3.60 (DERIVED, parsed from `plugin/crew/hooks/hooks.json`): it registers **eight** events
 and **8** entries, ONE `bash` launcher per event and no `shell: "powershell"` entry (the 16 below were 1.2.58-1.3.54),
-so the line numbers and the pair description in this paragraph are the 16-entry file's. `crew-hook.ps1` is now only Codex's
-`commandWindows`. `plugin/crew/hooks/hooks.json` registered **eight** events and **16** entries
+so the line numbers and the pair description in this paragraph are the 16-entry file's. SUPERSEDED (CLDDEV-338
+P7, DERIVED, read in `_windows_command` in `plugin/crew/hooks/scripts/crew_instructions.py`): nothing registers `crew-hook.ps1`;
+Codex's `commandWindows` starts the generating Python on `crew_hook.py`. `plugin/crew/hooks/hooks.json` registered **eight** events and **16** entries
 (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SubagentStart`, `PreCompact`,
 `Notification`, `Stop`, at `plugin/crew/hooks/hooks.json:3`, `:7`, `:11`, `:17`, `:23`, `:27`, `:31`,
 `:35`): per event one `bash` launcher entry (`crew-hook.sh <Event>`) and one `shell: "powershell"`
@@ -204,10 +205,12 @@ list equal. Decision record: `docs/adr/0009-hook-single-dispatch.md`.
 
 `plugin/crew/hooks/scripts/crew_hook.py` (620 lines) is the dispatcher the launchers run. Its
 `TABLE` (`:65`) is 18 rows (`Row`: event, matcher, script, extra, timeout, guard, twin, codex) over
-**14** distinct `.sh` scripts. No row names a `.ps1` twin (`promote-gate.ps1` is reached only through `promote-gate.sh`, CLDDEV-334); the other twins were deleted in L-0867 and L-0869, so `select` (`plugin/crew/hooks/scripts/crew_hook.py:140`) takes a twin only when `exists()` finds it and a `PowerShell` call otherwise runs the `.sh`, which Windows runs under Git Bash. No row in `TABLE` carries a `twin=` value (CLDDEV-334, crew 2.0.107); the field and that branch of `select` stay.
-DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 382 lines) decides nothing itself any more, but for one case: with no python that works it allows a call that `crew_py_install_call` (`_common.sh`) reads as exactly one of the listed Python install commands (CLDDEV-338). After the PowerShell hand-off, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once for a Bash call (`:188`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:199-219`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
-DERIVED (CLDDEV-333): `_promote_gate.py --language powershell` runs `PowerShellGate`, a subclass of `Gate` in the same file that takes its directory records and its map reading from `plugin/crew/hooks/scripts/_promote_ps.py`. It decides with 0 or 2; the only other status is `crew_selflimit`'s 124, no decision. It keeps a link's own name, as PowerShell does (`..` leaves the link, not its target). `promote-gate.ps1` is the Windows fallback behind it (CLDDEV-334, below), and `plugin/crew/tests/test_promote_gate_powershell_parity.py` compares the two.
-DERIVED (CLDDEV-334): `promote-gate.sh` passes the option for any other `PowerShell` call (`plugin/crew/hooks/scripts/promote-gate.sh:101-114`, `judge_powershell` at `:177`), because `promote-gate.ps1` exits 0 unless `OS` is `Windows_NT`. With no PowerShell on PATH, or no `.ps1` beside it, the Bash reading runs first as before and both must pass. The promote row in `crew_hook.TABLE` matches `Bash|PowerShell` with no twin: `_promote_plan` runs `_promote_gate.py` directly, passing `--language powershell` for that tool (`_GATE_LANGUAGE`): on Windows for both tools, elsewhere for `PowerShell` only (`power_gate` in `dispatch`), since the wrapper with no PowerShell on PATH would read it as Bash too.
+**14** distinct `.sh` scripts. No row names a `.ps1` twin; the twins were deleted in L-0867, L-0869 and CLDDEV-334 (`promote-gate.ps1`), so `select` (`plugin/crew/hooks/scripts/crew_hook.py:140`) takes a twin only when `exists()` finds it and a `PowerShell` call otherwise runs the `.sh`, which Windows runs under Git Bash. No row in `TABLE` carries a `twin=` value (CLDDEV-334, crew 2.0.107); the field and that branch of `select` stay.
+DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 391 lines) decides nothing itself any more, but for one case: with no python that works it allows a call that `crew_py_install_call` (`_common.sh`) reads as exactly one of the listed Python install commands (CLDDEV-338). After the choice of language, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once for a Bash call (`:196`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:205-227`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
+DERIVED (CLDDEV-338): `_promote_gate.py --as-wrapper` (`wrapper_entry` and `wrapper_checks` in `plugin/crew/hooks/scripts/_promote_gate.py`) does `promote-gate.sh`'s shell checks and status framing in python for a Bash call. `_promote_plan` in `crew_hook.py` starts it for a map that is not a regular file and for a project folder that cannot be entered.
+DERIVED (CLDDEV-338, `plugin/crew/hooks/scripts/_promote_gate.py`: `committed_map`, `index_maps`, `Gate.judge_index`, `Gate.check_missing_blob`, `Gate.hash_dirt`): with no map in the checkout, `--as-wrapper` and `--language powershell` share `committed_map()`, which returns HEAD's blob, a list of (stage, blob) index copies when HEAD fails or holds none, or "" for no map. `judge_index` judges the union of the environments the readable copies name. `hash_dirt` marks a map git cannot compare with HEAD as changed, on both tools. `crew_hook._map_at_head` and `crew-hook.sh` do not ask the index.
+DERIVED (CLDDEV-333): `_promote_gate.py --language powershell` runs `PowerShellGate`, a subclass of `Gate` in the same file that takes its directory records and its map reading from `plugin/crew/hooks/scripts/_promote_ps.py`. It decides with 0 or 2; the only other status is `crew_selflimit`'s 124, no decision. It keeps a link's own name, as PowerShell does (`..` leaves the link, not its target). `promote-gate.ps1`, whose answers it keeps, is deleted (CLDDEV-334); `plugin/crew/tests/test_promote_gate_powershell_parity.py` holds it to them.
+DERIVED (CLDDEV-334): `promote-gate.sh` passes the option for every `PowerShell` call, on every system (`plugin/crew/hooks/scripts/promote-gate.sh:104-113`, `judge_powershell` at `:184`). With no PowerShell on PATH the Bash reading runs first and both must pass. A project folder that cannot be entered ends in exit 0 except for a `PowerShell` call where `OS` is `Windows_NT`, which is judged in the folder the hook started in (`:118-121`), as `promote-gate.ps1` did. The promote row in `crew_hook.TABLE` matches `Bash|PowerShell` with no twin: `_promote_plan` runs `_promote_gate.py` directly, passing `--language powershell` for that tool (`_GATE_LANGUAGE`), on every system since CLDDEV-338.
 Row counts per event, with the registration timeout `event_timeout` gives (largest row + `EVENT_SLACK`
 10, `:44`):
 
@@ -240,20 +243,31 @@ rather than exec it: exit 0 and 2 pass through, anything else becomes the armed/
 under one deadline (`CREW_HOOK_DEADLINE`, the registration timeout minus 5 s). SUPERSEDED at crew 1.3.60 (DERIVED, read in `crew-hook.sh` and `hooks.json`): `crew-hook.sh` no longer exits 0 on
 Windows (the build-triple and `uname` stand-downs are gone) and is the only registered launcher on every platform; its
 fast path also treats exit 49 (the Store `python3` stub) as an interpreter failure. `crew-hook.ps1` still exits 0 unless the
-platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and now runs only for Codex's `commandWindows`. On Windows
+platform is Win32NT or `$env:OS -eq 'Windows_NT'`, and since CLDDEV-338 runs only for a `.codex/hooks.json` an older crew wrote. On every system (CLDDEV-338)
 `crew_hook.dispatch` runs `DIRECT`'s Python files without their `.sh` wrappers (`crew_hook.py`, `DIRECT`, `direct_plan`; the
 wrapper is the fallback for any exit it would not pass through) and resolves Git Bash lazily; `CREW_HOOK_DIRECT=0` turns it off.
-DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`, only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
-DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `_ISOLATED`): `handoff-read.sh` and `handoff-write.sh` are in `DIRECT` (accept `(0,)`, wrapper flags `-I -X utf8`); `context-watch.sh` is not.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `ANY_EXIT`, `ENDS_ZERO`): `notify.sh` (`crew_notify.py entry hook`) and `platform-sync.sh` (`crew_platform.py`; on Windows only where `MSYSTEM` is set) are in `DIRECT` too; neither is rerun once its python started.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT`, `_ISOLATED`): `handoff-read.sh` and `handoff-write.sh` are in `DIRECT` (accept `(0,)`, wrapper flags `-I -X utf8`).
+DERIVED (CLDDEV-338, `crew_hook.py`: `direct` in `dispatch`, `OLDEST_PYTHON`, `TOO_OLD`): every row in `DIRECT` goes direct on every system unless
+`CREW_HOOK_DIRECT=0`; `verify-gate.sh` is not in it. `main` returns 1 on a Python older than 3.8 before it reads stdin.
+DERIVED (CLDDEV-338, `crew_hook.py`: `_promote_plan`, `_map_at_head`, `Passed`, `_gate_refusal`, `_role_fallback`, `no_wrapper_after`): the
+promotion gate at exit 124, its `--as-wrapper` and the role guard are answered without a wrapper; a git error with no map in the
+checkout passes with a note.
+DERIVED (CLDDEV-335, `crew_hook.py`: `DIRECT["context-watch.sh"]`, `_opens`, `_continuing`, `run_wrapper`): `crew_context_watch.py entry`
+is believed on exit 0 and 2; a module that cannot be opened goes to the wrapper before any start. On a continuing Stop only exit 0 is
+believed, and an exit 2 from the wrapper becomes exit 0 with a note.
+DERIVED (CLDDEV-338, `crew_context_watch.py`: `claim`, `ask`): `.crew/.handoff-requested-<key>` is written once the request's text is
+ready, and removed when it could not be said, so a failed or killed run is asked about again. Only a kill in the instant between the
+claim and the exit still loses it. Tests: `test_context_watch_entry.py`, `test_crew_hook_direct_session.py`.
 DERIVED (crew 1.3.99, `crew_hook.py`: `DIRECT["completion-audit.sh"]`, `_audit_marker`, `_audit_marker_clear`, `direct_plan`): the Stop
 row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher keeps the wrapper's blocked-once marker itself (the
 `crew-completion-audit.<session>-<cksum>` file, a Python POSIX cksum), skips python on a `stop_hook_active` continuation and clears the
 marker on that and on a verdict, never on a timeout. `_audit_scope_unknown` (`CLAUDE_PROJECT_DIR` unset/empty, or `_audit_tmp` cannot
 name the wrapper's `${TMPDIR:-/tmp}`: `TMPDIR` set to a missing directory, or unset/empty without an absolute, drive-qualified `CREW_HOOK_POSIX_TMP`
-directory, which `crew-hook.sh` sets to `/tmp` on the dispatcher's command line since crew 1.3.147) makes `direct_plan` return None, so the wrapper keeps the whole sequence. Test: `plugin/crew/tests/test_crew_hook_stop_native.py`.
+directory, which `crew-hook.sh` sets to `/tmp` on the dispatcher's command line since crew 1.3.147) sets the plan's `last_word` (CLDDEV-338): no marker is touched and no wrapper judges after the audit. Test: `plugin/crew/tests/test_crew_hook_stop_native.py`.
 DERIVED (B-124 / CLDDEV-124, at main 706c3774f plus this branch, not at this file's anchor, which is not moved; `plugin/crew/hooks/scripts/crew_hook.py`): an ARMED `Stop` whose strict Git Bash probe is kind
 `unknown` no longer returns `_no_bash` before any row runs (`dispatch`, `:839`, the branch at `:892-895`); `absent`, `broken`, every other event and an
-unarmed repo still do. The rows with a believed direct route (the completion audit) run; each row that needs bash gets an
+unarmed repo still do. The rows with a believed direct route (the completion audit, context-watch) run; each row that needs bash gets an
 `unchecked` result from `run_wrapper` (`:932`) and is never spawned (never the completion audit: an audit with no verdict stays a fault); `_settle` (`:1087`) hands them to `_settle_stop_unknown`
 (`:1179`): a real block or a fault in a row that ran still exits 2 with an `UNKNOWN (Git Bash could not be told, not a pass)`
 notice; otherwise `_stop_unknown_verdict` (`:1151`) lets through a continuation by verify-gate.sh's own narrow rule
@@ -263,8 +277,21 @@ up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it th
 it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
 outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
 (the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
-Tests: `test_crew_hook_direct.py`. With no usable python both launchers let through a PreToolUse call that is exactly one of the listed Python install commands (`crew_py_install_call`; `Test-CrewPythonInstall` in `crew-hook.ps1`), add the install message to a refusal and answer SessionStart with it (CLDDEV-338). For anything else `crew-hook.sh` runs the event's `.sh` scripts directly from a static
-list and `crew-hook.ps1` fails an armed repo closed on the three blocking events. Tests:
+DERIVED (CLDDEV-417, crew 2.0.297, read in the files named): crew starts its Python files the same way everywhere. `OWN_FLAGS` (`-E -s -X utf8`) in
+`plugin/crew/hooks/scripts/crew_hook.py` is the default of `Direct.flags`; `crew-hook.sh`, `crew-hook.ps1`, `_windows_command` in `crew_instructions.py`,
+`scope-guard.sh`, `approval-hook.sh`, `completion-audit.sh`, the children of `scope_guard.py` and `scope_built.py` and the record calls of `verify-gate.sh`
+pass the same. `python_env` drops the caller's `PYTHON*` names for every row but `CALLERS_PYTHON` (`verify-gate.sh`), and `-B` stands in for a set
+`PYTHONDONTWRITEBYTECODE`. Tests: `test_crew_hook_launch.py` (its `KNOWN` lists the starts left as they are) and `test_crew_hook_launch_gate.py`; mutations: `sabotage_python_launch.py`.
+Tests: `test_crew_hook_direct.py`. With no usable python both launchers let through a PreToolUse call that is exactly one of the listed Python install commands (`crew_py_install_call`; `Test-CrewPythonInstall` in `crew-hook.ps1`), add the install message to a refusal and answer SessionStart with it (CLDDEV-338). For anything else `crew-hook.sh` starts no script (CLDDEV-338 P2, DERIVED, read in
+`plugin/crew/hooks/scripts/crew-hook.sh`; it replaced a static list of `.sh` scripts): `_answer_without_python` lets
+the install command through, `_read_rest` stores the payload, and `_answer` decides per event. `PreToolUse`: armed is
+refused; unarmed runs `_judge_call` (`_judge_role` for a write tool against `RESTRICTED_ROLES`, `_judge_map` for Bash
+and PowerShell, any payload `_plain` cannot vouch for is refused). `UserPromptSubmit`: `_judge_prompt` refuses the three
+approval commands. `Stop`: armed is refused unless `_judge_stop` sees one `stop_hook_active: true`. `PreCompact`:
+`_clear_records` removes `precompact-*.json` or leaves a `.stuck` mark. Each judgement runs under `_bounded` (its own
+process group, a watchdog, any status but 0 is not a pass). `_when_no_python_runs` sends a `python3` that exited
+above 1 without reading the payload the same way. `crew-hook.ps1` (registered by nothing) still fails an armed repo
+closed on the three blocking events. Tests: `test_crew_hook_no_python.py` (the table of answers),
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
 `test_crew_hook_windows.py`, `test_hooks_json_shape.py`, recorded goldens in
 `plugin/crew/tests/golden_hooks/` (`record_golden_hooks.py`), harness `crew_hook_harness.py`, and
@@ -277,7 +304,7 @@ The pre-1.0 shape (5 events, 20 entries) and the crew 1.0 shape (34 entries acro
 superseded by the above; the per-script hooks themselves (`crew-context`, `approval-hook`,
 `scope-guard` and the rest) are unchanged in that diff, each still registered through `TABLE`.
 
-**Role-write-guard fails closed without python.**
+**Role-write-guard fails closed without python.** (With no python the launcher answers and does not start it, CLDDEV-338 P2; this route is left for a python that fails later and for a run by hand.)
 `plugin/crew/hooks/scripts/role-write-guard.sh:380-386` resolves its own
 private python (`_resolve_role_write_python`, `:43-` — hand-copied from
 `_common.sh`'s `crew_py_strict`, not shared, "because it is the one hook
@@ -289,7 +316,7 @@ exit status other than 0 or 2), `_role_write_fallback_decision`
 unrestricted one through, unjudged, with a named reason on stderr — "could
 not tell" never collapses into "allowed".
 
-**The no-python fallbacks of the two guard hooks read the layer files in shell (L-0725).** DERIVED.
+**The no-python fallbacks of the two guard hooks read the layer files in shell (L-0725).** DERIVED. Not reached when no python works at all (CLDDEV-338 P2: `crew-hook.sh` answers first).
 `cloud-guard.sh` and `env-guard.sh`, with no usable python, consult `_cloud_guard_armed`
 (`plugin/crew/hooks/scripts/cloud-guard.sh:41-51`) and `_env_guard_armed`
 (`plugin/crew/hooks/scripts/env-guard.sh:39-49`); both call `crew_guard_layer_armed` (`plugin/crew/hooks/scripts/_common.sh:480`) once per
@@ -329,9 +356,9 @@ emitting: one atomic `O_CREAT|O_EXCL` file per generation
 (`plugin/crew/hooks/scripts/event_claim.py:29-38`), so both flavours racing
 for the same event have exactly one winner.
 Since T-0051 `notify.sh` is a thin wrapper (its `notify.ps1` twin was deleted in
-L-0727 slice 3, L-0867; on Windows the dispatcher runs the `.sh` under Git Bash). Since CLDDEV-335 it
+L-0727 slice 3, L-0867), and since CLDDEV-338 the dispatcher's fallback only. Since CLDDEV-335 it
 only finds the project and a python and runs `plugin/crew/hooks/scripts/crew_notify.py entry`, which
-takes the claim, calls `hook` or `send`, and owns the config layering (`resolve_config`, so a
+the dispatcher and `commands/promote.md` (`entry deploy`) start themselves; it takes the claim, calls `hook` or `send`, and owns the config layering (`resolve_config`, so a
 lane worktree reads the main checkout's config), the `notification_type`
 filter, the subject line, the dedupe and episode records under
 `<git-common-dir>/crew/notify/`, and the Telegram/Teams send. DERIVED:
@@ -358,7 +385,7 @@ rounds reason fires only through autopilot.
 
 **Context-watch's forced-continuation marker is now session-scoped, not
 repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68` defines
-`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:253-254` the
+`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:272-273` the
 `marker` and `sent` names — all keyed on
 the session key, so two concurrent sessions on the same repo no longer share
 one marker (a correction to the previous anchor's description, which had a
@@ -857,12 +884,12 @@ byte-identically. `crew_migrate.py` is 1381 lines at bdde58724 (1329 before); th
 
 JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose in this section is as of the commit it names, not re-read at `bdde58724`; only its `name` plus line citations were re-resolved by symbol against the `bdde58724` tree, and a line cited with no name beside it was not.
 
-Owner decision, crew 1.0 lane F4 (`crew_auto_clear.py:364-367`), reversing the
+Owner decision, crew 1.0 lane F4 (`crew_auto_clear.py:398-407`), reversing the
 pre-1.0 file-based gate: **gated on the `.crew/` DIRECTORY existing, not on
 `.crew/config.json`.** `context.autoClear` is a machine-global switch read
 by `crew_config.py`, so it must work in any crew repo without that repo
 having its own config — and "crew repo" is read the same way everywhere
-(the PowerShell flavour, `auto-clear.ps1`, was deleted in L-0867): `os.path.isdir(".crew")` at `:367`, checked
+(the PowerShell flavour, `auto-clear.ps1`, was deleted in L-0867): `os.path.isdir(".crew")` at `:407`, checked
 **before** `note()` can create `.crew/.autoclear.log` as a side
 effect, so a fresh checkout with no `.crew/` at all stays completely silent
 and gets nothing created.
@@ -914,10 +941,11 @@ Read in full on `T-0016-build` after review round 1 and the merge of main ce2354
   descendant tty scan); for tmux every process from the owner up to the pane must be on the
   owner's tty or none (`:769`, review round 1). Headless becomes method
   `notify-headless`, its text from `headless_notice` (`:1156`), printed and claimed at
-  `plugin/crew/hooks/scripts/crew_auto_clear.py:337-345`.
+  `plugin/crew/hooks/scripts/crew_auto_clear.py:343-351`.
 - DERIVED: `auto-clear.ps1`, which carried these rules natively, was deleted in L-0727 slice 3
   (L-0867); the rules now live only in `plugin/crew/hooks/scripts/crew_autocycle.py` (`session_owner`,
-  `classify`, `prove_target` at `:885`) run through `auto-clear.sh`.
+  `classify`, `prove_target` at `:885`) run through `crew_auto_clear.py`, which by hand takes
+  `auto-clear.sh`'s options itself (`options`, CLDDEV-338).
 - DERIVED: every process fact goes through `_proc`, and `CREW_AUTOCLEAR_PROC_STUB`
   (`crew_autocycle.py:101`) replaces the whole table, read only while CREW_AUTOCLEAR_INHIBIT is set
   (`_stubs_allowed`, `:560`, as is the window stub); the suite's fixtures are
@@ -938,13 +966,13 @@ citations taken with `grep -n` there.
   (`plugin/crew/hooks/scripts/crew_config.py:3771`, `REPO_VETO_ONLY`).
 - DERIVED: `plan` runs `wrapup_check` (`crew_autocycle.py:459`) after `verify_handoff` and before
   `resolve_method` (`:1033`), so a refusal (reason prefixed `wrap-up: `, `:402`) never reaches the
-  binding or the sender's claim; `plugin/crew/hooks/scripts/crew_auto_clear.py:309-312` also prints it as a
+  binding or the sender's claim; `plugin/crew/hooks/scripts/crew_auto_clear.py:315-318` also prints it as a
   `systemMessage` (the `auto-clear.ps1` flavour that read `wrapUp` natively was deleted in L-0867).
 - DERIVED: context-watch sends `wrapup_message` (`crew_autocycle.py:510`) instead of the one
-  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:318-321`; the `autoWrapUp` switch
+  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:334-338`; the `autoWrapUp` switch
   is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the watcher has a single text left; the
   `context-watch.ps1` flavour was deleted in L-0867), and in the marker branch escalates a failed
-  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:255`, check at `:302-305`);
+  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:274`, check at `:323-325`);
   the CLI verbs are `_wrapup_cli` (`crew_autocycle.py:1339`).
   SessionStart removes the claim (`plugin/crew/hooks/scripts/crew_handoff_read.py:103` `reset`, and the same reset at
   `plugin/crew/hooks/scripts/handoff-read.sh:24` when no python runs, CLDDEV-335).
@@ -976,7 +1004,7 @@ staleness VERDICT on rather than whether the archive move succeeded, and a
 rule that raises as stale; `resume_line` (`:800`) renders the one injected
 line. Nothing starts on its own - the command is named, never sent as
 `initialUserMessage`. On `PreCompact` `crew_handoff_write.py` (`record`, CLDDEV-335) calls
-`write_precompact_record` directly; with no python the shell route writes no record (`write_precompact_record`,
+`write_precompact_record` directly; with no python no record is written and `crew-hook.sh` removes the old one (`write_precompact_record`,
 `plugin/crew/hooks/scripts/crew_resume.py:676`); `decide` trusts a `manual`
 record for 600 s and never one it could not have replaced
 (`_compact_was_manual`, `:742`). A record a later PreCompact could neither remove nor empty
@@ -1085,6 +1113,12 @@ writers note grants through `_note_grant`, which never changes an exit code.
 (`plugin/crew/hooks/scripts/verify-gate.sh`) passes that line on from the check's
 output, on stderr and as a `systemMessage`. JUDGEMENT: it detects a grant made by
 another route and prevents nothing.
+**The file tools' trust check (CLDDEV-419).** DERIVED: `scope_guard.trust_refusal` hands Write, Edit,
+MultiEdit and NotebookEdit to `scope_files.refusal` (`plugin/crew/hooks/scripts/scope_files.py`, harness),
+with its own `globals()`. `_named_config` and `_names_store` judge names, `_names_record` any file directly in
+`verify_trust.record_dir()`, and `_linked` compares device and file number (`same_file`) for a target with two
+or more names. `machine_edit_changes` replays a config or settings edit. The target is joined to the call's
+`cwd`. `plugin/crew/tests/test_scope_guard_file_identity.py` and `sabotage_files.py` hold it.
 
 JUDGEMENT: default off and not usable from a prompt yet. The keys are read
 raw from the machine file and are not in `crew_keys`; no `commands/allow-run.md`
@@ -1133,9 +1167,9 @@ creation; documented behaviour, not run against the live CLI);
 `crew_wave._init_refusal` admits a lane under the same directory. JUDGEMENT:
 nothing registers the hook. `hooks.json` is harness (`HARNESS`) and a hook that
 replaces creation for every user is the owner's to opt into, so
-`hook-snippet` prints the settings block. Tests:
+`hook-snippet` prints the settings block, with the flags of `crew_hook.OWN_FLAGS` (crew 2.0.298). Tests:
 `plugin/crew/tests/test_crew_worktrees.py`; mutations
-`plugin/crew/tests/worktrees_mutations.py` (17, run alone: `sabotage*.py` is
+`plugin/crew/tests/worktrees_mutations.py` (18, run alone: `sabotage*.py` is
 harness).
 
 ## Machine-owned run folders and the safe delete (`crew_paths.py`, R-04)
@@ -1220,9 +1254,9 @@ say nothing; `line_exempt` (`:950`) adds the setting. The cloud guard: `_classif
 finding); `evaluate` (`cloud_guard.py:3181`) asks `line_plan` (`:964`, the setting read for
 the line's `-C` targets, or off) and `finding_exempt` (`:983`); `_judge_one`
 (`cloud_guard.py:3113`) keeps a git scope off the terraform table. The promote gate:
-`_promote_gate.Gate.git_allowed` (`_promote_gate.py:451`, bash) and
+`_promote_gate.Gate.git_allowed` (`_promote_gate.py:452`, bash) and
 `_promote_dispatch._git_allowed` (`_promote_dispatch.py:289`, the `allow` record
-`promote-gate.ps1:713` exits 0 on) call `promote_exempt` (`crew_gitallow.py:1021`): the line
+its `--shell powershell` command line prints) call `promote_exempt` (`crew_gitallow.py:1021`): the line
 is `line_exempt` and no declared deploy that is itself a git command is contained in it.
 JUDGEMENT: six review rounds each found a new run-time word form or a new redirect, heredoc or
 continuation shape, so the reader lists what is plain rather than what is dangerous and follows none
@@ -2040,6 +2074,8 @@ Re-read at `c0e582fbe` (2026-10-22) and again at `bdde58724` (2026-10-26, L-0928
   Since L-0725 it also names a key in `crew_dropped.DROPPED` (row lookup `:2426`) with the constant
   that replaced it. `inert_items` (`:2543`) and `format_inert` (`:2559`) render one capped line;
   `--inert` prints it (`:4664`).
+- DERIVED (CLDDEV-420): `plugin/crew/hooks/scripts/crew_value.py` holds the one shared rule (`CORE`, `DELETE`, `TEXT`). `crew_context.value_item` adds `TEXT` at SessionStart (after the git line and incident banner) and SubagentStart (after the header), `with_value` grows that one emission's budget by its length plus one; None for Codex, `_NO_VALUE_AGENTS`, and a broken module (one `value-failed` log record). `crew_wave.lane_prompt` and `crew_codex_dev.INSTRUCTIONS` use `CORE` and `DELETE`. Tests: `plugin/crew/tests/test_crew_value.py`; wording held by `validate-prompts.py`'s `check_shared_value`.
+- DERIVED (CLDDEV-421): `dev.codex.fastMode` is in `crew_config.REPO_VETO_ONLY` and read only by `plugin/crew/hooks/scripts/crew_codex_dev.py:539` `fast_mode`, from the two raw files, never the merged config (a merge can hide a bad value). `run` then asks `codex features list` and `fast_problem` (`:580`) judges the answer; `build_command(fast=True)` adds `-c service_tier=fast`. Reviews and the other dev roles never read it. Tests: `plugin/crew/tests/test_crew_codex_dev.py`.
 - DERIVED: SessionStart appends `crew_context.inert_line` (`plugin/crew/hooks/scripts/crew_context.py:517`)
   after the incident banner (`:995`, appended at `:998`). It never raises: a failure is an
   `inert-check-failed` log record. Memory injection has no config switch now
@@ -2128,7 +2164,7 @@ was discarded before the next call regardless.
   deleted the other hook twins (`completion-audit.ps1`, `verify-gate.ps1`,
   `scope-guard.ps1`, `approval-hook.ps1` among them; Windows runs their `.sh`
   under Git Bash), `grep -rl "function Resolve-CrewPython" plugin/crew/hooks/scripts`
-  returns 2 files (`promote-gate.ps1:47`, `crew-hook.ps1:48`); there is no
+  returns 1 file (`crew-hook.ps1:48`; `promote-gate.ps1` went in CLDDEV-334); there is no
   shared `_common.ps1`. Whether an equivalent PowerShell-side parity test exists
   for these copies the way it does for the bash pair above was **not checked** this pass.
 
@@ -3060,7 +3096,13 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   (`plugin/crew/hooks/scripts/review_run.py`), which is what makes the launch gate admit it.
   `run` takes the "before" `tree_fingerprint` and resolves `graph_out` first, then `_probe_kimi`
   (`kimi_probe.probe` with `_probe_runner`, which stops survivors), all before `preflight` and
-  `reserve`; a probe that changed the tree is `EXIT_PROBE_CHANGED` (8). `_run_kimi` launches with
+  `reserve`; a probe that changed the tree is `EXIT_PROBE_CHANGED` (8). CLDDEV-403 (read on its own
+  branch): `_kimi_sent` asks `review_kimi.sent` before the probe, `_probe_kimi` asks
+  `kimi_box.version_problem` first, `_box_kimi` builds the copy just before `reserve`, `run` wraps `_run`
+  and removes it, and `_run_kimi` starts Kimi in the copy, audits its calls and turns the paths back
+  (`plugin/crew/hooks/scripts/review_kimi.py`; cases `test_review_run_kimi_box.py`). `launch`, which every
+  provider and the crew roles on Kimi start from, asks `settle` in `plugin/crew/hooks/scripts/review_launch.py`
+  where programs may come from (cases `test_review_launch.py`). `_run_kimi` launches with
   `kimi_probe.read_only_flags` and `kimi_env`, `stop_survivors`, fingerprints again, and
   `reviewer_changes` splits the changed paths from those set aside (graph.out, and ignored
   IDE_DIRS / CREW_LOGS / CREW_MARKERS); the stream is read by `kimi_probe.final_message`, the one
@@ -3103,13 +3145,24 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   THE TREE` / `KIMI TREE UNKNOWN`, 2 usage; every contract line goes through `_one_line` (`:121`). The Kimi
   prompt is the agent file's text after `MARKER` (`:89`, `role_instructions`, `:140`) plus the task, capped
   at `TASK_CAP` (`:74`); stdin is read to `STDIN_LIMIT` bytes.
+- **DERIVED** (CLDDEV-403, read on its own branch, not at this map's `anchor:`): Kimi's working directory is a
+  temporary copy, never the root. `plugin/crew/hooks/scripts/kimi_box.py`: `build` fills `<box>/tree` from
+  `git ls-files` (tracked plus unignored) less `denied_name`, `_denylisted` (`crew_graph_ignore.denylist`'s file
+  and settings groups), links (`_not_itself`), `_filtered` files, binary files, `secret_rule` matches and
+  `kimi_probe.KIMI_PROJECT_FILES`, writes `.kimi-code/local.toml` (`rules_text`) and `files.txt`, and raises
+  `Refused` (state `failed`) on anything it cannot do in full. `withheld` checks the prompt and the change's
+  paths before any launch, `change_withheld` each changed file whole, old and new, `version_problem` holds the version to `VERIFIED`, `audit` reads the run's tool
+  calls (`escaped`). `ROLE_TOOLS` is `Read`, plus `WebSearch` for `researcher`. `kimi_probe.kimi_env` gives a
+  child `CHILD_ENV` and proxies without user info only; the review round gets that too. Both launches pass
+  `repo=_repository(root)` to `review_launch.settle`; `kimi_probe.probe` with no `runner` calls `settle` itself, and so does `providers_report.py` for its `kimi --version`.
+  Cases: `plugin/crew/tests/test_kimi_box.py`; mutations: `kimi_box_mutations.py` (registered in `sabotage.py`).
 - **DERIVED** (CLDDEV-392): the probe is asked for the pinned model, or for `security` with none,
-  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py:73`); `explorer` and `researcher`
+  `SECURITY_MODEL` = `k3.1-pro` (`plugin/crew/hooks/scripts/crew_kimi_agent.py`); `explorer` and `researcher`
   with none use the CLI's default. After a clean `security` run `kimi_probe.requested_model`
-  (`plugin/crew/hooks/scripts/kimi_probe.py:742`) must find the asked-for alias and model in the run's session
+  (`plugin/crew/hooks/scripts/kimi_probe.py:782`) must find the asked-for alias and model in the run's session
   log, else `KIMI UNAVAILABLE: model-unconfirmed` and Claude reviews. The log records what the client
   requested, not what the server used, so a server-side substitution cannot be detected.
-- **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:218`) takes
+- **DERIVED**: `kimi_probe.write_agent_file` (`plugin/crew/hooks/scripts/kimi_probe.py:251`) takes
   `tools`, `disallowed`, `name`, `filename`, `description` and `body`; its defaults are the review
   round's file byte for byte, the `tools:` line kept literal for `sabotage_kimi.py`'s anchor.
   `read_only_flags` (`:254`) passes them through.
@@ -3528,7 +3581,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   sibling and `os.replace`; `_carried_conflicts` stops at the marker (`:1037`). Tests:
   `plugin/crew/tests/test_upgrade.py` (`test_force_keeps_earlier_upgrade_reports` and neighbours).
 - DERIVED: temp hygiene. The auto-clear sender's first command unlinks it
-  (`plugin/crew/hooks/scripts/crew_auto_clear.py:282`; the last-line `rm` at `:294` is the Git Bash
+  (`plugin/crew/hooks/scripts/crew_auto_clear.py:288`; the last-line `rm` at `:300` is the Git Bash
   fallback). `plugin/crew/hooks/scripts/_test/run-tests.sh:39-41` keeps every fixture on
   `_CREW_TEST_TMP` behind one EXIT trap. `plugin/crew/tests/conftest.py:229`
   (`_isolated_tmpdir`) gives every test its own `TMPDIR`/`TEMP`/`TMP` and `tempfile.tempdir`, and
@@ -3910,7 +3963,7 @@ Re-derive with `/crew:onboard --refresh crew`.
   their module docstrings, not their function bodies (`crew_ticket.parse_risk`
   excepted, read in full at `07ca3972`).
 - The `.ps1` hooks' bodies past their `Resolve-CrewPython` definitions
-  were not read (11 at that pass; only `promote-gate.ps1` and `crew-hook.ps1` remain after L-0867 and L-0869); whether any PowerShell-side equivalent of the bash parity
+  were not read (11 at that pass; only `crew-hook.ps1` remains after L-0867, L-0869 and CLDDEV-334); whether any PowerShell-side equivalent of the bash parity
   test exists is unknown.
 - `plugin/crew/evals/qa-reviewer-stays-read-only` (the one case left after L-0713's
   feature PR) was read: its prompt quotes 0.20's `agents/qa-reviewer.md` inline.
@@ -5901,13 +5954,12 @@ commit. This section does not move the file's `anchor:`.
   sets `CREW_CFG_DIR` / `CREW_CFG_SOURCE` (`own`, `main`, `unknown`) by the rules of
   `crew_common.repo_config_dir` (`plugin/crew/hooks/scripts/crew_common.py:149`), with no
   python; `crew_repo_config_file` (`plugin/crew/hooks/scripts/_common.sh:577`) prints a
-  resolved path. The PowerShell twin `Get-CrewRepoConfigDir` is one body copied into the `.ps1` carriers
-  that remain (`plugin/crew/hooks/scripts/promote-gate.ps1`); the `cloud-guard.ps1` and
-  `auto-clear.ps1` copies went with those files in L-0727 slice 3 (L-0867).
+  resolved path. Its PowerShell twin `Get-CrewRepoConfigDir` went with its carriers: `cloud-guard.ps1` and
+  `auto-clear.ps1` in L-0727 slice 3 (L-0867), `promote-gate.ps1` in CLDDEV-334.
 - **DERIVED.** Routed readers: `crew_incident_active`'s `standDown` read
   (`plugin/crew/hooks/scripts/_common.sh`), `_cloud_guard_armed`
   (`plugin/crew/hooks/scripts/cloud-guard.sh:41-51`, a missing resolver armed at `:43-44`, `unknown` at `:46`),
-  and promote-gate's `Test-CrewIncidentActive` (`plugin/crew/hooks/scripts/promote-gate.ps1:600`).
+  and the promote gate's own stand-down read in `plugin/crew/hooks/scripts/_promote_gate.py`.
   `cloud-guard.ps1`'s `Test-CloudGuardArmed` and `auto-clear.ps1`'s `$repoCfg` were deleted with their
   files in L-0867; auto-clear's settings now come only from `crew_autocycle.settings`
   (`plugin/crew/hooks/scripts/crew_autocycle.py:170`).

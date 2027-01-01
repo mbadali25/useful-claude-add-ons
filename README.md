@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/509e54c950e6636d9939ee264a9e547e77b9cdb9/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/509e54c950e6636d9939ee264a9e547e77b9cdb9/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -131,6 +131,10 @@ Everything that can be a plugin **is** installed as one, using the CLI's own `cl
 
 > On Windows, run from an **elevated** prompt for the full setup. Without elevation the script skips menu item 1 (Chocolatey and its packages: git/awscli/nodejs/python) and runs everything else you selected.
 
+> **Python 3.6+ and Rust 1.85+ are both required.** Every run that installs anything checks for them, whatever you selected, and reports them as already installed when they work. A missing one is installed with the platform's package manager: winget on Windows (no elevation needed), apt/dnf/yum/pacman/zypper/apk/brew elsewhere, with Rust coming through `rustup` where that is packaged. If either still does not work, the run stops before the Claude Code CLI and exits with an error. Where the package manager cannot provide Rust (Debian 12 and Ubuntu 22.04 have no `rustup` package, for example), the script downloads rustup's own installer to a file, checks it against a version and sha256 pinned in the script, and only then runs it. It refuses a file that does not match. An older Rust that came from somewhere else is never replaced: the script uses a `rustup` in `~/.cargo/bin` ahead of it when there is one, and otherwise stops and says so. Building also needs a linker: Linux gets `gcc`, while on Windows the script only reports missing C++ build tools and prints the command, because they need Administrator. On macOS it reports missing command line tools (`xcode-select --install`).
+
+> **On Linux and macOS, run the script as yourself, not with `sudo`.** It asks for `sudo` itself for the packages that need it. Rust goes into the home directory of whoever runs the script (`~/.cargo` and `~/.rustup`), like the plugins and skills, so `sudo ./install-prerequisites.sh` installs it for root and your own account does not get it. If root runs the script with `HOME` still set to somebody else's directory, as `sudo` does on macOS, it will not install Rust or use one from that directory, and stops if there is no other. Without root or `sudo`, the packages cannot be installed, but Rust still can be. An elevated Windows prompt opened with a different administrator account likewise installs Rust for that account.
+
 ### Content drift
 
 `claude plugin update` decides whether to re-copy a plugin by comparing **declared versions**. A marketplace that edits a skill without bumping its `version` therefore leaves every already-installed copy silently stale: the CLI reports *"already at the latest version"* and copies nothing.
@@ -239,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.242**: Why a copy to `"$S"/` is refused. Nothing changes in the guard. The troubleshooting guide now says why a copy to `"$S"/` is refused, and what to write.
-- **crew 2.0.241**: The promote gate lets you install Python. When no Python works, the promote gate now lets the command that installs Python run, and names that command when it refuses.
+- **crew 2.0.327**: Why a copy to `"$S"/` is refused. Nothing changes in the guard. The troubleshooting guide now says that a copy to `"$S"/` is refused even when the same command sets `S` first.
+- **crew 2.0.322**: The scope guard says why it refused a command that may change its trust setting. When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

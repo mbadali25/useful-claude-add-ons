@@ -208,7 +208,7 @@ and read `.work/HANDOFF.md` before trusting the next session to resume from it.
 #### Try it without risking anything
 
 ```bash
-bash   ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/auto-clear.sh --dry-run --force
+python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_auto_clear.py --dry-run --force
 ```
 
 `--dry-run` prints the method, target, command and delay it *would* use and sends
@@ -264,8 +264,8 @@ the last auto-resume; or `internal error` (the decision itself failed — the
 handoff is still injected).
 
 **Typing it (T-0013).** Where the terminal can be driven, crew types the
-command into its own session. On that SessionStart the context hook runs its
-own flavour's `auto-clear` sender in resume mode, before its context claim.
+command into its own session. On that SessionStart the context hook runs the
+`auto-clear` sender (`crew_auto_clear.py`) in resume mode, before its context claim.
 Consent is `resume.auto`; `context.autoClear` only describes the terminal
 (`method`, `onlyRepos`, `onlySessions`). The sender claims a
 per-handoff marker (`<git-common-dir>/crew/resume-typed-<sha256[:16]>`) only

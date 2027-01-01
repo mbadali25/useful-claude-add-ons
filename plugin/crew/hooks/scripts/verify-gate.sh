@@ -2036,7 +2036,7 @@ PY=$(crew_py_strict) || { echo "VERIFY GATE: no python (python3, python or py) r
 # Only when the file exists: the common path must not pay a python spawn
 # between taking the lock and publishing its deadline.
 if [ "$UNLOCKED" -eq 0 ] && [ -e .crew/.verify-gate.inflight.json ] && [ -f "$FP_DIR/verify_record.py" ]; then
-  "$PY" "$FP_DIR/verify_record.py" inflight-settle 2>&1 | tr -d '\r' >&2 || true
+  "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" inflight-settle 2>&1 | tr -d '\r' >&2 || true
 fi
 
 # The changed-file list goes through a temp FILE, never argv. E2BIG counts argv
@@ -2056,7 +2056,7 @@ printf '%s
 # move between. A move after this point is caught after the loop instead.
 TREE_PRE=""
 if [ -n "$PY" ] && [ -f "$FP_DIR/verify_record.py" ]; then
-  TREE_PRE=$("$PY" "$FP_DIR/verify_record.py" tree-snapshot --stable 2>/dev/null | tr -d '\r\n')
+  TREE_PRE=$("$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" tree-snapshot --stable 2>/dev/null | tr -d '\r\n')
 fi
 
 # `-X utf8` on every inline step from here on (CLDDEV-364): without it python uses
@@ -3167,7 +3167,7 @@ COVERED_N=0
 COVER_STATE=""
 COVER_SNAP0=""
 if [ -n "$PY" ] && printf '%s\n' "${COVER_AT[@]}" | grep -q .; then
-  COVER_SNAP0=$("$PY" "$FP_DIR/verify_record.py" tree-snapshot 2>/dev/null | tr -d '\r')
+  COVER_SNAP0=$("$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" tree-snapshot 2>/dev/null | tr -d '\r')
 fi
 cover_credit() {
   local positions p
@@ -3181,7 +3181,7 @@ cover_credit() {
     [ "${STATUS_AT[$((10#$p))]:-}" = "pass" ] || return 1
   done
   if [ -z "$COVER_STATE" ]; then
-    COVER_SNAP1=$("$PY" "$FP_DIR/verify_record.py" tree-snapshot 2>/dev/null | tr -d '\r')
+    COVER_SNAP1=$("$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" tree-snapshot 2>/dev/null | tr -d '\r')
     if [ -n "$COVER_SNAP0" ] && [ "$COVER_SNAP0" = "$COVER_SNAP1" ]; then
       COVER_STATE=ok
     else
@@ -3300,7 +3300,7 @@ fi
 gate_progress() {
   local _gp_tmp
   if [ -n "$PROGRESS_EXTRAS" ]; then
-    printf '%s\n' "$CMD_LOG" | "$PY" "$FP_DIR/verify_record.py" progress "$PROGRESS_EXTRAS" "$@" 2>&1 \
+    printf '%s\n' "$CMD_LOG" | "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" progress "$PROGRESS_EXTRAS" "$@" 2>&1 \
       | tr -d '\r' >&2
   fi
   if [ "${CREW_GATE_QUIET:-0}" -eq 1 ] && [ "$CREW_GATE_MAY_LOG" -eq 1 ] && [ -f "$CREW_GATE_BUF" ] \
@@ -3713,11 +3713,11 @@ fi
 # command reads as not run, its record left as it was), and the run is not
 # verified, so neither marker advances and the next Stop re-matches them.
 if [ -n "$PY" ] && [ -f "$FP_DIR/verify_record.py" ]; then
-  TREE_POST=$("$PY" "$FP_DIR/verify_record.py" tree-snapshot --stable 2>/dev/null | tr -d '\r\n')
+  TREE_POST=$("$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" tree-snapshot --stable 2>/dev/null | tr -d '\r\n')
   if [ -n "$TREE_PRE" ] && [ "$TREE_PRE" = "$TREE_POST" ]; then
-    printf '%s\n' "$CMD_LOG" | "$PY" "$FP_DIR/verify_record.py" passes-save "$TREE_PRE" >&2
+    printf '%s\n' "$CMD_LOG" | "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" passes-save "$TREE_PRE" >&2
   else
-    "$PY" "$FP_DIR/verify_record.py" passes-clear >/dev/null 2>&1
+    "$PY" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$FP_DIR/verify_record.py" passes-clear >/dev/null 2>&1
     if [ "$TREE_N" -gt 0 ]; then
       TREE_MOVED=1
       CMD_LOG=$(printf '%s\n' "$CMD_LOG" | grep -v '"tree": true}$' || true)

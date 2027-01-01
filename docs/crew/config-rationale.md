@@ -218,20 +218,14 @@ The writers never follow it: `crew_platform` (heal and `platform-sync`),
 keep their own-path behaviour, and the heal path creates nothing in a worktree
 that inherits a config, or in one where git could not tell.
 
-**The shell and PowerShell resolvers (crew 1.0.330, T-0096).** `crew_repo_config_dir` in
+**The shell resolver (crew 1.0.330, T-0096).** `crew_repo_config_dir` in
 `hooks/scripts/_common.sh` sets `CREW_CFG_DIR` and `CREW_CFG_SOURCE` (`own`, `main`
-or `unknown`) by rules 1-4 above, with no python; `Get-CrewRepoConfigDir`, one
-body copied verbatim into `promote-gate.ps1` (and, until L-0727 slice 3
-deleted them, `cloud-guard.ps1` and `auto-clear.ps1`), is its PowerShell twin. `tests/test_worktree_config_shell.py`
-holds both to `crew_common.repo_config_dir` case by case and the copies
-byte-identical. Windows PowerShell 5.1 cannot resolve a symlink the way
-`realpath` does, so on every PowerShell (7 as well) a symlink, a junction, or an
-ancestor `Get-Item` cannot read (likely a UNC share's root) in either path the
-PowerShell resolver compares reads `unknown`, never `main`. It pins
-`[Console]::OutputEncoding` to UTF-8 around its git call, so a non-ASCII path
-survives a console on the OEM code page. In the cloud guard's bash fallback a
+or `unknown`) by rules 1-4 above, with no python. `tests/test_worktree_config_shell.py`
+holds it to `crew_common.repo_config_dir` case by case. Its PowerShell twin,
+`Get-CrewRepoConfigDir`, went with its last carrier, `promote-gate.ps1`, in crew
+2.0.302 (CLDDEV-334). In the cloud guard's bash fallback a
 missing resolver (`_common.sh` failed to source) also counts as armed. Routed: the `emergency.standDown` read (`_common.sh`'s
-`crew_incident_active`, `promote-gate.ps1`), the cloud guard's no-python fallback
+`crew_incident_active`, and `_promote_gate.py`), the cloud guard's no-python fallback
 in both flavours until slice 3, where **`unknown` counts as armed**, and
 `auto-clear`'s repo veto, and (L-0680) the session hooks `notify`, `handoff-read`,
 `handoff-write` and `context-watch`, whose writes stay in the worktree (except notify's:
@@ -512,7 +506,8 @@ family that wrote the change is BARRED, as a `qa` pin is. A Kimi `security`
 pin with no model (none on the pin or in `dev.kimi.model`) requests `k3.1-pro`;
 `explorer` and `researcher` keep the CLI's default. A `security` run whose
 session log shows another requested model, or none, is `model-unconfirmed` and
-Claude reviews; the server's own substitution cannot be detected. See the crew
+Claude reviews; the server's own substitution cannot be detected. Kimi works in
+a filtered temporary copy (`kimi_box.py`, CLDDEV-403); no key turns that off. See the crew
 README, "Agents on Kimi".
 
 ### `qa.fallback` / `dev.fallback` run on their own family's provider (L-0712)
@@ -1471,7 +1466,9 @@ or not `environments.workflows` is set, T-0062),
 matched from the session's project directory even when the deploy runs from a
 linked worktree (whose HEAD and cleanliness are what the gate then checks),
 while each matched environment's requirements, `requireReview` included, come
-from the map committed in the deployed sha (L-0768);
+from the map committed in the deployed sha (L-0768). An environment's `externalReview` command (also a map key) is started
+without the caller's `PYTHONPATH` and other `PYTHON*` variables since crew 2.0.297, so it has to find its modules itself;
+verify rules still get them (CLDDEV-417).
 `crew_config.py --check` warns when a `nonProd` glob covers one it marks
 `requireHuman: true`.
 
@@ -2487,6 +2484,12 @@ effect when python is available; without it, a restricted role's write is
 refused regardless of what either config layer says, until python is
 installed and the real classifier can run.
 
+Since CLDDEV-338 P2 the hook launcher `crew-hook.sh` gives this answer itself and does not
+start the wrapper when no python works. It reads the role by the same rule, and
+`session-relay` is on its list as it is on `role_write_guard.py`'s. In a repo crew governs it
+refuses every tool call but the listed install commands, so no key, `scope.mode: off`
+included, lets a call through there.
+
 
 ---
 
@@ -3444,6 +3447,10 @@ The rule now is that a layer counts as **unarmed only when off can be proved**, 
 - every `"profile"` token and every token of the guard's own key has the literal value `off`, and the number of values extracted equals the number of tokens found. A value split over two lines extracts nothing, so it is armed.
 
 An unrelated `"profile"` key, for example `unattendedCloud.aws.readOnly.profile`, arms the layer: that is a refusal while python is missing, never a pass. The launchers `crew-hook.sh` and `crew-hook.ps1` carry no guard-key check, only a config-file presence check, and are unchanged.
+
+Since CLDDEV-338 P2 the launcher does not start these hooks when no python works: a config file is enough to
+refuse the call. The shell check still decides when python runs but `cloud_guard.py` or `env_guard.py` fails, and
+when a hook is run by hand.
 
 ## Removed keys and migration
 

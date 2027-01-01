@@ -1,40 +1,8 @@
 #!/usr/bin/env bash
 # Shared helpers for crew hook scripts. Sourced, never run directly.
 #
-# Two problems this solves:
-#   1. Every hook is registered TWICE in hooks.json - once as bash, once as
-#      its .ps1 twin with `shell: powershell` - because hooks.json cannot know
-#      which shell a given machine has. So a .sh script here is only ever
-#      reached through bash, and `crew_tool_dispatch` below is the OTHER shape
-#      for the same problem: a single bash-registered script handing off to its
-#      twin when the command being judged came from the PowerShell tool. The
-#      branch is which TOOL was used, not which OS is running. `guard.sh` and
-#      `promote-gate.sh` call it, and it is harmless alongside the dual
-#      registration - the dual-matcher entries mean a PowerShell tool call
-#      reaches guard.ps1 directly and the dispatch never fires.
-#   2. python3 is not a given. Git Bash ships without it, and every script
-#      here parses hook JSON from stdin.
-
-# Hand control to the PowerShell twin when the command being judged is
-# PowerShell. The branch is WHICH TOOL Claude used, not which OS you are on:
-# a Bash-tool command is bash syntax even on Windows, and judging it with
-# PowerShell rules blocks the correct capture form and misses the wrong one.
-#
-# $1 = twin filename, $2 = the raw hook JSON (already read from stdin).
-crew_tool_dispatch() {
-  case "$2" in
-    *'"tool_name"'*'"PowerShell"'*) ;;
-    *) return 0 ;;
-  esac
-  local twin
-  twin="$(cd "$(dirname "${BASH_SOURCE[1]}")" && pwd)/$1"
-  [ -f "$twin" ] || return 0
-  local ps
-  ps=$(command -v powershell.exe 2>/dev/null || command -v pwsh.exe 2>/dev/null \
-       || command -v powershell 2>/dev/null || command -v pwsh 2>/dev/null) || return 0
-  printf '%s' "$2" | "$ps" -NoProfile -ExecutionPolicy Bypass -File "$twin"
-  exit $?   # NOT exec: on the right of a pipe it replaces the subshell only
-}
+# The problem this solves: python3 is not a given. Git Bash ships without it, and
+# every script here parses hook JSON from stdin.
 
 # Strip carriage returns. jq and some Windows tools emit CRLF, and a trailing
 # CR breaks every regex anchored with $. A parameter expansion, not `tr`: on
@@ -146,7 +114,8 @@ crew_py() {
     [ "$probe_timeout" -le 3 ] || probe_timeout=3
     (
       set -m
-      "$candidate" -I -c pass </dev/null >/dev/null 2>&1 &
+      # `{ } 2>/dev/null`: see "child setpgid" in crew_py_strict.
+      { "$candidate" -I -c pass </dev/null >/dev/null 2>&1 & } 2>/dev/null
       pid=$!
       set +m
       exec 3> >(
@@ -323,15 +292,19 @@ crew_py_strict() {
     # alive; on Windows CI a SIGKILL sent there ended the hook's own bash.exe
     # (exit 2304, `9 << 8`, empty stderr), which PreToolUse reads as
     # non-blocking -- a guard that never judged, letting the command through.
+    # `{ } 2>/dev/null` around the start: bash 3.2 (macOS) writes `child setpgid
+    # (N to N): Operation not permitted` from the forked child, before the
+    # candidate's own redirections, and the probe works all the same. The kill
+    # above falls back to the pid alone when there is no such group.
     # stdin is /dev/null: the candidate must not read the hook payload or
     # this loop's own input.
     real=$(
       set -m
-      "$candidate" -I -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
+      { "$candidate" -I -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
         line=
         IFS= read -r -t "$_crew_py_strict_probe_timeout" line
         printf '%s\n' "$line"
-      ) &
+      ) & } 2>/dev/null
       pid=$!
       set +m
       exec 3> >(

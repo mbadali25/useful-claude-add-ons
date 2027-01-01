@@ -1,6 +1,6 @@
 """Runs `_test/webtest-guard.ps1`, the PowerShell driver for `webtest_guard.py`.
 
-Not Windows-only, unlike `test_gates_powershell.py`: the driver calls the
+Not Windows-only: the driver calls the
 Python guard, which is the same on every platform, so any host with pwsh can
 run it. Skipped when no pwsh resolves. pwsh is looked up by absolute path as
 well as on PATH, because it is not on Git Bash's PATH (CLAUDE.md landmine).

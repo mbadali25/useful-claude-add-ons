@@ -166,6 +166,10 @@ KEY_META = {
                                       ("none", "minimal", "low", "medium", "high",
                                        "xhigh", "max"),
                                       "0.14.6", "commands/review.md"),
+    "dev.codex.fastMode": _row("Codex fast mode for developer builds (faster, uses more of the "
+                               "Codex allowance). Only the machine file can turn it on (exactly "
+                               "`true`); a repo `false` turns it off.",
+                               "branch", (None, True, False), "2.0.319", _S + "crew_codex_dev.py"),
     "dev.copilot.model": _unv("Copilot model for implementation.", "0.14.6",
                               "skills/crew-providers/SKILL.md", "string or null"),
     "dev.kimi.model": _unv("Kimi Code model id for implementation and crew's Kimi agents; "
@@ -202,14 +206,14 @@ KEY_META = {
     "verifyGate": _unv("Run the Stop verify gate.", FIRST, _S + "verify-gate.sh",
                        "boolean"),
     # --- context
-    "context.enabled": _unv("Run the context watcher.", FIRST, _S + "context-watch.sh",
+    "context.enabled": _unv("Run the context watcher.", FIRST, _S + "crew_context_watch.py",
                             "boolean"),
     "context.warnAt": _unv("Fraction of the budget at which the watcher warns, wraps up and "
                            "auto-clears; default 0.4 since 1.2.40 (was 0.5), an explicit "
                            "value is kept.", FIRST,
-                           _S + "context-watch.sh", "number"),
+                           _S + "crew_context_watch.py", "number"),
     "context.reserveTokens": _unv("Tokens held back from the budget; `null` means off.",
-                                  FIRST, _S + "context-watch.sh", "integer or null"),
+                                  FIRST, _S + "crew_context_watch.py", "integer or null"),
     "context.autoClear.enabled": _row("Auto-clear after a wrap-up. Only the machine file "
                                       "can arm it (exactly `true`); a repo `false` vetoes "
                                       "it.", "branch", (None, True, False), "0.19.10",
@@ -274,7 +278,7 @@ KEY_META = {
                            since="1.3.19", source=_S + "crew_worktrees.py",
                            type_="absolute path or null"),
     # --- promote (crew 1.3.41)
-    "promote.deadlineSeconds": _row("How many seconds the promote gate (`promote-gate.sh`) may run, "
+    "promote.deadlineSeconds": _row("How many seconds the promote gate (`_promote_gate.py`) may run, "
                                     "counted from the moment its shell began, before it gives up and "
                                     "blocks (a hook that times out is not a block, so the gate stops "
                                     "itself first). null derives it from the guard's hook timeout "
@@ -360,7 +364,7 @@ KEY_META = {
                             "once to internal messaging only on a definite failure to send. "
                             "Invalid values read as `auto`.", "tuple", crew_config.RELAY_TRANSPORTS,
                             "1.3.272", _S + "crew_config.py"),
-    # --- notify (crew_notify.py since T-0051; notify.sh is a wrapper)
+    # --- notify (crew_notify.py since T-0051)
     "notify.provider": _row("Where notifications go: `telegram`, `teams` or `none` (off). A "
                             "repo null inherits the machine provider; a repo `none` opts "
                             "this repo out.", "type", since=FIRST,

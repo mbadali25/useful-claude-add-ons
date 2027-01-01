@@ -6,8 +6,8 @@ by an accepted review?
 `<deadline>` is the gate's own deadline as a Unix time in seconds, so the
 time this interpreter takes to start counts against it too.
 
-Run by BOTH promote-gate.sh and promote-gate.ps1 from the project dir, so
-the two flavours cannot decide this differently.
+Run for BOTH a Bash and a PowerShell command, from the project dir, so
+the two cannot be decided differently.
 
 WHICH MAP (L-0768). The policy is the map COMMITTED IN THE SHA BEING DEPLOYED:
 `git -C <tree> ls-tree --full-tree <sha> -- .crew/verify.json`, then that
@@ -25,9 +25,7 @@ ignored copy is never read. A listing that fails is could-not-tell, never
 "no map". Every read of the sha's map passes `--no-replace-objects`: a
 `refs/replace/` entry would otherwise swap the map's bytes (or the commit's
 tree) with nothing committed and the sha and tree hashes unchanged.
-promote-gate.sh's VERDICT step imports `policy_map_text`, and
-promote-gate.ps1 makes the same two git calls (`ls-tree --full-tree`, then
-`cat-file blob`), so requires / rollback / requireHuman come from the same
+The gate's VERDICT step imports `policy_map_text`, so requires / rollback / requireHuman come from the same
 map as requireReview. stdout carries only the unmet preconditions, joined by U+001E
 (the gates' separator), and is empty when every environment is satisfied.
 Exit 0 means "decided". Any other status is could-not-tell, and both gates
@@ -158,7 +156,7 @@ class CouldNotTell(Exception):
 
 def fold(text):
     """The gates' key folding: per-character simple upper case (the
-    matcher's `fold` in promote-gate.sh)."""
+    matcher's `fold` in _promote_match.py)."""
     return "".join(c.upper() if len(c.upper()) == 1 else c for c in text)
 
 

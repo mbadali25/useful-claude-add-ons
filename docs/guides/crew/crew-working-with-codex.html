@@ -131,9 +131,16 @@ python3 &quot;$S/crew_instructions.py&quot; codex --check
 <ul>
 <li><code>.codex/hooks.json</code> is built from the same hook table as crew's Claude registration
   (<code>HOOK_TABLE</code> in <code>crew_instructions.py</code>). Each entry has a <code>command</code> (bash) and a
-  <code>commandWindows</code> (PowerShell, <code>-Harness codex</code>), both running the <code>crew-hook</code> launcher for the event, which
-  dispatches to <code>crew-context</code> only. The paths inside are absolute and belong to one
-  machine, so regenerate the file on each machine rather than committing it.</li>
+  <code>commandWindows</code>. Both start crew's dispatcher for the event, which runs <code>crew-context</code> only: <code>command</code>
+  through the bash launcher, <code>commandWindows</code> with the Python that generated the file. The paths inside are
+  absolute and belong to one machine, so regenerate the file on each machine rather than committing it.</li>
+<li><strong>On Windows, run <code>codex</code> again after Python moves</strong> (an upgrade, a deleted virtual environment). The Python path
+  is fixed when the file is written. When it is gone, Codex reports the hook as failed and the prompt goes on
+  without crew's context; <code>codex --check</code> and <code>/crew:status</code> name the missing path. The generator refuses the
+  Windows Store placeholder (<code>...\Microsoft\WindowsApps\python.exe</code>).</li>
+<li><strong>On Windows, run <code>codex</code> once more after updating to crew 2.0.297.</strong> The Windows command now carries the flags crew
+  starts its Python files with everywhere, so <code>codex --check</code> calls an older file stale. Codex runs a hook only while
+  its text is the text you trusted: trust the hooks again in Codex, then confirm that one ran.</li>
 <li><code>.codex/config.toml</code> sets <code>project_doc_fallback_filenames = ["CLAUDE.md"]</code> only. <strong>No
   <code>[profiles.*]</code> table</strong> -- MEASURED on codex-cli 0.154.0: <code>profiles</code> is on Codex's own
   project-local config denylist and is stripped from this file every time it loads, trusted or
@@ -157,6 +164,14 @@ after the run is a <strong>best-effort tripwire</strong> that is meant to fail s
 needs an active ticket with a <code>## Touch</code> list, and a changed file outside that list stops it (exit 8).
 Protected refs, control files such as <code>.crew/</code> and <code>.claude/</code>, sibling worktrees and the main
 checkout are checked as well, whatever Touch says.</p>
+<h3 id="fast-mode">Fast Mode</h3>
+<p><code>dev.codex.fastMode: true</code> in <code>~/.claude/crew/config.json</code> asks Codex to run these builds in its fast mode, which
+Codex describes as faster with increased usage. It is off by default. Only the machine file can turn it on; a repo
+file can only turn it off with <code>false</code>. Crew first checks that your Codex lists fast mode as on. If it does not, the
+build runs at standard speed and the result says why. The <code>speed: fast requested</code> line means crew asked for it:
+Codex does not report the speed it used.</p>
+<p>Reviews never use this key. If you set <code>service_tier</code> in your own Codex config, Codex applies that to builds and
+reviews alike, and crew's <code>false</code> does not undo it.</p>
 <h3 id="known-limits">Known Limits</h3>
 <ul>
 <li>The command-line flag check does not cover every spelling of a sandbox override.</li>
@@ -288,13 +303,17 @@ UserPromptSubmit: configured, not proven
   keys <code>command</code>, <code>commandWindows</code>, <code>timeout</code> and <code>additionalContextLimit</code>, and a
   <code>SubagentStartHookSpecificOutputWire</code> output type. <code>codex features list</code> reports
   <code>hooks  stable  true</code>.</li>
-<li><strong>Not measured:</strong> whether a hook's <code>additionalContext</code> reaches the Codex model, and whether Codex
+<li><strong>Measured on Windows with codex-cli 0.179.0 (2026-12-30), against a local stand-in for the model:</strong> Codex runs
+  <code>commandWindows</code> through PowerShell; the hook received its JSON, and its <code>additionalContext</code> was in the request to
+  the model, for <code>SessionStart</code> and <code>UserPromptSubmit</code>. With the Python missing, the hook was reported as failed and
+  the prompt still went out. <code>PostToolUse</code> and <code>SubagentStart</code> were compared with the old launcher outside Codex only.</li>
+<li><strong>Not measured:</strong> the same on Linux or macOS, and whether Codex
   honours <code>profiles</code> from a project's <code>.codex/config.toml</code>. A live test run would need Codex to
   write its session state under <code>~/.codex</code>, and this build did not do that.</li>
 <li>The probe changes an event's line from "configured, not proven" to "hook invoked Nx under Codex"
   only when the context log records an invocation under the <code>codex</code> harness. Even then it claims
   only that the hook ran, not that the model received the context. To prove delivery, rerun the
-  seeded-note test from <a href="memory-recall-proof.md">Confirming recall reaches your sessions</a> with
+  seeded-note test from <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/memory-recall-proof.md">Confirming recall reaches your sessions</a> with
   <code>codex exec</code> in place of <code>claude -p</code>.</li>
 </ul>
 <h2 id="when-codex-is-barred">When Codex Is Barred</h2>

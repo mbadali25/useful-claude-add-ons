@@ -34,6 +34,8 @@ import xml.etree.ElementTree as ET
 
 import sabotage_bound
 import sabotage_encoding
+import sabotage_python_launch
+import sabotage_root
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,7 +57,15 @@ _ZERO_WHY = ("the mutation reads /dev/zero unbounded; only Linux bounds the "
 
 # label -> (platforms that can exercise it, why). Every label must name exactly
 # one entry of sabotage.MUTATIONS (test_sabotage_harness.py asserts it).
+_LOOKUP_WHY = ("only Windows looks a program up in the working directory, or starts one through "
+               "a .cmd launcher")
 PLATFORM_ONLY = {
+    "provider launch: the child looks in its working directory": (_WIN, _LOOKUP_WHY),
+    "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),
+    "kimi launch: a missing node does not stop the launcher": (_WIN, _LOOKUP_WHY),
+    "kimi launch: a launcher that cannot be read starts": (_WIN, _LOOKUP_WHY),
+    "kimi launch: the repository is known by one spelling only": (
+        _WIN, "only Windows has a second spelling for a folder's absolute path"),
     "cloud guard r1: a FIFO or device is opened as a plan": (_LINUX, _ZERO_WHY),
     "cloud guard r1: azureProfile.json opened whatever it is":
         (_LINUX, _ZERO_WHY),
@@ -88,6 +98,10 @@ PLATFORM_ONLY = {
         "scope guard: a command that gives cmd another meaning is not seen (CLDDEV-328)",
         "scope guard: a PowerShell switch is read as a drive (CLDDEV-328)",
     ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
+    **dict.fromkeys((entry[0] for entry in sabotage_root.ROOT_MUTATIONS),
+                    (_WIN, "only Git Bash on Windows shows the drives in `/`")),
+    **dict.fromkeys((entry[0] for entry in sabotage_python_launch.WINDOWS_ENTRIES),
+                    (_WIN, "crew-hook.ps1 and Codex's Windows command run on Windows")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.WINDOWS_ENTRIES),
                     (_WIN, "a UTF-8 locale already reads and writes these names, and opens them all")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.LINUX_ENTRIES),

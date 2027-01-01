@@ -1,4 +1,4 @@
-"""The Stop completion audit runs natively on Windows (crew 1.3.99).
+"""The Stop completion audit runs natively: on Windows since crew 1.3.99, on every system since CLDDEV-338.
 
 `completion-audit.sh` is a wrapper for `completion_audit.py`: python resolution, a printf|tr|grep pipeline, the
 blocked-once marker (printf|tr|sed, cksum|cut, rm) and then python. On Git Bash that is 15-20 forks, 40-50 s on a
@@ -7,11 +7,12 @@ loaded Windows host for a verdict python reaches in 0.2-0.6 s, and the row's 60 
 
 What these tests hold:
 
-  * the route: a Windows Stop dispatch runs `completion_audit.py` and starts no `completion-audit.sh`;
+  * the route: a Stop dispatch runs `completion_audit.py` and starts no `completion-audit.sh`;
   * UNKNOWN stays UNKNOWN: a timeout is exit 2 labelled `UNKNOWN (guard timeout` in an armed repo, a crash or a
     failed launch is handed to the wrapper (never believed as a pass), and no fault is ever exit 0 when armed;
   * the wrapper's marker bookkeeping is reproduced: the same file name (a real `cksum` and the wrapper itself are
-    the oracle), cleared on `stop_hook_active` and on a verdict, left alone on a timeout;
+    the oracle), cleared on `stop_hook_active` and on a verdict, left alone on a timeout. Where it cannot be named,
+    no file is touched, a verdict is believed and a crash is a fault;
   * must-block and must-allow verdicts through the native route, and the same verdict from the wrapper;
   * speed: the native row is far below the wrapper's wall time on a trivially small input, and a hung child
     still settles as UNKNOWN well inside the limit.
@@ -60,10 +61,10 @@ class Spy:
         return self.decide(list(argv))
 
     def wrappers(self):
-        return [c for c in self.calls if str(c["argv"][1]).endswith(".sh")]
+        return [c for c in self.calls if h.script_of(c["argv"]).endswith(".sh")]
 
     def direct(self):
-        return [c for c in self.calls if not str(c["argv"][1]).endswith(".sh")]
+        return [c for c in self.calls if not h.script_of(c["argv"]).endswith(".sh")]
 
 
 @pytest.fixture(name="audit_only")
@@ -91,6 +92,12 @@ def _dispatch(project, payload, tmp, armed=True, windows=True, direct=None, scri
     return code, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
+def _is_the_last_word(env):
+    """The audit runs directly, and no wrapper judges after it."""
+    plan = crew_hook.direct_plan([AUDIT], {}, _stop("/x"), env, SCRIPTS)
+    return h.script_of(plan.command) == "completion_audit.py" and plan.last_word
+
+
 def _marker(project, tmp, payload):
     return crew_hook._audit_marker(payload, {"CLAUDE_PROJECT_DIR": str(project), "TMPDIR": str(tmp)})  # pylint: disable=protected-access
 
@@ -104,19 +111,19 @@ def test_a_windows_stop_runs_the_audit_in_python_and_starts_no_wrapper(audit_onl
     code, _, _ = _dispatch(tmp_path, payload, tmp_path)
 
     assert code == 0 and spy.wrappers() == []
-    assert [os.path.basename(c["argv"][1]) for c in spy.direct()] == ["completion_audit.py"]
+    assert [h.script_of(c["argv"]) for c in spy.direct()] == ["completion_audit.py"]
     call = spy.direct()[0]
     assert call["argv"][0] == sys.executable and call["raw"] == payload
     assert call["env"]["PYTHONUTF8"] == "1" and call["env"]["PYTHONIOENCODING"] == "utf-8"
     assert audit_only.timeout == 60  # the row's limit is not what changed
 
 
-def test_off_windows_the_audit_still_runs_through_its_wrapper(audit_only, monkeypatch, tmp_path):
+def test_off_windows_the_audit_starts_no_wrapper(audit_only, monkeypatch, tmp_path):
     spy = Spy(monkeypatch)
 
     _dispatch(tmp_path, _stop(tmp_path), tmp_path, windows=False)
 
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == [AUDIT] and spy.direct() == []
+    assert [h.script_of(c["argv"]) for c in spy.direct()] == ["completion_audit.py"] and spy.wrappers() == []
 
 
 def test_the_audit_direct_route_takes_exactly_the_exits_its_wrapper_passes_through():
@@ -142,7 +149,7 @@ def test_a_python_exit_the_wrapper_would_not_pass_through_is_judged_by_the_wrapp
     got, _, err = _dispatch(tmp_path, _stop(tmp_path), tmp_path)
 
     assert got == 2 and "wrapper verdict" in err and "STALE-DIRECT-OUTPUT" not in err
-    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == [AUDIT]
+    assert [h.script_of(c["argv"]) for c in spy.wrappers()] == [AUDIT]
 
 
 def test_a_python_that_failed_to_launch_is_judged_by_the_wrapper(audit_only, monkeypatch, tmp_path):
@@ -262,24 +269,22 @@ def test_the_marker_name_is_the_one_the_wrapper_writes(tmp_path, name):
 
 
 @pytest.mark.parametrize("env", [{}, {"CLAUDE_PROJECT_DIR": ""}], ids=["unset", "empty"])
-def test_direct_plan_defers_the_audit_to_the_wrapper_when_the_project_dir_is_unknown(env, tmp_path):
+def test_no_wrapper_judges_after_the_audit_when_the_project_dir_is_unknown(env, tmp_path):
     """The wrapper hashes `${CLAUDE_PROJECT_DIR:-$PWD}` (a POSIX path); python's os.getcwd() is another string,
     so a marker named from it could split the blocked-once count between the two routes."""
     # a usable TMPDIR, so the project directory is the ONLY unknown (without it the temp-directory rule
-    # deferred as well, and the project check could be deleted unseen)
-    got = crew_hook.direct_plan([AUDIT], {}, _stop("/x"), dict(env, TMPDIR=str(tmp_path)), SCRIPTS)
-    assert got is None
-    assert crew_hook.direct_plan([AUDIT], {}, _stop("/x"),
-                                  {"CLAUDE_PROJECT_DIR": "/x", "TMPDIR": str(tmp_path)}, SCRIPTS) is not None
+    # applied as well, and the project check could be deleted unseen)
+    assert _is_the_last_word(dict(env, TMPDIR=str(tmp_path)))
+    assert not _is_the_last_word({"CLAUDE_PROJECT_DIR": "/x", "TMPDIR": str(tmp_path)})
 
 
-def test_direct_plan_defers_the_audit_when_tmpdir_is_not_a_directory(tmp_path):
+def test_no_wrapper_judges_after_the_audit_when_tmpdir_is_not_a_directory(tmp_path):
     """The wrapper fails open on a TMPDIR it cannot write a marker into; python's fallback to the system temp
-    directory would block instead, so the wrapper keeps that case."""
+    directory would name a marker nobody wrote."""
     env = {"CLAUDE_PROJECT_DIR": str(tmp_path), "TMPDIR": str(tmp_path / "missing")}
-    assert crew_hook.direct_plan([AUDIT], {}, _stop(tmp_path), env, SCRIPTS) is None
+    assert _is_the_last_word(env)
     env["TMPDIR"] = str(tmp_path)
-    assert crew_hook.direct_plan([AUDIT], {}, _stop(tmp_path), env, SCRIPTS) is not None
+    assert not _is_the_last_word(env)
 
 
 def _no_tmpdir(project, env_tmp, posix_tmp=None):
@@ -294,14 +299,14 @@ def _no_tmpdir(project, env_tmp, posix_tmp=None):
 
 
 @pytest.mark.parametrize("env_tmp", [None, ""], ids=["unset", "empty"])
-def test_direct_plan_defers_the_audit_when_tmpdir_is_unset_and_no_launcher_named_tmp(tmp_path, env_tmp):
+def test_no_wrapper_judges_after_the_audit_when_tmpdir_is_unset_and_no_launcher_named_tmp(tmp_path, env_tmp):
     """The wrapper names its marker under `${TMPDIR:-/tmp}`; python can only guess `/tmp` as
     tempfile.gettempdir(), which is another directory wherever Git Bash maps /tmp elsewhere. A clear in one place
     and a marker in the other would make the next wrapper failure read a stale marker and fail open."""
     env = _no_tmpdir(tmp_path, env_tmp)
-    assert crew_hook.direct_plan([AUDIT], {}, _stop(tmp_path), env, SCRIPTS) is None
+    assert _is_the_last_word(env)
     env["TMPDIR"] = str(tmp_path)
-    assert crew_hook.direct_plan([AUDIT], {}, _stop(tmp_path), env, SCRIPTS) is not None
+    assert not _is_the_last_word(env)
 
 
 @pytest.mark.parametrize("env_tmp", [None, ""], ids=["unset", "empty"])
@@ -325,18 +330,67 @@ def test_with_tmpdir_unset_the_audit_runs_natively_where_the_launcher_named_tmp(
                                     resolve_pwsh=lambda: (None, ""), armed_fn=lambda _root: True)
 
     assert code == 0 and spy.wrappers() == [], spy.calls
-    assert [os.path.basename(c["argv"][1]) for c in spy.direct()] == ["completion_audit.py"]
+    assert [h.script_of(c["argv"]) for c in spy.direct()] == ["completion_audit.py"]
     assert not os.path.exists(marker)
 
 
-def test_with_tmpdir_unset_and_no_launcher_tmp_the_audit_keeps_its_wrapper(audit_only, monkeypatch, tmp_path):
+def _no_scope(case, tmp_path):
+    """The environments in which the wrapper's marker cannot be named."""
+    env = {"CLAUDE_PROJECT_DIR": str(tmp_path), "TMPDIR": str(tmp_path)}
+    env.update({"no-tmpdir": {"TMPDIR": ""}, "dead-tmpdir": {"TMPDIR": str(tmp_path / "gone")},
+                "no-project": {"CLAUDE_PROJECT_DIR": ""}}[case])
+    return env
+
+
+NO_SCOPE = pytest.mark.parametrize("case", ["no-tmpdir", "dead-tmpdir", "no-project"])
+BOTH_SYSTEMS = pytest.mark.parametrize("windows", [True, False], ids=["windows", "posix"])
+
+
+def _stop_in(env, tmp_path, windows, armed=True, active=False):
+    code, _, err = crew_hook.dispatch("Stop", "claude", _stop(tmp_path, active=active), crew_hook.now_ms() + 30000, env,
+                                      str(tmp_path), windows=windows, armed_fn=lambda _root: armed,
+                                      resolve_bash=lambda strict=True: (FAKE_BASH, ""), resolve_pwsh=lambda: (None, ""))
+    return code, err.decode("utf-8", "replace")
+
+
+@NO_SCOPE
+@BOTH_SYSTEMS
+@pytest.mark.parametrize("answer", [0, 2])
+def test_an_audit_whose_marker_cannot_be_named_is_believed_and_no_file_is_touched(answer, windows, case, audit_only,
+                                                                                   monkeypatch, tmp_path):
+    spy = Spy(monkeypatch, lambda argv: _result(answer, err=b"COMPLETION AUDIT: x\n"))
+    removed = []
+    monkeypatch.setattr(crew_hook.os, "remove", removed.append)
+
+    code, err = _stop_in(_no_scope(case, tmp_path), tmp_path, windows)
+
+    assert code == answer and "COMPLETION AUDIT: x" in err
+    assert spy.wrappers() == [] and len(spy.direct()) == 1 and removed == []
+
+
+@NO_SCOPE
+@BOTH_SYSTEMS
+@pytest.mark.parametrize("exit_code", [1, 3, 124, -9])
+@pytest.mark.parametrize("armed,expected", [(True, 2), (False, 0)], ids=["armed", "unarmed"])
+def test_an_audit_that_crashes_where_its_marker_cannot_be_named_is_a_fault(armed, expected, exit_code, windows, case,
+                                                                           audit_only, monkeypatch, tmp_path):
+    spy = Spy(monkeypatch, lambda argv: _result(exit_code))
+
+    code, err = _stop_in(_no_scope(case, tmp_path), tmp_path, windows, armed)
+
+    assert code == expected and f"exited {exit_code} without a decision" in err, err
+    assert spy.wrappers() == [] and len(spy.direct()) == 1
+
+
+@NO_SCOPE
+@BOTH_SYSTEMS
+def test_a_continuing_stop_runs_no_audit_where_its_marker_cannot_be_named(windows, case, audit_only, monkeypatch,
+                                                                          tmp_path):
     spy = Spy(monkeypatch)
 
-    crew_hook.dispatch("Stop", "claude", _stop(tmp_path), crew_hook.now_ms() + 30000, _no_tmpdir(tmp_path, None),
-                       str(tmp_path), windows=True, resolve_bash=lambda strict=True: (FAKE_BASH, ""),
-                       resolve_pwsh=lambda: (None, ""), armed_fn=lambda _root: True)
+    code, _ = _stop_in(_no_scope(case, tmp_path), tmp_path, windows, active=True)
 
-    assert spy.direct() == [] and len(spy.wrappers()) == 1
+    assert code == 0 and spy.calls == []
 
 
 def test_a_set_tmpdir_names_the_marker_directory_whatever_the_launcher_said(tmp_path):
@@ -348,7 +402,7 @@ def test_a_set_tmpdir_names_the_marker_directory_whatever_the_launcher_said(tmp_
     env = _no_tmpdir(tmp_path, str(tmp), posix_tmp)
     assert os.path.dirname(crew_hook._audit_marker(_stop(tmp_path), env)) == str(tmp)  # pylint: disable=protected-access
     env["TMPDIR"] = str(tmp_path / "missing")
-    assert crew_hook.direct_plan([AUDIT], {}, _stop(tmp_path), env, SCRIPTS) is None
+    assert _is_the_last_word(env)
 
 
 UNTELLABLE_TMP = [
@@ -364,14 +418,14 @@ UNTELLABLE_TMP = [
 
 
 @pytest.mark.parametrize("value", UNTELLABLE_TMP)
-def test_a_launcher_tmp_that_cannot_be_trusted_leaves_the_audit_to_the_wrapper(value, tmp_path, monkeypatch):
+def test_a_launcher_tmp_that_cannot_be_trusted_names_no_marker(value, tmp_path, monkeypatch):
     (tmp_path / "bash-slash-tmp").mkdir()
     (tmp_path / "a-file").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)  # so `relative` DOES name a directory from here, and is refused all the same
     env = _no_tmpdir(tmp_path, None, value.format(tmp=tmp_path))
 
     assert crew_hook._audit_tmp(env) == ""  # pylint: disable=protected-access
-    assert crew_hook.direct_plan([AUDIT], {}, _stop(tmp_path), env, SCRIPTS) is None
+    assert _is_the_last_word(env)
     with pytest.raises(ValueError):
         crew_hook._audit_marker(_stop(tmp_path), env)  # pylint: disable=protected-access
     # and the clear changes nothing: it does not raise
@@ -383,7 +437,8 @@ def test_the_sh_launcher_hands_the_dispatcher_its_own_slash_tmp():
     wrapper's `${TMPDIR:-/tmp}` falls back to), so no hook's environment changes but through the dispatcher."""
     text = h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
     assert text.count(crew_hook.POSIX_TMP + "=") == 1
-    assert 'PYTHONIOENCODING=utf-8 ' + crew_hook.POSIX_TMP + '=/tmp "$1" "$DIR/crew_hook.py"' in text
+    assert 'PYTHONIOENCODING=utf-8 ' + crew_hook.POSIX_TMP + '=/tmp "$1" -E -s -X utf8 ' \
+        '${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/crew_hook.py"' in text
 
 
 STAND_IN = """\
@@ -497,19 +552,11 @@ def test_a_nul_inside_the_session_id_names_the_joined_marker_and_the_audit_is_no
     assert len(spy.direct()) == 1 and spy.direct()[0]["raw"] == joined
 
 
-def test_an_unset_project_dir_sends_the_audit_to_the_wrapper(audit_only, monkeypatch, tmp_path):
-    spy = Spy(monkeypatch)
-
-    _dispatch(tmp_path, _stop(tmp_path), tmp_path, env_extra={"CLAUDE_PROJECT_DIR": ""})
-
-    assert spy.direct() == [] and len(spy.wrappers()) == 1
-
-
 @pytest.mark.skipif(h.BASH is None, reason="no bash: the wrapper fallback was NOT run")
 @crew_fixtures.SLOW
-def test_crash_verdict_crash_with_no_project_dir_blocks_the_third_stop_as_the_wrapper_does(monkeypatch, tmp_path):
-    """CLAUDE_PROJECT_DIR unset: the direct route and the wrapper would name different markers. With the wrapper
-    owning the whole sequence, crash -> block, a verdict clears the marker, crash -> block again (never a pass)."""
+def test_crash_verdict_crash_with_no_project_dir_blocks_the_third_stop_as_the_wrapper_did(monkeypatch, tmp_path):
+    """CLAUDE_PROJECT_DIR unset: the direct route and the wrapper would name different markers, so no wrapper runs
+    and none is written: crash -> block, a verdict, crash -> block again (never a pass)."""
     row = crew_hook._row("Stop", "", AUDIT, 300, guard=True)  # pylint: disable=protected-access
     monkeypatch.setattr(crew_hook, "TABLE", (row,))
     project = tmp_path / "proj"

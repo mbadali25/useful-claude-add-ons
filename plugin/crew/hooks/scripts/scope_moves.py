@@ -21,6 +21,7 @@ import fnmatch
 import itertools
 import math
 import os
+import posixpath
 import re
 import time
 
@@ -1506,6 +1507,9 @@ def _above_config(home, machine):
 def _is_above(path, above, home):
     """True when `path`, which holds something unknown or is under `~`, may be one of `above`."""
     path = re.sub(r"[*?]|\[[^\[\]/]*\]", _SOME, path)
+    # The root is above every folder. On Windows `above` starts at a drive, and Git Bash's `/` holds the drives.
+    if _UNKNOWN not in path and posixpath.normpath(path) in ("/", "//"):
+        return True
     if _UNKNOWN not in path:  # `/./c` is `/c` too; what leaves an unknown folder is read below
         path = scope_data.drive_path(path) or path
     elif os.name == "nt" and re.match(r"/[A-Za-z](?:/|\Z)", path):

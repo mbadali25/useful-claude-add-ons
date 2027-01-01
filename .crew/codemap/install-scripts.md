@@ -376,6 +376,15 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   The PowerShell twin is `scripts/install-prerequisites.ps1:2244`, pinned by
   text only at `scripts/_test/menu-groups.sh:350-353`.
 
+- **Python and Rust are hard requirements, checked on every run that installs anything** (CLDDEV-336, added after this
+  note's anchor). Section 1b of both scripts, between the packages row and the Claude Code CLI, is not a menu row. It
+  installs what is missing and stops the run if it cannot, so a suite that runs either script past `--dry-run`
+  must put `rustc` and `cargo` stand-ins on PATH or it starts a real install.
+  `scripts/_test/installer-requirements.py` runs that section against stand-ins.
+  Rust comes from the package manager, then from rustup's own `rustup-init`, pinned by version and sha256 in
+  both scripts (the suite holds a second copy of every pin, so moving it means three files). The
+  downloaded file must keep the name `rustup-init`: it picks its role from its own name.
+
 - **`scripts/installer_selection.py` settles a flag-driven selection and a typed menu answer in a clone, and only there**
   (CLDDEV-336, added after this note's anchor). `shared_selection` in the `.sh` and
   `Invoke-SharedSelection` in the `.ps1` call it with `--plan` when the script is a file with the
@@ -385,8 +394,34 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   selection still goes into both scripts and the module; `scripts/_test/installer-selection.py`
   turns red otherwise. An answer typed at the numbered menu goes the same way, as `--answer`,
   and its plan carries no `pick` records, so group ticks made in a sub-picker survive. The
-  cursor picker is not routed. `ShStyle` and `Ps1Style` hold the differences between the two
+  cursor picker is not routed: each script draws its own, and the same suite plays the same keys to both
+  and compares the ticks, so a key's effect changes in both scripts and in its `MENU_CASES`. Stock
+  macOS's bash 3.2 refuses a fractional `read -t`, so `picker_key` waits 1 second there and 0.1 elsewhere; the
+  suite holds that with a stand-in `read`, since no CI job runs it on bash 3.2. `ShStyle` and `Ps1Style` hold the differences between the two
   scripts. DERIVED, run.
+
+- **`scripts/installer_state.py` reads the installed marketplaces, plugins and MCP servers in a clone, and only there**
+  (CLDDEV-336, added after this note's anchor). `shared_core` / `Find-SharedCore` answer "is this a clone,
+  and which Python" for this route and the selection one. `shared_listing` / `Invoke-SharedListing` pass what
+  `claude` printed to the module on stdin and check every record before the caches are filled. Any doubt, a
+  listing the module refuses included, leaves the script's own parsing, so a change to how a listing is read
+  goes into both scripts and the module; `scripts/_test/installer-state.py` turns red otherwise. A suite that
+  lifts `load_plugins`, `load_mcp_servers` or the `Get-Claude*` functions must lift these helpers too. DERIVED, run.
+
+- **`scripts/installer_state.py plan` decides what to do with each wanted plugin in a clone, and only there**
+  (CLDDEV-336, added after this note's anchor). `shared_verdict` / `Get-SharedPluginVerdict` send what is
+  installed and each marketplace's commit; the module reads `installed_plugins.json`, `known_marketplaces.json`
+  and the marketplace's catalogue, starts nothing and answers `install`, `alongside`, `off`, `current`,
+  `compare`, `update` or `blocked`. `install_group` asks for the whole group at once; the answers are dropped,
+  and asked for again, when the plugin list changes. Without them `own_verdict` / `Get-OwnPluginVerdict` decide, so
+  a rule goes into both scripts and the module. The installer still runs every `claude` and `git` and prints every
+  message. The `install_plugin` line numbers above predate this. DERIVED, run.
+
+- **`scripts/installer_state.py after` works out what an update did in a clone, and only there** (CLDDEV-336,
+  added after this note's anchor). `shared_outcome` / `Get-PluginUpdateOutcome` send the versions before and
+  after, whether git saw the files change, and the marketplace's commit; the answer is `updated`, `refreshed`,
+  `reinstall`, `stale` or `current`. Without it `own_outcome` and the end of `Get-PluginUpdateOutcome` decide, so
+  a rule goes into both scripts and the module. DERIVED, run.
 
 ## Unverified
 
@@ -406,10 +441,10 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   `web-testing.sh`, `lsp-stack-tools.sh`. Since CLDDEV-331 the last two run in
   `_verify/smoke.sh` off Windows, and those two and `ps-install-keys.sh` run on a
   Windows runner in `marketplace.yml`'s `installer-suites-windows` job. DERIVED.
-- `scripts/check-marketplace.py`'s `check_menu_parity` (`:338`) and
-  `check_group_parity` (`:392`) were located and their docstrings and group
+- `scripts/check-marketplace.py`'s `check_menu_parity` (`:341`) and
+  `check_group_parity` (`:454`) were located and their docstrings and group
   tables read (`check_group_parity` covers `own-skills`, `team`, ..., and
-  `community` -> `COMMUNITY_KEYS`/`CommunityCatalog` at `:400`), but their
+  `community` -> `COMMUNITY_KEYS`/`CommunityCatalog`), but their
   bodies were not read line by line. `marketplace-registration.md` owns this
   file's full function map.
 - The `lsp-plugins` and `stack-tools` rows' actual installers (the code inside

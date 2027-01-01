@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
@@ -44,6 +45,15 @@ def _run(tmp_path, root, *args, scripts=_SCRIPTS, env_extra=None):
     env["AC_ARGS_SESSION"] = _SESSION
     command = 'exec "$BASH" "$AC_HOOK" --session "$AC_ARGS_SESSION" ' + " ".join(args)
     return subprocess.run([_BASH, "-c", command], cwd=str(root), env=env, stdin=subprocess.DEVNULL,
+                          capture_output=True, check=False, timeout=120)
+
+
+def _run_module(tmp_path, root, *args, cwd=None):
+    """crew_auto_clear.py by hand, with auto-clear.sh's options and no shell."""
+    env = crew_fixtures.isolated_home_env(tmp_path / "home")
+    env.update(CLAUDE_PROJECT_DIR=str(root), CREW_AUTOCLEAR_INHIBIT="1")
+    return subprocess.run([sys.executable, os.path.join(_SCRIPTS, "crew_auto_clear.py"), *args],
+                          cwd=str(cwd or root), env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, check=False, timeout=120)
 
 
@@ -131,6 +141,41 @@ def test_an_unknown_argument_is_refused(tmp_path):
     done = _run(tmp_path, root, "--bogus")
 
     assert (done.returncode, done.stderr) == (2, b"auto-clear: unknown argument '--bogus'\n")
+
+
+@pytest.mark.parametrize("args", [
+    ("--dry-run", "--force"), ("--dry-run",), ("--force",), (), ("--session",), ("--bogus",),
+    ("--dry-run", "--bogus"), ("--resume", "--source", "compact", "--dry-run"),
+    ("--resume", "--source", "clear"), ("--root", "sub", "--dry-run", "--force"),
+    ("--root", "not-there", "--dry-run", "--force"),
+], ids=" ".join)
+def test_the_module_takes_the_scripts_options_and_answers_the_same(tmp_path, args):
+    """CLDDEV-338: `crew_auto_clear.py --dry-run --force` is what the docs name. Nothing is sent."""
+    seen = []
+    for flavour in ("script", "module"):
+        base = tmp_path / flavour
+        base.mkdir()
+        root = _repo(base)
+        (root / "sub" / ".crew").mkdir(parents=True)
+        if flavour == "script":
+            done = _run(base, root, *args)
+        else:
+            done = _run_module(base, root, "--session", _SESSION, *args)
+        logs = [path.read_text(encoding="utf-8").split("\t", 1)[1]
+                for path in sorted(root.rglob(".autoclear.log"))]
+        marks = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+        seen.append((done.returncode, done.stdout, done.stderr, logs, marks))
+
+    assert seen[1] == seen[0]
+
+
+def test_the_dry_run_prints_the_plan_from_another_directory(tmp_path):
+    root = _repo(tmp_path)
+
+    done = _run_module(tmp_path, root, "--dry-run", "--force", cwd=tmp_path)
+
+    assert (done.returncode, b"notify" in done.stdout, sorted(os.listdir(root / ".crew"))) == (0, True, []), (
+        done.stdout, done.stderr)
 
 
 @pytest.mark.parametrize("name", _NAMES)

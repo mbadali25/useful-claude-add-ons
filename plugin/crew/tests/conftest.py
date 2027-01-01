@@ -78,6 +78,8 @@ def _older_trust_rules_alone(request, monkeypatch):
         return
     if module == "test_scope_guard_trust_fetched":  # its reading asks all of the others (CLDDEV-353)
         return
+    if not re.search("git_bash|another_drive|any_drive", name):  # the added reading of Git Bash's root (CLDDEV-414)
+        monkeypatch.setattr(sys.modules["scope_data"], "git_bash_transfer", lambda *_args: False)
     monkeypatch.setattr(sys.modules["scope_moves"], "fetched_refusal", lambda *_args: None)
     if module != "test_scope_guard_trust_moves":
         monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
@@ -231,6 +233,15 @@ _TRUST_SEAM = (
     "    sys.stdout.flush()\n"
     "    os._exit(0)\n"
 )
+# A test that has to act inside every Python a hook starts (log the start, raise a limit) names a file here.
+# It rides on the same `.pth` carrier: crew starts Python without the variables of the environment.
+_START_SEAM = (
+    "import os\n"
+    "_name = os.environ.get('CREW_TEST_START_FILE')\n"
+    "if _name:\n"
+    "    with open(_name, encoding='utf-8') as _fh:\n"
+    "        exec(compile(_fh.read(), _name, 'exec'), {'__name__': '_crew_start'})\n"
+)
 
 
 @pytest.fixture(scope="session")
@@ -252,6 +263,8 @@ def _trust_seam_python(tmp_path_factory):
         pytest.skip("venv has no site-packages directory")
     (found[0] / "_crew_trust_seam.py").write_text(_TRUST_SEAM, encoding="utf-8", newline="\n")
     (found[0] / "_crew_trust_seam.pth").write_text("import _crew_trust_seam\n", encoding="utf-8", newline="\n")
+    (found[0] / "_crew_start_seam.py").write_text(_START_SEAM, encoding="utf-8", newline="\n")
+    (found[0] / "_crew_start_seam.pth").write_text("import _crew_start_seam\n", encoding="utf-8", newline="\n")
     # CLDDEV-283: system_site_packages means the BASE interpreter's. A suite run
     # from a venv (the gate venv) has its packages in that venv, so add it.
     crew_fixtures.see_outer_venv(found[0], sys.prefix, sys.base_prefix, sysconfig.get_path("purelib"))
@@ -259,6 +272,12 @@ def _trust_seam_python(tmp_path_factory):
     if os.name == "nt":
         crew_fixtures.seam_alias_python3(bindir)
     return bindir
+
+
+@pytest.fixture(name="seam_python")
+def _seam_python(_trust_seam_python):
+    """The Python that runs CREW_TEST_START_FILE first, for a test that names its interpreter itself."""
+    return str(_trust_seam_python / ("python.exe" if os.name == "nt" else "python3"))
 
 
 @pytest.fixture(autouse=True)

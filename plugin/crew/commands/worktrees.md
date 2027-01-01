@@ -43,6 +43,8 @@ so it is opt-in and crew registers nothing: run
 `python3 .../crew_worktrees.py hook-snippet`, show the owner the JSON and let
 them put it in `~/.claude/settings.json` themselves; `crew_worktrees.py status`
 says whether it is registered and whether its path still exists (a plugin
-update moves the path: print the snippet again). `WorktreeRemove` does not fire
-for subagent worktrees, so those stay until the owner removes them with
-`remove`. Existing worktrees are never moved.
+update moves the path: print the snippet again). A block printed before crew
+2.0.298 lacks the Python flags crew's other hooks use: print it again and
+replace the old one. `WorktreeRemove` does not fire for subagent worktrees, so
+those stay until the owner removes them with `remove`. Existing worktrees are
+never moved.

@@ -144,6 +144,7 @@ import crew_ticket
 import role_write_guard
 import scope_built
 import scope_data
+import scope_files
 import scope_moves
 import scope_spelled
 import verify_trust
@@ -2608,7 +2609,7 @@ def _without_python_bodies(reading, written, tool):
     return reading
 
 
-_AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
+_AUTO_REFUSAL = ("it may change verifyTrust.autoOwners, the verify gate's trust root; "
                  "only the owner hand-edits it")
 
 
@@ -2617,43 +2618,6 @@ _TRUST_ENV = scope_data.TRUST_ENV
 _SETTINGS_NAME = _InOrder([["settings", r"\.json(?![\w.-])"]], re.I, stops="/\\'\";&|\r\n")
 _TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
 _SETTINGS_REFUSAL = "it sets a project environment variable that redirects verify trust"
-
-
-def _machine_edit_changes(tool, payload, path, settings=False):
-    """Replay literal edits. Unknown before/after or ambiguous matches refuse."""
-    try:
-        raw = verify_trust.read_regular(path)
-    except FileNotFoundError:
-        raw = b"{}"
-    except (verify_trust.TrustError, OSError):
-        return True
-    try:
-        text = raw.decode("utf-8", "strict")
-        before = verify_trust.parse_machine_config(text)
-        if tool == "Write":
-            text = payload.get("content")
-        else:
-            edits = [payload] if tool == "Edit" else payload.get("edits")
-            if not isinstance(edits, list) or not edits:
-                return True
-            for edit in edits:
-                if not isinstance(edit, dict) or (tool == "MultiEdit" and edit.get("file_path")):
-                    return True
-                old, new = edit.get("old_string"), edit.get("new_string")
-                if not isinstance(old, str) or not old or not isinstance(new, str):
-                    return True
-                if old not in text or (text.count(old) != 1 and edit.get("replace_all") is not True):
-                    return True
-                text = text.replace(old, new)
-        if not isinstance(text, str):
-            return True
-        after = verify_trust.parse_machine_config(text)
-        if settings:
-            env = after.get("env", {})
-            return not isinstance(env, dict) or any(key.upper() in _TRUST_ENV for key in env)
-        return "verifyTrust" in before or "verifyTrust" in after or "autoOwners" in after
-    except (ValueError, RecursionError):
-        return True
 
 
 _CREW_DIRECTORY = re.compile(
@@ -2669,6 +2633,7 @@ _EXTRACT = re.compile(
 _TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
 _TRANSFER = re.compile(
     rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
+_transfer_in = functools.lru_cache(4)(lambda text: _TRANSFER.search(scope_data.without_ci_files(text)))  # asked twice
 _MESSAGE_COMMAND = re.compile(
     r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
 _FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
@@ -2841,24 +2806,24 @@ def _resolved_machine_config():
     return os.path.normcase(os.path.realpath(path)) if path else None
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True, note=False):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
     Like the store check, a partial literal can grow into the protected
     name, but a longer literal such as config.json.bak cannot.
+    A true answer may be a tuple that says why, for the message only (`scope_built.Reason`).
     """
     # Removing backslashes on the second reading joins a Windows directory
     # to the filename. Still recognise a literal backup suffix there.
     lower = text.lower()
-    if "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
-        return True
+    if not note and "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
+        return "key", "", "verifyTrust"
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
     crew_cwd = os.path.basename(current).lower() == "crew"
-    copy = _TRANSFER.search(text)
-    # Only discount verbs known to be arguments of one literal command.
-    # Wrappers, scripts, substitutions and command lists remain possible transfers.
+    copy = _transfer_in(text)
+    # Only discount verbs known to be arguments of one literal command: any other text may transfer.
     if copy and (message or _MESSAGE_COMMAND.match(text) and _PLAIN_COMMAND_RE.fullmatch(text)):
         copy = None
     # Escaped JSON quotes alone do not make each field a Windows path.
@@ -2870,7 +2835,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     nearby = machine is None and crew_cwd
     cd_nearby, direct = _cd_near_config(text, current, machine, copy, msys)
     if direct:
-        return True
+        return "none", "", ""
     nearby = nearby or cd_nearby
     if machine is None:
         return _assembled_config_named(text, nearby=nearby)
@@ -2879,13 +2844,11 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     nearby = nearby or current == directory
     # A quoted script can contain a second level of quotes around the directory.
     nearby = nearby or directory.replace("\\", "/").lower() + "/" in text.lower()
-    # Long commands may repeat thousands of shell fragments. Resolve each
-    # distinct path once and leave bare non-path words to the text checks.
-    # Keep the last position so a resolved directory alias used as a copy
-    # operand is distinguishable from a preceding cd into that directory.
+    # Long commands may repeat thousands of shell fragments: resolve each distinct path once and leave bare non-path
+    # words to the text checks. Keep the last position so a resolved directory alias used as a copy operand is
+    # distinguishable from a preceding cd into that directory.
     words = dict(_config_words(text, copy))
-    # A plain, nonrecursive file copy cannot populate a subtree under home.
-    # Still check the machine file and its immediate directory below.
+    # A plain, nonrecursive file copy cannot populate a subtree under home. The file and its folder are still checked.
     file_to_home = _FILE_TO_HOME.fullmatch(text)
     for word, position in words.items():
         # An earlier ancestor can supply an unresolved destination.
@@ -2896,30 +2859,39 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
             continue
         path = os.path.normcase(real(os.path.join(cwd, _config_word(word, msys))))
         if path == machine:
-            return True
+            return "config", word, ""
         if operand and path == directory:
-            return True
+            return "config", word, ""
         if operand and not file_to_home and directory.startswith(path.rstrip(os.sep) + os.sep):
-            return True
+            return "above", word, copy.group()
         if path == directory or os.path.dirname(path) == directory:
             nearby = True
     return _assembled_config_named(text, nearby)
 
 
 def _config_read_only(written, tool):
-    # A literal home-directory listing has no writable operand. Validate
-    # its options using the same allowlist as other read-only commands.
+    # A literal home-directory listing has no writable operand. Its options meet the same allowlist as other reads.
     if tool == "Bash" and _LIST_CREW.fullmatch(written):
         written = written.replace("~", ".").replace("*", "x")
     return _read_only(written)
+
+
+def _config_reason(found, text, sent):
+    """`_AUTO_REFUSAL` with what `_machine_config_named` found in `text`, if that is the command as `sent`."""
+    reason = scope_built.Reason(_AUTO_REFUSAL)
+    if sent and found is True and (crew := _CREW_DIRECTORY.search(text.replace("\\", "/"))):
+        found = "parts", crew[0], ""
+    if sent and found is not True:
+        reason.evidence = found
+    return reason
 
 
 def _machine_config_refusal(command, written, tool, cwd):
     """`_AUTO_REFUSAL` when a reading, also unquoted or joined, may change the machine config, or None."""
     if tool == "PowerShell" and scope_data.ps_only_reads(command) and _as_written(command, written):  # CLDDEV-370
         return None
-    # The joined reading loses the quotes around a literal commit message.
-    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    note = tool == "Bash" and scope_data.only_writes_text(written, cwd)  # lifts the bare-key rule
+    message =tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
@@ -2930,11 +2902,15 @@ def _machine_config_refusal(command, written, tool, cwd):
     given = (scope_data.without_find_groups(command, written if tool == "Bash" else None, _as_written), bare)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
+        sent = written is not None and text in given  # not a text that the guard put together
         if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
+            if (found := _machine_config_named(text, cwd, message, dynamic=True, msys=msys, note=note)) and not (
                     written and _config_read_only(written, tool)):
-                return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message, msys=msys) and not (
+                return _config_reason(found, text, sent)
+        elif (found := _machine_config_named(text, cwd, message, msys=msys, note=note)) and not (
+                written and _config_read_only(written, tool)):
+            return _config_reason(found, text, sent)
+        if msys and not message and scope_data.git_bash_transfer(text, cwd, bool(variable_dest), globals()) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
     return None
@@ -3057,7 +3033,8 @@ def trust_refusal(data, began=None):
             return None
         if began is None:
             scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
-        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
+        # Only bodies written as data go, and their redirects stay.
+        command = _strip_heredocs(scope_data.without_plain_notes(command, tool, data.get("cwd")), tool, "prose")
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True, first := began or scope_data.Budget(), scope_spelled.Added(first, globals())):
@@ -3067,61 +3044,33 @@ def trust_refusal(data, began=None):
                     return reason
         return scope_moves.refusal(readings, data, first, globals()) or (
             scope_moves.sed_refusal(data, first, globals()) if began is None else None)
-    try:
-        store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
-    except verify_trust.TrustError:
-        # A store location a repo can author (relative, from settings env) is
-        # UNKNOWN to the trust check; the guard still refuses the store's names.
-        store = None
-    for target in targets(data):
-        absolute = os.path.abspath(target)
-        real = role_write_guard._resolve_real_target(absolute)  # pylint: disable=protected-access
-        if tool in ("Write", "Edit", "MultiEdit"):
-            candidate = os.path.join(data.get("cwd") or os.getcwd(), target)
-            resolved = os.path.realpath(candidate)
-            names = [os.path.normpath(p).replace("\\", "/").lower() for p in (candidate, resolved)]
-            if (any(re.search(r"(?:^|/)\.claude/settings[^/]*\.json$", p) for p in names)
-                    and _machine_edit_changes(tool, tool_input, candidate, settings=True)):
-                return _SETTINGS_REFUSAL
-            if ((any(p.endswith("/crew/config.json") for p in names)
-                 or os.path.normcase(resolved) == _resolved_machine_config())
-                    and _machine_edit_changes(tool, tool_input, candidate)):
-                return _AUTO_REFUSAL
-        for path in (absolute, real):
-            if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
-                    or _short_store(os.path.basename(path)) \
-                    or (store and os.path.normcase(path) in (store, store + ".lock")):
-                return ("it writes the verify trust store, which only a person at a terminal "
-                        "may change")
-    return None
+    return scope_files.refusal(data, globals())
 
 
-def shell_refusal(command, common, top=None, agent_type=None, tool=None):
-    """Why a Bash/PowerShell `command` is refused, or None (module docstring,
-    "Bash and PowerShell"). Textual on purpose, and conservative: a benign
-    command that names crew's state beside a writing word is refused too.
-    `top` is the worktree whose autopilot policy judges `crew_autopilot.py
-    approve`; without it that command is refused. `agent_type`, when a
-    non-empty string, is a subagent: the never-list is refused too. `tool` is
-    the shell (`SHELLS`); without it nothing gets a trust exemption. Every
-    distinct reading `_joined` gives is judged, in its order; the first
-    refusal wins. A command with no continuation reads the same all four ways,
-    and judging it once matters (A-0013): an autopilot approve runs
-    `approval_policy`, about fourteen git calls in a lane, and three of those
-    ran past crew_hook's 15 s limit, so the guard failed closed."""
+def shell_refusal(command, common, top=None,  # pylint: disable=too-many-positional-arguments
+                  agent_type=None, tool=None, cwd=None):
+    """Why a Bash/PowerShell `command` is refused, or None (module docstring, "Bash and PowerShell"). Textual on
+    purpose, and conservative: a benign command that names crew's state beside a writing word is refused too. `top`
+    is the worktree whose autopilot policy judges `crew_autopilot.py approve`; without it that command is refused.
+    `agent_type`, when a non-empty string, is a subagent: the never-list is refused too. `tool` is the shell
+    (`SHELLS`); without it nothing gets a trust exemption. The trust rules skip a saved note only beside plain
+    commands (`scope_data.without_plain_notes`, ANEWINF-3331; `cwd` is the call's folder), a narrower list than
+    `trust_refusal` has; every other rule reads it. Each distinct reading `_joined` gives is judged once, in order
+    (A-0013): an autopilot approve runs about fourteen git calls, and three of those outran crew_hook's limit."""
     if not isinstance(command, str):
         return None
-    for reading in dict.fromkeys(_joined(command)):
-        reason = _reading_refusal(reading, command, common, top, agent_type, tool)
+    kept = scope_data.without_plain_notes(command, tool, cwd)
+    for reading, judged in dict.fromkeys(zip(_joined(command), _joined(kept))):
+        reason = _reading_refusal(reading, command, common, top, agent_type, tool, (judged, kept))
         if reason:
             return reason
     return None
 
 
 def _reading_refusal(command, written, common, top,  # pylint: disable=too-many-arguments,too-many-positional-arguments
-                     agent_type=None, tool=None):
-    """Why one reading (`_joined`) of the shell command `written` is refused,
-    or None. The autopilot bare-command rule judges `written` as written, so
+                     agent_type=None, tool=None, judged=None):
+    """Why one reading (`_joined`) of the shell command `written` is refused, or None. `judged` is that
+    reading and command as the trust rules read them. The autopilot bare-command rule judges `written` as written, so
     a line continuation never makes an approve bare."""
     if isinstance(agent_type, str) and agent_type.strip() and (
             _ACCEPT_RE.search(command) or _ADMIN_MERGE_RE.search(command)):
@@ -3132,7 +3081,7 @@ def _reading_refusal(command, written, common, top,  # pylint: disable=too-many-
         return _autopilot_refusal(written, top)
     if _HOOK_RE.search(command):
         return "it names the approval hook, which only the user's prompt may drive"
-    trust = _trust_reading_refusal(command, written, tool)
+    trust = _trust_reading_refusal(*(judged or (command, written)), tool)
     if trust:
         return trust
     state = os.path.join(common, "crew") if common else None
@@ -3164,6 +3113,16 @@ def _log(top, mode, decision, ticket, path, reason):
 def _deny(lines):
     sys.stderr.write("".join(line + "\n" for line in lines[:6]))
     return 2
+
+
+def _explained(reason, data, today):
+    """The lines under a refusal: what the guard read when a shell command may change the machine config, or `today`."""
+    if data.get("tool_name") in SHELLS and reason == _AUTO_REFUSAL:
+        try:
+            return scope_built.hint(reason, data["tool_input"]["command"])
+        except Exception:  # pylint: disable=broad-except
+            pass  # the refusal stands, with the lines it always had
+    return today
 
 
 def _note(text):
@@ -3245,9 +3204,10 @@ def decide(data):
         release, more = crew_runapproval.guard_trust(data, os.path.dirname(os.path.abspath(__file__)))
         if release:
             return 0
-        how = "" if trust == scope_moves.FETCH_REFUSAL else (
-            "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`.")
-        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *filter(None, [how]), *more])
+        how = [] if trust == scope_moves.FETCH_REFUSAL else [
+            "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`."]
+        how = how if more else _explained(trust, data, how)  # `_deny` shows six lines, and `more` needs them
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *how, *more])
     top = crew_ticket.toplevel(root)
     if not top or not crew_ticket.common_dir(root):  # no answer is not "no repository" (CLDDEV-373)
         said = crew_ticket.without_git(data, root, shell_refusal)
@@ -3260,7 +3220,7 @@ def decide(data):
     if tool in SHELLS:
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        reason = shell_refusal(command, common, top, data.get("agent_type"), tool)
+        reason = shell_refusal(command, common, top, data.get("agent_type"), tool, root)
         if reason is None:
             return 0
         if reason == LANE_REFUSAL:
@@ -3268,9 +3228,9 @@ def decide(data):
             return _deny([f"SCOPE GUARD: refused this {tool} command -- {reason}.",
                           "  Write it as a question for the owner and stop the lane."])
         _log(top, configured, "block", None, "-", f"{tool}: {reason}")
-        return _deny([f"SCOPE GUARD: refused this {tool} command -- {reason}.",
-                      "  Approval is recorded when the USER types `/crew:approve <id>`;",
-                      "  ask them to, rather than running it for them."])
+        return _deny([f"SCOPE GUARD: refused this {tool} command -- {reason}.", *_explained(reason, data, [
+            "  Approval is recorded when the USER types `/crew:approve <id>`;",
+            "  ask them to, rather than running it for them."])])
     state = os.path.join(common, "crew") if common else None
     paths = targets(data)
     base = os.path.abspath(root)
@@ -3325,9 +3285,9 @@ def _long_command(data):
 
 
 def _judge_in_child(data, seconds=_JUDGE_SECONDS):
-    """`decide(data)` in a child, its output relayed; refused when it is still deciding at
-    `seconds`, cannot start, or exits other than 0 or 2."""
-    argv, tool = [sys.executable, os.path.abspath(__file__), _JUDGE_FLAG], data.get("tool_name")
+    """`decide(data)` in a child, its output relayed; refused when not done at `seconds`, not started, or not 0 or 2."""
+    argv, tool = [sys.executable, "-E", "-s", "-X", "utf8", *(["-B"] if sys.dont_write_bytecode else []),
+                  os.path.abspath(__file__), _JUDGE_FLAG], data.get("tool_name")  # flags are not inherited
     try:
         child = subprocess.run(argv, input=json.dumps(data).encode("utf-8"), capture_output=True,
                                timeout=seconds, check=False)

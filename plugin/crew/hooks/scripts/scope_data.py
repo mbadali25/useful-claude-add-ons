@@ -18,7 +18,10 @@ What is only data is found here, and nothing is run:
 * `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
   one limit of time and work (CLDDEV-319).
 * `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
+* `git_bash_transfer`: a copy or an unpack into the root that Git Bash shows (CLDDEV-414).
 * `variable_destination`: a copy, a move or an unpack goes to a folder that a variable holds.
+* `without_plain_notes`: the command without the text of its saved notes, when only plain commands stand beside
+  them (ANEWINF-3331).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -512,13 +515,29 @@ def _ps_native_word(word):
     return "," not in word and not (word.startswith("-") and ":" in word)
 
 
+# CLDDEV-402: `robocopy /L` lists what it would copy and changes nothing. Each word must be one of these switches,
+# unquoted, or a path or file name. The switches choose what is listed and how it is shown: none names a file
+# (`/LOG:`, `/SAVE:`, `/JOB:`) or takes words after it (`/XD`). A path holds no `/` and starts with no blank or dash.
+_ROBOCOPY = frozenset({"robocopy", "robocopy.exe"})
+_ROBOCOPY_SWITCH_RE = re.compile(
+    r"/(?:l|e|s|xj|xjd|xjf|xo|xn|xc|xx|bytes|fp|np|nc|ns|nfl|ndl|njh|njs|ts|x|v"
+    r"|(?:r|w|mt|lev|min|max|minage|maxage):[0-9]+)", re.ASCII | re.IGNORECASE)
+_ROBOCOPY_PATH_RE = re.compile(
+    r"""[\w.*?\\][\w.*?\\:~-]*|(?P<quote>['"])[\w.*?\\][\w .*?\\:~()&,+=-]*(?<!\\)(?P=quote)""", re.ASCII)
+
+
+def _robocopy_lists(words):
+    paths = [word for word in words if not _ROBOCOPY_SWITCH_RE.fullmatch(word)]
+    return "/l" in map(str.lower, words) and all(map(_ROBOCOPY_PATH_RE.fullmatch, paths))
+
+
 def ps_only_reads(command):
-    """True when every command of the PowerShell text `command` is a reading cmdlet, or a `git`
-    or `rg` that the Bash reader list also accepts."""
+    """True when every command of the PowerShell text `command` is a reading cmdlet, a `robocopy` that only
+    lists, or a `git` or `rg` that the Bash reader list also accepts."""
     if len(command) > TEXT_ONLY_LIMIT or "--%" in command or not command.isascii():
         return False
     head = command[:200].split(None, 1)  # first: a long command that starts otherwise is not read again
-    if not head or head[0].lower() not in _PS_READERS | {"git", "rg"}:
+    if not head or head[0].lower() not in _PS_READERS | _ROBOCOPY | {"git", "rg"}:
         return False
     stages, stage, pos = [], [], 0
     while pos < len(command):
@@ -536,6 +555,8 @@ def ps_only_reads(command):
     for words in stages:
         name = words[0].lower()
         if name in _PS_READERS:
+            continue
+        if name in _ROBOCOPY and _robocopy_lists(words[1:]):
             continue
         if name not in ("git", "rg") or not all(map(_ps_native_word, words[1:])):
             return False
@@ -609,6 +630,12 @@ _CI_BRANCH_RE = re.compile(
     r"""((?:\A|[\n;|&(])[ \t]*(?:do[ \t]+)?git[ \t]+(?:diff|fetch|log|ls-tree|rev-parse)[ \t][^\n;|&()"'\\]*?"""
     r"(?<![\w.-])ci)/(?=[A-Za-z0-9])", re.ASCII)
 _NO_CI_BRANCH_RE = re.compile(r"\.claude|crew|clone|checkout|submodule", re.I)
+# `ci.yml` is a file, not the `ci` copy command (ANEWINF-3331). Not in a command that names the config's folders or a
+# patch: there the stray `ci` may be all that refuses a write into them.
+_CI_FILE_RE = re.compile(r"(?<![\w.-])(c)i(?=\.ya?ml(?![\w-]))", re.IGNORECASE)
+_NO_CI_FILE_RE = re.compile(r"\.claude|crew|\b(?:apply|patch|am)\b", re.IGNORECASE)
+# The one command that names it must be a reader: `python3 -m tarfile -e ci.yml ~` unpacks it.
+_CI_READER_RE = re.compile(r"(?:\A|(?<=[\n;|&]))[ \t]*(?:cat|grep|head|ls|sed[ \t]+-n|tail|wc)[ \t][^\n;|&<>`()]*")
 _PRINTED = "\1"  # stands in a word for what a substitution prints; `\0b` stands for `$b`
 _VARIABLE = r"\$(?:(?P<name>[A-Za-z])(?!\w)|\{(?P<braced>[A-Za-z])\})"
 _PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so only `echo` takes it
@@ -644,6 +671,16 @@ _HEAD_NAME_RE = re.compile(
     rf"(?:[0-9]+|\$([A-Za-z])){_GH_REPO} --json (headRefName|headRefOid){_GH_REPO} "
     r"(?:--jq|-q) (?:\.\3|'\.\3')\)(?=[ \t]*(?:[;\n]|&&|\Z))", re.ASCII)
 _FILTER_OPTION_RE = re.compile(r"-[A-Za-z0-9][A-Za-z0-9,-]*", re.ASCII)
+
+
+def without_ci_files(text):
+    """`text` with the name of a `ci.yml` that a reader is given made unlike a copy command. Its length stays, so
+    offsets hold."""
+    if "ci.y" not in text.lower():  # a plain look first: a long text is not read by one more pattern
+        return text
+    if not _CI_FILE_RE.search(text) or _NO_CI_FILE_RE.search(re.sub(r"[\"'\\]", "", text)):
+        return text
+    return _CI_READER_RE.sub(lambda stage: _CI_FILE_RE.sub(r"\1_", stage[0]), text)
 
 
 def _inert_words(command, pos=0, depth=0):
@@ -1029,6 +1066,49 @@ def raw_and_joined(rest):
     name that a continuation splits."""
     joined = rest.replace("\\\n", "")
     return rest if joined == rest else f"{rest}\n{joined}"
+
+
+# ANEWINF-3331: what may stand beside a saved note whose body the trust rules skip. An allowlist, and nothing on it
+# starts another program: no `git` (aliases, pagers, hooks), no `gh`, no interpreter. A word is bare and plain, so the
+# shell changes nothing in it: no quote, backslash, `$`, `~`, wildcard, brace, `=`, `#` or `!`.
+_NOTE_WORD = r"[A-Za-z0-9_./:@,+-]+"
+_BESIDE_NOTE_RE = re.compile(rf"[ \t]*(?:(cat|cd|echo|head|ls|mkdir|pwd|tail|wc)(?:[ \t]+{_NOTE_WORD})*)?[ \t]*")
+_NOTE_HEAD_RE = re.compile(
+    rf"[ \t]*cat[ \t]*(?:>>?[ \t]*(?P<to>{_NOTE_WORD})[ \t]*<<[ \t]*'(?P<end>[A-Za-z_][A-Za-z0-9_]*)'"
+    rf"|<<[ \t]*'(?P<last_end>[A-Za-z_][A-Za-z0-9_]*)'[ \t]*>>?[ \t]*(?P<last_to>{_NOTE_WORD}))[ \t]*")
+_NOTE_FILES = (".md", ".txt")
+
+
+def without_plain_notes(command, tool, cwd=None):
+    """`command` without the bodies of its saved notes, or all of it unless every other part is surely a plain
+    command: `cat > FILE <<'WORD'` at the end of its line, FILE a `.md` or `.txt` that is no link to another kind of
+    file, and beside it only `_BESIDE_NOTE_RE`, joined by `&&`, `;` or a new line. `cwd` is the folder of the call."""
+    if tool != "Bash" or "<<" not in command or re.search(r"[\0\r]", command):  # bash drops a NUL, Git Bash a CR
+        return command
+    kept, end, moved = [], None, False
+    for line in command.split("\n"):
+        if end is not None:
+            if line != end:
+                continue
+            end = None
+            kept.append(line)
+            continue
+        kept.append(line)
+        *parts, last = re.split(r"&&|;", line)
+        head = _NOTE_HEAD_RE.fullmatch(last)
+        for part in parts if head else (*parts, last):
+            beside = _BESIDE_NOTE_RE.fullmatch(part)
+            if not beside:
+                return command
+            moved = moved or beside[1] == "cd"
+        if head:
+            end, target = head["end"] or head["last_end"], head["to"] or head["last_to"]
+            if moved and not os.path.isabs(target):
+                return command
+            real = os.path.realpath(os.path.join(cwd if isinstance(cwd, str) else os.getcwd(), target))
+            if not (target.endswith(_NOTE_FILES) and real.endswith(_NOTE_FILES)):
+                return command
+    return command if end is not None else "\n".join(kept)
 
 
 # The environment variables that move the verify trust store or the machine config.
@@ -1705,6 +1785,165 @@ def drive_path(word, msys=True):
     return f"{word[1]}:{word[2:]}" if re.match(r"/[A-Za-z]/", word) else None
 
 
+# CLDDEV-414: where a word leads in Git Bash on Windows. Its `/` holds the drives as `/c` and `/g`, so `..` leaves a
+# drive, and `/proc` has more names for the same places. A place is the list of its parts from `/`; None is a place
+# that cannot be told. Nothing is looked up on disk, and the list is never joined to a string: many `cd` stay cheap.
+_PROC_ID_RE = re.compile(r"self|[0-9]+|\$\$|\$\{?\w+\}?")
+_PWD_RE = re.compile(r"\$(?:PWD|\{PWD\})(?=/|\Z)")
+_HOME_RE = re.compile(rf"(?:~|\$(?:{HOME_NAME}|\{{{HOME_NAME}\}})|%USERPROFILE%)(?=/|\Z)", re.IGNORECASE)
+_CD_RE = re.compile(r"cd|pushd|chdir", re.IGNORECASE)
+_CD_OPTION_RE = re.compile(r"-[A-Za-z@-]+")
+_CD_ALONE_RE = re.compile(r"[ \t\r]*(?:[;&|\n)]|\Z)")
+# `tar tf`, `tar -czf`, `unzip -l`: the first word says nothing is unpacked. `f` ends it, or what follows is a name.
+_ONLY_LISTS_RE = re.compile(r"(?:(?i:bsd)?(?i:tar)[ \t]+-?[vzjJ]*[tcru][vzjJ]*f?|(?i:unzip)[ \t]+-[ltZ])(?=[ \t])")
+# In PowerShell and cmd, where these are commands, `/` is the drive's root. Git Bash has none of them, unless the
+# text itself gives the name a meaning.
+_PS_TRANSFER_RE = re.compile(r"ci|cpi|mi|copy|move|copy-item|move-item", re.IGNORECASE)
+_NAME_GIVEN_RE = re.compile(
+    r"\bfunction\s+(?P<word>[\w-]+)|(?<![\w-])(?P<name>[\w-]+)\s*\(\s*\)|\b(?:alias|hash)\b", re.IGNORECASE)
+
+
+def _windows_place(path):
+    """The place of the Windows path `path`, or None when it is on no drive (a network folder)."""
+    drive, tail = ntpath.splitdrive(ntpath.normpath(path))
+    return [drive[0].lower(), *filter(None, tail.split("\\"))] if re.fullmatch("[A-Za-z]:", drive) else None
+
+
+def _start_places(cwd):
+    """Every place `cwd` may be: Git Bash calls the user's Temp `/tmp`, so `..` from there is `/`."""
+    folder, places = ntpath.normcase(ntpath.normpath(cwd)), [_windows_place(cwd)]
+    temps = [os.environ.get(name) for name in ("TMP", "TEMP")]
+    temps.append(ntpath.join(os.environ.get("LOCALAPPDATA") or "", "Temp"))
+    for temp in {ntpath.normcase(ntpath.normpath(temp)) for temp in temps if temp and ntpath.isabs(temp)}:
+        if (folder + "\\").startswith(temp + "\\"):
+            places.append(["tmp", *filter(None, folder[len(temp):].split("\\"))])
+    return places
+
+
+def _walk(place, steps, folder):
+    """Change `place` by `steps`, following the links in `/proc` to `/` and to the running `folder`."""
+    for step in steps:
+        if step == "..":
+            del place[-1:]
+        elif step not in ("", "."):
+            place.append(step)
+            if place == ["proc", "cygdrive"]:  # it holds the drives, as `/` does
+                place.clear()
+            elif len(place) == 3 and place[0] == "proc" and _PROC_ID_RE.fullmatch(place[1]):
+                if step == "root":
+                    place.clear()
+                elif step == "cwd" and folder is not None:
+                    place[:] = folder
+    return place
+
+
+def _place(word, folder):
+    """The place `word` names from the place `folder`, as a new list, or None."""
+    if re.match(r"[A-Za-z]:(?:/|\Z)", word):
+        return _windows_place(word + "/")
+    if word[:2] == "//":
+        return None
+    if word[:1] == "/":
+        return _walk([], word.split("/"), folder)
+    start, at = folder, _PWD_RE.match(word)
+    if not at and (at := _HOME_RE.match(word)):
+        start = _windows_place(os.path.expanduser("~"))
+    if start is None or not at and word[:1] in "~$%`":
+        return None
+    return _walk(list(start), word[at.end() if at else 0:].split("/"), folder)
+
+
+def _holds(place, config):
+    """Is `place` the config's own place `config` or above it? The root is above any config, also one that is on no
+    drive and so has no place. Names in `/proc` keep their case; those on a drive do not."""
+    if not place:
+        return place is not None
+    if place[0] == "proc":
+        return len(place) == 1 or place[1] == "sys" or len(place) == 2 and bool(_PROC_ID_RE.fullmatch(place[1]))
+    return config is not None and len(place) <= len(config) and all(
+        ours.lower() == theirs.lower() for ours, theirs in zip(place, config))
+
+
+def _first_transfer(text, transfer):
+    """The first copy, move or unpack in `text` that Git Bash itself may run, or None."""
+    given = None
+    for found in transfer.finditer(text):
+        name = found[0].lower()
+        if not _PS_TRANSFER_RE.fullmatch(name) or text[max(0, found.start() - 1):found.start()] in ("$", "{", "/"):
+            return found
+        if given is None:  # once: a text may hold many of these words, and many an `alias`
+            hits = list(_NAME_GIVEN_RE.finditer(text))
+            given = {(hit["word"] or hit["name"] or "").lower() for hit in hits}
+        if name in given or "" in given:  # after any `alias` or `hash` the name may be anything
+            return found
+    return None
+
+
+def _git_bash_words(text, transfer, guard):
+    """`(word, offset, escaped, operand, unpacks)` for each word: `escaped` when a backslash wrote one of its
+    slashes, `operand` when it follows the transfer, `unpacks` when it is an unpack that names no folder."""
+    flat = text.replace("\\", "/")
+    unpacks = {at for at in guard["_implicit_extracts"](flat) if not _ONLY_LISTS_RE.match(flat, at)}
+    for word, at in guard["_config_words"](flat, transfer):
+        first = at if flat.startswith(word, at) else at + 1  # a quoted word is reported at its quote
+        yield (word, first, "\\" in text[first:first + len(word)], at >= transfer.end(),
+               at + word.rfind("/") + 1 in unpacks)
+
+
+def _far_below(word, start, config):
+    """No need to walk: from far below the config a relative `word` cannot reach a folder above it."""
+    return start is not None and start[:2] != ["proc", "sys"] and word[:1] not in "/~$" and (
+        len(start) - word.count("..") > len(config or ()) + 3)
+
+
+def _transfers_above(words, start, config, dynamic, text):
+    """Follow each `cd` from the place `start`: does a transfer reach a place at or above the place `config`?"""
+    here, changing, moved = None if start is None else list(start), False, False
+    for word, first, escaped, operand, unpacks in words:
+        if moved and unpacks and _holds(here, config):
+            return True
+        if not changing and _CD_RE.fullmatch(word):
+            changing = True
+            if not _CD_ALONE_RE.match(text, first + len(word)):
+                continue
+            word, escaped = "~", False  # `cd` alone goes home
+        if changing:
+            if _CD_OPTION_RE.fullmatch(word) or escaped and not word.strip("/") and text[first + 1:first + 2] in "\r\n":
+                continue
+            changing, moved = False, True
+            if escaped and word[:1] == "/":  # `cd \` is the root of the drive
+                here = here and here[:1]
+            elif re.match("[A-Za-z]:[^/]", word):  # `G:\work` once its backslash is gone: some folder on that drive
+                here = [word[0].lower(), word[2:]]
+            elif here is not None and word[:1] not in "/~$%`-" and word[1:2] != ":":
+                _walk(here, word.split("/"), list(here) if "cwd" in word else None)  # in place: `here` may be long
+            else:
+                here = None if word == "-" else _place(word, here)
+        elif not escaped and (operand or dynamic) and word[:1] != "-":
+            # A `cd` may not last: in a group, after `||`, or when it fails. So the first folder counts as well.
+            for place in (here, start) if moved else (start,):
+                if not _far_below(word, place, config) and _holds(_place(word, place), config):
+                    return True
+    return False
+
+
+def git_bash_transfer(text, cwd, dynamic, guard):
+    """True when `text`, read as Git Bash on Windows reads it, copies, moves or unpacks into the machine config or a
+    folder above it. `guard` is scope_guard's own names. This only adds to the guard's other reading, which takes `/`
+    for the root of the working folder's drive: what that one refuses stays refused."""
+    if os.name != "nt" or not guard["_transfer_in"](text):
+        return False
+    transfer = _first_transfer(text, guard["_TRANSFER"])
+    if not transfer or guard["_MESSAGE_COMMAND"].match(text) and guard["_PLAIN_COMMAND_RE"].fullmatch(text):
+        return False
+    config = guard["_resolved_machine_config"]()
+    # One plain file put into home fills no folder there: the other reading allows it as well.
+    if not config or guard["_FILE_TO_HOME"].fullmatch(text.replace("\\", "/")):
+        return False
+    words, config = list(_git_bash_words(text, transfer, guard)), _windows_place(config)
+    return any(_transfers_above(words, start, config, dynamic, text) for start in _start_places(cwd or os.getcwd()))
+
+
 def without_cmd_switches(text):
     """The Bash command `text` with the switches right after a command `cmd` blanked: `cmd /c build.bat`
     names no drive. Only where all of it is plain (`_plain_pipelines`), so that `cmd` surely starts a
@@ -2330,3 +2569,58 @@ def spelling_refusal(paths, base):
         if not all(map(_ordinary_spelling, (re.sub(r"\A[\s\ufeff]+", "", path), ntpath.join(base, path)))):
             return f"{path} {SPELLING_REFUSAL}"
     return None
+
+
+# -- text that is only written down, for the machine-config check's bare-key rule alone ---------
+# A note or a message that names the key changes nothing. Allow-lists only. This lifts one rule,
+# the one that refuses the key's bare spelling; every path rule still judges the command.
+_NOTE_SUFFIXES = (".md", ".txt", ".log", ".out")
+_NOTE_REDIRECT_RE = re.compile(
+    r"""(?P<quoted>'[^'\n]*'|"(?:[^"\\\n]|\\.)*")|(?<![0-9&<>\\])>>?[ \t]*(?P<to>[\w./-]+)(?=[ \t\n;&|]|$)""")
+# `git commit -F -` reading a here-document with a quoted delimiter that ends the command.
+_COMMIT_DOCUMENT_RE = re.compile(
+    r"[ \t]*(?:cd[ \t]+[\w./-]+[ \t]*&&[ \t]*)?git[ \t]+commit[ \t]+-F[ \t]*-[ \t]*<<[ \t]*"
+    r"'(?P<end>[A-Z]+)'[ \t]*\n(?P<body>.*?)\n(?P=end)[ \t\n]*", re.S)
+
+
+def _writes_note_stage(stage):
+    words = stage.words
+    if words[:1] == ["echo"] or words[:1] == ["cd"]:
+        return True
+    if words[:1] == ["printf"]:  # `-v` sets a variable, PATH included
+        return len(words) > 1 and not _unquoted(words[1]).startswith("-")
+    return _stage_reads(stage, _CONFIG_READERS)
+
+
+def only_writes_text(command, cwd):
+    """True when `command` only reads, prints, redirects into note files or hands git a literal
+    commit message. "Could not tell" is False."""
+    # Only a command that spells the key has a rule to lift, so no other command pays for this reading.
+    if not isinstance(command, str) or "verifytrust" not in command.lower() or len(command) > TEXT_ONLY_LIMIT \
+            or re.search(r"[\0\1\r]", command):
+        return False
+    document = _COMMIT_DOCUMENT_RE.fullmatch(command)
+    if document:  # the first delimiter line ends the document: nothing may follow it
+        return document["end"] not in document["body"].split("\n")
+    targets = []
+
+    def drop(hit):
+        if hit["quoted"]:
+            return hit[0]
+        targets.append(hit["to"])
+        return " "
+
+    pipelines = _plain_pipelines(_NOTE_REDIRECT_RE.sub(drop, command))
+    stages = [stage for pipeline in pipelines or () for stage in pipeline]
+    if not stages or not all(map(_writes_note_stage, stages)):
+        return False
+    moved = any(stage.words[:1] == ["cd"] for stage in stages)
+    for target in targets:
+        if target == "/dev/null":
+            continue
+        if moved and not os.path.isabs(target):
+            return False
+        real = os.path.realpath(os.path.join(cwd or os.getcwd(), target))
+        if not (target.endswith(_NOTE_SUFFIXES) and real.endswith(_NOTE_SUFFIXES)):
+            return False
+    return True

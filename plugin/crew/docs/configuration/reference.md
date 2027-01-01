@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-128 keys: 89 settable in the machine-global file, 39 repo-only.
+129 keys: 90 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -20,8 +20,8 @@ column:
 - A ratcheted key resolves to the NARROWER of the two layers, so a cloned repo
   can tighten what your machine allows and never loosen it.
 - A machine-arms key (`resume.auto`, `context.autoClear.enabled`,
-  `context.autoClear.wrapUp`) is turned on only in the machine file; a repo can
-  only veto it with `false`.
+  `context.autoClear.wrapUp`, `dev.codex.fastMode`) is turned on only in the
+  machine file; a repo can only veto it with `false`.
 - A personal key (`crew_guards.PERSONAL_KEYS`) resolves per key to the stricter
   of the layers that set it; a layer that says nothing imposes nothing.
 - A human-only opt-out key (`humanOnly.*`) has its own rules, below.
@@ -424,6 +424,10 @@ refused as UNKNOWN: a project's `.claude/settings.json` `env` block reaches hook
 (measured 2026-10-25, claude 2.1.304), so `CREW_VERIFY_TRUST_FILE`, `CLAUDE_CONFIG_DIR` and
 `HOME` must name an absolute path outside the repo being checked.
 
+Since crew 2.0.297 the map's commands differ in what they get of your `PYTHON*` variables. The gate's rules get them
+as they are. An environment's `externalReview` command, which the promotion gate runs, does not get `PYTHONPATH`: one
+that needs it fails and the deploy is refused, so let the command find its modules itself.
+
 Accepted residuals: `--price` opens its map, and `bash` reopens the smoke script, after the trust
 check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can
 edit the store too). The scope guard is a textual tripwire, not a sandbox: the boundary is the OS user.
@@ -468,7 +472,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | Family | Keys |
 |---|---|
 | `core` | 50 |
-| `providers` | 18 |
+| `providers` | 19 |
 | `guards` | 3 |
 | `cloud` | 16 |
 | `trackers` | 5 |
@@ -488,7 +492,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `humanOnly.approve` | human-only opt-out | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |
 | `humanOnly.promoteMarker` | human-only opt-out | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The same opt-out for the production promote marker `.crew/.approved-<env>-<sha>`, under the same rules. crew 1.3.9: no hook acts on it yet, and no hook today checks who created the marker. |
 | `worktrees.root` | both | `null` | absolute path or null (coerced in `hooks/scripts/crew_worktrees.py`) | 1.3.19 | The base directory for this repo's git worktrees, OUTSIDE the repo: they go in `<root>/<repo>-<digest>/<name>`. null is `~/.claude/crew/worktrees`; `~` is expanded, a relative path or one inside the repo is refused (never replaced by the default). It places the worktrees crew places (`/crew:emergency`, `crew_worktrees.py path`) and, once the owner registers the opt-in `WorktreeCreate` hook, the ones Claude Code creates; without the hook Claude Code keeps using `.claude/worktrees/`. |
-| `promote.deadlineSeconds` | both | `null` | number of seconds, or null (coerced in `hooks/scripts/_promote_gate.py`) | 1.3.41 | How many seconds the promote gate (`promote-gate.sh`) may run, counted from the moment its shell began, before it gives up and blocks (a hook that times out is not a block, so the gate stops itself first). null derives it from the guard's hook timeout less a 4 s margin: 16 s of the 20 s row. A number above the timeout less 2 s (18 s of 20) is clamped to that, so the setting can never let the gate outlive its hook; zero, a negative, a string or a boolean reads as null. The hook timeout is the guard's row in the dispatcher's table, not a setting. |
+| `promote.deadlineSeconds` | both | `null` | number of seconds, or null (coerced in `hooks/scripts/_promote_gate.py`) | 1.3.41 | How many seconds the promote gate (`_promote_gate.py`) may run, counted from the moment its shell began, before it gives up and blocks (a hook that times out is not a block, so the gate stops itself first). null derives it from the guard's hook timeout less a 4 s margin: 16 s of the 20 s row. A number above the timeout less 2 s (18 s of 20) is clamped to that, so the setting can never let the gate outlive its hook; zero, a negative, a string or a boolean reads as null. The hook timeout is the guard's row in the dispatcher's table, not a setting. |
 | `verify.stopBudgetSeconds` | repo | `60` | whole number of seconds, 1 to 540, or null (coerced in `hooks/scripts/verify-gate.sh`) | 1.3.158 | How many seconds the Stop row of the verify gate (`verify-gate.sh`) may spend running rules, cheapest first, before it defers the rest to CI and names them. Default 60, which is what the gate used before the key was settable. A write must be a whole number from 1 to 540 (the Stop hook's timeout less the gate's 60 s margin); anything else is refused, never stored as a value the gate would quietly replace with 60. null removes the setting. Repo file only: what a rule costs is a fact about the checkout. `--all` and `--ci` ignore it. A hand-edited string, boolean or negative reads as 60, never as no limit (a number the writer would refuse, such as 0 or 1e9, is still taken as written). |
 | `reaper.enabled` | both | `false` | boolean (coerced in `hooks/scripts/crew_reaper.py`) | 1.3.50 | Whether scheduled and session-start passes of the orphan reaper (`crew_reaper.py --scheduled`) do anything. false by default; a manual `crew_reaper.py` run always works and is a dry run unless given `--apply`. Read from the machine file only: a repo value is ignored, because the reaper ends processes on this machine. |
 | `reaper.dryRun` | both | `true` | boolean (coerced in `hooks/scripts/crew_reaper.py`) | 1.3.50 | When true (the default) a scheduled or session-start pass only logs what it would end to `~/.claude/crew/reaper.log`; set false to let it end processes. Only a scheduled pass reads it; a manual run ends processes only with `--apply`. |
@@ -533,7 +537,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `load.overloadedFreeMemPct` | machine-only | `10` | percentage from 0 to 100 (coerced in `hooks/scripts/crew_config.py`) | 1.3.337 | Free memory falls below this percentage for overloaded load. |
 | `verifyTrust.autoOwners` | machine-only | `[]` | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
-## `providers` keys (18)
+## `providers` keys (19)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
@@ -549,6 +553,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `dev.fallback` | both | `"claude-sonnet-5-6"` | not validated - read by `skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | both | `"gpt-6.2-sol"` | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
+| `dev.codex.fastMode` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_codex_dev.py`) | 2.0.319 | Codex fast mode for developer builds (faster, uses more of the Codex allowance). Only the machine file can turn it on (exactly `true`); a repo `false` turns it off. |
 | `dev.copilot.model` | both | `null` | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation and crew's Kimi agents; null uses the CLI's own default, except `security`, which requests `k3.1-pro`. |
 | `dev.roles` | both | `{}` | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role dev pins, as `qa.roles`. |
@@ -619,9 +624,9 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
-| `context.enabled` | repo | `true` | not validated - read by `hooks/scripts/context-watch.sh` (expects boolean) | 0.11.0 or earlier | Run the context watcher. |
-| `context.warnAt` | repo | `0.4` | not validated - read by `hooks/scripts/context-watch.sh` (expects number) | 0.11.0 or earlier | Fraction of the budget at which the watcher warns, wraps up and auto-clears; default 0.4 since 1.2.40 (was 0.5), an explicit value is kept. |
-| `context.reserveTokens` | repo | `0` | not validated - read by `hooks/scripts/context-watch.sh` (expects integer or null) | 0.11.0 or earlier | Tokens held back from the budget; `null` means off. |
+| `context.enabled` | repo | `true` | not validated - read by `hooks/scripts/crew_context_watch.py` (expects boolean) | 0.11.0 or earlier | Run the context watcher. |
+| `context.warnAt` | repo | `0.4` | not validated - read by `hooks/scripts/crew_context_watch.py` (expects number) | 0.11.0 or earlier | Fraction of the budget at which the watcher warns, wraps up and auto-clears; default 0.4 since 1.2.40 (was 0.5), an explicit value is kept. |
+| `context.reserveTokens` | repo | `0` | not validated - read by `hooks/scripts/crew_context_watch.py` (expects integer or null) | 0.11.0 or earlier | Tokens held back from the budget; `null` means off. |
 | `context.autoClear.enabled` | machine-arms | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_autocycle.py`) | 0.19.10 | Auto-clear after a wrap-up. Only the machine file can arm it (exactly `true`); a repo `false` vetoes it. |
 | `context.autoClear.method` | both | `"auto"` | `auto` \| `none` \| `notify` \| `tmux` \| `xdotool` \| `wtype`; per OS: linux: auto, none, notify, tmux, xdotool, wtype; macos: auto, none, notify, tmux; windows: auto, none, notify; windows-bash: auto, none, notify, tmux | 0.19.10 | How `/clear` is typed. `auto` picks per platform; a method this OS lacks stands auto-clear down. |
 | `context.autoClear.delaySeconds` | both | `3` | number (coerced in `hooks/scripts/crew_autocycle.py`) | 0.19.10 | Delay before typing; an unusable value warns and reads as 3. |

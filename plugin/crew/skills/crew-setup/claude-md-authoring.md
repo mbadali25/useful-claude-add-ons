@@ -43,7 +43,7 @@ the template does not, the line count against the ceiling, and how many
 placeholders remain - the template's own blanks only (`# <repo-name>`, a
 `<path>` alone in its code span), never a metavariable in a command the repo
 documents (`git checkout -- <path>`). Then **append the missing sections; never
-regenerate the file.** A repo's existing CLAUDE.md encodes things nobody wrote down twice, and
+regenerate the file.** Use Read, then Edit; never a shell append. A repo's existing CLAUDE.md encodes things nobody wrote down twice, and
 regenerating it from a template destroys exactly that.
 
 The same command is how an existing crew repo picks up template changes. The

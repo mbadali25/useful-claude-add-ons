@@ -70,7 +70,7 @@ HELPER_IMAGES = frozenset({"conhost"})
 HOOK_SCRIPT_RE = re.compile(
     r"(?:^|[\\/\s\"'])(?:"
     r"cloud[-_]guard|env[-_]guard|scope[-_]guard|role[-_]write[-_]guard|"
-    r"secrets[-_]guard|vault[-_]guard|promote[-_]gate|_promote_\w+|"
+    r"secrets[-_]guard|vault[-_]guard|vault[-_]hook|promote[-_]gate|_promote_\w+|"
     r"approval[-_]hook|completion[-_]audit|crew_context|crew[-_]context|"
     r"crew_hook|crew[-_]hook|verify[-_]gate|context[-_]watch|codex-review"
     r")(?:\.py|\.sh|\.ps1)?(?=$|[\s\"'])", re.IGNORECASE)

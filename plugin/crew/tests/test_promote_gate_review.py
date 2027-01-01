@@ -24,9 +24,8 @@ record / accept / reject with bundle hashes from `review_patch.compute`, so a
 must-allow case is a receipt crew itself would mint. Every repository is
 built under tmp_path; `CLAUDE_PROJECT_DIR` names it, never this repo.
 
-The pwsh flavour runs wherever PowerShell 7 resolves, with `OS=Windows_NT` in
-the child only (see test_promote_gate_effective_tree.py). Native Windows is
-not exercised here.
+The `powershell` flavour is the Python gate reading a PowerShell call, with
+`OS=Windows_NT` in the child only (see test_promote_gate_effective_tree.py).
 """
 import json
 import os
@@ -46,28 +45,14 @@ import review_patch  # pylint: disable=wrong-import-order
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 _SH = _SCRIPTS / "promote-gate.sh"
-_PS1 = _SCRIPTS / "promote-gate.ps1"
 _BASH = crew_fixtures.resolve_bash()
-_PWSH = crew_fixtures.resolve_pwsh()
 _GIT = shutil.which("git")
 
-_NEEDS_PWSH = pytest.mark.skipif(_PWSH is None, reason="no PowerShell 7 on this machine")
 FLAVOURS = [
-    pytest.param("sh", marks=pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash")),
-    pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
+    pytest.param("sh"),
     pytest.param("powershell", marks=pytest.mark.slow),
 ]
-# Every default-set ps1 case is `wallclock`, and so are the two ps1-only tests
-# below (test_ps1_refuses_a_map_that_is_not_a_regular_file,
-# test_ps1_without_python_blocks_a_declared_deploy): promote-gate.ps1 holds a
-# 16s deadline from process start (it has to fit the 20s hook timeout, L-0703),
-# and under CI's `-n 16` on a 4-vCPU hosted runner PowerShell start-up alone
-# spent it, so admit cases read "the gate's deadline passed" (run 38033960181,
-# test (3.11) and test (3.13)). They run in the serial wallclock step instead.
-# FLAVOURS' ps1 is `slow`, which `-m wallclock` never selects (conftest), so
-# it stays in the slow job.
-FLAVOURS_DEFAULT = [FLAVOURS[0], pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock]),
-                    "powershell"]
+FLAVOURS_DEFAULT = [FLAVOURS[0], "powershell"]
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="PATH shims are POSIX scripts")
 
 _ROLLBACK = {"rollback": "none", "rollbackReason": "fixture"}
@@ -182,7 +167,7 @@ class Repo:
 
 
 def run_gate(flavour, repo, command, env=None, scripts=None, path=None, timeout=60):
-    payload = {"tool_name": "Bash" if flavour == "sh" else "PowerShell",
+    payload = {"tool_name": "Bash" if flavour in crew_fixtures.BASH_GATES else "PowerShell",
                "tool_input": {"command": command}, "cwd": str(repo.root)}
     child = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.root))
     child.pop(_BUDGET, None)
@@ -190,14 +175,11 @@ def run_gate(flavour, repo, command, env=None, scripts=None, path=None, timeout=
     if path is not None:
         child["PATH"] = path
     where = pathlib.Path(scripts) if scripts else _SCRIPTS
-    if flavour == "sh":
-        argv = [_BASH, (where / "promote-gate.sh").as_posix()]
-    elif flavour == "powershell":
-        child["OS"] = "Windows_NT"
-        argv = crew_fixtures.python_gate_argv(where, path=path)
+    if flavour in crew_fixtures.BASH_GATES:
+        argv, child = crew_fixtures.bash_gate(flavour, where, child, path=path)
     else:
         child["OS"] = "Windows_NT"
-        argv = [_PWSH, "-NoProfile", "-NonInteractive", "-File", str(where / "promote-gate.ps1")]
+        argv = crew_fixtures.python_gate_argv(where, path=path)
     start = time.monotonic()
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
                           check=False, env=child, cwd=str(repo.root), timeout=timeout)
@@ -348,9 +330,9 @@ def test_a_receipt_superseded_by_a_new_round_is_refused(flavour, tmp_path):
 
 
 # CLDDEV-400: sh is `wallclock` too: on a slow runner beside xdist workers the
-# gate spent its own deadline before it reached the review. ps1 stays `slow`.
+# gate spent its own deadline before it reached the review. powershell stays `slow`.
 @pytest.mark.parametrize("flavour", [
-    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1], FLAVOURS[2]])
+    pytest.param("sh", marks=[*FLAVOURS[0].marks, pytest.mark.wallclock]), FLAVOURS[1]])
 def test_a_receipt_whose_bundle_no_longer_matches_is_refused(flavour, tmp_path):
     repo = Repo(tmp_path, REVIEW_MAP)
     repo.clean_receipt()
@@ -646,7 +628,7 @@ def test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout(flav
             f'if [ "$n" -lt {SLOW_STARTS} ]; then sleep 1.8; fi\n'
             f'exec "{real}" "$@"\n', encoding="utf-8")
         slow.chmod(0o755)
-    code, err, took = run_gate(flavour, repo, "deploy-dev",
+    code, err, took = run_gate("wrapper" if flavour == "sh" else flavour, repo, "deploy-dev",
                                path=f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
     assert code == 2, err
     assert took < 20, took
@@ -670,7 +652,7 @@ def test_a_slow_first_git_probe_counts_against_the_deadline(tmp_path):
         "#!/bin/sh\n"
         f'case "$*" in *HEAD:./.crew/verify.json*) [ -e "{once}" ] || {{ : > "{once}"; sleep 8; }} ;; esac\n'
         + shim.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
-    code, err, took = run_gate("sh", repo, "deploy-dev",
+    code, err, took = run_gate("wrapper", repo, "deploy-dev",
                                path=f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
     assert code == 2, err
     assert once.exists(), "the slow probe never ran: the case proves nothing"
@@ -700,7 +682,7 @@ def test_sh_without_python_blocks_a_declared_deploy(with_jq, tmp_path):
     if with_jq and shutil.which("jq") is None:
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
-    code, err, _ = run_gate("sh", repo, "deploy-dev --now",
+    code, err, _ = run_gate("wrapper", repo, "deploy-dev --now",
                             path=_path_without_python(tmp_path, with_jq))
     assert code == 2, err
     assert "no usable python" in err, err
@@ -711,7 +693,7 @@ def test_sh_without_python_passes_an_unrelated_command(tmp_path):
     if shutil.which("jq") is None:
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
-    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
@@ -727,7 +709,7 @@ def test_sh_without_python_refuses_a_map_with_a_repeated_key(tmp_path):
         '"rollback": "none", "rollbackReason": "x"}}}\n', encoding="utf-8")
     _git(repo.root, "add", "-A")
     _git(repo.root, "commit", "-q", "-m", "twin keys")
-    code, err, _ = run_gate("sh", repo, "ship-it", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ship-it", path=_path_without_python(tmp_path))
     assert code == 2, err
     assert "repeats a key" in err, err
 
@@ -740,7 +722,7 @@ def test_sh_without_python_sees_a_match_after_a_newline_only_value(tmp_path):
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, {"environments": {"development": {
         "note": "\n", "deploy": "deploy-dev", **_ROLLBACK, **_OPT_OUT}}})
-    code, err, _ = run_gate("sh", repo, "x\ndeploy-dev", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "x\ndeploy-dev", path=_path_without_python(tmp_path))
     assert code == 2, err
 
 
@@ -753,7 +735,7 @@ def test_sh_without_python_blocks_when_jq_stalls(tmp_path):
     (bin_dir / "jq").unlink()
     (bin_dir / "jq").write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
     (bin_dir / "jq").chmod(0o755)
-    code, err, took = run_gate("sh", repo, "deploy-dev", path=str(bin_dir))
+    code, err, took = run_gate("wrapper", repo, "deploy-dev", path=str(bin_dir))
     assert code == 2, err
     assert took < 20, took
 
@@ -927,30 +909,9 @@ def test_sh_refuses_a_map_that_is_not_a_regular_file(with_python, tmp_path):
     path = repo.root / ".crew" / "verify.json"
     path.unlink()
     os.mkfifo(path)
-    code, err, took = run_gate("sh", repo, "deploy-dev", timeout=30,
+    code, err, took = run_gate("wrapper", repo, "deploy-dev", timeout=30,
                                path=None if with_python else _path_without_python(tmp_path))
     assert code == 2, err
-    assert took < 10, took
-
-
-@_POSIX_ONLY
-@_NEEDS_PWSH
-@pytest.mark.wallclock
-@pytest.mark.parametrize("kind", ["fifo", "link-to-fifo"])
-def test_ps1_refuses_a_map_that_is_not_a_regular_file(kind, tmp_path):
-    """The .ps1 runs for the PowerShell tool on any OS; a FIFO map held it past
-    the hook timeout just as it held the .sh (L-0703 review r2)."""
-    repo = Repo(tmp_path, SHA_MAP)
-    path = repo.root / ".crew" / "verify.json"
-    path.unlink()
-    if kind == "fifo":
-        os.mkfifo(path)
-    else:
-        os.mkfifo(repo.root / ".crew" / "pipe")
-        path.symlink_to("pipe")
-    code, err, took = run_gate("ps1", repo, "deploy-dev", timeout=30)
-    assert code == 2, err
-    assert "not a regular file" in err, err
     assert took < 10, took
 
 
@@ -1008,7 +969,7 @@ def test_sh_without_python_bounds_the_committed_map_read(tmp_path):
         f'#!/bin/sh\n[ "$1" = cat-file ] && exec sleep 60\nexec "{_GIT}" "$@"\n',
         encoding="utf-8")
     (bin_dir / "git").chmod(0o755)
-    code, err, took = run_gate("sh", repo, "ls -la", path=str(bin_dir), timeout=40)
+    code, err, took = run_gate("wrapper", repo, "ls -la", path=str(bin_dir), timeout=40)
     assert code == 2, err
     assert "committed .crew/verify.json could not be read" in err, err
     assert took < 19, took
@@ -1029,13 +990,12 @@ def test_sh_without_python_scans_a_large_map_quickly(tmp_path):
                                         "rollbackReason": f"reason {i}", "smoke": [f"s{i}"] * 5}
                             for i in range(400)}}
     repo = Repo(tmp_path, big)
-    code, err, took = run_gate("sh", repo, "npm test", path=_path_without_python(tmp_path))
+    code, err, took = run_gate("wrapper", repo, "npm test", path=_path_without_python(tmp_path))
     assert code == 0, err
     assert took < 5, took
 
 
-# Maps python's strict reading refuses (status 4 in promote-gate.sh, a
-# Deny-UnreadableMap in the .ps1), none of which holds a string the deploy
+# Maps python's strict reading refuses (status 4 in promote-gate.sh), none of which holds a string the deploy
 # command contains: the jq fallback found no string to match, so it let
 # `deploy-prod` through (L-0703 Codex r1 BLOCK 1).
 _MALFORMED_MAPS = {
@@ -1076,17 +1036,17 @@ def _commit_raw_map(repo, text, message="malformed map"):
 
 @_POSIX_ONLY
 @pytest.mark.parametrize("case", sorted(_MALFORMED_MAPS))
-# No Python-route successor: replaced by the owner's no-Python decision (CLDDEV-334).
-@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT[:2])
+# The wrapper only: with no python the Python route does not run (CLDDEV-334).
+@pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT[:1])
 def test_without_python_a_map_it_cannot_classify_blocks(flavour, case, tmp_path):
     """Must-block: with no python, a map the gate cannot classify is unknown,
-    never "no environment matched" (L-0703 Codex r1 BLOCK 1). The .ps1 reads
-    the map natively, so its case holds the parity: both refuse."""
-    if flavour == "sh" and shutil.which("jq") is None:
+    never "no environment matched" (L-0703 Codex r1 BLOCK 1)."""
+    if shutil.which("jq") is None:
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _MALFORMED_MAPS[case])
-    code, err, _ = run_gate(flavour, repo, "deploy-prod", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper" if flavour == "sh" else flavour, repo, "deploy-prod",
+                            path=_path_without_python(tmp_path))
     assert code == 2, err
     assert repo.in_flight() is None
     if flavour == "sh":
@@ -1108,7 +1068,7 @@ def test_without_python_a_well_formed_github_entry_is_classified(github, tmp_pat
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, json.dumps({"environments": {"prod": {
         "deploy": "deploy-prod", "github": github}}}))
-    code, err, _ = run_gate("sh", repo, "npm test", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "npm test", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
@@ -1144,7 +1104,7 @@ def test_sh_without_python_matches_as_the_matcher_folds_case(with_python, case, 
         pytest.skip("no jq on this machine")
     declared, command = _UNICODE_FOLDS[case]
     repo = Repo(tmp_path, {"environments": {"prod": {"deploy": declared, **_ROLLBACK}}})
-    code, err, _ = run_gate("sh", repo, command,
+    code, err, _ = run_gate("wrapper", repo, command,
                             path=None if with_python else _path_without_python(tmp_path))
     assert code == 2, err
     if not with_python:
@@ -1158,7 +1118,7 @@ def test_sh_without_python_passes_an_unrelated_command_on_a_unicode_map(tmp_path
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, {"environments": {"prod": {"deploy": "d\u00e9ploy-pr\u00f8d",
                                                      **_ROLLBACK}}})
-    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
 
 
@@ -1183,18 +1143,8 @@ def test_sh_without_python_passes_an_unrelated_command_on_a_valid_map(case, tmp_
         pytest.skip("no jq on this machine")
     repo = Repo(tmp_path, SHA_MAP)
     _commit_raw_map(repo, _WELL_FORMED_MAPS[case])
-    code, err, _ = run_gate("sh", repo, "ls -la", path=_path_without_python(tmp_path))
+    code, err, _ = run_gate("wrapper", repo, "ls -la", path=_path_without_python(tmp_path))
     assert code == 0, err
-
-
-@_POSIX_ONLY
-@_NEEDS_PWSH
-@pytest.mark.wallclock
-def test_ps1_without_python_blocks_a_declared_deploy(tmp_path):
-    repo = Repo(tmp_path, REVIEW_MAP)
-    code, err, _ = run_gate("ps1", repo, "deploy-dev", path=_path_without_python(tmp_path))
-    assert code == 2, err
-    assert "python" in err, err
 
 
 # =============================================================================

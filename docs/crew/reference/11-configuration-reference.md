@@ -34,7 +34,7 @@ Sixty settings were removed and are now fixed values; the table is `plugin/crew/
 ### Cloud guard
 
 A `PreToolUse` hook on the **Bash and PowerShell** tools
-(`hooks/scripts/cloud-guard.sh`, delegating to `cloud_guard.py`; its
+(`hooks/scripts/cloud_guard.py`, with `cloud-guard.sh` as the fallback; its
 PowerShell twin was deleted in L-0727 slice 3, so a `PowerShell` call is judged by the `.sh`). **It ships off** — `guards.overrides.cloudGuard: "off"` — because a
 hook that can block defaults off. Set it to `report` first: every decision it
 *would* make goes to `.crew/guard.log` and nothing is refused. `block` enforces.
@@ -533,7 +533,7 @@ are a provider seam only: any key other than `aws` refuses as not implemented.
 ### Environment guard
 
 A `PreToolUse` hook on the **Bash and PowerShell** tools
-(`hooks/scripts/env-guard.sh`, delegating to `env_guard.py`; L-0772; its
+(`hooks/scripts/env_guard.py`, with `env-guard.sh` as the fallback; L-0772; its
 PowerShell twin was deleted in L-0727 slice 3, so a `PowerShell` call is judged by the `.sh`). It exists because a command that prints the process
 environment puts every credential in it into the agent's context, and from
 there into the session transcript on disk and the conversation sent to the

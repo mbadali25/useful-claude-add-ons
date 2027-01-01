@@ -501,7 +501,7 @@
    "in": "core",
    "kind": "exec",
    "line": 97,
-   "target": "hooks/scripts/notify.sh"
+   "target": "hooks/scripts/crew_notify.py"
   },
   {
    "file": "commands/reference.md",
@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4715,
+  "mutations_total": 4986,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1052,6 +1052,7 @@
    "plugin/crew/hooks/scripts/crew_hook.py",
    "plugin/crew/hooks/scripts/crew_humanonly.py",
    "plugin/crew/hooks/scripts/crew_instructions.py",
+   "plugin/crew/hooks/scripts/crew_kimi_agent.py",
    "plugin/crew/hooks/scripts/crew_memory.py",
    "plugin/crew/hooks/scripts/crew_migrate.py",
    "plugin/crew/hooks/scripts/crew_platform.py",
@@ -1074,14 +1075,16 @@
    "plugin/crew/hooks/scripts/event_claim.py",
    "plugin/crew/hooks/scripts/handoff-read.sh",
    "plugin/crew/hooks/scripts/handoff-write.sh",
+   "plugin/crew/hooks/scripts/kimi_box.py",
    "plugin/crew/hooks/scripts/kimi_probe.py",
    "plugin/crew/hooks/scripts/merged_main.py",
-   "plugin/crew/hooks/scripts/promote-gate.ps1",
    "plugin/crew/hooks/scripts/promote-gate.sh",
    "plugin/crew/hooks/scripts/recurring_findings.py",
    "plugin/crew/hooks/scripts/review_checks.py",
    "plugin/crew/hooks/scripts/review_delta.py",
    "plugin/crew/hooks/scripts/review_gate.py",
+   "plugin/crew/hooks/scripts/review_kimi.py",
+   "plugin/crew/hooks/scripts/review_launch.py",
    "plugin/crew/hooks/scripts/review_ledger.py",
    "plugin/crew/hooks/scripts/review_limit.py",
    "plugin/crew/hooks/scripts/review_metrics.py",
@@ -1095,6 +1098,7 @@
    "plugin/crew/hooks/scripts/scope_base.py",
    "plugin/crew/hooks/scripts/scope_built.py",
    "plugin/crew/hooks/scripts/scope_data.py",
+   "plugin/crew/hooks/scripts/scope_files.py",
    "plugin/crew/hooks/scripts/scope_fold.py",
    "plugin/crew/hooks/scripts/scope_folder.py",
    "plugin/crew/hooks/scripts/scope_guard.py",
@@ -1152,8 +1156,7 @@
   "hooks/scripts/crew_state.py",
   "hooks/scripts/crew_ticket.py",
   "hooks/scripts/crew_tracker.py",
-  "hooks/scripts/crew_wave.py",
-  "hooks/scripts/notify.sh"
+  "hooks/scripts/crew_wave.py"
  ],
  "version": 1
 }

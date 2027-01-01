@@ -86,7 +86,7 @@ pre { background:#3B4252; border:1px solid #6B7A94; border-radius:3px;
 <p>Every entry below is symptom -&gt; check -&gt; fix, grounded in the code that ships in this repo, not in
 how a hook is supposed to behave. Where a command is shown as <code>&lt;crew&gt;/hooks/scripts/...</code>, that is
 <code>${CLAUDE_PLUGIN_ROOT}/hooks/scripts/...</code> inside a command file, or the plugin's cache directory
-when you run it by hand — see the shorthand in <a href="memory-and-obsidian.md">Memory and Obsidian</a>.</p>
+when you run it by hand — see the shorthand in <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/memory-and-obsidian.md">Memory and Obsidian</a>.</p>
 <h2 id="stale-install">Stale Install</h2>
 <p><strong>Symptom:</strong> a command from this guide ("<code>/crew:status</code>", a new hook, a config key) does not exist,
 or behaves like an older release.</p>
@@ -127,9 +127,9 @@ or behaves like an older release.</p>
   &lt;subsystem&gt;</code> when a map's anchor and the path diff both say it is stale.</p>
 <h2 id="hook-noise">Hook Noise</h2>
 <p>Every hook crew runs, and the config key that turns its behaviour up or down. <code>plugin/crew/hooks/hooks.json</code>
-registers one bash launcher per event (<code>crew-hook.sh</code>; <code>crew-hook.ps1</code> is only Codex's <code>commandWindows</code>);
+registers one bash launcher per event (<code>crew-hook.sh</code>);
 the launcher starts one dispatcher, <code>crew_hook.py &lt;Event&gt;</code>, which runs that event's scripts below at once and
-combines what they print. On Windows the same bash launcher is the only registration and the dispatcher runs the hot guards' Python directly, the <code>Stop</code> completion audit's, the notification hook's, platform sync's and the two handoff hooks' too (set <code>CREW_HOOK_DIRECT=0</code> to go back to their <code>.sh</code> wrappers), so no event fires twice. A completion audit whose project directory is unknown (<code>CLAUDE_PROJECT_DIR</code> unset) or whose <code>TMPDIR</code> is set to something that is not a directory runs its wrapper from the start; so does one with <code>TMPDIR</code> unset (the ordinary case under Git Bash) when the launcher's <code>CREW_HOOK_POSIX_TMP</code> is missing or was not rewritten to a Windows directory (<code>MSYS_NO_PATHCONV=1</code> or <code>MSYS2_ENV_CONV_EXCL</code> in the environment), since crew 1.3.147. A direct completion audit that crashes runs its wrapper, and one that times out is <code>UNKNOWN (guard timeout)</code>, a block in an armed repo, never a pass. When the
+combines what they print. On Windows the same bash launcher is the only registration, so no event fires twice. On every system the dispatcher runs each hook's Python directly; only <code>verify-gate</code> keeps its <code>.sh</code> wrapper, and a run that gives no decision goes to the wrapper. Set <code>CREW_HOOK_DIRECT=0</code> to go back to the <code>.sh</code> wrappers. A promotion gate that reaches its own time limit is refused (<code>PROMOTION BLOCKED</code>) in every repository: retry the call. A message that git could not tell whether <code>.crew/verify.json</code> is committed means the call passed without the promotion check: run <code>git status</code> there and repair what it names. A completion audit whose project directory is unknown (<code>CLAUDE_PROJECT_DIR</code> unset) or whose <code>TMPDIR</code> is set to something that is not a directory has no wrapper behind it, so a crash there blocks the Stop in a repo crew governs; the same goes for one with <code>TMPDIR</code> unset (the ordinary case under Git Bash) when the launcher's <code>CREW_HOOK_POSIX_TMP</code> is missing or was not rewritten to a Windows directory (<code>MSYS_NO_PATHCONV=1</code> or <code>MSYS2_ENV_CONV_EXCL</code> in the environment), since crew 1.3.147. Any other completion audit that crashes runs its wrapper, and one that times out is <code>UNKNOWN (guard timeout)</code>, a block in an armed repo, never a pass. When the
 launcher or dispatcher itself fails in a repo crew governs, <code>PreToolUse</code>, <code>UserPromptSubmit</code> and <code>Stop</code> refuse
 with <code>crew-hook: ... failing closed (armed repo)</code> and the cause, rather than let the call through unjudged. One exception, on <code>UserPromptSubmit</code> only: when the prompt is wholly one harness <code>&lt;task-notification&gt;</code> and the failing guard is <code>approval-hook</code> (the only guard on that event), a fault (a timeout, the wrapper itself dying or exiting with no decision, or the dispatcher raising) lets the notification through with a note on stderr instead of replacing it with the hook error. A crash of <code>approval_hook.py</code> is a decision (exit 2), not a fault, and still blocks. A guard's decision (exit 2), any other event, any other guard row and any prompt that is not exactly one notification still fail closed, and the bare word <code>approve</code> now starts the approval hook only at the start of the prompt, so a notification that says "approved" never waits for Python. Only the four stateless PreToolUse judges (<code>role-write-guard</code>, <code>cloud-guard</code>, <code>env-guard</code>, <code>scope-guard</code>) are run
 once more after a timeout, and only when the dispatch deadline leaves room for a second timeout's cleanup; at the
@@ -171,7 +171,7 @@ no: retry the call, and free memory or processes if it repeats. A real deny neve
 <tr>
 <td><code>SessionStart</code> / <code>UserPromptSubmit</code> / <code>PostToolUse</code> / <code>SubagentStart</code></td>
 <td><code>crew-context.sh</code></td>
-<td>injects code-map slices and vault recall, tracks the token budget</td>
+<td>injects code-map slices and vault recall, adds crew's shared rule at a session or subagent start, tracks the token budget</td>
 <td><code>context.enabled</code> (whole hook; injection itself has no separate switch since 1.0.0)</td>
 <td><code>context.enabled: true</code></td>
 </tr>
@@ -507,7 +507,7 @@ python3 &quot;&lt;crew&gt;/hooks/scripts/ci_receipt.py&quot; check --root .
 <p>A ticket's contract lives in <code>.work/tickets/&lt;id&gt;/</code>: <code>spec.md</code>'s <code>## Touch</code> section names every path
 the ticket may change; <code>plan.md</code>'s <code>Files:</code> lines must each fall inside Touch (steps also carry
 <code>Lines:</code> and a kind tag, stated to the planner with a 300-line cap that approval does not check yet). Two hooks hold a
-session to that contract — see <a href="daily-workflow-scope.md">Daily workflow: scope and approval</a> for the
+session to that contract — see <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/daily-workflow-scope.md">Daily workflow: scope and approval</a> for the
 contract itself. This section is what goes wrong with the approval and the audit.</p>
 <ul>
 <li>
@@ -535,16 +535,15 @@ contract itself. This section is what goes wrong with the approval and the audit
   those, never merged with the main checkout's - delete them to inherit. <code>/crew:status</code> names
   that case: <code>... the main checkout's (&lt;path&gt;) is not read ...</code>. A lane made before 1.0.69 almost
   always has one, a default that crew's SessionStart heal wrote there. <code>(unknown)</code> means git
-  could not name the main checkout; then no default is written either. Of the shell and
-  PowerShell readers (T-0096), the incident stand-down read (<code>_common.sh</code>,
-  <code>promote-gate.ps1</code>), the cloud-guard no-python fallback and <code>auto-clear.sh</code> inherit too; in
+  could not name the main checkout; then no default is written either. Of the shell
+  readers (T-0096), the incident stand-down read (<code>_common.sh</code>), the cloud-guard no-python fallback and <code>auto-clear.sh</code> inherit too; in
   the cloud guard's fallback <code>unknown</code> counts as armed. So do the session hooks (<code>notify</code>, the
   handoff scripts, <code>context-watch</code>; crew 1.0.343, L-0680): a lane notifies with the main
   checkout's settings, and a relative handoff path still names a file in the lane. Since
   L-0681 the verify gate (both flavours), <code>review_gate.py</code> and the scope and completion
   wrappers inherit as well: an inherited <code>"verifyGate": false</code> stands a lane's Stop gate down,
-  and with no python a lane whose main checkout has a config blocks writes and the Stop (the
-  PowerShell 7 wrappers still allow one that strictly says <code>scope.mode: off</code>).</p>
+  and with no python a lane whose main checkout has a config blocks every tool call but the
+  Python install commands, and the Stop.</p>
 </li>
 <li><strong>Symptom: which tickets still need my approval?</strong>
   <strong>Check:</strong> <code>/crew:status --approvals</code>. It prints one ready-to-paste <code>/crew:approve &lt;id&gt;</code> line, with a
@@ -661,7 +660,17 @@ contract itself. This section is what goes wrong with the approval and the audit
   refuses it with anything added. Then start a new session.</p>
 </li>
 <li>
-<p><strong>No-python fail-closed, and why it is not a bug:</strong> if none of <code>python3</code>/<code>python</code>/<code>py</code> resolves to
+<p><strong>What is refused until Python is there:</strong> in a repo crew governs, every other tool call, even with <code>scope.mode</code>
+  or a guard set to <code>off</code>, and the first <code>Stop</code> of each turn. In any other repo only a write by a read-only role, a
+  Bash or PowerShell call where a deployment map is committed, and a call crew cannot read. A prompt that names
+  <code>/crew:approve</code>, <code>/crew:confirm-config</code> or <code>/crew:allow-run</code> is refused everywhere, because nothing would be
+  recorded. The launcher answers by itself and starts no hook script; before a compaction it copies no transcript
+  and writes no skeleton handoff.</p>
+</li>
+<li>
+<p><strong>No-python fail-closed, and why it is not a bug:</strong> this is what a hook script does when you run it by hand, or
+  when Python stops working while the hooks run; otherwise the launcher has already answered. If none
+  of <code>python3</code>/<code>python</code>/<code>py</code> resolves to
   a <em>proved</em> working interpreter, <code>scope-guard.sh</code> (and <code>completion-audit.sh</code>, byte-for-byte the same
   logic) does <strong>not</strong> silently allow the write. It checks whether <code>.crew/config.json</code> <strong>provably</strong>
   sets <code>scope.mode</code> to <code>off</code> — a crude, non-JSON textual check, because it runs in exactly the
@@ -837,8 +846,14 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   means the second Python process that checks long commands failed. The command is refused.</li>
 <li>“The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.</li>
-<li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
+<li>“May change <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.322 the lines
+  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it,
+  and then “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If it was
+  not meant to, ask the owner. Do not move the refused command into a script. Two rarer refusals lack these lines:
+  when a program builds the name, only the first line is shown, and when git gives no answer, a line with a git
+  command to run follows it. Neither allows the command: stop there too.
+  In Bash, reading the file is not a change to it: <code>sha256sum</code>,
   <code>cmp</code> and <code>diff</code> with their common read-only options may be given it, alone or piped to <code>head</code>. A redirect to a
   file, another option or another program on the line is judged as before.
   <code>jq</code> reads it too, with <code>-r</code>, <code>-c</code>, <code>-e</code>, <code>-S</code>, <code>-M</code>, <code>-j</code>, <code>-a</code> or their long names, one filter and at most one
@@ -856,11 +871,17 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
   commands with <code>;</code>. A <code>for</code> loop over a wildcard is still judged as before: give the wildcard to <code>grep</code> itself.
   The same message appears for text that only mentions a copy: a word such as <code>copy</code>, <code>move</code>, <code>install</code> or
   <code>CI</code>, and later a <code>/</code> standing alone (<code>M / H</code>, <code>split("/", x)</code>), read like a copy to the root of the drive.
-  The guard cannot tell the two apart in a here-document. Write the file with the Write or Edit tool, or run a
-  script file by its path. The <code>\(</code> of a <code>find</code> is not such a <code>/</code> when every word of the command is plain and
-  none begins <code>-exec</code> or <code>-ok</code>. With any other word (<code>$x</code>, <code>~</code>, a brace, a wildcard) it is refused as before.
+  The guard cannot tell the two apart in a here-document: stop and ask the owner. The <code>\(</code> of a <code>find</code> is not
+  such a <code>/</code> when every word of the command is plain and none begins <code>-exec</code> or <code>-ok</code>. With any other word (<code>$x</code>,
+  <code>~</code>, a brace, a wildcard) it is refused as before.
   A copy into a folder taken from <code>[Environment]::GetFolderPath(...)</code> is refused too, because the guard does not
-  know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.</li>
+  know where that is: name it with <code>$HOME</code>, as in <code>$m = "$HOME\Documents\PowerShell\Modules"</code>.
+  An XML tag such as <code>&lt;a /&gt;</code> in a <code>sed -i</code> script beside a <code>cp</code> may be refused as well: stop and ask
+  the owner. The next point is a command it does allow.</li>
+<li>In PowerShell, <code>robocopy SOURCE TARGET /L</code>, which only lists, with switches that choose or show what is
+  listed, such as <code>/E</code>, <code>/XJ</code>, <code>/BYTES</code>, <code>/NFL</code>, <code>/R:0</code> and <code>/MAX:1000</code>. Write the
+  switches without quotes and the paths with <code>\</code>. <code>/LOG:</code>, <code>/SAVE:</code>, <code>/JOB:</code>, <code>/XD</code> and <code>/XF</code> are judged as
+  before, and so is any <code>robocopy</code> without <code>/L</code>.</li>
 <li>“A wildcard script path is given a variable” means a word with <code>*</code>, <code>?</code> or <code>[</code> that may name a Python script
   stands before a variable. A PowerShell property (<code>$_.Properties[0].Value</code>) is not such a word in a command made
   only of common readers such as <code>Get-WinEvent</code> and <code>ForEach-Object {</code>. Nor is the text in single quotes after
@@ -956,7 +977,7 @@ the delimiter <code>EOF2</code>, so the guard judges such a body in full.</p>
 <p>The guard also judges the body in full when it cannot follow the command to the here-document.
 That covers an opener inside a comment, a quote or another here-document, and one that comes after
 backticks, <code>((</code>, <code>&lt;(</code>, an array assignment, or a carriage return. If a harmless body is
-refused, put the here-document in a command of its own, or save the file with the Write tool.</p>
+refused, stop and ask the owner.</p>
 <p>In Bash, this plain command no longer counts as a change to the machine trust setting:</p>
 <ul>
 <li>A search or listing that only names the setting. Every command that runs must be a
@@ -968,9 +989,9 @@ refused, put the here-document in a command of its own, or save the file with th
 <p>The only variables these commands may use are <code>$HOME</code> and ones set earlier in the same command
 to one plain word, with a short or lowercase name. Set them on their own, not after <code>&amp;&amp;</code>, in a
 pipe or inside a branch. A copy beside a listing of your home folder is judged as
-before: put the listing in a separate command.</p>
-<p>A saved note or script that names the setting can still trigger the guard. Save it with the
-Write tool instead.</p>
+before.</p>
+<p>A saved note or script that names the setting can still trigger the guard. Stop and ask
+the owner.</p>
 <p>Two spellings inside Git's own arguments are not read as a change either:</p>
 <ul>
 <li><code>git show origin/$b:plugin/crew/file</code>: a path in the repository, not a <code>crew</code> folder.</li>
@@ -998,10 +1019,13 @@ capitals, and keep that word out of the text. A parenthesis in the text must clo
 or apostrophe inside. Everything before the message must be plain, as for a quoted message. <code>gh</code> may have
 <code>GH_TOKEN="$(gh auth token)"</code> in front. Otherwise use <code>git commit -F FILE</code> or <code>gh pr create --body-file FILE</code>.</p>
 <p>A Python program typed into the command, beside a copy word such as <code>cp</code> or <code>install</code>, can also trigger the
-guard. Save the program with the Write tool, and run the copy in a separate command.</p>
-<p>A copy to <code>"$S"/</code>, with the slash after the closing quote, is refused even when the same command sets <code>S</code> to a
-folder first. If <code>S</code> is empty, the slash is the root folder, and the guard does not work out what a variable holds.
-Write the folder out: <code>cp a.json /g/out/</code>.</p>
+guard. Stop and ask the owner; do not save the program to a file to get it run.</p>
+<p>A copy of a folder, or an unpack, into <code>"$S/"</code> is refused when <code>S</code> is not set or is set to nothing: what is left
+is the root folder. Write the folder out: <code>cp -r a /g/out/</code>.</p>
+<p>In Git Bash on Windows, a copy or an unpack into the root folder is refused from any drive, because the root holds
+every drive. A lone <code>/</code> beside a copy command, such as <code>cp a b; ls /</code>, is refused too.
+A copy to <code>"$d"/</code> is refused as well, because the <code>/</code> after the quotes is read as the root folder. That holds even
+when the same command sets <code>d</code> to a folder first: write the folder out.</p>
 <p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>. A branch such as
 <code>ci/speed</code> is not either when <code>git fetch</code>, <code>log</code>, <code>diff</code>, <code>ls-tree</code> or <code>rev-parse</code> names it, every program in the
 command is on the short list above, and the command does not mention <code>.claude</code> or <code>crew</code>.</p>
@@ -1020,7 +1044,7 @@ PowerShell commands get none of these allowances.</p>
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>
 <p>A model-run <code>approve</code>, <code>allow-owner</code>, <code>disallow-owner</code> or <code>revoke</code> is refused by the scope guard: only a person
-at a terminal trusts a repo, and so is a verb or store path a command assembles as it runs (a variable, joined strings, a dynamic import, a call into the module's writers, <code>CREW_VERIFY_TRUST_FILE</code>, an unset <code>CLAUDECODE</code>), and a trust verb handed to a script by any name (read from stdin, a copy under another name, a wildcard path). Since crew 1.3.221 a script that a command names by an absolute literal path is read first and judged by what is in it: the verb is allowed only when the file exists, is under 2 MB, has no code-reaching construct in its body, and the command does not write or copy that file; every other shape above is still refused. That guard is a textual tripwire, not a sandbox: the boundary is your OS user. The hash binds the verify map, not the scripts its rules call. Two swap windows are accepted residuals: <code>--price</code> opens its map, and <code>bash</code> reopens the smoke script, after the trust check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can edit the store too). <code>--ci</code> is exempt. A project's <code>.claude/settings.json</code> <code>env</code> block reaches hook processes (measured 2026-10-25, claude 2.1.304), so a store location that is relative, or resolves inside the repo being checked (<code>CREW_VERIFY_TRUST_FILE</code>, <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code>), is refused as UNKNOWN and trusts nothing; the old <code>testTrustAll</code> store flag is gone and no store content trusts a repo without an approval or an allowlisted owner. The trust check runs as <code>python -E -s</code> under a scrubbed environment and a fixed PATH, so a <code>PYTHONPATH</code> set there cannot answer for it. Review fixes (crew 1.3.73): the trust check never takes its interpreter from an inherited <code>CREW_PYTHON</code>, and when the sanitized PATH has no python but the gate could still resolve one (a PATH entry inside the repo, or <code>CREW_PYTHON</code>) it answers UNKNOWN instead of leaving the run to the matcher; a hash approval covers the repository's top level only (a subdirectory with a byte-identical map is not trusted, and <code>approve</code> refuses to run there); <code>disallow-owner</code> clears only the pins that owner's trust made; a failed git probe inside a git directory is UNKNOWN, not a standalone path identity, so <code>revoke</code> fails loudly; <code>approve</code> refuses when git cannot read the remotes instead of storing a null pin. Round 8 (crew 1.3.89): before the trust decision the gate runs only a proved interpreter found on a PATH stripped of repo entries, with <code>CREW_PYTHON</code> and every <code>PYTHON*</code> variable ignored and the script run as <code>python -E -s</code>; it never executes a python it found inside the repo, even to probe it, and where none qualifies the fingerprint, scope and record helpers are skipped and <code>--price</code> says there is no python. A submodule is judged like a linked worktree (its superproject checkout is stripped from that PATH), so a hash-approved submodule runs. A store lock is not broken while the holder named in it is still running on this host, however old it is. Two more accepted residuals, both pre-existing and not changed here: the Stop launcher (<code>crew-hook.sh</code>, <code>hooks.json</code>) takes the first <code>python3</code> on the PATH it is started with, and <code>BASH_ENV</code> is sourced by bash before the launcher can scrub it; both run before any gate code and are properties of how the hook is started. Not reproduced: a verify.json deleted between the two checks reads as CHANGED, not trusted (a test pins it). Round 9 (crew 1.3.89): the gate sweeps its inherited shell functions (<code>BASH_FUNC_git%%</code>, <code>BASH_FUNC_dirname%%</code>; the sweep's boundary is stated under round 10) and removes every inherited <code>GATE_*</code> variable before anything else is called, and sets its once-per-run cache variables itself, so a repo's settings <code>env</code> block cannot pre-seed the interpreter the trust decision uses. The proving probe runs with the user site off (<code>PYTHONNOUSERSITE=1</code>), so a user-site customization module under a repo-set <code>HOME</code> cannot run in it. A trust check that cannot run (status 14) exits 2 at once, before any interpreter lookup that <code>CREW_PYTHON</code> could point into the repo. A store inside a submodule's superproject is refused, and owner trust is refused for a <code>.git</code> file whose gitdir does not name its directory back (a hand-written <code>gitdir:</code> line borrowing a trusted repo's remotes; round 10 applies the same test to a hash approval). The store lock is published with its holder note already inside (one atomic rename), and a holder note with an absurd pid is ignored instead of raising. Accepted residuals, not changed here: a lock whose note names another host is judged by age alone; a symlinked python inside an allowed absolute PATH dir is not resolved (INFERRED by the reviewer, not run); a symlinked store path is not resolved for the scope guard's Write/Edit targets (INFERRED, not run). Round 10 (crew 1.3.89), the boundary. The gate defends against what a hostile repository supplies as FILES: its verify.json and smoke script, a <code>.git</code> file, repo config (including <code>core.fsmonitor</code>), a trust-store file, repo-local python and tools, and <code>.crew/*</code>. It does not, and cannot, defend against code that already controls the environment the gate is launched in: a project settings <code>env</code> block that sets <code>PATH</code>, <code>BASH_ENV</code>, <code>HOME</code>, <code>LD_PRELOAD</code>, <code>LD_LIBRARY_PATH</code> or an exported function runs repo code before any line of the script executes. Those are documented residuals, listed exactly below. Fixed (a file the repo supplies, or cheap): a hash approval is judged under a repository identity only when the <code>.git</code> file names this directory back, so a hand-written <code>gitdir:</code> line no longer borrows an approved repo's bytes approval (verified; a real linked worktree and a real submodule still share theirs); before the trust decision the gate's own commands (git, grep, tr, sed, wc, cut, head, date) are found on the user's PATH minus every relative entry and every directory inside the repo, and the user's PATH is put back once the repo is trusted, so rules run as before; the trust check and <code>--price</code> call no external <code>dirname</code>, <code>basename</code>, <code>uname</code> (fixed PATH) or <code>tr</code>; the emergency-lane check asks the proved interpreter on that PATH, never <code>CREW_PYTHON</code> (verified: a repo python ran from it); every git call before the decision runs with <code>core.fsmonitor</code> off (verified: the command named in <code>.git/config</code> ran from <code>git diff</code> and <code>git ls-files</code>); an inherited <code>GIT_DIR</code>, <code>GIT_WORK_TREE</code>, <code>GIT_INDEX_FILE</code> or <code>GIT_COMMON_DIR</code> is removed so the changed-file scan cannot be pointed at a clean repository; the scope guard refuses a <code>python -m</code> module word that a shell will expand (an assembled name, a variable, a backtick or a wildcard) when a trust verb follows, and reads the value of <code>env -u NAME</code> as a value rather than as the command. Residuals, not fixed, each stated for what it is: (1) the function sweep's own two command words, <code>compgen</code> and <code>unset</code>, are looked up as functions before the sweep can remove anything, so an exported <code>BASH_FUNC_compgen%%</code> or <code>BASH_FUNC_unset%%</code> runs repo code first (verified); no script can avoid this, because every command word, <code>builtin</code> and <code>command</code> included, is itself looked up as a function; every other name the gate calls is swept first (the tests export 43 of them, and <code>builtin</code>, <code>command</code> and <code>declare</code>); (2) <code>BASH_ENV</code> is sourced before line 1, and <code>LD_PRELOAD</code>, <code>LD_LIBRARY_PATH</code> and <code>DYLD_*</code> load into bash itself (the trust check's python runs with them removed, the shell does not); (3) an absolute PATH entry outside the repo that an attacker controls, a symlinked python inside an allowed PATH directory, and the first <code>python3</code> the Stop launcher (<code>crew-hook.sh</code>, <code>hooks.json</code>) finds on the PATH it was started with; (4) a symlinked store path is not resolved for the scope guard's Write/Edit targets; (5) <code>"verifyGate": false</code> in the repo's <code>.crew/config.json</code> (matched with grep, not parsed as JSON, so a nested key counts) and a fresh <code>.crew/.verify-gate.lock</code> with no owner file each stand the gate down with exit 0 before the trust check: nothing runs, and the lock case says <code>NOTHING WAS VERIFIED this turn</code> (both verified), so a repo can switch its own gate off but cannot make it run; (6) a lock note naming another host is judged by age alone (a missing, empty or foreign-host note older than 30 s is broken), as before.</p>
+at a terminal trusts a repo, and so is a verb or store path a command assembles as it runs (a variable, joined strings, a dynamic import, a call into the module's writers, <code>CREW_VERIFY_TRUST_FILE</code>, an unset <code>CLAUDECODE</code>), and a trust verb handed to a script by any name (read from stdin, a copy under another name, a wildcard path). Since crew 1.3.221 a script that a command names by an absolute literal path is read first and judged by what is in it: the verb is allowed only when the file exists, is under 2 MB, has no code-reaching construct in its body, and the command does not write or copy that file; every other shape above is still refused. On Windows the path must also start with a drive letter (<code>C:/scripts/bb.py</code>), because <code>/tmp/x</code> in Git Bash is not the file the guard would open. That guard is a textual tripwire, not a sandbox: the boundary is your OS user. The hash binds the verify map, not the scripts its rules call. Two swap windows are accepted residuals: <code>--price</code> opens its map, and <code>bash</code> reopens the smoke script, after the trust check, so a process running as you that swaps the file in that interval runs the swapped bytes (you can edit the store too). <code>--ci</code> is exempt. A project's <code>.claude/settings.json</code> <code>env</code> block reaches hook processes (measured 2026-10-25, claude 2.1.304), so a store location that is relative, or resolves inside the repo being checked (<code>CREW_VERIFY_TRUST_FILE</code>, <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code>), is refused as UNKNOWN and trusts nothing; the old <code>testTrustAll</code> store flag is gone and no store content trusts a repo without an approval or an allowlisted owner. The trust check runs as <code>python -E -s</code> under a scrubbed environment and a fixed PATH, so a <code>PYTHONPATH</code> set there cannot answer for it. Review fixes (crew 1.3.73): the trust check never takes its interpreter from an inherited <code>CREW_PYTHON</code>, and when the sanitized PATH has no python but the gate could still resolve one (a PATH entry inside the repo, or <code>CREW_PYTHON</code>) it answers UNKNOWN instead of leaving the run to the matcher; a hash approval covers the repository's top level only (a subdirectory with a byte-identical map is not trusted, and <code>approve</code> refuses to run there); <code>disallow-owner</code> clears only the pins that owner's trust made; a failed git probe inside a git directory is UNKNOWN, not a standalone path identity, so <code>revoke</code> fails loudly; <code>approve</code> refuses when git cannot read the remotes instead of storing a null pin. Round 8 (crew 1.3.89): before the trust decision the gate runs only a proved interpreter found on a PATH stripped of repo entries, with <code>CREW_PYTHON</code> and every <code>PYTHON*</code> variable ignored and the script run as <code>python -E -s</code>; it never executes a python it found inside the repo, even to probe it, and where none qualifies the fingerprint, scope and record helpers are skipped and <code>--price</code> says there is no python. A submodule is judged like a linked worktree (its superproject checkout is stripped from that PATH), so a hash-approved submodule runs. A store lock is not broken while the holder named in it is still running on this host, however old it is. Two more accepted residuals, both pre-existing and not changed here: the Stop launcher (<code>crew-hook.sh</code>, <code>hooks.json</code>) takes the first <code>python3</code> on the PATH it is started with, and <code>BASH_ENV</code> is sourced by bash before the launcher can scrub it; both run before any gate code and are properties of how the hook is started. Not reproduced: a verify.json deleted between the two checks reads as CHANGED, not trusted (a test pins it). Round 9 (crew 1.3.89): the gate sweeps its inherited shell functions (<code>BASH_FUNC_git%%</code>, <code>BASH_FUNC_dirname%%</code>; the sweep's boundary is stated under round 10) and removes every inherited <code>GATE_*</code> variable before anything else is called, and sets its once-per-run cache variables itself, so a repo's settings <code>env</code> block cannot pre-seed the interpreter the trust decision uses. The proving probe runs with the user site off (<code>PYTHONNOUSERSITE=1</code>), so a user-site customization module under a repo-set <code>HOME</code> cannot run in it. A trust check that cannot run (status 14) exits 2 at once, before any interpreter lookup that <code>CREW_PYTHON</code> could point into the repo. A store inside a submodule's superproject is refused, and owner trust is refused for a <code>.git</code> file whose gitdir does not name its directory back (a hand-written <code>gitdir:</code> line borrowing a trusted repo's remotes; round 10 applies the same test to a hash approval). The store lock is published with its holder note already inside (one atomic rename), and a holder note with an absurd pid is ignored instead of raising. Accepted residuals, not changed here: a lock whose note names another host is judged by age alone; a symlinked python inside an allowed absolute PATH dir is not resolved (INFERRED by the reviewer, not run); a symlinked store path is not resolved for the scope guard's Write/Edit targets (INFERRED, not run). Round 10 (crew 1.3.89), the boundary. The gate defends against what a hostile repository supplies as FILES: its verify.json and smoke script, a <code>.git</code> file, repo config (including <code>core.fsmonitor</code>), a trust-store file, repo-local python and tools, and <code>.crew/*</code>. It does not, and cannot, defend against code that already controls the environment the gate is launched in: a project settings <code>env</code> block that sets <code>PATH</code>, <code>BASH_ENV</code>, <code>HOME</code>, <code>LD_PRELOAD</code>, <code>LD_LIBRARY_PATH</code> or an exported function runs repo code before any line of the script executes. Those are documented residuals, listed exactly below. Fixed (a file the repo supplies, or cheap): a hash approval is judged under a repository identity only when the <code>.git</code> file names this directory back, so a hand-written <code>gitdir:</code> line no longer borrows an approved repo's bytes approval (verified; a real linked worktree and a real submodule still share theirs); before the trust decision the gate's own commands (git, grep, tr, sed, wc, cut, head, date) are found on the user's PATH minus every relative entry and every directory inside the repo, and the user's PATH is put back once the repo is trusted, so rules run as before; the trust check and <code>--price</code> call no external <code>dirname</code>, <code>basename</code>, <code>uname</code> (fixed PATH) or <code>tr</code>; the emergency-lane check asks the proved interpreter on that PATH, never <code>CREW_PYTHON</code> (verified: a repo python ran from it); every git call before the decision runs with <code>core.fsmonitor</code> off (verified: the command named in <code>.git/config</code> ran from <code>git diff</code> and <code>git ls-files</code>); an inherited <code>GIT_DIR</code>, <code>GIT_WORK_TREE</code>, <code>GIT_INDEX_FILE</code> or <code>GIT_COMMON_DIR</code> is removed so the changed-file scan cannot be pointed at a clean repository; the scope guard refuses a <code>python -m</code> module word that a shell will expand (an assembled name, a variable, a backtick or a wildcard) when a trust verb follows, and reads the value of <code>env -u NAME</code> as a value rather than as the command. Residuals, not fixed, each stated for what it is: (1) the function sweep's own two command words, <code>compgen</code> and <code>unset</code>, are looked up as functions before the sweep can remove anything, so an exported <code>BASH_FUNC_compgen%%</code> or <code>BASH_FUNC_unset%%</code> runs repo code first (verified); no script can avoid this, because every command word, <code>builtin</code> and <code>command</code> included, is itself looked up as a function; every other name the gate calls is swept first (the tests export 43 of them, and <code>builtin</code>, <code>command</code> and <code>declare</code>); (2) <code>BASH_ENV</code> is sourced before line 1, and <code>LD_PRELOAD</code>, <code>LD_LIBRARY_PATH</code> and <code>DYLD_*</code> load into bash itself (the trust check's python runs with them removed, the shell does not); (3) an absolute PATH entry outside the repo that an attacker controls, a symlinked python inside an allowed PATH directory, and the first <code>python3</code> the Stop launcher (<code>crew-hook.sh</code>, <code>hooks.json</code>) finds on the PATH it was started with; (4) a symlinked store path is not resolved for the scope guard's Write/Edit targets; (5) <code>"verifyGate": false</code> in the repo's <code>.crew/config.json</code> (matched with grep, not parsed as JSON, so a nested key counts) and a fresh <code>.crew/.verify-gate.lock</code> with no owner file each stand the gate down with exit 0 before the trust check: nothing runs, and the lock case says <code>NOTHING WAS VERIFIED this turn</code> (both verified), so a repo can switch its own gate off but cannot make it run; (6) a lock note naming another host is judged by age alone (a missing, empty or foreign-host note older than 30 s is broken), as before.</p>
 <h2 id="verify-gate-prints-one-line-or-says-unchanged-since-last-stop">Verify Gate Prints One Line, or Says "Unchanged Since Last Stop"</h2>
 <p>Since crew 1.2.39 (L-0796) the Stop gate is quiet. It prints one verdict line, then each failure
 exactly as before, and keeps the rest in <code>.crew/.verify-gate.log</code>:</p>
@@ -1325,7 +1349,9 @@ off</strong> (<code>guards.profile: off</code>); turn it on with <code>{"guards"
   <code>python3</code>), a command substitution
   inside <code>(( ))</code>, or a non-literal path ending in <code>environ</code> (<code>cat $d/environ</code>). Write the command
   out literally. Under <code>report</code> these are logged, not refused.</li>
-<li><strong>Refused although the config says <code>off</code>, with no python:</strong> the shell fallback reads the config
+<li><strong>Refused although the config says <code>off</code>, with no python:</strong> the launcher refuses every call in a repo with a
+  crew config then, whatever it says. When python runs but the guard's own file fails, the shell
+  fallback reads the config
   file itself and arms the guard for a file it cannot judge: unreadable, under a directory it cannot
   enter, not one strict JSON object (a trailing comma, a comment, a bare word), holding a <code>\u</code>
   escape, or with <code>envGuard</code> set to anything but <code>off</code> anywhere
@@ -1540,7 +1566,7 @@ refuses).</p>
   and supplies <code>--settings</code> and <code>--setting-sources</code> itself.</li>
 </ul>
 <h2 id="obsidian">Obsidian</h2>
-<p>See <a href="memory-and-obsidian.md">Memory and Obsidian</a> for setup. What goes wrong day to day:</p>
+<p>See <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/memory-and-obsidian.md">Memory and Obsidian</a> for setup. What goes wrong day to day:</p>
 <ul>
 <li>
 <p><strong>Symptom: nothing is being captured / gardened.</strong>
@@ -1604,7 +1630,7 @@ refuses).</p>
 <li><strong>Nobody can tell who owns it.</strong>
   <code>obsidian: could not update: id taken: could not tell whose card T-0042 is (no T-0042.md note names its repo-id); if it is this repo's, put 'repo-id: https://example.invalid/other/app' in T-0042.md</code>
   <strong>Fix:</strong> if the card is yours, add the line it names to the note (see "The
-  ticket board" in <a href="memory-and-obsidian.md">Memory and Obsidian</a>). If it is not
+  ticket board" in <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/memory-and-obsidian.md">Memory and Obsidian</a>). If it is not
   yours, let brainstorm take the next id.</li>
 <li><strong>Another session in this repo holds it.</strong>
   <code>files: could not update: id taken: T-0050 is already ready "Fix tests"</code>
@@ -1618,7 +1644,7 @@ refuses).</p>
 </li>
 </ul>
 <h2 id="auto-wrap-up-clear-and-resume">Auto Wrap-Up, Clear and Resume</h2>
-<p>See <a href="auto-cycle.md">Auto wrap-up, clear and resume</a> for the full cycle that lets a long session
+<p>See <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/auto-cycle.md">Auto wrap-up, clear and resume</a> for the full cycle that lets a long session
 finish itself cleanly, clear, and pick up where it stopped — what wrap-up, auto-clear and resume
 each do, the machine-global keys that turn auto-clear on, and every reason a clear can refuse
 (logged to <code>.crew/.autoclear.log</code>).</p>
@@ -2053,16 +2079,19 @@ runs but the visual rule never passes.</p>
 <li><strong>The same message at the end of every turn (Stop), then <code>crew-hook: UNKNOWN (Git Bash could not be
   told, not a pass)</code>.</strong> At <code>Stop</code> a could-not-tell answer no longer loops. The completion audit runs
   directly in Python when a direct route exists, because it needs no Git Bash on Windows, and a real
-  block from it still blocks. With no direct route (<code>CREW_HOOK_DIRECT=0</code>, or <code>CLAUDE_PROJECT_DIR</code> unset),
+  block from it still blocks. With no direct route (<code>CREW_HOOK_DIRECT=0</code>),
   or an audit that reaches no verdict, the audit is a fault and the Stop blocks every time; the bound
   below never covers it. verify-gate's
-  checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
+  checks are reported as not run. context-watch needs no Git Bash to decide, so it still runs, and a
+  handoff it asks for still blocks once; it is reported as not run only when its own Python fails. A
+  fresh Stop is blocked at most 2 times per session
   and project, and the message counts the block (first, then second). After that the Stop is let
-  through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
-  request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
+  through with the UNKNOWN notice. Past that point verify-gate's checks are skipped on each fresh Stop
+  (and context-watch's handoff request, when it could not run), until a Stop where Git Bash answers
+  resets the count. A
   continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
-  spellings, <code>"stop_hook_active": true</code> or <code>"stop_hook_active":true</code>; on that turn only context-watch's
-  auto-clear is lost. Any other spelling counts as a fresh Stop. Each outcome writes a <code>gitbash-unknown</code>
+  spellings, <code>"stop_hook_active": true</code> or <code>"stop_hook_active":true</code>; on that turn context-watch's
+  auto-clear is lost only when context-watch could not run, or needs Git Bash to send. Any other spelling counts as a fresh Stop. Each outcome writes a <code>gitbash-unknown</code>
   row to <code>.crew/guard.log</code> (only when <code>.crew/</code> already exists). If the count file in the temp directory
   cannot be read or written, the Stop is blocked and the message says so. None of this applies to a
   missing or broken Git Bash, or to tool calls and prompts: those still block every time.</li>
@@ -2137,7 +2166,9 @@ cleanly, clear, and pick up where it stopped.</p>
    ticket, INDEX. One running goal resumes; two stop and list both; a goal file it cannot read stops
    (could not tell, so the active ticket is not driven); a stopped goal is named, never resumed.
 3. <strong>Resume.</strong> The new session starts with the handoff and its next action already in context,
-   within the 3,000-character resume budget. Nothing starts working unprompted: crew does not use
+   within the 3,000-character resume budget. Crew's shared start rule (verify before you state,
+   delete only your own temp folders) comes on top of that budget, never out of the handoff's share.
+   Nothing starts working unprompted: crew does not use
    <code>initialUserMessage</code>, so you press Enter to continue. Claude Code 2.1.282 drops it in an
    interactive session anyway (spike, 2026-09-25): it is honoured by <code>claude -p</code> only.</p>
 <p>With <strong><code>resume.auto: true</code></strong> in the machine-global config, the handoff after <code>/clear</code> or a manual
@@ -2159,8 +2190,8 @@ cleanly, clear, and pick up where it stopped.</p>
    progress fingerprint could not be computed; the same command with no progress since the last
    auto-resume; <code>internal error</code> (the decision itself failed, and the handoff is still injected).
    Never on a plain <code>startup</code>.</p>
-<p><strong>Crew types it where it can (T-0013).</strong> The context hook runs the <code>auto-clear.sh</code>
-   sender in resume mode (under Git Bash on Windows). Consent is <code>resume.auto</code>; <code>context.autoClear</code> only describes the terminal.
+<p><strong>Crew types it where it can (T-0013).</strong> The context hook runs the auto-clear
+   sender (<code>crew_auto_clear.py</code>) in resume mode directly, so starting it needs no Git Bash on Windows. Consent is <code>resume.auto</code>; <code>context.autoClear</code> only describes the terminal.
    In tmux it waits 2 seconds, polls the pane for an idle, empty input
    line for up to 15 seconds (both fixed), then sends the command and, half a
    second later, Enter. On native Windows it types nothing (<code>auto</code> there is <code>notify</code>; the <code>sendkeys</code> method was removed in crew 1.2.61). It types once per

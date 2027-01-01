@@ -1,8 +1,8 @@
-"""Which directories does a Bash deploy command name? promote-gate.sh's parser.
+"""Which directories does a Bash deploy command name? The promote gate's parser.
 
 T-0505. promote-gate used to judge `CLAUDE_PROJECT_DIR` and never the tree the
 deploy runs from. This prints what the COMMAND says about that tree, one record
-per line, `<kind>\\t<token>`, and resolves nothing itself: promote-gate.sh does
+per line, `<kind>\\t<token>`, and resolves nothing itself: _promote_gate.py does
 the resolving with bash's own `cd`, so an MSYS path (`/c/repos/x`) or a Windows
 one (`C:\\repos\\x`) under Git Bash means what it means to the shell that runs
 the command, which python on Windows would get wrong.
@@ -27,7 +27,7 @@ Kinds:
   gitdir `--git-dir`/`--work-tree`/`GIT_DIR=`/`GIT_WORK_TREE=`: git pointed at
         a repository by a route the gate does not follow
 
-promote-gate.ps1 carries the same rules natively for the PowerShell tool; the
+_promote_ps.py carries the same rules for a PowerShell command; the
 branch between the two is which TOOL ran the command, never the OS.
 """
 import re
@@ -153,7 +153,7 @@ def _git_records(command, m):
 
 
 def records(command):
-    """Every record for `command`, in the order promote-gate.sh applies them."""
+    """Every record for `command`, in the order the gate applies them."""
     out = []
     pos = 0
     while True:

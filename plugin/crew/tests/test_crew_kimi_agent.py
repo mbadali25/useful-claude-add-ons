@@ -25,9 +25,10 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
 import crew_kimi_agent as cka
 import crew_state
+import kimi_box
 import kimi_probe
 import review_run
-from kimi_fixtures import LATE_WRITE_S, fake_kimi_bin, kimi_home
+from kimi_fixtures import LATE_WRITE_S, carry_knobs, fake_kimi_bin, kimi_home, pass_knobs
 from review_fixtures import git, init_repo
 
 _SCRIPT = os.path.join(context._ROOT, "hooks", "scripts", "crew_kimi_agent.py")  # pylint: disable=protected-access
@@ -91,6 +92,8 @@ def _kimi(tmp_path, monkeypatch):
     home = kimi_home(tmp_path / "kimi-home")
     monkeypatch.setenv("PATH", os.pathsep.join([str(fakes), _git_only_path()]))
     monkeypatch.setenv("KIMI_CODE_HOME", str(home))
+    pass_knobs(monkeypatch)
+    monkeypatch.setattr(kimi_box, "VERIFIED", frozenset({("2.11.1", sys.platform)}))
     # The settle is real in the detached-descendant case, short everywhere else.
     monkeypatch.setattr(cka, "SETTLE_S", 0.05)
     for name in [k for k in os.environ if k.startswith("FAKE_KIMI_")]:
@@ -139,7 +142,9 @@ def _status(repo):
 ])
 def test_a_write_by_kimi_is_exit_8_and_no_answer(repo, tmp_path, kimi, capsys, knob, value,
                                                   named):
-    kimi(**{knob: value})
+    # Kimi works in a copy, so only an absolute path reaches the repository.
+    target = str(repo / named)
+    kimi(**{knob: target if value == named else json.dumps({target: "replaced\n"})})
 
     code, out = _call(repo, tmp_path, capsys=capsys)
 
@@ -151,7 +156,7 @@ def test_a_write_by_kimi_is_exit_8_and_no_answer(repo, tmp_path, kimi, capsys, k
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod +x has no meaning here")
 def test_a_chmod_by_kimi_is_exit_8(repo, tmp_path, kimi, capsys):
-    kimi(FAKE_KIMI_CHMOD="seed.txt")
+    kimi(FAKE_KIMI_CHMOD=str(repo / "seed.txt"))
 
     code, out = _call(repo, tmp_path, capsys=capsys)
 
@@ -164,7 +169,8 @@ def test_a_chmod_by_kimi_is_exit_8(repo, tmp_path, kimi, capsys):
 ], ids=["staged", "committed"])
 def test_a_staged_or_committed_change_by_kimi_is_exit_8(repo, tmp_path, kimi, capsys,
                                                         git_argv):
-    kimi(FAKE_KIMI_WRITES="seed.txt", FAKE_KIMI_GIT=json.dumps(git_argv))
+    kimi(FAKE_KIMI_WRITES=str(repo / "seed.txt"),
+         FAKE_KIMI_GIT=json.dumps([["-C", str(repo), *argv] for argv in git_argv]))
 
     code, out = _call(repo, tmp_path, capsys=capsys)
 
@@ -237,7 +243,7 @@ def test_a_read_only_run_relays_the_answer(repo, tmp_path, kimi, capsys, role):
 @pytest.mark.parametrize("path", ["graphify-out/graph.json", ".idea/workspace.xml"])
 def test_graph_out_and_ignored_ide_writes_are_set_aside(repo, tmp_path, kimi, capsys,
                                                        path):
-    kimi(FAKE_KIMI_WRITES=path)
+    kimi(FAKE_KIMI_WRITES=str(repo / path))
 
     code, out = _call(repo, tmp_path, capsys=capsys)
 
@@ -248,7 +254,7 @@ def test_a_long_task_goes_by_file_with_the_scratch_dir_added(repo, tmp_path, kim
     dump = tmp_path / "dump.jsonl"
     kimi(FAKE_KIMI_DUMP=str(dump))
 
-    code, out = _call(repo, tmp_path, task="x" * (review_run.INLINE_PROMPT_LIMIT + 10),
+    code, out = _call(repo, tmp_path, task="x " * review_run.INLINE_PROMPT_LIMIT,
                       capsys=capsys)
 
     run_call = json.loads(dump.read_text(encoding="utf-8").splitlines()[-1])
@@ -406,13 +412,17 @@ def test_the_launch_is_read_only_and_scrubbed(repo, tmp_path, kimi, capsys, monk
     assert run_call["stdin"] == ""
     assert "KIMI_MODEL_OVERRIDE" not in run_call["env"]
     assert run_call["env"].get("KIMI_CODE_NO_AUTO_UPDATE") == "1"
-    assert os.path.realpath(run_call["cwd"]) == os.path.realpath(repo)
+    assert os.path.realpath(repo) not in os.path.realpath(run_call["cwd"])
+    assert not os.path.exists(run_call["cwd"]), "the copy left behind"
+    assert not any(str(repo) in word for word in argv)
+    assert run_call["env"][kimi_box.TRUST] == "1"
     assert not os.path.exists(argv[argv.index("--agent-file") + 1]), "scratch left behind"
 
 
 def test_no_role_may_use_a_shell_or_write_on_kimi():
     for role, tools in cka.ROLE_TOOLS.items():
-        assert not set(tools) & {"Bash", "Write", "Edit", "MultiEdit", "NotebookEdit"}, role
+        assert not set(tools) & {"Bash", "Write", "Edit", "MultiEdit", "NotebookEdit",
+                                 "Grep", "Glob", "FetchURL"}, role
     assert set(cka.DISALLOWED) == {"Write", "Edit", "Bash"}
 
 
@@ -452,14 +462,20 @@ def test_a_file_with_no_marker_or_two_is_refused(tmp_path):
 
 # --- the script end to end ----------------------------------------------------
 
+# The script as a process, told that the fake's version is a verified one here.
+_ENTRY = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import kimi_box, crew_kimi_agent; "
+          "kimi_box.VERIFIED = {('2.11.1', sys.platform)}; sys.exit(crew_kimi_agent.main())")
+_LAUNCH = [sys.executable, "-c", _ENTRY, os.path.dirname(_SCRIPT)]
+
 
 def test_the_cli_reads_the_task_from_stdin(repo, tmp_path, kimi):
     kimi()
     _configure(repo, ALL_PINNED)
     env = dict(os.environ, HOME=str(tmp_path / "home"))
+    carry_knobs(tmp_path / "bin", os.environ)
 
     done = subprocess.run(
-        [sys.executable, _SCRIPT, "--role", "explorer", "--root", str(repo),
+        [*_LAUNCH, "--role", "explorer", "--root", str(repo),
          "--agents-dir", str(_agents(tmp_path))],
         input=TASK, capture_output=True, text=True, env=env, check=False, timeout=120)
 
@@ -491,9 +507,10 @@ def test_a_non_ascii_answer_reaches_a_cp1252_stdout_intact(repo, tmp_path, kimi)
     kimi(FAKE_KIMI_ANSWER="résumé → seed.txt")
     _configure(repo, ALL_PINNED)
     env = dict(os.environ, HOME=str(tmp_path / "home"), PYTHONIOENCODING="cp1252")
+    carry_knobs(tmp_path / "bin", os.environ)
 
     done = subprocess.run(
-        [sys.executable, _SCRIPT, "--role", "explorer", "--root", str(repo),
+        [*_LAUNCH, "--role", "explorer", "--root", str(repo),
          "--agents-dir", str(_agents(tmp_path))],
         input=TASK.encode("utf-8"), capture_output=True, env=env, check=False, timeout=120)
 

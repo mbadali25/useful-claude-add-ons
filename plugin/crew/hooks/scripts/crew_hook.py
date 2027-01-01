@@ -55,14 +55,18 @@ RETRY_MARGIN = 0.5
 RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh", "scope-guard.sh"})
 
 
-# Windows direct route (crew 1.3.60). On Git Bash every process start is an MSYS fork (0.1-0.5 s, seconds under
+# The direct route (crew 1.3.60 on Windows; every system since CLDDEV-338).
+# On Git Bash every process start is an MSYS fork (0.1-0.5 s, seconds under
 # load), and a Bash tool call used to cost about thirty of them: each `.sh` row started a Git Bash, whose wrapper
 # started `$(crew_py_strict)` and then python and git. These wrappers are only launchers - the decision is the
-# Python file - so on Windows `dispatch` starts that file with its own interpreter, with the environment the
+# Python file - so `dispatch` starts that file with its own interpreter, with the environment the
 # wrapper would have given it. A direct run is believed ONLY when it exits with a code the wrapper would have
 # passed through unchanged; any other exit, a failed launch or a missing file runs the original `.sh` wrapper, so
-# the wrapper's fail-closed handling, `armed` logic and `scope.mode off` proof stay where they are. A timeout is
-# never rerun through the wrapper (the retry rule below already covers it). `CREW_HOOK_DIRECT=0` takes the old route.
+# the wrapper's fail-closed handling, `armed` logic and `scope.mode off` proof stay where they are. The promotion gate
+# at its own time limit, its `--as-wrapper`, and the role guard are answered here instead (`no_wrapper_after`): a
+# wrapper started after them has too little time left to answer. A timeout is
+# never rerun through the wrapper (the retry rule below already covers it). `CREW_HOOK_DIRECT=0` takes the old route
+# for every row, on every system. A row that is not here (verify-gate.sh) always runs its wrapper.
 #   module   the Python file that holds the decision
 #   args     argv between the module and the row's extra args
 #   accept   exit codes the wrapper passes through as they are
@@ -74,12 +78,36 @@ RETRY_SAFE = frozenset({"role-write-guard.sh", "cloud-guard.sh", "env-guard.sh",
 # CLDDEV-335 also adds the two handoff hooks. Their wrappers believe the module only on exit 0 and otherwise take
 # their own shell route, so anything else goes to the wrapper, which tries the module again and then that route.
 # A module that died after claiming a PreCompact leaves the claim unmarked, so the second run takes it over after
-# event_claim's grace. `flags` are the wrapper's interpreter flags.
-Direct = namedtuple("Direct", "module args accept env flags", defaults=((),))
+# event_claim's grace. `flags` are the interpreter flags: OWN_FLAGS unless the row says otherwise.
+# context-watch.sh (CLDDEV-335) believes its module on exit 0 and 2; exit 1 is the module's own "the wrapper has to
+# run". Its exit 2 asks for a handoff and blocks a fresh Stop once. It never blocks a continuing one (`_continuing`):
+# there a direct exit 2 goes to the wrapper, and an exit 2 from the wrapper is a note.
+# CLDDEV-417: crew starts its Python files the same way everywhere, whatever PYTHON* variables the caller has.
+# `-E` ignores them, `-s` the user's own site folder, and `-X utf8` says what PYTHONUTF8 would have. Not `-I`: that also
+# drops the script's own folder, where most of these modules find their neighbours. crew-hook.sh, crew-hook.ps1 and the
+# generated Codex command pass the same flags to this file.
+OWN_FLAGS = ("-E", "-s", "-X", "utf8")
+Direct = namedtuple("Direct", "module args accept env flags", defaults=(OWN_FLAGS,))
 _ISOLATED = ("-I", "-X", "utf8")
 ANY_EXIT = range(-(1 << 32), 1 << 32)
 ENDS_ZERO = frozenset({"notify.sh"})
 _UTF8 = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+_NO_BYTECODE = "PYTHONDONTWRITEBYTECODE"  # the one variable kept: it only says what is written
+# The rules of a verify map are commands the owner approved, and one may need the caller's PYTHONPATH.
+CALLERS_PYTHON = frozenset({"verify-gate.sh"})
+
+
+def python_env(script, env):
+    """`env` for a row's process and everything that process starts. Flags do not reach a child's own children and a
+    wrapper may pass none, so every PYTHON* name but `_NO_BYTECODE` goes, in any letter case (Windows ignores it), and
+    the three crew wants are set, never kept: a bad PYTHONUTF8 ends Python at its start."""
+    if script in CALLERS_PYTHON:
+        return env
+    kept = {name: value for name, value in env.items()
+            if not name.upper().startswith("PYTHON") or name.upper() == _NO_BYTECODE}
+    return dict(kept, **_UTF8, PYTHONNOUSERSITE="1")
+
+
 DIRECT = {
     "scope-guard.sh": Direct("scope_guard.py", (), (0, 2), _UTF8),
     "cloud-guard.sh": Direct("cloud_guard.py", (), (0,), dict(_UTF8, CREW_CLOUD_GUARD_FLAVOUR="bash")),
@@ -95,8 +123,15 @@ DIRECT = {
     "notify.sh": Direct("crew_notify.py", ("entry",), ANY_EXIT, {}),
     "handoff-read.sh": Direct("crew_handoff_read.py", (), (0,), {}, _ISOLATED),
     "handoff-write.sh": Direct("crew_handoff_write.py", (), (0,), {}, _ISOLATED),
+    "context-watch.sh": Direct("crew_context_watch.py", ("entry",), (0, 2), {}, _ISOLATED),
 }
 GIT_PROBE_SECONDS = 5
+SELF_LIMIT_EXIT = 124     # crew_selflimit.EXIT_CODE: the module ended itself, no decision
+# The dispatcher starts every hook's Python file with its own interpreter, so an older one ends here with the exit code
+# crew-hook.sh reads as "this interpreter failed, look for a better python3": `main` returns it before it has read a
+# byte of stdin, so the payload is still whole for the next one. After that check `main` returns only 0 or 2.
+OLDEST_PYTHON = (3, 8)
+TOO_OLD = 1
 
 
 def _retry_reserve(windows):
@@ -570,37 +605,147 @@ def is_task_notification(payload):
 # from the command or the OS. promote-gate.sh ends a Bash payload with a newline (its here-string); a PowerShell
 # payload goes as it came.
 _GATE_LANGUAGE = {"Bash": ((), b"\n"), "PowerShell": (("--language", "powershell"), b"")}
+_AS_WRAPPER = ("--as-wrapper",)
+_MAP = ".crew/verify.json"
+Passed = namedtuple("Passed", "note")  # a plan: nothing is run, the call passes, and `note` says what was not checked
 
 
 def _promote_plan(tool, env):
     """promote-gate.sh's own routing, for a Bash or PowerShell call: (cwd, extra env, stdin suffix, gate args)
     when the python gate decides, _SKIP when the wrapper would exit 0 before python (no map in the checkout and
-    none at HEAD), None when the wrapper has to judge (a payload that names neither tool included). The wrapper
-    `cd`s to CLAUDE_PROJECT_DIR (else `.`) and a failed `cd` is its own exit 0; an unusable directory or a map
-    that is not a regular file is left to it."""
+    none at HEAD), a `Passed` when git could not tell whether one is at HEAD, None when the wrapper has to judge
+    (a payload that names neither tool, a git that did not answer in time).
+
+    A regular map goes to the gate, in the project folder. Any other (a link, a folder, a FIFO, one that is
+    deleted but committed) goes to the gate's `--as-wrapper` for a Bash call, which makes the wrapper's own checks:
+    it enters CLAUDE_PROJECT_DIR itself, so it is started where the dispatcher is and never in the project folder,
+    where a relative CLAUDE_PROJECT_DIR could not be entered a second time and would pass. A PowerShell call goes to
+    `--language powershell`, which reads such a map itself. A project folder that cannot be entered is a pass:
+    `--as-wrapper` says so for Bash; for PowerShell it is left to the wrapper, because the PowerShell gate would
+    judge the folder it was started in."""
     if tool not in _GATE_LANGUAGE:
         return None
     args, suffix = _GATE_LANGUAGE[tool]
     project = env.get("CLAUDE_PROJECT_DIR") or "."
-    if not os.path.isdir(project):
-        return None
     gate_env = {"CREW_GATE_START": str(int(time.time())), "CREW_HEAD_MAP": "", "CREW_MAP_DIRTY": ""}
+    as_wrapper = (None, gate_env, b"", _AS_WRAPPER)
+    if not os.path.isdir(project):
+        return as_wrapper if tool == "Bash" else None
+    if tool == "PowerShell" and env.get("CLAUDE_PROJECT_DIR"):
+        # the PowerShell gate enters it again, from inside it: a relative one would name a folder further down
+        gate_env["CLAUDE_PROJECT_DIR"] = os.path.abspath(project)
+    here = (project, gate_env, suffix, args)
     shape = os.path.join(project, ".crew", "verify.json")
-    if os.path.lexists(shape):
-        return (project, gate_env, suffix, args) if os.path.isfile(shape) and not os.path.islink(shape) else None
+    if os.path.isfile(shape) and not os.path.islink(shape):
+        return here
+    if not os.path.exists(shape):  # none, or a link to nothing
+        found = _map_at_head(project, env)
+        if found is not True:
+            return found
+    return as_wrapper if tool == "Bash" else here
+
+
+def _map_at_head(project, env):
+    """For a checkout with no map: True when HEAD holds one, _SKIP when it holds none, None when git is missing or
+    did not answer in time (the wrapper judges, as it always did), and a `Passed` when git answered with an error.
+    An error is "none" only where that is shown: no `.git` here or above, or a branch with no commit yet.
+
+    An error passes, with a note, armed or not. Refusing would stop every shell call in a checkout git cannot read
+    (a linked worktree whose main checkout is gone, a repository another account owns), the repair included."""
     try:
         import crew_common  # pylint: disable=import-outside-toplevel
-        probe = [crew_common.require_tool("git"), "rev-parse", "-q", "--verify", "HEAD:./.crew/verify.json"]
-        got = subprocess.run(probe, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, check=False,
-                             timeout=GIT_PROBE_SECONDS)
-    except (OSError, subprocess.SubprocessError):
+        tool, end = crew_common.require_tool("git"), time.monotonic() + GIT_PROBE_SECONDS
+
+        def ask(*args):
+            return subprocess.run([tool, *args], cwd=project, capture_output=True, stdin=subprocess.DEVNULL,
+                                  check=False, timeout=max(end - time.monotonic(), 0.01))
+        listed = ask("ls-tree", "HEAD", "--", _MAP)
+        if listed.returncode == 0:
+            return True if listed.stdout.strip() else _SKIP
+        if not env.get("GIT_DIR") and not _in_checkout(project):
+            return _SKIP
+        ref = ask("symbolic-ref", "-q", "HEAD")
+        name = ref.stdout.decode("utf-8", "surrogateescape").strip()
+        if ref.returncode == 0 and name and ask("show-ref", "--verify", "-q", name).returncode == 1:
+            return _SKIP
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
-    return _SKIP if not got.stdout.strip() else None
+    return Passed(f"crew-hook: promote-gate: there is no {_MAP} here, and git could not tell whether one is committed "
+                  f"(git exit {listed.returncode}), so whether this command deploys was NOT checked.")
 
 
-def direct_plan(argv, payload, raw, env, scripts, executable=None):
+def _in_checkout(project):
+    here = os.path.realpath(project)
+    while not os.path.lexists(os.path.join(here, ".git")):
+        parent = os.path.dirname(here)
+        if parent == here:
+            return False
+        here = parent
+    return True
+
+
+def _gate_refusal(res, why):
+    """A promotion gate that gave no decision and has no wrapper left to ask, armed or not. crew cannot tell
+    whether the call deploys, and a fault would let it through where the repo is not armed."""
+    said = _ensure_newline(_text(res["stderr"]))
+    line = (f"PROMOTION BLOCKED: the promote gate (_promote_gate.py) {why}, so crew cannot tell whether this command "
+            "deploys. This is not a pass. Any reason it gave is above.\n")
+    return dict(res, exit=2, stdout=b"", stderr=(said + line).encode("utf-8"), timed_out=False, error="")
+
+
+# role-write-guard.sh's own fallback for a judge that gave no decision, so no wrapper (and no second judge that may
+# end the same way after the deadline) has to be started for it. Its bash pattern reads the raw text and takes the
+# first match, in any letter case. A role with bytes that are not UTF-8 is one the pattern does not match.
+_AGENT_TYPE = re.compile(rb'"agent_type"[ \t\n\v\f\r]*:[ \t\n\v\f\r]*"([^"]*)"', re.IGNORECASE)
+_RESTRICTED_RE = re.compile("|".join(RESTRICTED_ROLES), re.IGNORECASE)
+
+
+def _role_fallback(raw, res, executable):
+    """What the wrapper answers when role_write_guard.py ended with neither 0 nor 2: exit 2 for a restricted role
+    and for one it cannot read, exit 0 with a note for any other and for none."""
+    why = f"could not launch the python interpreter ({executable}) to judge this write (exit {res['exit']})"
+    head = raw.split(b"\x00", 1)[0]  # the wrapper reads up to the first NUL
+    found, role, readable = _AGENT_TYPE.search(head), "", True
+    if found:
+        try:
+            role = found.group(1).decode("utf-8")
+        except UnicodeDecodeError:
+            readable = False
+    else:
+        readable = b'"agent_type"' not in head.lower()
+    if role[:5].lower() == "crew:":
+        role = role[5:]
+    if not readable:
+        code, line = 2, (f"role-write-guard: {why}; the hook payload names an agent_type this fallback could not read "
+                         "a value out of - install python so guards.roleWrites can be evaluated, or the write is "
+                         "blocked.")
+    elif _RESTRICTED_RE.fullmatch(role):
+        code, line = 2, (f"role-write-guard: {why} - python is unavailable, so guards.roleWrites (off/report/"
+                         f"allowances) cannot be evaluated for restricted role '{role}' - install python, or the "
+                         "write is blocked.")
+    else:
+        code, line = 0, f"role-write-guard: {why}; allowing it unjudged (role '{role}' is not restricted)."
+    said = _ensure_newline(_text(res["stderr"]))
+    return dict(res, exit=code, stdout=b"", stderr=(said + line + "\n").encode("utf-8"))
+
+
+def _opens(path):
+    try:
+        with open(path, "rb"):
+            return True
+    except OSError:
+        return False
+
+
+Plan = namedtuple("Plan", "command env cwd stdin accept last_word", defaults=(False,))
+
+
+def direct_plan(argv, payload, raw, env, scripts, executable=None, windows=True):
     """How to run one `.sh` row without its wrapper: None (use the wrapper), `_SKIP` (the wrapper would have
-    exited 0 without python) or (command, child env, cwd, stdin, accept). Pure but for promote-gate's git probe."""
+    exited 0 without python), a `Passed` (nothing runs, and a note says what was not checked) or a `Plan`.
+    `last_word` is True where no wrapper may judge after a run that started and gave no decision. `windows` is the
+    system `dispatch` runs the rows for. Pure but for promote-gate's git probe and context-watch's look at its
+    module."""
     spec = DIRECT.get(argv[0])
     executable = sys.executable if executable is None else executable
     if spec is None or not executable:
@@ -608,29 +753,41 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
     module = os.path.join(scripts, spec.module)
     if not os.path.isfile(module):
         return None
-    cwd, extra, stdin, args = None, {}, raw, spec.args
-    if argv[0] == "completion-audit.sh":
-        stdin = raw.replace(b"\x00", b"")  # `INPUT=$(cat)` drops NULs, so python is handed what the wrapper hands it
-    if argv[0] == "approval-hook.sh" and not _approval_wanted(raw):
+    cwd, extra, stdin, args, accept, last_word = None, {}, raw, spec.args, spec.accept, False
+    # python is handed what the wrapper hands it: `INPUT=$(cat)` drops NULs, and `read -d ''` stops at the first
+    if argv[0] in ("completion-audit.sh", "approval-hook.sh"):
+        stdin = raw.replace(b"\x00", b"")
+    if argv[0] == "role-write-guard.sh":
+        stdin = raw.split(b"\x00", 1)[0]
+    if argv[0] == "approval-hook.sh" and not _approval_wanted(stdin):
         return _SKIP
-    if argv[0] == "completion-audit.sh" and _audit_scope_unknown(env):
-        return None  # the wrapper keeps the whole sequence (marker, crash handling) where its scope is unknowable
     if argv[0] == "completion-audit.sh" and _STOP_ACTIVE.search(_flat(raw)):
         return _SKIP  # a continuation is never audited or blocked again; `work` ends the blocked-once count
+    if argv[0] == "completion-audit.sh":
+        # Where the wrapper's marker cannot be named, no wrapper judges after the audit: its blocked-once count would
+        # not be the one a verdict here clears. A crash is then a fault, which blocks an armed Stop once.
+        last_word = _audit_scope_unknown(env)
     if argv[0] == "promote-gate.sh":
         got = _promote_plan(tool_name(payload), env)
-        if got in (None, _SKIP):
+        if got in (None, _SKIP) or isinstance(got, Passed):
             return got
         cwd, extra, suffix, args = got
         stdin = raw + suffix
-    if argv[0] == "platform-sync.sh" and not env.get("MSYSTEM"):
+        last_word = args == _AS_WRAPPER  # it has made the wrapper's own checks already
+    if argv[0] == "platform-sync.sh" and windows and not env.get("MSYSTEM"):
         return None  # crew_platform reads MSYSTEM, which Git Bash sets for the wrapper's python
+    if argv[0] == "context-watch.sh":
+        if not _opens(module):
+            return None  # python exits 2 on a script it cannot open, which would read as a block on every fresh Stop
+        if _continuing(raw):
+            accept = (0,)
     if argv[0] == "notify.sh" and env.get("CLAUDE_PROJECT_DIR"):
         cwd = env["CLAUDE_PROJECT_DIR"]  # notify.sh's `cd`; a directory it cannot enter is its own exit 0
         if not os.path.isdir(cwd):
             return None
-    command = [executable, *spec.flags, module, *args, *argv[1:]]
-    return command, dict(env, **spec.env, **extra), cwd, stdin, spec.accept
+    no_bytecode = ("-B",) if env.get(_NO_BYTECODE) else ()  # `-E` and `-I` ignore the variable
+    command = [executable, *spec.flags, *no_bytecode, module, *args, *argv[1:]]
+    return Plan(command, dict(env, **dict(spec.env, **extra)), cwd, stdin, accept, last_word)
 
 
 # completion-audit.sh's own bookkeeping, reproduced so the direct route and the wrapper agree on one marker file.
@@ -646,6 +803,11 @@ def _flat(raw):
     see it. Command substitution drops NUL bytes, so they go first: `stop_hook_ac<NUL>tive` is the key
     `stop_hook_active` to the wrapper."""
     return raw.replace(b"\x00", b"").replace(b"\r", b"").replace(b"\n", b"")
+
+
+def _continuing(raw):
+    """True for a Stop that Claude Code is already continuing, in any JSON spacing."""
+    return _STOP_ACTIVE.search(_flat(raw)) is not None
 
 
 # verify-gate.sh's own continuation test (verify-gate.sh:730-735), byte for byte: its `read -r -d ''` keeps the
@@ -779,7 +941,8 @@ def _audit_tmp(env):
 
 
 def _audit_scope_unknown(env):
-    """True when the wrapper's marker cannot be named from `env` alone, so the direct route must not guess:
+    """True when the wrapper's marker cannot be named from `env` alone, so the direct route must not guess it (the
+    audit then runs without the marker, and without the wrapper behind it):
     the wrapper hashes `${CLAUDE_PROJECT_DIR:-$PWD}` (a POSIX path python cannot reproduce from os.getcwd()), and
     its temp directory is one only `_audit_tmp` can name."""
     if not env.get("CLAUDE_PROJECT_DIR"):
@@ -802,7 +965,10 @@ def _audit_marker(raw, env):
 
 
 def _audit_marker_clear(raw, env):
-    """`rm -f "$(_marker)" 2>/dev/null`: a refusal to delete changes nothing, as in the wrapper."""
+    """`rm -f "$(_marker)" 2>/dev/null`: a refusal to delete changes nothing, as in the wrapper. A marker that cannot
+    be named is left alone: an empty project would name a file nobody wrote."""
+    if _audit_scope_unknown(env):
+        return
     try:
         os.remove(_audit_marker(raw, env))
     except (OSError, ValueError):
@@ -870,18 +1036,14 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     """Run the event's rows; returns (exit, stdout bytes, stderr bytes). `deadline_ms` is
     the epoch deadline the launcher handed over; it is turned into a monotonic one here, so
     a clock that steps cannot stretch or shrink any bound after this point. `direct` (default:
-    on Windows unless CREW_HOOK_DIRECT=0) lets the rows in `DIRECT` run their Python file
-    without the Git Bash wrapper; see the comment at `DIRECT`. `stop_state` (default: the
+    on unless CREW_HOOK_DIRECT=0) lets every row in `DIRECT` run its Python file without the shell
+    wrapper, on every system; see the comment at `DIRECT`. `stop_state` (default: the
     system temp directory) is where an armed Stop with an `unknown` Git Bash keeps its
     per-session block count (B-124, `_settle_stop_unknown`)."""
     mono_end = time.monotonic() + (deadline_ms - now_ms()) / 1000.0
     windows = _windows() if windows is None else windows
     payload = parse_payload(raw)
-    # Off Windows a PowerShell call still takes the promotion gate's direct route: the wrapper, with no
-    # PowerShell on PATH, reads it as Bash as well and refuses ordinary PowerShell (CLDDEV-334).
-    power_gate = (direct is None and not windows and env.get("CREW_HOOK_DIRECT") != "0"
-                  and tool_name(payload) == "PowerShell")
-    direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
+    direct = env.get("CREW_HOOK_DIRECT") != "0" if direct is None else direct
     chosen = select(event, harness, payload, windows=windows, scripts=scripts)
     if not chosen:
         return 0, b"", b""
@@ -940,7 +1102,7 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         """One run of `command` with the row's single bounded retry (RETRY_SAFE only). `CREW_GUARD_END`
         tells the child when it is killed: its own start is part of that time (CLDDEV-314)."""
         def ends(seconds):
-            return dict(child_env, CREW_GUARD_END=str(now_ms() + int(seconds * 1000)))
+            return dict(python_env(row.script, child_env), CREW_GUARD_END=str(now_ms() + int(seconds * 1000)))
 
         res = run_child(command, stdin, own, ends(own), cwd=cwd)
         res["attempts"] = 1
@@ -986,7 +1148,26 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         if command is None:
             return {"exit": None, "stdout": b"", "stderr": b"", "timed_out": False, "pid": 0,
                     "error": f"no PowerShell was found to run {argv[0]}"}
-        return attempt(row, command, dict(env, CREW_HOOK_FLAVOUR=flavour), raw, None, own)
+        res = attempt(row, command, dict(env, CREW_HOOK_FLAVOUR=flavour), raw, None, own)
+        if argv[0] == "context-watch.sh" and res["exit"] == 2 and not res["timed_out"] and _continuing(raw):
+            # the wrapper knows two spellings of `stop_hook_active`; with others and no usable python it asks again
+            res["exit"] = 0
+            res["stderr"] = res["stderr"] + (b"crew-hook: context-watch.sh exited 2, which does not block a "
+                                             b"continuing Stop.\n")
+        return res
+
+    def no_wrapper_after(argv, plan, res):
+        """The answer for a direct run that ended by itself where its wrapper must not judge after it, else None. The
+        gate and the role guard stop themselves (124) with next to no time left, so a wrapper started then is
+        killed at the deadline, which is a fault, and a fault passes in a repo that is not armed."""
+        if res["exit"] in plan.accept:
+            return None
+        if argv[0] == "role-write-guard.sh":
+            return _role_fallback(raw, res, plan.command[0])
+        if argv[0] == "promote-gate.sh" and (plan.last_word or res["exit"] == SELF_LIMIT_EXIT):
+            return _gate_refusal(res, "reached its own time limit (exit 124)" if res["exit"] == SELF_LIMIT_EXIT
+                                 else f"failed to run (exit {res['exit']})")
+        return res if plan.last_word else None
 
     def work(index, row, argv):
         remaining = mono_end - time.monotonic()
@@ -1001,25 +1182,35 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                               "error": "", "attempts": 0, "no_retry": "the dispatch deadline had passed"}
             return
         started = now_ms()
-        own_route = direct or (power_gate and argv[0] == "promote-gate.sh")
-        plan = direct_plan(argv, payload, raw, env, scripts) if own_route and argv[0] in DIRECT else None
+        plan = (direct_plan(argv, payload, raw, env, scripts, windows=windows)
+                if direct and argv[0] in DIRECT else None)
         if plan == _SKIP:
             res = {"exit": 0, "stdout": b"", "stderr": b"", "timed_out": False, "error": "", "pid": 0,
                    "attempts": 1}
             if argv[0] == "completion-audit.sh":
                 _audit_marker_clear(raw, env)
+        elif isinstance(plan, Passed):
+            # stderr for the log, systemMessage for the user: Claude Code does not show stderr on exit 0
+            res = {"exit": 0, "stdout": (json.dumps({"systemMessage": plan.note}) + "\n").encode("utf-8"),
+                   "stderr": (plan.note + "\n").encode("utf-8"), "timed_out": False, "error": "", "pid": 0,
+                   "attempts": 1}
         elif plan is not None:
-            command, child_env, cwd, stdin, accept = plan
-            res = attempt(row, command, dict(child_env, CREW_HOOK_FLAVOUR="bash"), stdin, cwd, own)
-            if not res["timed_out"] and (res["error"] or res["exit"] not in accept):
+            res = attempt(row, plan.command, dict(plan.env, CREW_HOOK_FLAVOUR="bash"), plan.stdin, plan.cwd, own)
+            answer = None if res["timed_out"] or res["error"] else no_wrapper_after(argv, plan, res)
+            if answer is not None:
+                res = answer
+            elif not res["timed_out"] and (res["error"] or res["exit"] not in plan.accept):
                 # not a decision the wrapper would have passed through: the wrapper judges, as it always did
-                said = res["error"] or f"exit {res['exit']}"
+                said, ended = res["error"] or f"exit {res['exit']}", not res["error"]
                 own = min(float(row.timeout), mono_end - time.monotonic())
                 if own <= 0:
                     res = {"exit": None, "stdout": b"", "stderr": b"", "timed_out": True, "pid": 0, "error": "",
                            "attempts": 0, "no_retry": "the dispatch deadline had passed"}
                 else:
                     res = run_wrapper(row, argv, own)
+                if ended and argv[0] == "promote-gate.sh" and res["exit"] not in (0, 2):
+                    problem = f" ({res['error']})" if res["error"] else ""
+                    res = _gate_refusal(res, f"ended with {said}, and its wrapper gave no answer either{problem}")
                 res["fell_back"] = said
             elif argv[0] == "completion-audit.sh" and not res["timed_out"]:
                 _audit_marker_clear(raw, env)  # python reached a verdict: the next failure to run starts afresh
@@ -1204,14 +1395,18 @@ def _stop_unknown_log(root, decision, rows):
         pass  # deliberate: a guard.log failure never changes a verdict (see the docstring)
 
 
-def _stop_unknown_verdict(raw, root, state_dir):
+def _stop_unknown_verdict(raw, root, state_dir, rows):
     """(block, why, decision) for a Stop whose guard rows could not run because Git Bash could not be told.
     A continuation verify-gate.sh itself would exit on is let through; a fresh Stop blocks up to
     UNKNOWN_STOP_BLOCKS times per session and project, then is let through. A count that cannot be told or
-    cannot be written always blocks (an unknown is never read as exhausted)."""
+    cannot be written always blocks (an unknown is never read as exhausted). `rows` are the unchecked rows:
+    what context-watch would have done is named only when it is one of them."""
+    watch = "context-watch.sh" in rows
+    no_clear = " (context-watch's auto-clear was skipped)" if watch else ""
+    skipped = "verify-gate's checks" + (" and context-watch's handoff request" if watch else "")
     if _gate_continuation(raw):
-        return False, ("this is a stop_hook_active continuation turn, on which those checks would not have blocked "
-                       "(context-watch's auto-clear was skipped)"), "allowed-unchecked:continuation"
+        return False, ("this is a stop_hook_active continuation turn, on which those checks would not have blocked"
+                       + no_clear), "allowed-unchecked:continuation"
     try:
         path = _stop_unknown_path(raw, root, state_dir)
     except ValueError:
@@ -1222,8 +1417,8 @@ def _stop_unknown_verdict(raw, root, state_dir):
         return True, "The Stop-block count for this session could not be read, so this Stop is blocked.", \
             "blocked count-unknown"
     if count >= UNKNOWN_STOP_BLOCKS:
-        return False, (f"the {UNKNOWN_STOP_BLOCKS}-block bound for this session was reached (verify-gate's checks "
-                       "and context-watch's handoff request were skipped)"), "allowed-unchecked:bound"
+        return False, (f"the {UNKNOWN_STOP_BLOCKS}-block bound for this session was reached ({skipped} were "
+                       "skipped)"), "allowed-unchecked:bound"
     count += 1
     if not _stop_unknown_write(path, count):
         return True, "This Stop block could not be counted (the count file could not be written).", \
@@ -1248,7 +1443,7 @@ def _settle_stop_unknown(event, merge_in, notes, faults, heard, unchecked, root,
     if not any(guard for _, guard in unchecked):
         stderr = merged["stderr"] + "".join(heard) + "".join(notes) + notice + "\n"
         return merged["exit"], merged["stdout"].encode("utf-8"), stderr.encode("utf-8")  # non-guard unchecked: note
-    block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"])
+    block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"], rows)
     _stop_unknown_log(root, decision, rows)
     if block:
         # the rows that ran were judged; name the ones that did not, instead of the generic "nothing was judged"
@@ -1274,6 +1469,8 @@ def parse_args(argv):
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
+    if sys.version_info < OLDEST_PYTHON:
+        return TOO_OLD
     env = dict(os.environ) if env is None else env
     stdin = stdin if stdin is not None else sys.stdin.buffer
     stdout = stdout if stdout is not None else sys.stdout.buffer

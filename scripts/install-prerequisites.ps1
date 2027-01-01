@@ -33,6 +33,11 @@ Run from an elevated (Administrator) PowerShell prompt for the full setup:
 If run from a non-elevated prompt, Chocolatey and the Chocolatey packages
 (git/awscli/nodejs/python) are skipped - everything else still runs.
 
+Python and Rust are both required: every run that installs anything checks for them,
+installs what is missing with winget (no elevation needed), and stops if it cannot.
+Where winget cannot provide rustup, it runs rustup's own installer, pinned by version and
+sha256. Rust goes into the profile of the account that runs this.
+
 Common switches:
     -All                select every menu item, no prompt
     -Select '1,3,7-9'   select these menu items, no prompt (also accepts keys:
@@ -57,8 +62,9 @@ Common switches:
                         installing anything
                         (in a clone with Python, a flag-driven selection, and an
                         answer typed at the numbered menu, are worked out by
-                        installer_selection.py; INSTALL_SHELL_SELECTION=1
-                        keeps them in this script)
+                        installer_selection.py, and what is already installed is
+                        read by installer_state.py; INSTALL_SHELL_SELECTION=1
+                        keeps all of it in this script)
     -SkipBootstrap      narrow the selection to prerequisites + the Claude Code CLI
     -InstallScope       scope for marketplace/plugin installs: user (default), project, local
                         (accepts -PluginHubScope as an alias for backward compatibility)
@@ -329,6 +335,83 @@ function Install-UvOnce {
     Write-Ok "uv installed via 'pip install --user uv' ($($cmd.Source))"
 }
 
+# --- Shared Python core ------------------------------------------------------
+# CLDDEV-336: in a clone of this repository, installer_selection.py and
+# installer_state.py beside this file work things out for both installers. They are not
+# reached under 'iex' (no $PSCommandPath), from one downloaded file or without Python,
+# and any doubt changes nothing, so each caller keeps its own code.
+$script:SharedPython = $null
+
+function Find-SharedCore {
+    # The path of the module, or $null; sets $script:SharedPython. A Python that works
+    # is remembered; its absence is not, because this run may install one.
+    param([string]$Module)
+    if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $null }
+    # Only as this file under its own name, as in the .sh.
+    if ((Split-Path -Leaf $PSCommandPath) -ne 'install-prerequisites.ps1') { return $null }
+    $here = Split-Path -Parent $PSCommandPath
+    $path = Join-Path $here $Module
+    $marker = Join-Path (Split-Path -Parent $here) '.claude-plugin/marketplace.json'
+    if (-not ((Test-Path -LiteralPath $path) -and (Test-Path -LiteralPath $marker))) { return $null }
+    if ($script:SharedPython) { return $path }
+    foreach ($name in @('python3', 'python', 'py')) {
+        $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if (-not $found) { continue }
+        $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>$null
+        if ($LASTEXITCODE -eq 0) { $script:SharedPython = $found.Source; return $path }
+    }
+    return $null
+}
+
+function Invoke-SharedListing {
+    # What claude printed, read by installer_state.py: a list of records, each an array
+    # of fields, or $null for the caller's own parsing. For 'plan' and 'after' $Text is
+    # the request and $More the configuration folder and the flags.
+    param([string]$Listing, [string[]]$Text, [string[]]$More = @())
+    $ErrorActionPreference = 'Continue'
+    $exit = $global:LASTEXITCODE
+    try {
+        $module = Find-SharedCore 'installer_state.py'
+        if (-not $module) { return $null }
+        # 5.1 pipes ASCII to a program and reads its answer in the console's code page.
+        # Not New-Object: 5.1 ignores the wrapped object it gives, and pipes ASCII still.
+        $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $console = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = $OutputEncoding
+            # On stdin, never as an argument: the MCP listing can hold keys.
+            $lines = @($Text | & $script:SharedPython -I $module ps1 $Listing @More 2>$null)
+            $status = $LASTEXITCODE
+        } finally {
+            [Console]::OutputEncoding = $console
+        }
+        if ($status -ne 0 -or $lines.Count -eq 0 -or $lines[-1] -cne 'end') { return $null }
+        $shape = switch ($Listing) {
+            'marketplaces' { '^marketplace\t[^\t]+\t[^\t]*\z' }
+            'plugins' { '^plugin\t[^\t@][^\t]*\t[^\t]+\t[01](\t[^\t]+)*\z' }
+            'mcp' { '^server\t[A-Za-z0-9_.-]+\z' }
+            'plan' {
+                '^verdict\t[^\t]+\t((install|alongside)\t[^\t]+|off|current|update' +
+                '|compare\t[^\t]+\t[^\t]+' +
+                '|blocked\t(powershell-installed|no-pwsh|not-windows|has-pwsh|pwsh-installed))\z'
+            }
+            'after' { '^after\t(updated|refreshed|reinstall|stale|current)\z' }
+        }
+        # Read it all before using any of it.
+        $records = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+            if ($lines[$i] -cnotmatch $shape) { return $null }
+            [void]$records.Add(@($lines[$i] -split "`t"))
+        }
+        return , $records
+    } catch {
+        return $null
+    } finally {
+        $global:LASTEXITCODE = $exit
+    }
+}
+
 # --- Detection helpers -------------------------------------------------------
 
 function Test-ClaudeAvailable {
@@ -396,6 +479,12 @@ function Get-ClaudeMarketplaces {
     if (Test-ClaudeAvailable) {
         try {
             $raw = claude plugin marketplace list --json
+            $records = $null
+            if ($raw) { $records = Invoke-SharedListing 'marketplaces' $raw }
+            if ($null -ne $records) {
+                $list = @($records | ForEach-Object { [pscustomobject]@{ name = $_[1]; repo = $_[2] } })
+                $raw = $null
+            }
             # 5.1's ConvertFrom-Json writes a JSON array as ONE object, so @() alone
             # holds the array, not its entries; ForEach-Object unrolls it.
             if ($raw) { $list = @($raw | ConvertFrom-Json | ForEach-Object { $_ }) }
@@ -426,11 +515,20 @@ function Get-ClaudePlugins {
     # name -> version, keyed on the bare plugin name (ids are 'name@marketplace').
     param([switch]$Refresh)
     if ($null -ne $script:PluginCache -and -not $Refresh) { return $script:PluginCache }
+    $script:PluginVerdicts = $null   # they were worked out from the old list
     $map = @{}
     if (Test-ClaudeAvailable) {
         try {
             $raw = claude plugin list --json
-            if ($raw) {
+            $records = $null
+            if ($raw) { $records = Invoke-SharedListing 'plugins' $raw }
+            if ($null -ne $records) {
+                # One record per name, the copies already weighed as below; '-' is no version.
+                foreach ($r in $records) {
+                    $version = if ($r[2] -cne '-') { $r[2] }
+                    $map[$r[1].Split('@')[0]] = [pscustomobject]@{ Id = $r[1]; Version = $version; Enabled = ($r[3] -eq '1'); Marketplaces = @($r | Select-Object -Skip 4) }
+                }
+            } elseif ($raw) {
                 # Unrolled for 5.1, as in Get-ClaudeMarketplaces: without it two or
                 # more plugins read as one entry and none of them matched.
                 foreach ($p in @($raw | ConvertFrom-Json | ForEach-Object { $_ })) {
@@ -479,7 +577,13 @@ function Get-ClaudeMcpServers {
     $names = @()
     if (Test-ClaudeAvailable) {
         try {
-            foreach ($line in (claude mcp list 2>$null)) {
+            $raw = @(claude mcp list 2>$null)
+            $records = Invoke-SharedListing 'mcp' $raw
+            if ($null -ne $records) {
+                $names = @($records | ForEach-Object { $_[1] })
+                $raw = @()
+            }
+            foreach ($line in $raw) {
                 if ("$line" -match '^\s*([A-Za-z0-9_.-]+)\s*:') { $names += $Matches[1] }
             }
         } catch {
@@ -903,6 +1007,7 @@ function Add-PluginToCache {
     if ($cache.ContainsKey($name)) { $seen = @($cache[$name].Marketplaces) }
     if ($bits.Count -gt 1 -and ($seen -notcontains $bits[1])) { $seen += $bits[1] }
     $cache[$name] = [pscustomobject]@{ Id = $Spec; Version = $Version; Enabled = $true; Marketplaces = $seen }
+    $script:PluginVerdicts = $null
 }
 
 function Enable-ClaudePlugin {
@@ -944,6 +1049,115 @@ function Enable-ClaudePlugin {
     Write-Warn2 "plugin '$name' may be installed but disabled - run '/plugin' and enable it by hand."
 }
 
+# --- What to do with a wanted plugin ------------------------------------------
+# One verdict per plugin, from installer_state.py or, without it, Get-OwnPluginVerdict:
+#   install, alongside   Arg is the version its marketplace declares
+#   off, current, update
+#   compare              Arg is the installed commit, Source its path in the marketplace
+#   blocked              Arg is the reason Get-LspPluginConflict spells out
+$script:PluginWanted = @()       # what Install-Group is installing, asked in one call
+$script:PluginVerdicts = $null   # the answers; $false after a refusal, until the list changes
+
+function Get-SharedPluginVerdict {
+    # The shared core's verdict, or $null for the installer's own.
+    param([string]$Spec)
+    $ErrorActionPreference = 'Continue'   # as in Install-ClaudePlugin: git may write to stderr
+    $PSNativeCommandUseErrorActionPreference = $false
+    $installed = Get-ClaudePlugins   # first: loading the list drops the answers
+    if ($script:PluginVerdicts -is [bool]) { return $null }
+    if ($script:PluginVerdicts -and $script:PluginVerdicts.ContainsKey($Spec)) {
+        return $script:PluginVerdicts[$Spec]
+    }
+    if (-not (Find-SharedCore 'installer_state.py')) { return $null }
+    $script:PluginVerdicts = $false
+    $specs = @(if ($script:PluginWanted -contains $Spec) { $script:PluginWanted } else { $Spec })
+    $request = @(foreach ($name in $installed.Keys) {
+        (@('held', $name) + @($installed[$name].Marketplaces | Where-Object { $_ })) -join "`t"
+    })
+    $seen = @()
+    foreach ($wanted in $specs) {
+        $request += "want`t$wanted"
+        $mkt = if ($wanted -match '@') { $wanted.Substring($wanted.IndexOf('@') + 1) } else { '' }
+        if (-not $mkt -or $seen -contains $mkt) { continue }
+        $seen += $mkt
+        $sha = Get-MarketplaceHeadSha $mkt
+        if ($sha) { $request += "head`t$mkt`t$sha" }
+    }
+    $flags = @((-not $NoUpdate), [bool](Get-Command pwsh -ErrorAction SilentlyContinue), (Test-IsWindowsHost))
+    $more = @("$(Get-ClaudeConfigRoot)".TrimEnd('\', '/')) + @($flags | ForEach-Object { "$([int][bool]$_)" })
+    $records = Invoke-SharedListing 'plan' ($request + 'end') $more
+    if ($null -eq $records) { return $null }
+    $answers = @{}
+    foreach ($r in $records) {
+        $answers[$r[1]] = [pscustomobject]@{ Code = $r[2]; Arg = $r[3]; Source = $r[4] }
+    }
+    if (-not $answers.ContainsKey($Spec)) { return $null }
+    $script:PluginVerdicts = $answers
+    return $answers[$Spec]
+}
+
+function Get-OwnPluginVerdict {
+    param([string]$Spec)
+    $name = $Spec.Split('@')[0]
+    $wantMkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
+    $verdict = [pscustomobject]@{ Code = 'update'; Arg = ''; Source = '' }
+    $existing = (Get-ClaudePlugins)[$name]
+    # A spec naming one marketplace used to be satisfied by a plugin installed from a
+    # different one - so adding 'github@claude-plugins-official' to a machine that
+    # already has this repo's own 'github' skill printed "plugin 'github' already
+    # installed" and installed nothing. An empty $wantMkt keeps the old bare-name
+    # behaviour, which is what every spec without an '@' relies on.
+    if ($existing -and $wantMkt -and (@($existing.Marketplaces) -notcontains $wantMkt)) {
+        $verdict.Code = 'alongside'
+    } elseif (-not $existing) {
+        $verdict.Code = 'install'
+    } elseif ($NoUpdate) {
+        $verdict.Code = 'off'
+    } elseif ($wantMkt) {
+        # Claude Code records the marketplace commit each installed copy came from, and
+        # Add-ClaudeMarketplace has just re-cloned that marketplace. Comparing the two
+        # SHAs answers "is there anything to update?" from two file reads instead of a
+        # CLI launch - the whole reason a re-run of the 25-skill item finishes in
+        # seconds rather than minutes. Anything unreadable leaves both empty, and the
+        # slow path runs exactly as it always did.
+        $headSha = Get-MarketplaceHeadSha $wantMkt
+        $oldSha = (Get-InstalledPluginShas)[$Spec]
+        if ($headSha -and $oldSha) {
+            if ($headSha -eq $oldSha) {
+                $verdict.Code = 'current'
+            } else {
+                $verdict.Code = 'compare'
+                $verdict.Arg = $oldSha
+                $verdict.Source = Get-MarketplacePluginSource $wantMkt $name
+            }
+        }
+    }
+    if ($verdict.Code -in 'install', 'alongside') {
+        $verdict.Arg = Get-MarketplacePluginVersion $wantMkt $name
+    }
+    return $verdict
+}
+
+function Get-PluginUpdateOutcome {
+    # What 'claude plugin update' did: updated, refreshed, reinstall, stale or current.
+    # $Drift is Test-PluginSourceChanged's answer, $HeadSha the marketplace's commit.
+    param([string]$Spec, $Before, $After, [string]$Drift, [string]$HeadSha)
+    # The commits read before the update are out of date where the files changed.
+    if ($Drift -eq 'changed' -and $After -eq $Before) { $script:InstalledShaCache = $null }
+    $request = @("spec`t$Spec", "changed`t$([int]($Drift -eq 'changed'))")
+    if ($Before) { $request += "before`t$Before" }
+    if ($After) { $request += "after`t$After" }
+    if ($HeadSha) { $request += "head`t$HeadSha" }
+    $more = @("$(Get-ClaudeConfigRoot)".TrimEnd('\', '/'), "$([int][bool]$ForceRefresh)")
+    $records = Invoke-SharedListing 'after' ($request + 'end') $more
+    if ($null -ne $records -and $records.Count -eq 1) { return $records[0][1] }
+    if ($After -ne $Before) { return 'updated' }
+    if ($Drift -ne 'changed') { return 'current' }
+    if ((Get-InstalledPluginShas)[$Spec] -eq $HeadSha) { return 'refreshed' }
+    if ($ForceRefresh) { return 'reinstall' }
+    return 'stale'
+}
+
 function Install-ClaudePlugin {
     # $Spec is 'name@marketplace'. Detection is on the bare name, so a plugin already
     # installed from the SAME marketplace counts as present and is not duplicated -
@@ -960,49 +1174,31 @@ function Install-ClaudePlugin {
     $name = $Spec.Split('@')[0]
     $wantMkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
     $existing = (Get-ClaudePlugins)[$name]
-    # A spec naming one marketplace used to be satisfied by a plugin installed from a
-    # different one - so adding 'github@claude-plugins-official' to a machine that
-    # already has this repo's own 'github' skill printed "plugin 'github' already
-    # installed" and installed nothing. An empty $wantMkt keeps the old bare-name
-    # behaviour, which is what every spec without an '@' relies on.
-    if ($existing -and $wantMkt -and (@($existing.Marketplaces) -notcontains $wantMkt)) {
+    $verdict = Get-SharedPluginVerdict $Spec
+    if (-not $verdict -or $verdict.Code -eq 'blocked') { $verdict = Get-OwnPluginVerdict $Spec }
+    if ($verdict.Code -eq 'alongside') {
         Write-Warn2 "plugin '$name' is installed from $((@($existing.Marketplaces) | Where-Object { $_ }) -join ', '), not from '$wantMkt' - two marketplaces publish different plugins under this one bare name. Installing '$Spec' alongside it."
         $existing = $null
     }
     if ($existing) {
-        if ($NoUpdate) {
+        if ($verdict.Code -eq 'off') {
             Write-Skip "plugin '$name' already installed ($($existing.Id), version $($existing.Version))"
             Enable-ClaudePlugin $Spec
             return
         }
         $before = $existing.Version
-        # Claude Code records the marketplace commit each installed copy came from, and
-        # Add-ClaudeMarketplace has just re-cloned that marketplace. Comparing the two
-        # SHAs answers "is there anything to update?" from two file reads instead of a
-        # CLI launch - the whole reason a re-run of the 25-skill item finishes in
-        # seconds rather than minutes. Anything unreadable leaves both empty, and the
-        # slow path below runs exactly as it always did.
-        $mkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
-        $headSha = ''; $oldSha = ''; $drift = 'unknown'
-        if ($mkt) {
-            $headSha = Get-MarketplaceHeadSha $mkt
-            $oldSha = (Get-InstalledPluginShas)[$Spec]
-        }
-        if ($headSha -and $oldSha) {
-            if ($headSha -eq $oldSha) {
-                Write-Skip "plugin '$name' already current (version $before)"
-                Enable-ClaudePlugin $Spec
-                return
-            }
+        $headSha = ''; $drift = 'unknown'
+        if ($verdict.Code -eq 'compare') {
             # The marketplace has moved, but that says nothing about *this* plugin: one
             # commit anywhere in the repo moves HEAD for every plugin it publishes. Ask
             # git whether this plugin's own files changed before paying for the CLI.
-            $drift = Test-PluginSourceChanged $mkt $oldSha $headSha (Get-MarketplacePluginSource $mkt $name)
-            if ($drift -eq 'same') {
-                Write-Skip "plugin '$name' already current (version $before)"
-                Enable-ClaudePlugin $Spec
-                return
-            }
+            $headSha = Get-MarketplaceHeadSha $wantMkt
+            $drift = Test-PluginSourceChanged $wantMkt $verdict.Arg $headSha $verdict.Source
+        }
+        if ($verdict.Code -eq 'current' -or $drift -eq 'same') {
+            Write-Skip "plugin '$name' already current (version $before)"
+            Enable-ClaudePlugin $Spec
+            return
         }
         # The fully qualified 'name@marketplace' is what 'claude plugin update' wants:
         # a bare name is rejected with 'Plugin "<name>" not found', which made every
@@ -1018,7 +1214,8 @@ function Install-ClaudePlugin {
             return
         }
         $after = (Get-ClaudePlugins -Refresh)[$name].Version
-        if ($after -ne $before) {
+        $outcome = Get-PluginUpdateOutcome $Spec $before $after $drift $headSha
+        if ($outcome -eq 'updated') {
             $script:Summary.Updated++
             Write-Ok "plugin '$name' updated $before -> $after"
             Enable-ClaudePlugin $Spec
@@ -1029,27 +1226,24 @@ function Install-ClaudePlugin {
         # that edits a plugin without bumping its version leaves every installed copy
         # silently stale - the CLI cheerfully reports "already at the latest version"
         # and copies nothing. Say so plainly rather than reporting it as current.
-        if ($drift -eq 'changed') {
-            $script:InstalledShaCache = $null
-            if ((Get-InstalledPluginShas)[$Spec] -eq $headSha) {
-                $script:Summary.Updated++
-                Write-Ok "plugin '$name' refreshed (version $after, marketplace moved to $($headSha.Substring(0, [Math]::Min(7, $headSha.Length))))"
-            } elseif ($ForceRefresh) {
-                # Invoke-ForcePluginRefresh uninstalls before installing, so a failure
-                # here can leave the plugin *gone*, not merely stale. It says which half
-                # failed; throwing fails the step so the run does not end with "All
-                # steps completed".
-                if (-not (Invoke-ForcePluginRefresh $Spec)) {
-                    throw "could not force-refresh '$Spec' - see the warning above."
-                }
-                Get-ClaudePlugins -Refresh | Out-Null
-                $script:InstalledShaCache = $null
-                $script:Summary.Updated++
-                Write-Ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
-                return
-            } else {
-                Write-Warn2 "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with -ForceRefresh to reinstall it."
+        if ($outcome -eq 'refreshed') {
+            $script:Summary.Updated++
+            Write-Ok "plugin '$name' refreshed (version $after, marketplace moved to $($headSha.Substring(0, [Math]::Min(7, $headSha.Length))))"
+        } elseif ($outcome -eq 'reinstall') {
+            # Invoke-ForcePluginRefresh uninstalls before installing, so a failure
+            # here can leave the plugin *gone*, not merely stale. It says which half
+            # failed; throwing fails the step so the run does not end with "All
+            # steps completed".
+            if (-not (Invoke-ForcePluginRefresh $Spec)) {
+                throw "could not force-refresh '$Spec' - see the warning above."
             }
+            Get-ClaudePlugins -Refresh | Out-Null
+            $script:InstalledShaCache = $null
+            $script:Summary.Updated++
+            Write-Ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
+            return
+        } elseif ($outcome -eq 'stale') {
+            Write-Warn2 "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with -ForceRefresh to reinstall it."
         } else {
             Write-Skip "plugin '$name' already current (version $after)"
         }
@@ -1061,8 +1255,7 @@ function Install-ClaudePlugin {
     # Add the new plugin to the in-memory cache rather than reloading the whole list:
     # a fresh run installs 25+ plugins, and 'claude plugin list --json' after each one
     # was a second CLI spawn per plugin that nothing in this run reads differently.
-    $newMkt = if ($Spec -match '@') { $Spec.Substring($Spec.IndexOf('@') + 1) } else { '' }
-    Add-PluginToCache $Spec (Get-MarketplacePluginVersion $newMkt $name)
+    Add-PluginToCache $Spec $verdict.Arg
     $script:Summary.Installed++
     Write-Ok "installed plugin '$Spec'"
     # No Enable-ClaudePlugin here: 'claude plugin install' already enabled it. See the
@@ -1383,36 +1576,46 @@ function Get-LspPluginConflict {
     # serve the same extensions, so installing both is never right:
     #   pwsh-lsp        .ps1 .psm1 .psd1 PowerShell 7 (pwsh), any OS
     #   powershell-lsp  the same three   Windows PowerShell 5.1, Windows only
-    # $Name is a bare plugin name. Returns why it must not be installed on this
-    # machine, or $null when it may be. A plugin that is ALREADY installed is never
-    # blocked - the choice was made, and blocking it here would only stop its updates.
+    # $Name is a bare plugin name, $Reason the one the shared core gave, if it did.
+    # Returns why it must not be installed on this machine, or $null when it may be. A
+    # plugin that is ALREADY installed is never blocked - the choice was made, and
+    # blocking it here would only stop its updates.
     # Every install path asks this: Install-Group (the repo-plugins row, where
     # both are ticked by default) and the lsp-plugins row. That is what picks one
     # PowerShell plugin per machine: pwsh-lsp where pwsh resolves, powershell-lsp on
     # Windows where it does not.
-    param([string]$Name)
-    $installed = Get-ClaudePlugins
-    if ($installed[$Name]) { return $null }
-    $hasPwsh = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
-    switch ($Name) {
-        'pwsh-lsp' {
-            if ($installed['powershell-lsp']) {
-                return "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run."
+    param([string]$Name, [string]$Reason = '')
+    if (-not $Reason) {
+        $installed = Get-ClaudePlugins
+        if ($installed[$Name]) { return $null }
+        $hasPwsh = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
+        switch ($Name) {
+            'pwsh-lsp' {
+                if ($installed['powershell-lsp']) { $Reason = 'powershell-installed' }
+                elseif (-not $hasPwsh) { $Reason = 'no-pwsh' }
             }
-            if (-not $hasPwsh) {
-                return "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run."
+            'powershell-lsp' {
+                if (-not (Test-IsWindowsHost)) { $Reason = 'not-windows' }
+                elseif ($hasPwsh) { $Reason = 'has-pwsh' }
+                elseif ($installed['pwsh-lsp']) { $Reason = 'pwsh-installed' }
             }
         }
-        'powershell-lsp' {
-            if (-not (Test-IsWindowsHost)) {
-                return "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine."
-            }
-            if ($hasPwsh) {
-                return "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed."
-            }
-            if ($installed['pwsh-lsp']) {
-                return "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension."
-            }
+    }
+    switch ($Reason) {
+        'powershell-installed' {
+            return "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run."
+        }
+        'no-pwsh' {
+            return "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run."
+        }
+        'not-windows' {
+            return "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine."
+        }
+        'has-pwsh' {
+            return "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed."
+        }
+        'pwsh-installed' {
+            return "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension."
         }
     }
     return $null
@@ -1422,7 +1625,13 @@ function Install-ClaudePluginUnlessConflict {
     # $Spec is 'name@marketplace'. Not installing a plugin whose extensions another
     # plugin already serves is the correct outcome, not a failed step.
     param([string]$Spec)
-    $reason = Get-LspPluginConflict ($Spec.Split('@')[0])
+    $verdict = Get-SharedPluginVerdict $Spec
+    $reason = $null
+    if (-not $verdict) {
+        $reason = Get-LspPluginConflict ($Spec.Split('@')[0])
+    } elseif ($verdict.Code -eq 'blocked') {
+        $reason = Get-LspPluginConflict ($Spec.Split('@')[0]) $verdict.Arg
+    }
     if ($reason) {
         Write-Warn2 "not installing '$Spec': $reason"
         return
@@ -1456,12 +1665,16 @@ function Install-Group {
             Add-ClaudeMarketplace -Source $entrySource -Name $entryMarketplace
         }.GetNewClosure()
     }
+    $script:PluginWanted = @($entries | ForEach-Object { ($_.Spec -split '\|', 3)[0] })
+    $script:PluginVerdicts = $null
     foreach ($entry in $entries) {
         $entryPlugin = ($entry.Spec -split '\|', 3)[0]
         Invoke-Step "Plugin: $entryPlugin" {
             Install-ClaudePluginUnlessConflict $entryPlugin
         }.GetNewClosure()
     }
+    $script:PluginWanted = @()   # a later step may change what the verdicts rest on
+    $script:PluginVerdicts = $null
 }
 
 function Get-SelectedSkillCount { return (Get-GroupSelectedCount (Get-Group 'own-skills')) }
@@ -1633,6 +1846,8 @@ function Invoke-Picker {
                     switch ("$($key.KeyChar)".ToLower()) {
                         'k' { if ($Cursor -gt 0)          { $Cursor-- } }
                         'j' { if ($Cursor -lt $total - 1) { $Cursor++ } }
+                        'l' { if ($Sub[$Cursor]) { $action = 'submenu' } }
+                        'h' { $action = 'back' }
                         'a' { for ($i = 0; $i -lt $total; $i++) { $state[$i] = $true } }
                         'n' { for ($i = 0; $i -lt $total; $i++) { $state[$i] = $false } }
                         'd' { for ($i = 0; $i -lt $total; $i++) { $state[$i] = [bool]$Defaults[$i] } }
@@ -1746,23 +1961,14 @@ function Show-InstallMenu {
 }
 
 function Invoke-SharedSelection {
-    # CLDDEV-336: in a clone of this repository, installer_selection.py settles a
+    # CLDDEV-336: where Find-SharedCore allows it, installer_selection.py settles a
     # flag-driven selection and, given -Answer, what was typed at the numbered menu.
-    # Under 'iex' there is no $PSCommandPath, and any doubt returns $false before
-    # anything changes, so Select-InstallItems stays.
+    # Any doubt returns $false before anything changes, so Select-InstallItems stays.
     param([hashtable]$Specs, [string]$Answer)
     $answering = $PSBoundParameters.ContainsKey('Answer')
     $ErrorActionPreference = 'Continue'
     try {
-        if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $false }
-        # Only as this file under its own name, as in the .sh.
-        if ((Split-Path -Leaf $PSCommandPath) -ne 'install-prerequisites.ps1') { return $false }
-        $here = Split-Path -Parent $PSCommandPath
-        $module = Join-Path $here 'installer_selection.py'
-        $marker = Join-Path (Split-Path -Parent $here) '.claude-plugin/marketplace.json'
-        if (-not ((Test-Path -LiteralPath $module) -and (Test-Path -LiteralPath $marker))) { return $false }
-
-        $pyArgs = @($module, $PSCommandPath, '--plan')
+        $pyArgs = @($PSCommandPath, '--plan')
         # A typed answer says nothing about the groups: their ticks are already here.
         $typed = "$Select"
         $groups = $script:Groups
@@ -1783,16 +1989,9 @@ function Invoke-SharedSelection {
         # Anything else (quotes, '*') reaches the two differently, so it stays here.
         if ($typed -cnotmatch '^[A-Za-z0-9 ,._-]*\z') { return $false }
 
-        $python = $null
-        foreach ($name in @('python3', 'python', 'py')) {
-            $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
-                Select-Object -First 1
-            if (-not $found) { continue }
-            $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>$null
-            if ($LASTEXITCODE -eq 0) { $python = $found.Source; break }
-        }
-        if (-not $python) { return $false }
-        $plan = @(& $python -I @pyArgs 2>$null)
+        $module = Find-SharedCore 'installer_selection.py'
+        if (-not $module) { return $false }
+        $plan = @(& $script:SharedPython -I $module @pyArgs 2>$null)
         if ($LASTEXITCODE -ne 0 -or $plan.Count -eq 0 -or $plan[-1] -cne 'end') { return $false }
 
         # Read it all before applying any of it: each record must fit this script's catalogue.
@@ -2213,6 +2412,282 @@ if ((Test-Selected 'prereqs') -and $script:IsElevated) {
         }
     }
 }
+
+# --- 1b. Python and Rust, both required --------------------------------------
+# Not a menu row: every run that installs anything needs both, so this runs whatever was
+# selected, and the run stops here when either cannot be provided. What is already there
+# is only reported. Everything comes from winget, or Chocolatey in an elevated prompt, or
+# for Rust from rustup's own installer, pinned below (rustup then fetches the toolchain
+# itself, checked against its own manifest); no download is piped into a shell. The .sh
+# has the same steps in the same order with the same wording.
+$script:RequiredPython = '3.6'
+$script:RequiredRust = '1.85'      # the first release that builds edition 2024
+$script:RustToolchain = '1.101.0'  # the channel in rust-toolchain.toml, in rust/crew-hook or plugin/crew/hooks/native/crew-hook
+# rustup's installer, for when winget and Chocolatey cannot provide rustup. The .sh says
+# how to move the pin; both scripts pin the same version.
+$script:RustupVersion = '1.29.4'
+$script:RustupSha256 = @{
+    'x86_64-pc-windows-msvc'  = '0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b'
+    'aarch64-pc-windows-msvc' = '0d1c9c7694cc96d5d578fbc014b0dad3ee9672759a8647e2db36198ba9fa8297'
+}
+$script:LinkerNote = ''
+
+function Invoke-Probe {
+    # What the command printed, or $null when it is missing, does not start or exits
+    # non-zero. EAP is local: 5.1 turns redirected stderr into an error under 'Stop'.
+    param([string]$Name, [string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return $null }
+    try {
+        $out = & $cmd.Source @Arguments 2>$null
+        if ($LASTEXITCODE -eq 0) { return "$out".Trim() }
+    } catch {
+        return $null
+    }
+    return $null
+}
+
+function Test-VersionAtLeast {
+    # Anything that is not a version is not new enough.
+    param([string]$Version, [string]$Minimum)
+    if ($Version -notmatch '^(\d+\.\d+)') { return $false }
+    return ([version]$Matches[1] -ge [version]$Minimum)
+}
+
+function Get-WorkingPython {
+    # Runs each candidate: the Microsoft Store puts a 'python' on PATH that is not one.
+    foreach ($name in 'python3', 'python', 'py') {
+        $ver = Invoke-Probe $name @('-I', '-c', "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        if (Test-VersionAtLeast $ver $script:RequiredPython) { return "$name $ver" }
+    }
+    return $null
+}
+
+function Install-RequiredPackage {
+    # Tries winget, then Chocolatey where elevated, until $Ready answers. The exit codes
+    # are not trusted: winget's "already installed" is non-zero.
+    param([string]$WingetId, [string[]]$WingetExtra, [string]$ChocoName, [scriptblock]$Ready)
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Step "Installing with winget: $WingetId"
+        winget install --id $WingetId --exact --source winget --silent `
+            --accept-package-agreements --accept-source-agreements @WingetExtra | Out-Host
+        Sync-SessionEnvironment
+        if (& $Ready) { return }
+    }
+    if ($script:IsElevated -and (Get-Command choco -ErrorAction SilentlyContinue)) {
+        Write-Step "Installing with choco: $ChocoName"
+        choco install $ChocoName -y --no-progress | Out-Host
+        Sync-SessionEnvironment
+    }
+}
+
+function Confirm-RequiredPython {
+    $found = Get-WorkingPython
+    if ($found) { Write-Skip "Python already installed ($found)"; return }
+    # --scope user: no Administrator needed.
+    Install-RequiredPackage 'Python.Python.3.13' @('--scope', 'user') 'python' { Get-WorkingPython }
+    $found = Get-WorkingPython
+    if (-not $found) {
+        throw "no Python $script:RequiredPython or later runs after trying to install it with winget or an elevated Chocolatey. Install it yourself from https://www.python.org/downloads/."
+    }
+    $script:Summary.Installed++
+    Write-Ok "Python installed ($found)"
+}
+
+function Test-Application {
+    # Whether any of these is a program on PATH, or at the path given.
+    param([string[]]$Name)
+    return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue)
+}
+
+function Add-RustToPath {
+    # Puts a Rust that is not on this session's PATH there; $false when it found none. A
+    # rustup goes ahead of another Rust, which may be too old. rustup's installer writes
+    # its directory to the User PATH itself.
+    if (Test-Application 'rustup') { return $false }
+    $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+    $bin = Join-Path $cargoHome 'bin'
+    if ((Test-Application (Join-Path $bin 'rustup')) -or
+        ((Test-Application (Join-Path $bin 'cargo')) -and -not (Test-Application 'cargo', 'rustc'))) {
+        $env:PATH = $bin + [IO.Path]::PathSeparator + $env:PATH
+        return $true
+    }
+    return $false
+}
+
+function Get-RustVersion {
+    # Both have to run: rustup's proxies are on PATH even when no toolchain is installed.
+    if ($null -eq (Invoke-Probe 'cargo' @('--version'))) { return $null }
+    if ((Invoke-Probe 'rustc' @('--version')) -match '^rustc (\S+)') { return $Matches[1] }
+    return $null
+}
+
+function Get-UsableRust {
+    $ver = Get-RustVersion
+    if (Test-VersionAtLeast $ver $script:RequiredRust) { return $ver }
+    # An older default is the user's choice; the toolchain this repo pins is enough.
+    if ($null -ne (Invoke-Probe 'rustup' @('run', $script:RustToolchain, 'cargo', '--version'))) {
+        return "$script:RustToolchain, a rustup toolchain that is not the default"
+    }
+    return $null
+}
+
+function Get-WorkingRust {
+    # What is on PATH comes first; looking further is only for when that is not enough.
+    $found = Get-UsableRust
+    if (-not $found -and (Add-RustToPath)) { $found = Get-UsableRust }
+    return $found
+}
+
+function Get-RustupTarget {
+    # The pinned build for this machine, or $null when there is none.
+    $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    if ($cpu -eq 'AMD64') { return 'x86_64-pc-windows-msvc' }
+    if ($cpu -eq 'ARM64') { return 'aarch64-pc-windows-msvc' }
+    return $null
+}
+
+function Save-RustupInit {
+    param([string]$Url, [string]$OutFile)
+    $ProgressPreference = 'SilentlyContinue'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+}
+
+function Get-Sha256 {
+    # Not Get-FileHash: a 5.1 started from PowerShell 7's environment cannot load it.
+    param([string]$Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
+function Invoke-RustupInit {
+    # rustup reports progress on stderr, which 'Stop' must not turn into a failure.
+    param([string]$Path, [string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    & $Path @Arguments | Out-Host
+}
+
+function Install-DownloadedRustup {
+    # rustup's own installer: fetched to a file, checked against the pin, and only then run.
+    # Only warns: the caller checks whether Rust works.
+    $target = Get-RustupTarget
+    if (-not $target) {
+        Write-Warn2 "no pinned rustup installer for this machine ($env:PROCESSOR_ARCHITECTURE)."
+        return
+    }
+    $url = "https://static.rust-lang.org/rustup/archive/$script:RustupVersion/$target/rustup-init.exe"
+    $want = $script:RustupSha256[$target]
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('rustup-' + [IO.Path]::GetRandomFileName())
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    try {
+        Write-Step "Downloading rustup's installer: $url"
+        # The file has to be called rustup-init: it decides what to be from its own name.
+        $exe = Join-Path $dir 'rustup-init.exe'
+        try {
+            Save-RustupInit $url $exe
+        } catch {
+            Write-Warn2 "could not download $url. $($_.Exception.Message)"
+            return
+        }
+        try {
+            $got = Get-Sha256 $exe
+        } catch {
+            Write-Warn2 "cannot verify rustup's installer: its sha256 could not be computed. Refusing to run it."
+            return
+        }
+        if ($got -ne $want) {
+            Write-Warn2 "sha256 MISMATCH on rustup's installer $script:RustupVersion - refusing to run it. Expected $want, got $got. Either the pin in this script is stale or what $url served is not what was pinned."
+            return
+        }
+        Invoke-RustupInit $exe @('-y', '--profile', 'minimal', '--default-toolchain', $script:RustToolchain)
+        Sync-SessionEnvironment
+    } finally {
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Confirm-RequiredRust {
+    $found = Get-WorkingRust
+    if ($found) { Write-Skip "Rust already installed ($found)"; return }
+    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        if (Get-Command rustc, cargo -CommandType Application -ErrorAction SilentlyContinue) {
+            $ver = Get-RustVersion
+            if (-not $ver) { $ver = 'could not tell' }
+            throw "a Rust that rustup does not manage is installed (version: $ver) and is not a working $script:RequiredRust or later. This script does not replace it: update it, remove it, or install rustup beside it from https://rustup.rs, and re-run."
+        }
+        Install-RequiredPackage 'Rustlang.Rustup' @() 'rustup.install' { Get-WorkingRust }
+        $found = Get-WorkingRust
+        if (-not $found -and -not (Test-Application 'rustup')) {
+            Install-DownloadedRustup
+            $found = Get-WorkingRust
+        }
+    }
+    if (-not $found -and (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        # rustup reports progress on stderr, which 'Stop' must not turn into a failure.
+        $ErrorActionPreference = 'Continue'
+        rustup toolchain install $script:RustToolchain --profile minimal | Out-Host
+        # Only where there is no default that runs: an existing default is left alone.
+        if (-not (Get-RustVersion)) { rustup default $script:RustToolchain | Out-Host }
+        $ErrorActionPreference = 'Stop'
+        $found = Get-WorkingRust
+    }
+    if (-not $found) {
+        throw "no Rust $script:RequiredRust or later runs after trying to install it with winget or an elevated Chocolatey, and with rustup's own installer. Install it yourself from https://rustup.rs."
+    }
+    $script:Summary.Installed++
+    Write-Ok "Rust installed ($found)"
+}
+
+function Get-VsWherePath {
+    # Every Visual Studio and Build Tools installer puts it here.
+    return "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+}
+
+function Confirm-RustLinker {
+    # Never stops the run, and never installs: the C++ build tools are a multi-gigabyte
+    # machine-wide install that needs Administrator, so that is the user's to start.
+    $hostLine = Invoke-Probe 'rustc' @('-vV')
+    if ($hostLine -match 'windows-gnu') { Write-Skip "C linker comes with this Rust (a windows-gnu toolchain)"; return }
+    $component = if ($hostLine -match 'host: aarch64') { 'ARM64' } else { 'x86.x64' }
+    $state = 'were not found'
+    $vswhere = Get-VsWherePath
+    if (Test-Path $vswhere) {
+        $where = Invoke-Probe $vswhere @('-products', '*', '-latest', '-property', 'installationPath',
+            '-requires', "Microsoft.VisualStudio.Component.VC.Tools.$component")
+        if ($where) { Write-Skip "C linker already installed ($where)"; return }
+        if ($null -eq $where) { $state = 'could not be checked (vswhere failed)' }
+    }
+    $script:LinkerNote = "Rust may not be able to build anything yet: the Microsoft C++ build tools $state. This script does not install them (they need Administrator). From an elevated prompt: winget install --id Microsoft.VisualStudio.BuildTools --exact --source winget --override '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'"
+    Write-Warn2 $script:LinkerNote
+}
+
+# The calls. scripts/_test/installer-requirements.py runs this whole section.
+# Missing until a step has shown otherwise.
+$script:MissingRequired = @('Python', 'Rust')
+Invoke-Step "Required: Python $script:RequiredPython or later" {
+    Confirm-RequiredPython
+    $script:MissingRequired = @($script:MissingRequired | Where-Object { $_ -ne 'Python' })
+}
+Invoke-Step "Required: Rust $script:RequiredRust or later" {
+    Confirm-RequiredRust
+    $script:MissingRequired = @($script:MissingRequired | Where-Object { $_ -ne 'Rust' })
+}
+if ($script:MissingRequired.Count -gt 0) {
+    # Every exit path has to hand the caller's shell back (see the note at the top).
+    # 'throw', not 'exit': under 'irm | iex' an exit would close the user's window.
+    $ErrorActionPreference = $script:PreviousErrorActionPreference
+    throw "Stopping: Python and Rust are both required. Missing: $($script:MissingRequired -join ' '). Nothing after this step was installed. Install what is missing and re-run."
+    return  # 'throw' alone goes on when the caller's preference is SilentlyContinue
+}
+Invoke-Step "Required: a C linker for Rust" { Confirm-RustLinker }
 
 # --- 2. Claude Code CLI ------------------------------------------------------
 if (Test-Selected 'cli') {
@@ -3723,6 +4198,7 @@ if ($script:FailedSteps.Count -eq 0) {
     $script:FailedSteps | ForEach-Object { Write-Host "  - $_" -ForegroundColor Yellow }
     Write-Host "Re-run this script after resolving the above; earlier successful steps are safe to repeat." -ForegroundColor Yellow
 }
+if ($script:LinkerNote) { Write-Warn2 $script:LinkerNote }
 
 # Hand the caller's shell back the way we found it (see the note at the top).
 $ErrorActionPreference = $script:PreviousErrorActionPreference

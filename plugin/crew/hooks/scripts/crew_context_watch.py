@@ -2,11 +2,11 @@
 ask for the handoff and hand over to auto-clear (CLDDEV-335, ported from
 context-watch.sh).
 
-context-watch.sh is the registered hook. It keeps the route for a host with no
-python, and runs this with the payload on stdin, the repo root as its directory
-and `session stop_active config bash`, as its own matches read them. `entry`
-(no hook table row names it yet) does the wrapper's own steps in Python and
-exits 0 or 2, or 1 when the wrapper has to run instead.
+The hook dispatcher runs `entry`, which does context-watch.sh's own steps in
+Python and exits 0 or 2, or 1 when the wrapper has to run instead. The wrapper
+keeps the route for a host with no python, and runs this with the payload on
+stdin, the repo root as its directory and `session stop_active config bash`, as
+its own matches read them.
 
 The exit status is the answer, and the shell turns it into the hook's own:
 0 allow, 42 block, 43 the config's "context" value is not an object (the shell
@@ -184,13 +184,32 @@ def autocycle(*args):
 
 def claim(path, data):
     """Create `path` with `data`, False when it is already there or cannot be
-    made: one Stop wins the claim."""
+    made: one Stop wins the claim. A file whose data could not be written is
+    removed, or it would read as a claim somebody won."""
     try:
-        with open(path, "xb") as handle:
-            handle.write(data)
+        handle = open(path, "xb")  # pylint: disable=consider-using-with
     except OSError:
         return False
+    try:
+        with handle:
+            handle.write(data)
+    except OSError:
+        crew_handoff_read.remove(path)
+        return False
     return True
+
+
+def ask(path, text):
+    """Say `text`, for which this Stop holds the claim `path`, and block. A
+    request that could not be said gives the claim back, so the next run asks
+    (CLDDEV-338). Work out `text` before the claim: a killed run gives nothing
+    back."""
+    try:
+        say(text)
+    except BaseException:
+        crew_handoff_read.remove(path)
+        raise
+    return BLOCK
 
 
 def read_payload(raw):
@@ -303,27 +322,24 @@ def main(argv, send=None):
                 and autocycle("wrapup-armed", "--root", root, "--session", session_id) == b"on"):
             reason = autocycle("wrapup-check", "--root", root)
             if reason != b"ok" and claim(escalated, b""):
-                say(b"crew wrap-up incomplete: " + (reason or b"the wrap-up check gave no answer")
-                    + b". Fix exactly that, run /crew:handoff --wrap-up again, end the turn.")
-                return BLOCK
+                return ask(escalated, b"crew wrap-up incomplete: "
+                           + (reason or b"the wrap-up check gave no answer")
+                           + b". Fix exactly that, run /crew:handoff --wrap-up again, end the turn.")
         # Already asked about. Never block twice for one crossing.
         (send or run_auto_clear)(bash, session_id)
         return ALLOW
     if over == 0:
         return ALLOW
-    # The once-per-crossing gate, claimed atomically.
-    if not claim(marker, marker_record(session_id, used, budget, source, trusted, why)):
-        return ALLOW
     # T-0017: armed, the warning IS the wrap-up procedure.
     message = autocycle("wrapup-message", "--root", root, "--session", session_id, "--pct", str(pct))
-    if message:
-        say(message)
-        return BLOCK
-    say(f"You are at roughly {pct}% of the context budget. Reach a stopping point\n"
+    # The once-per-crossing gate, claimed atomically, with only the request left to say.
+    if not claim(marker, marker_record(session_id, used, budget, source, trusted, why)):
+        return ALLOW
+    return ask(marker, message or (
+        f"You are at roughly {pct}% of the context budget. Reach a stopping point\n"
         f"now: finish or safely abandon the change in flight, write {HANDOFF} per the\n"
         "crew-context skill, update the ticket, then tell the user the session is\n"
-        "ready to clear. Do not start new work.")
-    return BLOCK
+        "ready to clear. Do not start new work."))
 
 
 def _send_direct(_bash, session_id):

@@ -25,6 +25,7 @@ crew_resume_hook's `claude` stand-in covers that.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -37,6 +38,7 @@ import crew_autocycle
 import crew_context
 import crew_fixtures
 import crew_resume
+import crew_shell
 import crew_state
 from poll_fixtures import poll_until
 
@@ -660,3 +662,87 @@ def test_codex_harness_never_types(fx, monkeypatch):
     monkeypatch.setattr(crew_state, "GLOBAL_CONFIG_PATH", str(fx.global_path))
 
     assert crew_context.start_resume_typing(str(fx.root), _start(fx), "sh", "codex") is None
+
+
+# --- CLDDEV-335: the context hook runs crew_auto_clear.py with no auto-clear.sh -----
+
+def _path_without_bash(fx):
+    """A PATH with git (the decision reads the checkout) and no bash."""
+    if os.name == "nt":
+        found = [d for d in os.environ["PATH"].split(os.pathsep)
+                 if os.path.isfile(os.path.join(d, "git.exe")) and not os.path.isfile(os.path.join(d, "bash.exe"))]
+        return found[0]
+    tools = fx.tmp / "git-only"
+    tools.mkdir()
+    (tools / "git").symlink_to(shutil.which("git"))
+    return str(tools)
+
+
+def test_the_context_hook_reaches_the_sender_with_no_bash_on_path(fx):
+    """On Windows the dispatcher runs this hook's python with no Git Bash, where
+    a bare `bash` is WSL's or missing. The sender still answers."""
+    fx.machine(auto_clear={"method": "notify"})
+    path = _path_without_bash(fx)
+    assert shutil.which("bash", path=path) is None
+
+    _done, text = _hook(fx, _start(fx), tmux=False, PATH=path)
+
+    assert [(r["resumeTyping"], r["reason"]) for r in _typing_log(fx)] == \
+        [("notify", f"notify - run {PROMPT} yourself")], text
+    assert f"auto-resume: method notify - run {PROMPT} yourself (nothing typed)" in fx.log()
+    assert (os.path.exists(fx.marker), fx.recorded()) == (False, False)
+
+
+@needs_bash
+@pytest.mark.parametrize("machine", [
+    {"auto_clear": {"method": "notify"}}, {"auto_clear": {"method": "wtype"}}, {"auto_clear": {"method": "tmux"}},
+    {"auto_clear": {"method": "sendkeys"}}, {"auto_clear": {"onlySessions": ["another"]}}, {"auto": None},
+], ids=["notify", "wtype", "tmux-unset", "sendkeys", "narrowed", "off"])
+def test_the_direct_sender_and_the_wrapper_leave_the_same_result(tmp_path, machine):
+    seen = []
+    for name in ("wrapper", "direct"):
+        (tmp_path / name).mkdir()
+        fx = Fixture(tmp_path / name)
+        fx.machine(**machine)
+        if name == "wrapper":
+            done = fx.sh(tmux=False)
+        else:
+            cmd = crew_context._resume_typing_cmd(str(fx.root), SESSION, "compact")  # pylint: disable=protected-access
+            assert not [part for part in cmd if "bash" in os.path.basename(part) or part.endswith(".sh")], cmd
+            done = subprocess.run(cmd, cwd=str(fx.root), env=fx.env(tmux=False), capture_output=True, text=True,
+                                  check=False, timeout=120)
+        seen.append((done.returncode, done.stdout, done.stderr, re.sub(r"\d{4}-\d\d-\d\dT[\d:]+Z", "TIME", fx.log()),
+                     os.path.exists(fx.marker), fx.recorded()))
+
+    assert seen[1] == seen[0]
+
+
+def test_a_sender_that_does_not_run_through_is_said_and_logged(fx, monkeypatch):
+    """What auto-clear.sh says when its module exits non-zero, word for word."""
+    scripts = fx.tmp / "broken"
+    scripts.mkdir()
+    (scripts / "crew_auto_clear.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
+    monkeypatch.setattr(crew_state, "GLOBAL_CONFIG_PATH", str(fx.global_path))
+    monkeypatch.setattr(crew_context, "_SCRIPTS", str(scripts))
+
+    typing = crew_context.start_resume_typing(str(fx.root), _start(fx), "sh")
+
+    assert typing == {"status": "refused", "text": "refused - could not read the resume plan from crew_autocycle.py"}
+    assert fx.log().endswith("Z\trefusing - auto-resume: could not read the resume plan from crew_autocycle.py\n")
+
+
+@pytest.mark.parametrize("found", ["C:/Git/bin/bash.exe", None])
+def test_only_a_windows_tmux_session_looks_for_git_bash_and_never_a_bare_name(monkeypatch, found):
+    asked = []
+    monkeypatch.setattr(crew_shell, "resolve_gitbash", lambda **kw: asked.append(kw["strict"]) or (found, "stub"))
+    monkeypatch.setattr(crew_shell.LastKnownGood, "recorded", lambda self: "C:/Known/bash.exe")
+    monkeypatch.setattr(crew_shell.LastKnownGood, "trusts", lambda self, path: True)
+    env = crew_context._resume_typing_env  # pylint: disable=protected-access
+
+    assert "CREW_AC_BASH" not in env({}, windows=True)
+    assert "CREW_AC_BASH" not in env({"TMUX": "x"}, windows=False)
+    assert env({"TMUX": "x"}, windows=True)["CREW_AC_BASH"] == "C:/Known/bash.exe"
+    assert not asked
+    monkeypatch.setattr(crew_shell.LastKnownGood, "trusts", lambda self, path: False)
+    assert env({"TMUX": "x"}, windows=True)["CREW_AC_BASH"] == (found or "crew-no-git-bash")
+    assert asked == [True]

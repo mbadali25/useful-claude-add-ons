@@ -256,6 +256,20 @@ stub() {
   chmod +x "$target"
 }
 
+# The PATH for a fixture's PowerShell. Windows cannot start a stub that has no file extension:
+# it opens an "Open with" dialog and the suite waits for good (CLDDEV-413). There the PATH is a
+# directory of .cmd files instead, one per stubbed tool named, each running that same stub.
+ps_path() {
+  # $1 fixture name, rest: the tools it stubs
+  local fx="$TMP/$1" t; shift
+  if ! command -v cygpath >/dev/null 2>&1; then printf '%s' "$fx/bin"; return; fi
+  mkdir -p "$fx/winbin"
+  for t in "$@"; do
+    printf '@"%s" "%s" %%*\r\n' "$(cygpath -w "$BASH_ABS")" "$(cygpath -w "$fx/bin/$t")" > "$fx/winbin/$t.cmd"
+  done
+  printf '%s' "$fx/winbin"
+}
+
 on_out() { grep -qF -e "$1" "$TMP/out" && echo yes || echo no; }
 on_err() { grep -qF -e "$1" "$TMP/err" && echo yes || echo no; }
 called() { grep -qF -e "$1" "$TMP/${FX}/calls" && echo yes || echo no; }
@@ -269,6 +283,10 @@ COUNT_UPDATED=0
 FAILED_STEPS=()
 INSTALL_SCOPE="user"
 eval "$(awk '/^step\(\)/,/^have\(\) \{/' "$SCRIPT")"
+# No script file, as under the one-liner: the fixtures' PATH decides which tools exist,
+# so the script's own reading runs here. installer-state.py covers the shared one.
+SCRIPT_FILE=""
+eval "$(awk '/^# --- Shared Python core/,/^# --- Detection: marketplaces/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^# --- Detection: plugins/,/^# --- Detection: what a marketplace clone/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^# --- Detection: MCP servers/,/^# --- Detection: user-level skills/' "$SCRIPT" | sed '$d')"
 eval "$(awk '/^# --- Skill-level Python dependencies/,/^# --- 3\. This repo/' "$SCRIPT" | sed '$d')"
@@ -631,15 +649,24 @@ check "the message can name where it came from"    "useful-claude-add-ons" "$(pl
 PLUGINS_CACHE="$(printf 'github\t1.0.0\t1\tuseful-claude-add-ons\ngithub\t9.0.0\t1\tclaude-plugins-official')"
 check "both copies are held at once"               yes "$(plugin_installed_from github claude-plugins-official && echo yes || echo no)"
 check "and both are named"                         "useful-claude-add-ons, claude-plugins-official" "$(plugin_marketplaces github)"
-case "$(awk '/^install_plugin\(\) \{/,/^\}/' "$SCRIPT")" in
+case "$(awk '/^own_verdict\(\) \{/,/^\}/' "$SCRIPT")" in
   *'! plugin_installed_from "$name" "$mkt"'*) got=yes ;; *) got=no ;;
 esac
-check "install_plugin consults it"                 yes "$got"
+check "own_verdict consults it"                    yes "$got"
+case "$(awk '/^install_plugin\(\) \{/,/^\}/' "$SCRIPT")" in
+  *'own_verdict "$spec"'*) got=yes ;; *) got=no ;;
+esac
+check "and install_plugin acts on own_verdict"     yes "$got"
 
 echo "20. end to end: the eli5 row registers claude-community once, and only once"
 # The real script, with a stub 'claude' that records what it was asked to do and a
 # CLAUDE_CONFIG_DIR in the temp tree. Nothing is installed and no marketplace is added.
 E2E="$TMP/e2e"; mkdir -p "$E2E/bin" "$E2E/cfg"
+# The installers require Rust and would install it: these stand in for one that is there.
+for tool in rustc cargo cc; do
+  printf '#!%s\necho "%s 1.101.0"\n' "$BASH_ABS" "$tool" > "$E2E/bin/$tool"
+  chmod +x "$E2E/bin/$tool"
+done
 rm -f "$E2E/bin/claude"
 {
   echo "#!$BASH_ABS"
@@ -723,9 +750,8 @@ if [ -z "$PWSH" ]; then
 fi
 
 echo "22. the .ps1 carries the same two catalog entries, character for character"
-# check_group_parity in check-marketplace.py compares KEYS only; the Spec strings are
-# read by nothing, so two halves can agree on keys and disagree on where a plugin
-# comes from. That is the failure this case covers and the gate cannot.
+# check_group_parity in check-marketplace.py compares every Spec string too (CLDDEV-336).
+# This case reads these two entries on its own, so it does not rest on that check.
 ps_spec() {
   # $1 catalog name, $2 key -> the Spec string from the .ps1. Both awk variables are
   # built as plain shell locals first: the literal '$script:' and the single quotes
@@ -767,10 +793,14 @@ case "$(awk '/^function Add-McpServer/,/^}/' "$PS1SCRIPT")" in
   *Write-WarnErr*) got=yes ;; *) got=no ;;
 esac
 check "and warns on stderr, like the .sh"   yes "$got"
-case "$(awk '/^function Install-ClaudePlugin/,/^}/' "$PS1SCRIPT")" in
+case "$(awk '/^function Get-OwnPluginVerdict/,/^}/' "$PS1SCRIPT")" in
   *'Marketplaces) -notcontains $wantMkt'*) got=yes ;; *) got=no ;;
 esac
-check "Install-ClaudePlugin is marketplace-aware" yes "$got"
+check "Get-OwnPluginVerdict is marketplace-aware" yes "$got"
+case "$(awk '/^function Install-ClaudePlugin \{/,/^}/' "$PS1SCRIPT")" in
+  *'Get-OwnPluginVerdict $Spec'*) got=yes ;; *) got=no ;;
+esac
+check "and Install-ClaudePlugin acts on it"     yes "$got"
 check "Invoke-SkillPreflights exists"       1 "$(grep -c '^function Invoke-SkillPreflights' "$PS1SCRIPT")"
 check "and is wired into the own-skills row" 1 "$(grep -c 'Invoke-SkillPreflights$' "$PS1SCRIPT")"
 check "it passes no --install"              0 "$(awk '/^function Invoke-SkillPreflights/,/^}/' "$PS1SCRIPT" | grep -c -- '--install')"
@@ -804,7 +834,7 @@ try { Add-McpServer -Name 'azure' -CommandArgs @('npx','-y','@azure/mcp@latest')
 "ERR=$err"
 TAIL
   } > "$TMP/$FX/harness.ps1"
-  ( env -u PSModulePath PATH="$TMP/$FX/bin" HOME="$TMP/$FX/home" \
+  ( env -u PSModulePath PATH="$(ps_path "$FX" claude)" HOME="$TMP/$FX/home" \
       "$PWSH" -NoProfile -NoLogo -File "$TMP/$FX/harness.ps1" ) >"$TMP/out" 2>"$TMP/err"
   check "it throws rather than registering"  no  "$(grep -q '^ERR=$' "$TMP/out" && echo yes || echo no)"
   check "the message names npx"              yes "$(on_out "'npx' is not on PATH")"
@@ -814,7 +844,7 @@ TAIL
 
   echo "25. .ps1: a launcher that resolves is registered"
   stub "$FX" npx 'exit 0'
-  ( env -u PSModulePath PATH="$TMP/$FX/bin" HOME="$TMP/$FX/home" \
+  ( env -u PSModulePath PATH="$(ps_path "$FX" claude npx)" HOME="$TMP/$FX/home" \
       "$PWSH" -NoProfile -NoLogo -File "$TMP/$FX/harness.ps1" ) >"$TMP/out" 2>"$TMP/err"
   check "no error"                           yes "$(grep -q '^ERR=$' "$TMP/out" && echo yes || echo no)"
   check "reports the server as added"        yes "$(on_out "added MCP server 'azure'")"

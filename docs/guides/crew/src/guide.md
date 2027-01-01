@@ -51,7 +51,16 @@ first line says which one ran. A Kimi `security` review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.
 
-A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. Kimi
+works in a temporary copy of your repository that leaves out ignored files,
+credential files, whatever your `.claude/secrets-denylist` and `Read(...)` deny
+rules cover, and text that looks like a secret, and it has no search tool. That
+file filter is best effort, so do not count on it to catch everything. If
+the task or the diff holds something like that, nothing is sent and Claude does
+the work (`withheld`). Claude also does it on a Kimi Code version crew has not
+checked (`unverified-version`; 2.11.1 on Windows is the checked one). A Kimi
+round of `/crew:review` works in the same kind of copy. When it cannot run, the
+next provider in `qa.order` reviews and no round is spent. For
 `security`, the first line also names the model that was requested; if Kimi
 errors, or its log shows another model or none, Claude does the review instead.
 The log records the request only, so a substitution on Moonshot's side cannot be
@@ -309,7 +318,7 @@ Bash or PowerShell command whose own text prints the whole process environment
 `$env:API_KEY`) into the agent's context, where it would land in the
 transcript. A command it cannot read is refused as could-not-tell. PowerShell
 `if`, `while`, `do`, `param` and `function` statements are read, with what is
-inside them (CLDDEV-378). Set
+inside them. Set
 `report` first. *What it cannot see:* a script or program the command runs, an
 alias defined outside the command, or a renamed binary; keeping credentials out
 of the agent's environment is the stronger control (L-0776).

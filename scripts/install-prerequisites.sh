@@ -25,6 +25,11 @@
 # ('cpd-<repo>-user') that this script's detection could not match, so already-installed
 # plugins were reinstalled on every run.
 #
+# Python and Rust are both required: every run that installs anything checks for them,
+# installs what is missing with the platform's package manager, and stops if it cannot.
+# Where there is no rustup package, it runs rustup's own installer, pinned by version and
+# sha256. Rust goes into your own home directory, so run this as yourself, not with sudo.
+#
 # Usage: ./scripts/install-prerequisites.sh [options]
 #   --all                 select every menu item, no prompt
 #   --select 1,3,7-9      select these menu items, no prompt (keys work too:
@@ -47,8 +52,9 @@
 #                         installing anything
 #                         (in a clone with Python, a flag-driven selection, and an
 #                         answer typed at the numbered menu, are worked out by
-#                         installer_selection.py; INSTALL_SHELL_SELECTION=1
-#                         keeps them in this script)
+#                         installer_selection.py, and what is already installed is
+#                         read by installer_state.py; INSTALL_SHELL_SELECTION=1
+#                         keeps all of it in this script)
 #   --skip-bootstrap      narrow the selection to prerequisites + the Claude Code CLI
 #   --scope <scope>       scope for marketplace/plugin installs: user|project|local (default: user)
 #   --obsidian-repo-root <dir>
@@ -333,6 +339,14 @@ UV_INSTALLER_SHA256=""
 uv_installer_url() { printf 'https://astral.sh/uv/%s/install.sh' "$UV_INSTALLER_VERSION"; }
 uv_installer_pinned() { [ -n "$UV_INSTALLER_VERSION" ] && [ -n "$UV_INSTALLER_SHA256" ]; }
 
+lower_hex() {
+  # Prints $1 with A-F lowercased, so a pin pasted in capitals still compares equal.
+  # Not the bash 4 lowercasing expansion: stock macOS has bash 3.2, which stops on it.
+  local s="$1"
+  s="${s//A/a}"; s="${s//B/b}"; s="${s//C/c}"; s="${s//D/d}"; s="${s//E/e}"; s="${s//F/f}"
+  printf '%s' "$s"
+}
+
 uv_sha256_of() {
   # Prints the lowercase sha256 of $1. Returns 1 when no digest tool is present at all,
   # which is "could not tell" - the caller refuses on that, it is never a match.
@@ -343,12 +357,14 @@ uv_sha256_of() {
   else return 1
   fi
   [ -n "$out" ] || return 1
-  printf '%s' "${out,,}"
+  # All three print lowercase. Not ${out,,}: macOS ships bash 3.2, which cannot run that.
+  printf '%s' "$out"
 }
 
 uv_installer_verified() {
   # 0 only when the downloaded file's digest was computed AND equals the pinned one.
-  local got want="${UV_INSTALLER_SHA256,,}"
+  local got want
+  want="$(lower_hex "$UV_INSTALLER_SHA256")"
   if ! got="$(uv_sha256_of "$1")"; then
     uv_warn "cannot verify the astral.sh installer: none of sha256sum, shasum or openssl is on PATH. Refusing to run an installer whose digest could not be checked."
     return 1
@@ -574,6 +590,68 @@ persist_path_entry() {
   done
 }
 
+# --- Shared Python core -------------------------------------------------------
+# CLDDEV-336: in a clone of this repository, installer_selection.py and
+# installer_state.py beside this file work things out for both installers. They are not
+# reached from one downloaded file or without Python, and any doubt returns 1 before
+# anything changes, so each caller keeps its own code.
+SHARED_HERE=""
+SHARED_PYTHON=""
+SHARED_RECORDS=""
+
+shared_core() {
+  # shared_core <module>: sets SHARED_HERE and SHARED_PYTHON. A Python that works is
+  # remembered; its absence is not, because this run may install one.
+  local self="$SCRIPT_FILE" candidate
+  self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
+  # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
+  # and nothing in the current directory is to be used.
+  [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
+  [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
+  SHARED_HERE="$(cd "$(dirname "$self")" && pwd)" || return 1
+  [ -f "$SHARED_HERE/$1" ] && [ -f "$SHARED_HERE/../.claude-plugin/marketplace.json" ] \
+    || return 1
+  [ -n "$SHARED_PYTHON" ] && return 0
+  for candidate in python3 python py; do
+    have "$candidate" \
+      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
+      && { SHARED_PYTHON="$candidate"; return 0; }
+  done
+  return 1
+}
+
+shared_listing() {
+  # shared_listing <marketplaces|plugins|mcp> <the text claude printed>, or
+  # shared_listing <plan|after> <request> <config> <0|1>...: sets SHARED_RECORDS to one
+  # line per entry, as the caller's own parsing would.
+  local what="$1" text="$2" out line shape tab=$'\t' nl=$'\n' found=""
+  shift 2
+  SHARED_RECORDS=""
+  shared_core installer_state.py || return 1
+  case "$what" in
+    marketplaces) shape="^marketplace${tab}[^${tab}]+${tab}[^${tab}]*\$" ;;
+    plugins) shape="^plugin${tab}[^${tab}]+${tab}[^${tab}]+${tab}[01]${tab}[^${tab}]*\$" ;;
+    mcp) shape="^server${tab}[A-Za-z0-9_.-]+\$" ;;
+    plan) shape="^verdict${tab}[^${tab}]+${tab}((install|alongside)${tab}[^${tab}]+|off|current|update"
+          shape="$shape|compare${tab}[^${tab}]+${tab}[^${tab}]+"
+          shape="$shape|blocked${tab}(powershell-installed|no-pwsh|not-windows|has-pwsh|pwsh-installed))\$" ;;
+    after) shape="^after${tab}(updated|refreshed|reinstall|stale|current)\$" ;;
+    *) return 1 ;;
+  esac
+  # On stdin, never as an argument: the MCP listing can hold keys.
+  out="$(printf '%s' "$text" | "$SHARED_PYTHON" -I "$SHARED_HERE/installer_state.py" sh "$what" "$@" \
+    2>/dev/null)" || return 1
+  [ "${out##*"$nl"}" = "end" ] || return 1
+  out="${out%end}"; out="${out%"$nl"}"
+  [ -n "$out" ] || return 0
+  # Read it all before using any of it.
+  while IFS= read -r line; do
+    [[ "$line" =~ $shape ]] || return 1
+    found="$found${found:+$nl}${line#*"$tab"}"
+  done <<< "$out"
+  SHARED_RECORDS="$found"
+}
+
 # --- Detection: marketplaces --------------------------------------------------
 MARKETPLACES_CACHE=""
 load_marketplaces() {
@@ -582,6 +660,7 @@ load_marketplaces() {
   local raw
   raw="$(claude plugin marketplace list --json 2>/dev/null)" || return 0
   [ -z "$raw" ] && return 0
+  shared_listing marketplaces "$raw" && { MARKETPLACES_CACHE="$SHARED_RECORDS"; return 0; }
   # Emit one "name<TAB>repo" line per marketplace.
   MARKETPLACES_CACHE="$(printf '%s' "$raw" | json_query \
     '.[] | "\(.name)\t\(.repo // "")"' \
@@ -608,6 +687,7 @@ marketplace_installed() {
 PLUGINS_CACHE=""
 load_plugins() {
   PLUGINS_CACHE=""
+  PLUGIN_VERDICTS=""   # they were worked out from the old list
   claude_available || return 0
   local raw
   raw="$(claude plugin list --json 2>/dev/null)" || return 0
@@ -625,6 +705,7 @@ load_plugins() {
   # 'name@marketplace' and holds both at once, and this cache used to throw the
   # marketplace away - so install_plugin read one as proof the other was present and
   # skipped it while printing "already installed". See plugin_installed_from.
+  shared_listing plugins "$raw" && { PLUGINS_CACHE="$SHARED_RECORDS"; return 0; }
   PLUGINS_CACHE="$(printf '%s' "$raw" | json_query \
     '.[] | "\(.id | split("@")[0])\t\(.version // "unknown")\t\(if .enabled then "1" else "0" end)\t\(.id | split("@")[1] // "")"' \
     'import json,sys
@@ -900,6 +981,7 @@ plugin_cache_add() {
   # can still read as disabled in 'claude plugin list --json' (see ensure_plugin_enabled).
   local name="$1" ver="${2:-unknown}" mkt="${3:-}"
   PLUGINS_CACHE="${PLUGINS_CACHE}${PLUGINS_CACHE:+$'\n'}${name}"$'\t'"${ver}"$'\t1\t'"${mkt}"
+  PLUGIN_VERDICTS=""
 }
 
 ensure_plugin_enabled() {
@@ -937,6 +1019,128 @@ ensure_plugin_enabled() {
   return 0
 }
 
+# --- Detection: what to do with a wanted plugin ---
+# One of these per plugin, from installer_state.py or, without it, from own_verdict:
+#   install, alongside   VERDICT_ARG is the version its marketplace declares
+#   off, current, update
+#   compare              VERDICT_ARG is the installed commit, VERDICT_SOURCE its path
+#   blocked              VERDICT_ARG is the reason lsp_plugin_conflict spells out
+VERDICT=""
+VERDICT_ARG=""
+VERDICT_SOURCE=""
+OUTCOME=""
+PLUGIN_WANTED=""       # what install_group is installing, one a line, asked in one call
+PLUGIN_VERDICTS=""     # the answers; "-" after a refusal, until the plugin list changes
+
+stored_verdict() {
+  local spec code arg source
+  while IFS=$'\t' read -r spec code arg source; do
+    [ "$spec" = "$1" ] || continue
+    VERDICT="$code"; VERDICT_ARG="$arg"; VERDICT_SOURCE="$source"
+    return 0
+  done <<< "$PLUGIN_VERDICTS"
+  return 1
+}
+
+shared_verdict() {
+  # Not for $( ): a subshell would lose the stored answers.
+  local specs="$1" spec name ver enabled mkt sha request="" seen=" " tab=$'\t' nl=$'\n'
+  local updates=1 pwsh=0 windows=0
+  [ "$PLUGIN_VERDICTS" != "-" ] || return 1
+  stored_verdict "$1" && return 0
+  shared_core installer_state.py || return 1
+  PLUGIN_VERDICTS="-"
+  case "$nl$PLUGIN_WANTED$nl" in *"$nl$1$nl"*) specs="$PLUGIN_WANTED" ;; esac
+  while IFS=$'\t' read -r name ver enabled mkt; do
+    [ -z "$name" ] || request="${request}held$tab$name$tab$mkt$nl"
+  done <<< "$PLUGINS_CACHE"
+  [ "$MARKETPLACE_DIR_LOADED" -eq 1 ] || load_marketplace_dirs
+  while IFS= read -r spec; do
+    request="${request}want$tab$spec$nl"
+    case "$spec" in *@*) mkt="${spec#*@}" ;; *) continue ;; esac
+    case "$seen" in *" $mkt "*) continue ;; esac
+    seen="$seen$mkt "
+    marketplace_head_sha "$mkt" >/dev/null || continue   # bare: it fills the cache
+    sha="$(marketplace_head_sha "$mkt")"
+    request="${request}head$tab$mkt$tab$sha$nl"
+  done <<< "$specs"
+  [ "$NO_UPDATE" -eq 1 ] && updates=0
+  have pwsh && pwsh=1
+  is_windows_shell && windows=1
+  shared_listing plan "${request}end$nl" "$(claude_config_root)" "$updates" "$pwsh" "$windows" || return 1
+  PLUGIN_VERDICTS="$SHARED_RECORDS"
+  stored_verdict "$1" || { PLUGIN_VERDICTS="-"; return 1; }
+}
+
+own_verdict() {
+  local spec="$1" name mkt head_sha old_sha
+  name="${spec%%@*}"
+  case "$spec" in *@*) mkt="${spec#*@}" ;; *) mkt="" ;; esac
+  # Warmed here, before either branch: every reader below runs inside "$(...)", and an
+  # assignment in a subshell is discarded. Both paths need the marketplace catalog.
+  ensure_marketplace_caches "$mkt"
+  VERDICT="update"; VERDICT_ARG=""; VERDICT_SOURCE=""
+  # '&& plugin_installed_from' is the whole of the same-bare-name fix. Without it a
+  # spec naming one marketplace was satisfied by a plugin installed from a different
+  # one - so adding 'github@claude-plugins-official' to a machine that already has
+  # this repo's own 'github' skill printed "plugin 'github' already installed" and
+  # installed nothing. Nothing downstream could catch that: the SKIP line is the
+  # success path.
+  if [ -n "$mkt" ] && plugin_version "$name" >/dev/null && ! plugin_installed_from "$name" "$mkt"; then
+    VERDICT="alongside"
+  elif ! plugin_version "$name" >/dev/null; then
+    VERDICT="install"
+  elif [ "$NO_UPDATE" -eq 1 ]; then
+    VERDICT="off"
+  elif [ -n "$mkt" ]; then
+    # Claude Code records the marketplace commit each installed copy came from, and
+    # add_marketplace has just re-cloned that marketplace. Comparing the two SHAs
+    # answers "is there anything to update?" from two file reads instead of a CLI
+    # launch - the whole reason a re-run of the 25-skill item finishes in seconds
+    # rather than minutes. Anything unreadable leaves both empty, and the slow path
+    # runs exactly as it always did.
+    head_sha="$(marketplace_head_sha "$mkt")" || head_sha=""
+    old_sha="$(installed_plugin_sha "$spec")" || old_sha=""
+    if [ -n "$head_sha" ] && [ -n "$old_sha" ]; then
+      if [ "$head_sha" = "$old_sha" ]; then
+        VERDICT="current"
+      else
+        VERDICT="compare"; VERDICT_ARG="$old_sha"
+        VERDICT_SOURCE="$(marketplace_plugin_source "$mkt" "$name" || printf '')"
+      fi
+    fi
+  fi
+  case "$VERDICT" in
+    install|alongside) VERDICT_ARG="$(marketplace_plugin_version "$mkt" "$name" || printf 'unknown')" ;;
+  esac
+}
+
+# What 'claude plugin update' did: updated, refreshed, reinstall, stale or current.
+# Both take: spec, version before, version after, plugin_source_changed's answer, and
+# the marketplace's commit.
+shared_outcome() {
+  local changed=0 tab=$'\t' nl=$'\n' request
+  [ "$4" -eq 0 ] && changed=1
+  request="spec$tab$1${nl}before$tab$2${nl}after$tab$3${nl}changed$tab$changed$nl"
+  [ -z "$5" ] || request="${request}head$tab$5$nl"
+  shared_listing after "${request}end$nl" "$(claude_config_root)" "$FORCE_REFRESH" || return 1
+  case "$SHARED_RECORDS" in
+    updated|current) ;;
+    refreshed|reinstall|stale) INSTALLED_SHAS_LOADED=0 ;;   # read again, as own_outcome does
+    *) return 1 ;;   # no answer, or more than one
+  esac
+  OUTCOME="$SHARED_RECORDS"
+}
+
+own_outcome() {
+  if [ "$3" != "$2" ]; then OUTCOME="updated"; return 0; fi
+  if [ "$4" -ne 0 ]; then OUTCOME="current"; return 0; fi
+  load_installed_shas   # bare, not in $( ): see ensure_marketplace_caches
+  if [ "$(installed_plugin_sha "$1" || printf '')" = "$5" ]; then OUTCOME="refreshed"
+  elif [ "$FORCE_REFRESH" -eq 1 ]; then OUTCOME="reinstall"
+  else OUTCOME="stale"; fi
+}
+
 # --- Detection: MCP servers ---------------------------------------------------
 MCP_CACHE=""
 load_mcp_servers() {
@@ -944,7 +1148,10 @@ load_mcp_servers() {
   # --json flag for it, so the name is taken off the front of each line.
   MCP_CACHE=""
   claude_available || return 0
-  MCP_CACHE="$(claude mcp list 2>/dev/null | sed -n 's/^[[:space:]]*\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)[[:space:]]*:.*/\1/p')"
+  local raw
+  raw="$(claude mcp list 2>/dev/null)"
+  shared_listing mcp "$raw" && { MCP_CACHE="$SHARED_RECORDS"; return 0; }
+  MCP_CACHE="$(printf '%s\n' "$raw" | sed -n 's/^[[:space:]]*\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)[[:space:]]*:.*/\1/p')"
   return 0
 }
 
@@ -1137,55 +1344,32 @@ add_marketplace() {
 install_plugin() {
   # $1 is 'name@marketplace'. Detection is on the bare name, so a plugin already
   # installed from a *different* marketplace counts as present and is not duplicated.
-  local spec="$1" name mkt before after target head_sha old_sha drift
+  local spec="$1" name mkt before after target version head_sha="" drift=2
   name="${spec%%@*}"
   case "$spec" in *@*) mkt="${spec#*@}" ;; *) mkt="" ;; esac
-  # Warmed here, before either branch: every reader below runs inside "$(...)", and an
-  # assignment in a subshell is discarded. Both paths need the marketplace catalog.
-  ensure_marketplace_caches "$mkt"
-  # '&& plugin_installed_from' is the whole of the same-bare-name fix. Without it a
-  # spec naming one marketplace was satisfied by a plugin installed from a different
-  # one - so adding 'github@claude-plugins-official' to a machine that already has
-  # this repo's own 'github' skill printed "plugin 'github' already installed" and
-  # installed nothing. Nothing downstream could catch that: the SKIP line is the
-  # success path.
-  if [ -n "$mkt" ] && plugin_version "$name" >/dev/null && ! plugin_installed_from "$name" "$mkt"; then
+  if ! shared_verdict "$spec" || [ "$VERDICT" = "blocked" ]; then own_verdict "$spec"; fi
+  version="$VERDICT_ARG"
+  before="$(plugin_version "$name")" || before=""
+  if [ "$VERDICT" = "compare" ]; then
+    # The marketplace has moved, but that says nothing about *this* plugin: one
+    # commit anywhere in the repo moves HEAD for every plugin it publishes. Ask git
+    # whether this plugin's own files changed before paying for the CLI.
+    head_sha="$(marketplace_head_sha "$mkt")" || head_sha=""
+    plugin_source_changed "$mkt" "$VERDICT_ARG" "$head_sha" "$VERDICT_SOURCE"
+    drift=$?
+    if [ "$drift" -eq 1 ]; then VERDICT="current"; else VERDICT="update"; fi
+  fi
+  if [ "$VERDICT" = "alongside" ]; then
     warn "plugin '$name' is installed from $(plugin_marketplaces "$name"), not from '$mkt' - two marketplaces publish different plugins under this one bare name. Installing '$spec' alongside it."
-  elif before="$(plugin_version "$name")"; then
-    if [ "$NO_UPDATE" -eq 1 ]; then
-      skip "plugin '$name' already installed (version $before)"
-      ensure_plugin_enabled "$spec"
-      return 0
-    fi
-    # Claude Code records the marketplace commit each installed copy came from, and
-    # add_marketplace has just re-cloned that marketplace. Comparing the two SHAs
-    # answers "is there anything to update?" from two file reads instead of a CLI
-    # launch - the whole reason a re-run of the 25-skill item finishes in seconds
-    # rather than minutes. Anything unreadable leaves both empty, and the slow path
-    # below runs exactly as it always did.
-    head_sha=""; old_sha=""; drift=2
-    if [ -n "$mkt" ]; then
-      head_sha="$(marketplace_head_sha "$mkt")" || head_sha=""
-      old_sha="$(installed_plugin_sha "$spec")" || old_sha=""
-    fi
-    if [ -n "$head_sha" ] && [ -n "$old_sha" ]; then
-      if [ "$head_sha" = "$old_sha" ]; then
-        skip "plugin '$name' already current (version $before)"
-        ensure_plugin_enabled "$spec"
-        return 0
-      fi
-      # The marketplace has moved, but that says nothing about *this* plugin: one
-      # commit anywhere in the repo moves HEAD for every plugin it publishes. Ask git
-      # whether this plugin's own files changed before paying for the CLI.
-      plugin_source_changed "$mkt" "$old_sha" "$head_sha" \
-        "$(marketplace_plugin_source "$mkt" "$name" || printf '')"
-      drift=$?
-      if [ "$drift" -eq 1 ]; then
-        skip "plugin '$name' already current (version $before)"
-        ensure_plugin_enabled "$spec"
-        return 0
-      fi
-    fi
+  elif [ "$VERDICT" = "off" ]; then
+    skip "plugin '$name' already installed (version $before)"
+    ensure_plugin_enabled "$spec"
+    return 0
+  elif [ "$VERDICT" = "current" ]; then
+    skip "plugin '$name' already current (version $before)"
+    ensure_plugin_enabled "$spec"
+    return 0
+  elif [ "$VERDICT" = "update" ]; then
     # The fully qualified 'name@marketplace' is what 'claude plugin update' wants: a
     # bare name is rejected with 'Plugin "<name>" not found', which made every update
     # in a re-run fail and print a warning that read like a real problem.
@@ -1196,7 +1380,9 @@ install_plugin() {
     claude plugin update "$target" >/dev/null 2>&1     || warn "'claude plugin update $target' failed - keeping the installed version."
     load_plugins
     after="$(plugin_version "$name" || echo "$before")"
-    if [ "$after" != "$before" ]; then
+    shared_outcome "$spec" "$before" "$after" "$drift" "$head_sha" \
+      || own_outcome "$spec" "$before" "$after" "$drift" "$head_sha"
+    if [ "$OUTCOME" = "updated" ]; then
       COUNT_UPDATED=$((COUNT_UPDATED+1))
       ok "plugin '$name' updated $before -> $after"
       ensure_plugin_enabled "$spec"
@@ -1207,24 +1393,21 @@ install_plugin() {
     # plugin without bumping its version leaves every installed copy silently stale -
     # the CLI cheerfully reports "already at the latest version" and copies nothing.
     # Say so plainly rather than reporting it as current.
-    if [ "$drift" -eq 0 ]; then
-      load_installed_shas   # bare, not in $( ): see ensure_marketplace_caches
-      if [ "$(installed_plugin_sha "$spec" || printf '')" = "$head_sha" ]; then
-        COUNT_UPDATED=$((COUNT_UPDATED+1))
-        ok "plugin '$name' refreshed (version $after, marketplace moved to ${head_sha:0:7})"
-      elif [ "$FORCE_REFRESH" -eq 1 ]; then
-        # force_refresh_plugin uninstalls before installing, so a failure here can leave
-        # the plugin *gone*, not merely stale. It says which half failed; this fails the
-        # step so the run does not end with "All steps completed".
-        force_refresh_plugin "$spec" || return 1
-        load_plugins
-        load_installed_shas
-        COUNT_UPDATED=$((COUNT_UPDATED+1))
-        ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
-        return 0
-      else
-        warn "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with --force-refresh to reinstall it."
-      fi
+    if [ "$OUTCOME" = "refreshed" ]; then
+      COUNT_UPDATED=$((COUNT_UPDATED+1))
+      ok "plugin '$name' refreshed (version $after, marketplace moved to ${head_sha:0:7})"
+    elif [ "$OUTCOME" = "reinstall" ]; then
+      # force_refresh_plugin uninstalls before installing, so a failure here can leave
+      # the plugin *gone*, not merely stale. It says which half failed; this fails the
+      # step so the run does not end with "All steps completed".
+      force_refresh_plugin "$spec" || return 1
+      load_plugins
+      load_installed_shas
+      COUNT_UPDATED=$((COUNT_UPDATED+1))
+      ok "plugin '$name' reinstalled to pick up changed files (version $after, unbumped)"
+      return 0
+    elif [ "$OUTCOME" = "stale" ]; then
+      warn "plugin '$name' changed in its marketplace but still declares version $after, so 'claude plugin update' copied nothing - the installed copy is stale. Ask the marketplace to bump the version, or re-run with --force-refresh to reinstall it."
     else
       skip "plugin '$name' already current (version $after)"
     fi
@@ -1235,7 +1418,7 @@ install_plugin() {
   # Add the new plugin to the in-memory cache rather than reloading the whole list:
   # a fresh run installs 25+ plugins, and 'claude plugin list --json' after each one
   # was a second CLI spawn per plugin that nothing in this run reads differently.
-  plugin_cache_add "$name" "$(marketplace_plugin_version "$mkt" "$name" || printf 'unknown')" "$mkt"
+  plugin_cache_add "$name" "$version" "$mkt"
   COUNT_INSTALLED=$((COUNT_INSTALLED+1))
   ok "installed plugin '$spec'"
   # No ensure_plugin_enabled here: 'claude plugin install' already enabled it. See the
@@ -1786,48 +1969,52 @@ lsp_plugin_conflict() {
   # serve the same extensions, so installing both is never right:
   #   pwsh-lsp        .ps1 .psm1 .psd1 PowerShell 7 (pwsh), any OS
   #   powershell-lsp  the same three   Windows PowerShell 5.1, Windows only
-  # $1 is a bare plugin name. Prints why it must not be installed on this machine
-  # and returns 0; returns 1 (and prints nothing) when it may be. A plugin that is
-  # ALREADY installed is never blocked - the choice was made, and blocking it here
-  # would only stop its updates.
+  # $1 is a bare plugin name, $2 the reason where shared_verdict has given one. Prints
+  # why it must not be installed on this machine and returns 0; returns 1 (and prints
+  # nothing) when it may be. A plugin that is ALREADY installed is never blocked - the
+  # choice was made, and blocking it here would only stop its updates.
   # Every install path asks this: install_group (the repo-plugins row, where
   # both are ticked by default) and the lsp-plugins row. That is what picks one
   # PowerShell plugin per machine: pwsh-lsp where pwsh resolves, powershell-lsp on
   # Windows where it does not.
-  local name="$1"
-  plugin_version "$name" >/dev/null 2>&1 && return 1
-  case "$name" in
-    pwsh-lsp)
-      if plugin_version "powershell-lsp" >/dev/null 2>&1; then
-        printf '%s' "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run."
-        return 0
-      fi
-      if ! have pwsh; then
-        printf '%s' "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run."
-        return 0
-      fi ;;
-    powershell-lsp)
-      if ! is_windows_shell; then
-        printf '%s' "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine."
-        return 0
-      fi
-      if have pwsh; then
-        printf '%s' "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed."
-        return 0
-      fi
-      if plugin_version "pwsh-lsp" >/dev/null 2>&1; then
-        printf '%s' "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension."
-        return 0
-      fi ;;
+  local name="$1" reason="${2:-}"
+  if [ -z "$reason" ]; then
+    plugin_version "$name" >/dev/null 2>&1 && return 1
+    case "$name" in
+      pwsh-lsp)
+        if plugin_version "powershell-lsp" >/dev/null 2>&1; then reason="powershell-installed"
+        elif ! have pwsh; then reason="no-pwsh"; fi ;;
+      powershell-lsp)
+        if ! is_windows_shell; then reason="not-windows"
+        elif have pwsh; then reason="has-pwsh"
+        elif plugin_version "pwsh-lsp" >/dev/null 2>&1; then reason="pwsh-installed"; fi ;;
+    esac
+  fi
+  case "$reason" in
+    powershell-installed)
+      printf '%s' "powershell-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension. To switch to PowerShell 7, run 'claude plugin uninstall powershell-lsp@useful-claude-add-ons' and re-run." ;;
+    no-pwsh)
+      printf '%s' "pwsh (PowerShell 7) is not on PATH, and this plugin starts it. Install PowerShell 7 (https://aka.ms/powershell) and re-run." ;;
+    not-windows)
+      printf '%s' "it hosts the server in Windows PowerShell 5.1 (powershell.exe), which exists on Windows only. pwsh-lsp is the one for this machine." ;;
+    has-pwsh)
+      printf '%s' "PowerShell 7 (pwsh) is on PATH, so pwsh-lsp is the one for this machine; the two serve the same extensions and must not both be installed." ;;
+    pwsh-installed)
+      printf '%s' "pwsh-lsp is already installed and serves .ps1/.psm1/.psd1; Claude Code runs one server per extension." ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
 install_plugin_unless_conflict() {
   # $1 is 'name@marketplace'. Not installing a plugin whose extensions another
   # plugin already serves is the correct outcome, not a failed step.
-  local spec="$1" reason
-  if reason="$(lsp_plugin_conflict "${spec%%@*}")"; then
+  local spec="$1" reason=""
+  if ! shared_verdict "$spec"; then
+    reason="$(lsp_plugin_conflict "${spec%%@*}")"
+  elif [ "$VERDICT" = "blocked" ]; then
+    reason="$(lsp_plugin_conflict "${spec%%@*}" "$VERDICT_ARG")"
+  fi
+  if [ -n "$reason" ]; then
     warn "not installing '$spec': $reason"
     return 0
   fi
@@ -1844,12 +2031,14 @@ install_group() {
   # community row alone - and a marketplace refresh re-clones the repo.
   #
   # $2, if given, is a marketplace the caller has already registered.
-  local prefix="$1" seen=" ${2:-} " i n spec plugin source mkt
+  local prefix="$1" seen=" ${2:-} " i n spec plugin source mkt rc
+  PLUGIN_WANTED=""; PLUGIN_VERDICTS=""
   n="$(group_count "$prefix")"
   for (( i=0; i<n; i++ )); do
     [ "$(group_state "$prefix" "$i")" -eq 1 ] || continue
     spec="$(group_spec "$prefix" "$i")"
     [ -n "$spec" ] || continue
+    PLUGIN_WANTED="$PLUGIN_WANTED${PLUGIN_WANTED:+$'\n'}${spec%%|*}"
     spec="${spec#*|}"
     source="${spec%%|*}"; mkt="${spec#*|}"
     case "$seen" in
@@ -1865,6 +2054,9 @@ install_group() {
     plugin="${spec%%|*}"
     run_step "Plugin: $plugin" install_plugin_unless_conflict "$plugin"
   done
+  rc=$?
+  PLUGIN_WANTED=""; PLUGIN_VERDICTS=""   # a later step may change what these rest on
+  return "$rc"
 }
 
 
@@ -1952,7 +2144,7 @@ picker_raw_on() {
 }
 
 picker_key() {
-  local k rest
+  local k rest wait=0.1
   IFS= read -rsn1 -u "$TTY_FD" k 2>/dev/null || { printf 'cancel'; return; }
   case "$k" in
     '')  printf 'enter'; return ;;
@@ -1960,9 +2152,11 @@ picker_key() {
   esac
   if [ "$k" = $'\033' ]; then
     # A lone Escape and the start of a CSI arrow sequence are the same first byte;
-    # the short timeout is what tells them apart.
+    # the short timeout is what tells them apart. bash 3.2 (stock macOS) takes whole
+    # seconds only and fails on 0.1, which read as Escape: there a lone Escape waits 1s.
+    [ "${BASH_VERSINFO[0]}" -ge 4 ] || wait=1
     rest=""
-    IFS= read -rsn2 -t 0.1 -u "$TTY_FD" rest 2>/dev/null
+    IFS= read -rsn2 -t "$wait" -u "$TTY_FD" rest 2>/dev/null
     case "$rest" in
       '[A') printf 'up' ;;
       '[B') printf 'down' ;;
@@ -2184,22 +2378,13 @@ show_menu() {
   printf '\033[90m  --plugins (names, numbers, all, none)\033[0m\n'
 }
 
-# CLDDEV-336: in a clone of this repository, installer_selection.py settles a
-# flag-driven selection and, given it as $1, the answer typed at the numbered menu.
-# It is not reached from one downloaded file or without Python, and any doubt returns 1
-# before anything changes, so the code below stays.
+# CLDDEV-336: where shared_core allows it, installer_selection.py settles a flag-driven
+# selection and, given it as $1, the answer typed at the numbered menu. Any doubt returns
+# 1 before anything changes, so the code below stays.
 shared_selection() {
-  local self="$SCRIPT_FILE" here py="" candidate plan tag name bits gi i n prefix
+  local plan tag name bits gi i n prefix
   local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
   local typed="$SELECT_SPEC" prefixes=("${GROUP_PREFIXES[@]}")
-  self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
-  # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
-  # and nothing in the current directory is to be used.
-  [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
-  [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
-  here="$(cd "$(dirname "$self")" && pwd)" || return 1
-  [ -f "$here/installer_selection.py" ] && [ -f "$here/../.claude-plugin/marketplace.json" ] \
-    || return 1
   # A typed answer says nothing about the groups: their ticks are already in this shell.
   if [ $# -gt 0 ]; then args+=("--answer=$1"); typed="$1"; prefixes=()
   elif [ "$SELECT_ALL" -eq 1 ]; then args+=(--all)
@@ -2219,14 +2404,9 @@ shared_selection() {
   [[ "$typed $specs" =~ $differs ]] && return 1
   # Anything else (quotes, '*') reaches the two differently, so it stays here.
   ( LC_ALL=C; case "$typed$specs" in *[!A-Za-z0-9\ ,._-]*) exit 1 ;; esac ) || return 1
-  for candidate in python3 python py; do
-    have "$candidate" \
-      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
-      && { py="$candidate"; break; }
-  done
-  [ -n "$py" ] || return 1
-  plan="$("$py" -I "$here/installer_selection.py" "$here/${self##*/}" --plan "${args[@]}" \
-    </dev/null 2>/dev/null)" || return 1
+  shared_core installer_selection.py || return 1
+  plan="$("$SHARED_PYTHON" -I "$SHARED_HERE/installer_selection.py" \
+    "$SHARED_HERE/install-prerequisites.sh" --plan "${args[@]}" </dev/null 2>/dev/null)" || return 1
   plan="${plan//$'\r'/}"
   [ "${plan##*$'\n'}" = "end" ] || return 1
   # Read it all before applying any of it: each record must fit this script's catalogue.
@@ -2593,6 +2773,284 @@ install_packages() {
 if is_selected "prereqs"; then
   run_step "Install git, nodejs, npm, python (missing only)" install_packages
 fi
+
+# --- 1b. Python and Rust, both required --------------------------------------
+# Not a menu row: every run that installs anything needs both, so this runs whatever was
+# selected, and the run stops here when either cannot be provided. What is already there
+# is only reported. Everything comes from the platform's package manager, or for Rust
+# from rustup's own installer, pinned below (rustup then fetches the toolchain itself,
+# checked against its own manifest); no download is piped into a shell. The .ps1 has the
+# same steps in the same order with the same wording.
+REQUIRED_PYTHON="3.6"
+REQUIRED_RUST="1.85"      # the first release that builds edition 2024
+RUST_TOOLCHAIN="1.101.0"  # the channel in rust-toolchain.toml, in rust/crew-hook or plugin/crew/hooks/native/crew-hook
+# rustup's installer, for when the package manager has no rustup. To move the pin: take
+# the version from https://static.rust-lang.org/rustup/release-stable.toml, download
+# rustup/archive/<version>/<target>/rustup-init for every target here and in the .ps1,
+# and record the sha256 of each file. Both scripts pin the same version.
+RUSTUP_VERSION="1.29.4"
+RUSTUP_SHA256="
+x86_64-unknown-linux-gnu dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+aarch64-unknown-linux-gnu 62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+x86_64-unknown-linux-musl a397e77f0ad7c5238e11a33ac1b3dfe93afe226fe58eea5193b137046c9e1fce
+aarch64-unknown-linux-musl d1a89ace81f633bc00a712e34a95fb4131609ac7f1f1719657742709b18116c7
+x86_64-apple-darwin f97e49b1b02ec47930267463c8f1167971e1cef8b664ef98eabb891cdd420d40
+aarch64-apple-darwin 217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
+"
+LINKER_NOTE=""
+
+required_manager() {
+  local mgr
+  for mgr in apt-get dnf yum pacman zypper apk brew; do
+    have "$mgr" && { printf '%s' "$mgr"; return 0; }
+  done
+  return 1
+}
+
+required_install() {
+  # $1 the manager, the rest are packages. </dev/null: under 'curl | bash' stdin is the
+  # rest of this script.
+  local mgr="$1"; shift
+  step "Installing with $mgr: $*"
+  case "$mgr" in
+    # A repository that fails to refresh is not fatal: the package may still be there.
+    apt-get) as_root apt-get update -y </dev/null || warn "apt-get update failed - trying the install anyway."
+             as_root apt-get install -y "$@" </dev/null ;;
+    dnf)     as_root dnf install -y "$@" </dev/null ;;
+    yum)     as_root yum install -y "$@" </dev/null ;;
+    # No '-Sy': that is a partial upgrade (see install_pipx_package).
+    pacman)  as_root pacman -S --needed --noconfirm "$@" </dev/null ;;
+    zypper)  as_root zypper install -y "$@" </dev/null ;;
+    apk)     as_root apk add --no-cache "$@" </dev/null ;;
+    brew)    brew install "$@" </dev/null ;;
+  esac
+}
+
+version_at_least() {
+  # $1 a version, $2 a MAJOR.MINOR. Anything that is not a version is not new enough.
+  local major minor rest="${1#*.}"
+  major="${1%%.*}"; minor="${rest%%.*}"
+  case "$1" in *.*) ;; *) return 1 ;; esac
+  case "$major$minor" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$major" -gt "${2%%.*}" ] && return 0
+  [ "$major" -eq "${2%%.*}" ] && [ "$minor" -ge "${2#*.}" ]
+}
+
+working_python() {
+  # Runs each candidate: a name on PATH is not proof that it starts or is new enough.
+  local p ver
+  for p in python3 python py; do
+    have "$p" || continue
+    ver="$("$p" -I -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' </dev/null 2>/dev/null)" || continue
+    version_at_least "$ver" "$REQUIRED_PYTHON" && { printf '%s %s' "$p" "$ver"; return 0; }
+  done
+  return 1
+}
+
+ensure_python() {
+  local found mgr pkg=python3
+  if found="$(working_python)"; then skip "Python already installed ($found)"; return 0; fi
+  if ! mgr="$(required_manager)"; then
+    warn "no supported package manager found - install Python $REQUIRED_PYTHON or later yourself."
+    return 1
+  fi
+  [ "$mgr" = pacman ] && pkg=python
+  required_install "$mgr" "$pkg"
+  hash -r 2>/dev/null || true
+  if ! found="$(working_python)"; then
+    warn "no Python $REQUIRED_PYTHON or later runs after trying to install it with $mgr."
+    return 1
+  fi
+  COUNT_INSTALLED=$((COUNT_INSTALLED+1))
+  ok "Python installed ($found)"
+}
+
+RUST_BIN=""     # the directory rust_on_path had to add
+RUST_FOUND=""
+rust_on_path() {
+  # Puts a Rust that is not on this shell's PATH there; 1 when it found none. A rustup
+  # goes ahead of a distribution's own Rust, which may be too old. Homebrew keeps rustup
+  # apart. Root never gets a directory another user can write (see uv_home_is_safe).
+  local dir
+  if have rustup || ! uv_home_is_safe; then return 1; fi
+  for dir in "${CARGO_HOME:-$HOME/.cargo}/bin" "$(have brew && brew --prefix rustup 2>/dev/null)/bin"; do
+    if [ -x "$dir/rustup" ] || { [ -x "$dir/cargo" ] && ! have cargo && ! have rustc; }; then
+      RUST_BIN="$dir"; export PATH="$dir:$PATH"
+      hash -r 2>/dev/null || true
+      return 0
+    fi
+  done
+  return 1
+}
+
+rust_version() {
+  # Both have to run: rustup's proxies are on PATH even when no toolchain is installed.
+  local out
+  cargo --version </dev/null >/dev/null 2>&1 || return 1
+  out="$(rustc --version </dev/null 2>/dev/null)" || return 1
+  out="${out#rustc }"
+  printf '%s' "${out%% *}"
+}
+
+rust_usable() {
+  if RUST_FOUND="$(rust_version)" && version_at_least "$RUST_FOUND" "$REQUIRED_RUST"; then return 0; fi
+  # An older default is the user's choice; the toolchain this repo pins is enough.
+  if have rustup && rustup run "$RUST_TOOLCHAIN" cargo --version </dev/null >/dev/null 2>&1; then
+    RUST_FOUND="$RUST_TOOLCHAIN, a rustup toolchain that is not the default"
+    return 0
+  fi
+  return 1
+}
+
+rust_ready() {
+  # What is on PATH comes first; looking further is only for when that is not enough.
+  hash -r 2>/dev/null || true
+  rust_usable && return 0
+  rust_on_path && rust_usable
+}
+
+rustup_target() {
+  # The pinned build for this machine; 1 when there is none.
+  local cpu libc
+  case "$(uname -m)" in
+    x86_64|amd64)  cpu=x86_64 ;;
+    aarch64|arm64) cpu=aarch64 ;;
+    *) return 1 ;;
+  esac
+  case "$(uname -s)" in
+    Darwin) printf '%s-apple-darwin' "$cpu" ;;
+    Linux)  libc="$(ldd --version </dev/null 2>&1)"  # musl's prints this and exits 1
+            case "$libc" in
+              *musl*) printf '%s-unknown-linux-musl' "$cpu" ;;
+              *)      printf '%s-unknown-linux-gnu' "$cpu" ;;
+            esac ;;
+    *) return 1 ;;
+  esac
+}
+
+run_rustup_init() {
+  "$1" -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN" </dev/null
+}
+
+download_rustup() {
+  # rustup's own installer: fetched to a file, checked against the pin, and only then run.
+  local target url want got dir rc=1
+  if ! target="$(rustup_target)"; then
+    warn "no pinned rustup installer for this machine ($(uname -s) $(uname -m))."
+    return 1
+  fi
+  url="https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$target/rustup-init"
+  want="${RUSTUP_SHA256#*"$target "}"
+  want="${want%%[!0-9a-f]*}"
+  if ! have curl && ! have wget; then
+    warn "cannot download rustup's installer: neither curl nor wget is on PATH."
+    return 1
+  fi
+  if ! dir="$(mktemp -d)"; then
+    warn "could not create a temporary directory to download rustup's installer into."
+    return 1
+  fi
+  step "Downloading rustup's installer: $url"
+  # The file has to be called rustup-init: it decides what to be from its own name.
+  if have curl; then
+    curl --proto '=https' --proto-redir '=https' -LsSf "$url" -o "$dir/rustup-init" </dev/null && rc=0
+  else
+    wget --https-only -nv -O "$dir/rustup-init" "$url" </dev/null && rc=0
+  fi
+  if [ "$rc" -ne 0 ]; then
+    warn "could not download $url."
+  elif ! got="$(uv_sha256_of "$dir/rustup-init")"; then
+    rc=1
+    warn "cannot verify rustup's installer: its sha256 could not be computed. Refusing to run it."
+  elif [ "$got" != "$want" ]; then
+    rc=1
+    warn "sha256 MISMATCH on rustup's installer $RUSTUP_VERSION - refusing to run it. Expected $want, got $got. Either the pin in this script is stale or what $url served is not what was pinned."
+  else
+    chmod +x "$dir/rustup-init" && run_rustup_init "$dir/rustup-init"
+    rc=$?
+  fi
+  rm -rf "$dir"
+  return "$rc"
+}
+
+ensure_rust() {
+  local mgr=""
+  if rust_ready; then skip "Rust already installed ($RUST_FOUND)"; return 0; fi
+  if ! uv_home_is_safe; then
+    warn "not installing Rust: this is running as root with HOME=$HOME, which root does not own. Rust is installed in the home directory. Run this script as your own user, without sudo."
+    return 1
+  fi
+  if ! have rustup; then
+    # Installing rustup beside another Rust makes some package managers remove that one.
+    if have rustc || have cargo; then
+      warn "a Rust that rustup does not manage is installed (version: ${RUST_FOUND:-could not tell}) and is not a working $REQUIRED_RUST or later. This script does not replace it: update it, remove it, or install rustup beside it from https://rustup.rs, and re-run."
+      return 1
+    fi
+    if ! mgr="$(required_manager)"; then
+      warn "no supported package manager found."
+    elif required_install "$mgr" rustup; then
+      hash -r 2>/dev/null || true
+      # Fedora and Alpine package the installer, not rustup itself.
+      if ! have rustup && have rustup-init; then run_rustup_init rustup-init; fi
+    else
+      # RHEL and openSUSE Leap have no rustup package, but do have a cargo.
+      case "$mgr" in dnf|yum|zypper) required_install "$mgr" cargo ;; esac
+    fi
+    # Debian 12 and Ubuntu 22.04 have neither.
+    if ! rust_ready && ! have rustup; then download_rustup; fi
+  fi
+  if ! rust_ready && have rustup; then
+    rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal </dev/null
+    # Only where there is no default that runs: an existing default is left alone.
+    rust_version >/dev/null || rustup default "$RUST_TOOLCHAIN" </dev/null
+  fi
+  if ! rust_ready; then
+    warn "no Rust $REQUIRED_RUST or later runs after trying to install it${mgr:+ with $mgr} and with rustup's own installer. Install it yourself from https://rustup.rs."
+    return 1
+  fi
+  [ -z "$RUST_BIN" ] || persist_path_entry "$RUST_BIN"
+  COUNT_INSTALLED=$((COUNT_INSTALLED+1))
+  ok "Rust installed ($RUST_FOUND)"
+}
+
+linker_ready() {
+  # macOS always has a /usr/bin/cc: a placeholder that only opens an install dialog until
+  # the command line tools are there. Asking xcode-select does not open it.
+  have cc || return 1
+  [ "$(uname -s)" != Darwin ] || xcode-select -p </dev/null >/dev/null 2>&1
+}
+
+ensure_linker() {
+  # Never stops the run: Rust is there, only building with it is not possible yet.
+  local mgr
+  if linker_ready; then skip "C linker already installed ($(command -v cc))"; return 0; fi
+  if mgr="$(required_manager)" && [ "$mgr" != brew ]; then
+    case "$mgr" in
+      apt-get) required_install "$mgr" gcc libc6-dev ;;
+      apk)     required_install "$mgr" gcc musl-dev ;;
+      *)       required_install "$mgr" gcc ;;
+    esac
+    hash -r 2>/dev/null || true
+    if linker_ready; then
+      COUNT_INSTALLED=$((COUNT_INSTALLED+1))
+      ok "C linker installed ($(command -v cc))"
+      return 0
+    fi
+  fi
+  LINKER_NOTE="Rust cannot build anything yet: no working C linker ('cc') was found. Install your platform's C compiler (gcc, or 'xcode-select --install' on macOS)."
+  warn "$LINKER_NOTE"
+}
+
+# The calls. scripts/_test/installer-requirements.py runs this whole section.
+MISSING_REQUIRED=()
+run_step "Required: Python $REQUIRED_PYTHON or later" ensure_python || MISSING_REQUIRED+=("Python")
+run_step "Required: Rust $REQUIRED_RUST or later" ensure_rust || MISSING_REQUIRED+=("Rust")
+if [ ${#MISSING_REQUIRED[@]} -gt 0 ]; then
+  printf '\n\033[31mStopping: Python and Rust are both required. Missing: %s. Nothing after this step was installed. Install what is missing and re-run.\033[0m\n' \
+    "${MISSING_REQUIRED[*]}" >&2
+  exit 1
+fi
+run_step "Required: a C linker for Rust" ensure_linker
 
 # --- 2. Claude Code CLI ------------------------------------------------------
 claude_local_version() {
@@ -3864,7 +4322,8 @@ pses_fetch() {
   fi
 }
 install_pses() {
-  local dir start parent tmp zip got want="${PSES_SHA256,,}" rc
+  local dir start parent tmp zip got want rc
+  want="$(lower_hex "$PSES_SHA256")"
   dir="$(pses_dir)"
   start="$dir/PowerShellEditorServices/Start-EditorServices.ps1"
   if [ -f "$start" ]; then
@@ -4168,6 +4627,7 @@ else
   for s in "${FAILED_STEPS[@]}"; do echo "  - $s"; done
   printf '\033[33mRe-run this script after resolving the above; earlier successful steps are safe to repeat.\033[0m\n'
 fi
+[ -z "$LINKER_NOTE" ] || warn "$LINKER_NOTE"
 sudo_home_warning
 # Closes the group opened above 'set -uo pipefail'. Nothing may follow this line.
 }

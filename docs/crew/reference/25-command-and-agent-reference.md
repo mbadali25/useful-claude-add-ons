@@ -4,7 +4,7 @@
 
 Fourteen scripts across eight events, run by one dispatcher behind 8 hook entries<!-- claim: plugin-hooks:crew -->:
 `hooks.json` registers one bash launcher per event (`crew-hook.sh`; crew 1.3.60 dropped the `shell: powershell`
-entry, and `crew-hook.ps1` is only Codex's `commandWindows`), and the launcher starts `crew_hook.py <Event>`, which runs that event's scripts below
+entry, and nothing registers `crew-hook.ps1` since CLDDEV-338), and the launcher starts `crew_hook.py <Event>`, which runs that event's scripts below
 (L-0850). The table lists the scripts, which are unchanged; the `.sh` is the one that runs. crew 1.0 removed
 `pm-brief` and `pm-pulse`.
 
@@ -18,7 +18,7 @@ entry, and `crew-hook.ps1` is only Codex's `commandWindows`), and the launcher s
 | `scope-guard.sh` / `.ps1` | `PreToolUse` on Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell | **Off by default** (`scope.mode`: `off`/`report`/`block`/`auto`; `/crew:init` writes `auto` for a new repo). Refuses an edit with no current approval or outside the spec's Touch, and a shell command that runs `crew_ticket.py approve` or writes crew state — see "Scope and approval". On Windows an edit target, and the folder the session works in, must be written as an ordinary path (a drive letter, or a named share of another machine, then its folders); any other spelling is refused in every `scope.mode` (CLDDEV-372). |
 | `completion-audit.sh` / `.ps1` | `Stop` | **Off by default**, same `scope.mode`. Diffs the whole tree against the ticket's start commit, not counting a path byte-identical to merged main (T-0100), and blocks the stop once if any changed path is outside Touch, shell-made writes included. With no usable python it blocks once unless `scope.mode` is provably off; in the `.ps1` a probe that ran out of time says "the python probe timed out" and prints its `python probe:` trail (L-0690) |
 | `handoff-read.sh` / `.ps1` | `SessionStart` | Resets its once-per-session markers. Prints the handoff after clear, compact, or resume only if the context hook did not inject it — first archiving it instead, under `.crew/handoffs/`, if age or reality drift (its `head`/`branch` no longer describing the checkout) says it is stale |
-| `crew-context.sh` / `.ps1` | `SessionStart`, `UserPromptSubmit`, `PostToolUse` on Read/Edit/Write/MultiEdit and vault MCP tools, `SubagentStart` | **Always on since 1.0.0; no setting turns it off.** Injects branch/HEAD, code-map anchor state and the handoff at SessionStart, budgeted code-map slices and vault-labelled recall per turn (each recall passes the repo's project, the main checkout's folder name, as `--project`, retrying once without it on a CLI that predates the option), and is the only channel that reaches a dispatched subagent (`SubagentStart`). Never blocks. `handoff-read` stops printing the handoff while this is on, so the two never inject it twice |
+| `crew-context.sh` / `.ps1` | `SessionStart`, `UserPromptSubmit`, `PostToolUse` on Read/Edit/Write/MultiEdit and vault MCP tools, `SubagentStart` | **Always on since 1.0.0; no setting turns it off.** Injects branch/HEAD, code-map anchor state and the handoff at SessionStart, budgeted code-map slices and vault-labelled recall per turn (each recall passes the repo's project, the main checkout's folder name, as `--project`, retrying once without it on a CLI that predates the option), and is the only channel that reaches a dispatched subagent (`SubagentStart`). Both start events also carry the shared rule in `crew_value.py` (CLDDEV-420), except for Codex, `reviewer` and `session-relay`. Never blocks. `handoff-read` stops printing the handoff while this is on, so the two never inject it twice |
 | `platform-sync.sh` / `.ps1` | `SessionStart` | Detects this machine and repairs the `platform` block in `.crew/config.json` — see §3b. The only hook that writes config: the seven derived facts, plus recreating the whole file from defaults when it is missing or malformed (backing up a malformed one first) — never when `.crew/` itself does not exist. See "The config heals itself" in §3 |
 | `verify-gate.sh` / `.ps1` | `Stop` | Runs the checks the changed paths map to that fit `verify.stopBudgetSeconds`; fails the turn on red, on a changed path with no rule, or on a deploy that recorded no promotion row - never on a deferral alone: a rule over the budget on its own is named NOT VERIFIED, deferred to CI (L-0710). A turn where 0 rules ran says so and writes no verified marker. A rule passes only on a completion record its wrapper writes; a killed, never-started or unrecorded rule is FAILED as COULD NOT TELL (T-0082). Stands down while an emergency lane is open (§24), recording what did not run. Since 1.2.39 (L-0796) the Stop path is quiet: one verdict line (`FAILED n cmd \| PASSED n cmd \| NOT VERIFIED n item(s) (...) \| credited n \| budget \| detail: .crew/.verify-gate.log`), then every failure verbatim, and the pricing, reach, deferral, tree-credit, env-pin and timing lines go to `.crew/.verify-gate.log`; a repeat of the same failure in the same session prints one `unchanged since last Stop` line naming the log (still exit 2). `--verbose` / `CREW_VERIFY_VERBOSE=1` restores the full text; `--ci`, `--all` and `--price` are always verbose |
 | `context-watch.sh` / `.ps1` | `Stop` | Measures window occupancy from the transcript; asks for a handoff once per session at the later of `warnAt` and `reserveTokens` remaining, or instructs a wrap-up (always on); with `context.autoClear.wrapUp` armed, sends the wrap-up procedure and feeds a refused wrap-up back once |
@@ -39,8 +39,8 @@ the event's rows at once with the payload bytes it was given, and combines what 
 
 In a repo crew governs ("armed": a repo config, a linked worktree's main checkout config, or the machine
 config) a dispatcher fault, a missing script or a guard past its timeout is exit 2 with the cause named, on
-`PreToolUse`, `UserPromptSubmit` and `Stop`; anywhere else it is exit 0. Without python the POSIX launcher
-runs the scripts itself and each script's own fallback decides. The design, the merge rule and the latency
+`PreToolUse`, `UserPromptSubmit` and `Stop`; anywhere else it is exit 0. Without python the launcher
+starts no script and answers by itself (see "Python is required" below). The design, the merge rule and the latency
 figures are in [ADR 0009](../../adr/0009-hook-single-dispatch.md).
 
 **Every hook is inert until a repository has `.crew/config.json`.** Installing the
@@ -77,7 +77,7 @@ the comment.
 |---|---|---|
 | `run-tests.sh` | Every gate blocks and allows what it should | - |
 | `setup-walkthrough.sh` | Phases 0-8 scripts run against a real mixed-stack repo and produce their artifacts | that a human would like the result |
-| `validate-prompts.py` | Frontmatter parses, tools are real, referenced agents and paths exist, read-only agents hold no write tools, commands that spawn subagents are permitted to | **whether the prompts produce good work** |
+| `validate-prompts.py` | Frontmatter parses, tools are real, referenced agents and paths exist, read-only agents hold no write tools, commands that spawn subagents are permitted to, the shared rule (`crew_value.py`) loads and its readers use it | **whether the prompts produce good work** |
 | `pytest tests/` | The python modules, and that the `.sh` and `.ps1` flavours of `context-watch`, `verify-gate` and `promote-gate` agree - including the emergency lane's expiry, which is the one property that keeps a forgotten incident from ungating a repo forever | anything on a platform the suite is not running on; the Windows-only cases skip elsewhere |
 
 Every pwsh those suites spawn runs with a throwaway `XDG_CACHE_HOME` of its own
@@ -267,13 +267,15 @@ model call on your own account.
 
 `crew-hook.sh` is the single registration on every platform, Windows included (crew 1.3.60; before that
 `crew-hook.ps1` was the Windows path and `crew-hook.sh` exited 0 there). Nothing stands the guards down by OS, by
-environment variable or by the shell's build triple. On Windows the dispatcher runs the Python file behind the hot
-`.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate
-for a Bash call, approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, handoff-read and handoff-write (CLDDEV-335), and the Stop row `completion-audit`,
+environment variable or by the shell's build triple. On every system the dispatcher runs the Python file behind the
+`.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate,
+approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, handoff-read and handoff-write (CLDDEV-335), and the Stop row `completion-audit`,
 whose blocked-once marker the dispatcher keeps itself, crew 1.3.99), believes the run only when it exits
 with a code the wrapper would have passed through, and otherwise runs the wrapper (`notify` and `platform-sync`,
-CLDDEV-335, are direct too and are rerun only when the launch itself fails); `CREW_HOOK_DIRECT=0` takes the
-wrapper route. It runs every other `.sh` script through a strictly resolved
+CLDDEV-335, are direct too and are rerun only when the launch itself fails; `context-watch` is direct as well, and
+its request for a handoff never blocks a turn that is already continuing). The guards do so on Linux and macOS since CLDDEV-338; `verify-gate` alone keeps
+its wrapper. The promotion gate at its own time limit is refused, not handed to its wrapper.
+`CREW_HOOK_DIRECT=0` takes the wrapper route on every system. On Windows it runs every other `.sh` script through a strictly resolved
 Git Bash (`crew_shell.resolve_gitbash(strict=True)`): the `bin/bash.exe` that `git --exec-path` or the default
 install names, that runs `-c 'exit 0'`, never a PATH `bash` and never `usr/bin/bash.exe`, which exits 127 on
 these scripts where `bin/bash.exe` runs them fine. With no such Git Bash an armed repo is refused on
@@ -285,13 +287,21 @@ The branch that matters is **which tool Claude used**, not which OS is running. 
 syntax *even on Windows*, so judging it with PowerShell rules gets it backwards in both directions: it blocks
 the correct capture form (`DB_PASS=$(...)`) and misses the wrong one. So the promote gate is told the language
 from the tool (CLDDEV-334): for a `PowerShell` call the dispatcher runs `_promote_gate.py --language powershell`
-on every system, and `promote-gate.sh`, the fallback, passes the same option. `promote-gate.ps1` is no longer a
-row's twin; on Windows `promote-gate.sh` still hands the call to it when the direct run is off
-(`CREW_HOOK_DIRECT=0`) or gave no decision. No other row has a PowerShell twin on disk, so every other
+on every system, and `promote-gate.sh`, the fallback, passes the same option when the
+direct run is off (`CREW_HOOK_DIRECT=0`) or gave no decision. No row has a PowerShell twin on disk, so every other
 `PowerShell` call is judged through the `.sh`; `cloud_guard.py` and `env_guard.py` keep a stand-down for a twin
 that exists (dead code now). The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness
-twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and
-`crew-hook.ps1` are the only hook `.ps1` files left.
+twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`) and crew 2.0.302 (CLDDEV-334) deleted
+`promote-gate.ps1`, so `crew-hook.ps1` is the only hook `.ps1` file left.
+
+**Codex on Windows (CLDDEV-338 P7).** `crew_instructions.py codex` writes a `commandWindows` that
+starts the Python it was run with, by absolute path, on `crew_hook.py <Event> --harness codex`. Before, it started
+`crew-hook.ps1`, which nothing registers now; it stays for a `.codex/hooks.json` written by an older crew until that
+file is regenerated. Two things differ. The Python path is fixed when the file is written, so an upgrade that moves
+Python needs a regenerate: `--check` and `/crew:status` name a path that is gone. And in a repo crew governs, a
+prompt with no Python used to be refused; now Codex reports the hook as failed and the prompt goes on without
+crew's context. No guard is lost, since crew registers none for Codex. Codex runs the command through PowerShell; on
+a machine with none it would use `cmd.exe`, where the command does not start.
 
 Two things worth knowing:
 
@@ -301,10 +311,10 @@ Two things worth knowing:
   Bash the command runs in PowerShell and fails: from 2.1.299 a `PreToolUse` guard that fails this way blocks the
   tool call, and before that the call went through unguarded. The changelog names `PreToolUse` and
   `PermissionRequest` only, so do not count on it for `UserPromptSubmit` or `Stop`.
-- **With no python on Windows** an armed repo is refused on the same three events and an unarmed one is not,
-  except that a `PreToolUse` write by a restricted or unreadable role is still refused (the config-independent
-  fallback the deleted `role-write-guard.ps1` always had).
+- **With no python** the answer is the same on Windows, Linux and macOS: see "Python is required" below.
 
 **Python is required.** Python 3.8 or later is required. Every hook script resolves `python3`, then `python`, then `py`. When none of them works, crew's guards refuse what they cannot judge in a repo crew governs, and the refusal says that Python is required, with the command to install it. So does every session start. The launchers let exactly these commands through, each compared whole, from the Bash or PowerShell tool: `winget install -e --id Python.Python.3.13`, `brew install python3`, `sudo apt-get install -y python3` and `sudo dnf install -y python3`, the last two also without `sudo`. A longer or different command is refused as before.
+
+**With no Python that works, `crew-hook.sh` answers by itself (CLDDEV-338 P2)** and starts no hook script. In a repo crew governs every tool call but those install commands is refused, whatever `scope.mode` or a guard key says, and so is a `Stop`, once. In any other repo it refuses only a write by a restricted role, a Bash or PowerShell call where a deployment map is committed, and a call it cannot read. A prompt that names `crew:approve`, `crew:confirm-config` or `crew:allow-run` is refused everywhere, because nothing would be recorded. Before a compaction the old resume record is removed, but no transcript is copied and no skeleton handoff is written.
 
 The **commands** are the other half, and they do require it: 14 of the files under `commands/` now invoke `python3` by name (re-measure with `grep -l python3 plugin/crew/commands/*.md`). Those are instructions to the model rather than scripts that source `_common.sh`, so they get no resolution step. On a machine where only `python` or `py` resolves, the hooks stay inert-but-honest and the slash commands fail at the call site. At `61af85cb` that count was **nine**: `commands/emergency.md` invoked bare `python` at five call sites while its own text claimed all three names were resolved — the one command meant to be run under pressure was the only one that broke on a default Ubuntu or WSL box. It was brought into line on 2026-09-14, which is what moved the count to 10.

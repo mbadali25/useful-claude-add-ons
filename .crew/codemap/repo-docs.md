@@ -205,15 +205,16 @@ guide HTML/DOCX/PDF are the generated parts; `scripts/check-crew-docs.py`/`build
   (`:2884`). The same stale shape holds for `INSTALLATION.md`'s "Playwright CLI (15)" bullet in `### Optional: extra tooling` (`:235` onwards) and for
   the step lists at `:76`/`:96` ("MCP servers - AWS, Azure, Playwright"). `grep -n web-testing INSTALLATION.md` hits only `:181`
   (the unrelated `web-testing-playwright` skill). Not fixed here (outside this note's scope).
-- **`README.md`'s install-URL pin is current.** `README.md:12` and `:18` read `509e54c950e6636d9939ee264a9e547e77b9cdb9` (the #1091
-  merge, 2026-12-30). It goes stale the moment an install-script change merges; re-run
-  `git log 509e54c95..HEAD -- scripts/install-prerequisites.{sh,ps1}` rather than trusting this line.
+- **`README.md`'s install-URL pin is current.** `README.md:12` and `:18` read `abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d` (the #1144
+  merge, 2026-12-31). It goes stale the moment an install-script change merges; re-run
+  `git log abfcdfdf8..HEAD -- scripts/install-prerequisites.{sh,ps1}` rather than trusting this line.
+  `check-marketplace.py` prints a note, never a failure, when a pinned script differs from the one here.
   `docs/guides/exchange-mailbox/Running-a-Mailbox-Job.json:18` carries the same sha, with its DOCX and PDF rebuilt;
   it goes stale the same way.
   `docs/runbooks/rollback.md` names this file as a site to re-pin.
 - **`docs/runbooks/rollback.md:3` reads `last verified: 2026-09-05`**: 51 days before 2026-10-26. This note cannot refresh it.
 - **`docs/HANDOFF.md`**: newest entry `## 2026-08-23 ...` (`:9`), 64 days old at 2026-10-26. Re-measure each pass.
-- **`docs/runbooks/INDEX.md` still does not exist**: `docs/runbooks/` holds `rollback.md` alone. `plugin/crew/skills/crew-runbooks/SKILL.md:80` describes
+- **`docs/runbooks/INDEX.md` still does not exist**: `docs/runbooks/` holds `rollback.md` and `run-a-workflow.md` (CLDDEV-236). `plugin/crew/skills/crew-runbooks/SKILL.md:80` describes
   it as a symptom-keyed index. `plugin/crew/README.md` no longer mentions it (`grep -n INDEX.md plugin/crew/README.md` hits only unrelated
   `.work/INDEX.md` lines), so that half of the old claim is dropped, and the `:2331`-style position history is dropped with it.
 - **`/crew:handoff` still writes `.work/HANDOFF.md`, not `docs/HANDOFF.md`.** `plugin/crew/commands/handoff.md:7`; `plugin/crew/skills/crew-context/SKILL.md:70`

@@ -11,6 +11,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  # Nightly: installer-suites-windows below does not run on a PR or a push.
+  schedule:
+    - cron: '17 7 * * *'
 
 # One run per PR at a time: a new push to the PR cancels the superseded run.
 # Every non-PR run (push to main, schedule, workflow_dispatch) gets its own
@@ -212,9 +215,17 @@ jobs:
         run: python3 scripts/check-changelog.py
       - name: check-changelog suite
         run: python3 scripts/_test/check-changelog.py
+      # REPO-03: the lander's one-run merge, version, changelog and regeneration.
+      # Throwaway repositories; gh is a stand-in, so no network call.
+      - name: land-prep suite
+        run: python3 scripts/_test/land-prep.py
       # gh is replaced in-process: the suite makes no network call.
       - name: ci-timings suite
         run: python3 scripts/_test/ci-timings.py
+      # scripts/preflight.py, run by a builder before a push. Throwaway repositories and
+      # stub checks; pytest and pytest-xdist are installed above.
+      - name: preflight suite
+        run: python3 scripts/_test/preflight.py
       - name: Shell syntax
         run: bash -n scripts/install-prerequisites.sh
       # An own-line `# shellcheck` comment ShellCheck cannot parse is SC1073, and
@@ -239,6 +250,10 @@ jobs:
       # functions, with 'claude' replaced by a made-up listing.
       - name: Installer state parity suite
         run: python3 scripts/_test/installer-state.py
+      # CLDDEV-336: Python and Rust are required. Both installers' own section runs
+      # with only stand-ins on PATH, so nothing is installed.
+      - name: Installer requirements suite
+        run: python3 scripts/_test/installer-requirements.py
       # CLDDEV-347: the plugin installers import no Python module from the directory they
       # are run in. Lifts functions from the .sh and .ps1 files; installs nothing.
       - name: Installer Python isolation suite
@@ -370,6 +385,8 @@ jobs:
   # scripts/gate-runner.py's CI drift check that a Linux host cannot run it.
   installer-suites-windows:
     name: installer suites (windows-latest)
+    # Nightly and by hand only (owner, 2026-12-30; see pr-tests.yml's header).
+    if: github.event_name != 'pull_request' && github.event_name != 'push'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -398,6 +415,9 @@ jobs:
       - name: Installer state parity suite, both PowerShells
         if: runner.os == 'Windows'
         run: python scripts/_test/installer-state.py
+      - name: Installer requirements suite, Git Bash and both PowerShells
+        if: runner.os == 'Windows'
+        run: python scripts/_test/installer-requirements.py
       - name: Installer Python isolation suite
         if: runner.os == 'Windows'
         run: python scripts/_test/installer-python-isolated.py

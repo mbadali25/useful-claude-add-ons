@@ -441,7 +441,10 @@ if (-not (Test-Path -LiteralPath $crewScript -PathType Leaf)) {
 }
 if ((Get-RemainingMs) -le 0) { Exit-Fault 'the python probe used the whole deadline' }
 
-$crewArgs = '"' + $crewScript + '" ' + $HookEvent
+# the flags crew-hook.sh passes, for its reasons
+$crewArgs = '-E -s -X utf8 '
+if ($env:PYTHONDONTWRITEBYTECODE) { $crewArgs += '-B ' }
+$crewArgs += '"' + $crewScript + '" ' + $HookEvent
 if ($Harness -eq 'codex') { $crewArgs += ' --harness codex' }
 
 $crewOut = New-Object System.IO.MemoryStream

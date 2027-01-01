@@ -61,7 +61,8 @@ matched seven others.
    `role-write-guard.ps1`'s config-independent fallback.
 7. **No python on POSIX.** `crew-hook.sh` runs the event's `.sh` scripts itself from a static list that a
    test holds equal to `TABLE`, in parallel, any exit 2 winning and stdout concatenated. Each script's own
-   no-python fallback then decides, as it did when registered alone.
+   no-python fallback then decides, as it did when registered alone. (Superseded 2026-12-31, CLDDEV-338: the
+   launcher answers by itself and starts no script. See the outcome below.)
 
 ## Parity evidence
 
@@ -121,7 +122,7 @@ the PowerShell launcher now wraps everything after its functions in one try/catc
 event (without it a terminating error ended the script with no exit code, and the registration's
 `exit $LASTEXITCODE` said 0), and the watchdog sets its TERM trap before its sleeper starts and ends the sleeper through
 the job table. Noted, not fixed: a watchdog can signal a pid its script has already reaped, only at the deadline; the
-no-python path counts a non-guard script that crashes as a fault on blocking events (it over-blocks, never under-blocks);
+no-python path counts a non-guard script that crashes as a fault on blocking events (it over-blocks, never under-blocks; gone since CLDDEV-338 P2);
 a PATH-planted `uname` or `python3` is the same trust as before.
 
 Accepted, not fixed: the fast path trusts the first `python3` on PATH to run `crew_hook.py` when it exits 0.
@@ -178,7 +179,11 @@ Left for a harness-only follow-up, because each touches the review/gate harness 
   (L-0884).
 
 **Outcome (CLDDEV-334):** the promotion row has no `twin` and matches `Bash|PowerShell`. A `PowerShell` call
-reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` is still in the tree as the Windows fallback until a later release removes it.
+reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` stayed in the tree as the Windows fallback.
+
+**Outcome (CLDDEV-334, crew 2.0.302):** `promote-gate.ps1` is deleted. `promote-gate.sh`, still the fallback behind the
+direct run, judges a `PowerShell` call itself on Windows too, so `crew-hook.ps1` is the only hook `.ps1` file left. The
+unused `twin` field is a later harness change.
 
 **Outcome (CLDDEV-338, 2026-12-30):** Python is required. Decisions 6 and 7 stand: with no Python that works an armed
 repo is refused. The one exception is a Bash or PowerShell call whose whole command is one of the listed commands that
@@ -186,6 +191,26 @@ install Python (`crew_py_install_listed` in `crew-hook.sh`, `$crewPyInstall` in 
 through, add the command for the system to every other refusal, and answer `SessionStart` with it. A payload that cannot
 be read plainly without Python is not such a call. What a launcher fault does to a `Stop` is unchanged: in an armed repo
 it is refused each time, a `Stop` that is already a continuation included, until the fault is gone.
+
+**Outcome (CLDDEV-338 P2, 2026-12-31):** decision 7 is superseded. With no Python that works `crew-hook.sh` starts no
+hook script. It gives one answer per event, on every system:
+
+- **PreToolUse.** The listed install commands pass, before anything else is read and with no temporary folder. An
+  armed repo is refused everything else. In an unarmed one a write by a restricted role, a Bash or PowerShell call
+  where a deployment map is committed, and a call that cannot be read are refused; the rest passes.
+- **UserPromptSubmit.** A prompt that names `crew:approve`, `crew:confirm-config` or `crew:allow-run` is refused, so
+  nobody takes it for recorded. Any other prompt passes.
+- **Stop.** Refused in an armed repo, except a `Stop` that already continues a refused one. That is not a launcher
+  fault, which still refuses both.
+- **PreCompact.** The old pre-compact record is removed, or marked when it stays. No transcript is copied and no
+  skeleton handoff is written.
+- **Every other event** passes with the install message.
+
+Why: about ten shell fallbacks each had to stay equal to a Python guard, and one that drifted could let a call
+through. The cost is that an armed repo's `scope.mode: off` or `cloudGuard: off` no longer lets a call through
+without Python. `python3` that exits 2 or 3 without reading its input counts as no Python; on PreToolUse its 2 stays
+a refusal. A `python3` that exits 0 without running anything still counts as an allow, as before.
+`test_crew_hook_no_python.py` is the table of answers.
 
 ## Trigger to re-evaluate
 
@@ -200,12 +225,14 @@ dispatcher runs (0.73-0.81 s for a `PreToolUse` call that selects no row), and a
 to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row started its own Git Bash. So:
 
 1. **Eight registrations**, the bash launcher only. `crew-hook.sh` no longer stands down on Windows (the
-   build-triple stand-down of 1.3.46 is gone) and `crew-hook.ps1` is only Codex's `commandWindows`. Claude
+   build-triple stand-down of 1.3.46 is gone) and `crew-hook.ps1` is only Codex's `commandWindows` (until
+   CLDDEV-338: Codex's command now starts Python itself and nothing registers the `.ps1`). Claude
    Code needs Git Bash on Windows, so the registration can start there; if it cannot, the hook is a
    non-blocking error where the PowerShell entry used to refuse the call. (Corrected 2026-12-25, CLDDEV-331:
    Claude Code has not needed Git for Windows since 2.1.120, crew still does. Since 2.1.299 a `PreToolUse` hook
    that cannot start without it blocks the call, so crew needs 2.1.299 or later on Windows.)
-2. **A direct route** (`DIRECT` in `crew_hook.py`, Windows by default, `CREW_HOOK_DIRECT=0` to turn off):
+2. **A direct route** (`DIRECT` in `crew_hook.py`, Windows by default until CLDDEV-338 and every system since,
+   `CREW_HOOK_DIRECT=0` to turn off):
    the dispatcher runs the Python file behind the hot `.sh` rows and believes the run only for an exit the
    wrapper passes through unchanged; any other exit, a failed launch or a missing file runs the wrapper.
    Rows with no direct route still resolve Git Bash up front and are refused without it, as before.
@@ -213,7 +240,8 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
    run and the warning is added (a `systemMessage`, a stderr note).
    (CLDDEV-335 added `notify` and `platform-sync`, which decide nothing: they are rerun through the wrapper only
    when the launch itself fails, so a ping is not sent twice. It then added `handoff-read` and `handoff-write`,
-   believed only on exit 0, so their wrappers' no-Python route stays reachable.)
+   believed only on exit 0, so their wrappers' no-Python route stays reachable. See the last two amendments
+   for Linux and macOS, and for `context-watch`.)
 
 The golden corpus is still the oracle; `test_crew_hook_direct.py` holds zero `.sh` starts on the hot path,
 the fallback, the one-registration shape, and the same exit, stdout and stderr by either route.
@@ -232,7 +260,8 @@ Fail-closed is unchanged: any other exit, a failed launch or a missing file runs
 rerun and stays `UNKNOWN`, and Linux and macOS keep the wrapper. `test_crew_hook_stop_native.py` holds the
 must-block and must-allow cases through the native route, the marker name against the real `cksum` and the real
 wrapper, the timing, and a hung child; its mutations are in `sabotage_crew_hook.py`. `verify-gate.sh` and
-`context-watch.sh` are the Stop rows that still start Git Bash, and are not changed here.
+`context-watch.sh` are the Stop rows that still start Git Bash, and are not changed here. (`context-watch.sh`
+no longer does: see the amendment on the session hooks below.)
 
 ### Correction, 2026-11-17 (crew 1.3.147): `TMPDIR` is unset on the ordinary path
 
@@ -253,3 +282,72 @@ Rejected: setting `TMPDIR` in the launcher (it would change every hook's temp di
 `cygpath` (a fork per Stop, the cost this amendment removes). Not distinguished: a wrapper run by a second MSYS
 install whose `/tmp` differs from the launcher's. The variable reaches every hook the dispatcher starts; none
 but the dispatcher reads it.
+
+## Amendment, 2026-12-30 (CLDDEV-335): the session hooks go direct on every system
+
+`handoff-read`, `platform-sync`, `handoff-write`, `notify` and `context-watch` start their Python file without the shell
+wrapper on Linux and macOS as well as on Windows (`SESSION_DIRECT` in `crew_hook.py`). None of them is a guard, and the
+dispatcher checks that at run time: a guard put in the set by mistake keeps its own rule. Guards and `crew-context` still
+go direct on Windows only. `CREW_HOOK_DIRECT=0` turns all of it off, and a dispatcher running on a Python older than 3.8
+leaves the five to their wrappers.
+
+`context-watch` is new to the route on Windows too. Its module's exit 0 and exit 2 are believed; anything else, a failed
+launch, or a module that cannot be opened runs the wrapper. Exit 2 asks for a handoff and blocks a fresh Stop once. It
+never blocks a Stop that is already continuing: a direct exit 2 goes to the wrapper there, and an exit 2 from the wrapper
+is a note. The `Stop` event still resolves Git Bash first on Windows, because `verify-gate.sh` needs it.
+
+`context-watch` writes its "already asked" marker only when the request's text is ready, and removes it when the request
+could not be said (CLDDEV-338). Before, a run that failed or was killed after the marker lost that handoff request: the
+next run found the marker and did not ask. A kill in the instant between the marker and the exit can still lose it.
+
+## Amendment, 2026-12-31 (CLDDEV-338, P4): the guard tests start the modules
+
+The suites of the cloud, env, role-write and promote guards start each guard's Python file as `DIRECT` does
+(`crew_fixtures.guard_command`), not its `.sh`. A test stays on the `.sh` while it is about what the shell does:
+no python, a killed or slow shell, the framing of the gate's statuses, or a mutation row that breaks the `.sh`.
+Those go with the wrappers. A pass of a moved test no longer says anything about the `.sh` route
+(`CREW_HOOK_DIRECT=0`); `test_promote_gate_as_wrapper.py` still compares the two for the promote gate.
+
+## Amendment, 2026-12-31 (CLDDEV-338): every row but the verify gate goes direct on every system
+
+The guards, `crew-context` and the completion audit start their Python file without the wrapper on Linux and macOS too.
+There is one switch: every row in `DIRECT`, unless `CREW_HOOK_DIRECT=0`. `SESSION_DIRECT` and its rule for a guard put in
+it by mistake are gone. `verify-gate.sh` is not in `DIRECT` and keeps its wrapper.
+
+- **An old Python.** The dispatcher starts every module with its own interpreter, so it returns 1 on a Python older than
+  3.8 before it reads stdin. `crew-hook.sh` reads that as a failed interpreter and tries the next one with the call intact.
+- **No decision.** A run that ends any other way than the wrapper would have passed through still runs the wrapper, except
+  where a wrapper started that late could not answer: the promotion gate at its own time limit (exit 124), its
+  `--as-wrapper`, and the role guard. The dispatcher answers those itself: a refusal for the gate, armed or not, and the
+  wrapper's own answer for the role guard. A gate whose wrapper gives no answer either is refused as well.
+- **Maps the gate could not read before.** A map that is a link, a folder or deleted but committed goes to
+  `--as-wrapper` for a Bash call and to `--language powershell` for a PowerShell call.
+- **Looser, on purpose.** Because of that, a PowerShell call with a map that is a link or deleted but committed is read
+  as PowerShell only. On a system with no PowerShell on `PATH` the wrapper read it as Bash too, so a command that only
+  the Bash reading refused now passes. A declared deploy is still refused, and a regular map was already read this way.
+- **An error from git.** With no map in the checkout and an error from git, the call passes as before; only the note that
+  it was not checked is new. A git that is missing or too slow still goes to the wrapper.
+- **The audit's marker.** Where it cannot be named the audit runs without it and without the wrapper behind it.
+
+`test_crew_hook_direct_table.py` holds the route of every row and every way a run can end; `test_crew_hook_direct_states.py`
+holds the project, map, git and interpreter states. Their mutations are in `sabotage_crew_hook.py`.
+
+## Amendment, 2026-12-31 (CLDDEV-417): crew starts its Python files the same way everywhere
+
+Some starts passed `-I` and some passed nothing, so what a hook did could depend on the caller's `PYTHON*` variables.
+
+- **Flags.** The launchers, the generated Codex command for Windows, every `DIRECT` row, the wrappers of the scope guard,
+  the approval hook and the completion audit, the scope guard's two children and the verify gate's record calls pass
+  `-E -s -X utf8` (`OWN_FLAGS` in `crew_hook.py`), or already passed `-I`. Not `-I` everywhere: it also drops the script's
+  own folder, where most of these files find their neighbours.
+- **Environment.** Flags do not reach what a child starts, so the dispatcher also gives every row but `verify-gate.sh` an
+  environment without the caller's `PYTHON*` variables (`python_env`). `PYTHONDONTWRITEBYTECODE` is kept and passed on as
+  `-B`.
+- **Verify rules keep the caller's environment.** They are commands the owner approved, and one may need `PYTHONPATH`. An
+  `externalReview` command in the verify map runs under the promotion gate, so it no longer gets `PYTHONPATH`; one that
+  needs it fails, and the deploy is refused.
+- **No switch.** A repository's settings could set it.
+- **Rust.** A native dispatcher has to pass the same flags and environment.
+
+`test_crew_hook_launch.py` and `test_crew_hook_launch_gate.py` hold this, with a list of the starts that are left as they are and
+why; the mutations are in `sabotage_python_launch.py`.

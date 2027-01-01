@@ -61,7 +61,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
+try:
+    import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
+    _IMPORT_ERROR = None
+except Exception as _exc:  # reported by main()  pylint: disable=broad-exception-caught
+    obsidian_common, _IMPORT_ERROR = None, _exc
 
 # The four states, plus the line printed when the evidence picks none of them
 # out. Named constants rather than literals at the call sites so the suite can
@@ -383,9 +387,13 @@ def status_line(name, entry, collisions=(), all_paths=None, settings=None, procs
 
 
 def main():
+    if _IMPORT_ERROR is not None:
+        raise _IMPORT_ERROR  # pylint: disable=raising-bad-type
     try:
-        payload = json.load(sys.stdin)
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except (ValueError, OSError):
+        payload = {}
+    if not isinstance(payload, dict):
         payload = {}
     if not claim(payload.get("session_id")):
         return 0
@@ -427,14 +435,16 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
+def run():
+    """The entry point: a failure is a message and exit 0, never a refused turn."""
     try:
-        sys.exit(main())
-    except Exception as e:
-        # This hook never blocks a session either way, but silently eating
-        # every exception here (as this used to) hid a real bug: a non-integer
-        # config port reaching the port arithmetic this file used to do raised
-        # TypeError and vanished without a trace. Say what broke, then still
-        # exit 0 - a broken bridge probe is not a reason to refuse the turn.
+        return main()
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        # Silently eating every exception here (as this used to) hid a real
+        # bug: a non-integer config port raised TypeError and vanished.
         print(f"obsidian-vault bridge-status.py: {type(e).__name__}: {e}", file=sys.stderr)
-        sys.exit(0)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

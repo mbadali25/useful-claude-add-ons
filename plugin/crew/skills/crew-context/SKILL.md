@@ -17,7 +17,7 @@ the prompt the way a human would. Different mechanism, different failure mode �
 it depends on knowing which terminal: only this session's own, bound through its
 Claude Code session record (a headless `claude -p` child is told instead), with
 `tmux` exact by pane id and the rest refusing without one window. See
-`hooks/scripts/auto-clear.sh` and the crew README's Auto-clear section.
+`hooks/scripts/crew_auto_clear.py` and the crew README's Auto-clear section.
 
 You do not need it to. The lifecycle already provides the whole cycle:
 
@@ -26,7 +26,7 @@ You do not need it to. The lifecycle already provides the whole cycle:
 | Approaching the limit | `Stop` | Estimate usage; ask for a handoff note before the turn ends |
 | Auto-compaction about to run | `PreCompact` | Snapshot the transcript, write a skeleton handoff if none exists |
 | After `/clear`, `/compact`, or resume | `SessionStart` | Print the handoff — its stdout is injected as context |
-| Any session start, including plain `startup` | `SessionStart` | the context hook (`crew-context.sh`) injects branch/HEAD, code-map anchor state and a pointer to the handoff, so crew says something even on a fresh session, not only after a clear or compact |
+| Any session start, including plain `startup` | `SessionStart` | the context hook (`crew_context.py`) injects branch/HEAD, code-map anchor state and a pointer to the handoff, so crew says something even on a fresh session, not only after a clear or compact |
 
 So the flow is: crew tells you it is time, you type `/clear` or `/compact`, and
 the next session opens already holding the handoff. The one manual step is the
@@ -36,7 +36,7 @@ the next session opens already holding the handoff. The one manual step is the
 
 No hook input reports token count, but the JSONL transcript that hooks receive
 as `transcript_path` does: every assistant turn carries `message.usage`, and
-the last one is the real prompt size. `context-watch.sh` reads that (under Git
+the last one is the real prompt size. `crew_context_watch.py` reads that (under Git
 Bash on Windows) - see "How the reading is taken" below. `/context` should agree
 with the watcher to within a turn; if it does not, the budget is wrong, not
 the reading, and the warning prints both numbers so you can see which.
@@ -49,10 +49,9 @@ that gate a `Stop` hook returning exit 2 will fire on every turn and trap the
 session in a loop. It never blocks on a `stop_hook_active` continuation, but
 that continuation is the turn it hands to auto-clear.
 
-The claim is taken atomically - `set -o noclobber` in bash - so two `Stop` hooks
-firing together cannot both pass a test-then-create and print the warning twice
-(before L-0727 slice 3, native Windows ran a PowerShell flavour beside the bash
-one).
+The claim is taken atomically, so two `Stop` hooks firing together cannot both
+print the warning. It is taken once the warning's text is ready, and given back
+when the warning could not be said, so a failed run is asked about again.
 
 **The marker is per session.** It used to be one file per repository, so two
 terminals in one repo shared it: the first to cross the threshold silenced the
@@ -79,7 +78,7 @@ head: a1b2c3d
 resume: /crew:<command> <ticket>
 
 ## Done
-- <what is actually committed or in the working tree>
+- <what is actually committed or in the working tree> - <how checked, or "as reported, not checked">
 
 ## In flight
 - file:line — what is half-finished and why

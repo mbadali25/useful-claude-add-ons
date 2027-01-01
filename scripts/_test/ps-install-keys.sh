@@ -10,9 +10,8 @@
 #
 # Needs: Windows and pwsh. The installer is Windows-only end to end (it evaluates
 # Test-Admin, i.e. [Security.Principal.WindowsIdentity], at top level), so on any
-# other platform this SKIPS loudly rather than pretending to check - the same
-# decision plugin/crew/tests/test_gates_powershell.py makes. Set PWSH to override
-# the interpreter.
+# other platform this SKIPS loudly rather than pretending to check. Set PWSH
+# to override the interpreter.
 #
 # Installs nothing and touches no real config: CLAUDE_CONFIG_DIR points at a temp
 # directory and 'claude' is a stub on PATH that records its arguments in a FILE.
@@ -83,6 +82,8 @@ cat > "$TMP/bin/claude.cmd" <<'STUB'
 if "%~1"=="mcp" if "%~2"=="list" if not "%CLAUDE_STUB_MCP_LIST%"=="" echo %CLAUDE_STUB_MCP_LIST%
 exit /b 0
 STUB
+# The installers require Rust and would install it: these stand in for one that is there.
+for tool in rustc cargo; do printf '@echo %s 1.101.0\r\n' "$tool" > "$TMP/bin/$tool.cmd"; done
 
 SENTINEL='PPLX-SENTINEL-DO-NOT-PRINT'
 MCP_LIST=""
@@ -192,7 +193,7 @@ echo "9. 'claude ... list --json' is read entry by entry, on PowerShell 7 and 5.
 cat > "$TMP/listing.ps1" <<'DRIVER'
 param([string]$Script, [string]$Case)
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
-$want = 'Get-ClaudeMarketplaces', 'Test-MarketplaceInstalled', 'Get-ClaudePlugins', 'Add-ClaudeMarketplace'
+$want = 'Find-SharedCore', 'Invoke-SharedListing', 'Get-ClaudeMarketplaces', 'Test-MarketplaceInstalled', 'Get-ClaudePlugins', 'Add-ClaudeMarketplace'
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($want -contains $f.Name) { Invoke-Expression $f.Extent.Text }
 }

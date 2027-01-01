@@ -148,7 +148,16 @@ answers read-only, and the agent falls back to Claude when Kimi cannot run. Its
 first line says which one ran. A Kimi <code>security</code> review is refused on code Kimi
 wrote, because the family that wrote a change may not judge it. Nothing is
 pinned until you pin it.</p>
-<p>A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. For
+<p>A Kimi run sends your task, the diff and the files Kimi reads to Moonshot. Kimi
+works in a temporary copy of your repository that leaves out ignored files,
+credential files, whatever your <code>.claude/secrets-denylist</code> and <code>Read(...)</code> deny
+rules cover, and text that looks like a secret, and it has no search tool. That
+file filter is best effort, so do not count on it to catch everything. If
+the task or the diff holds something like that, nothing is sent and Claude does
+the work (<code>withheld</code>). Claude also does it on a Kimi Code version crew has not
+checked (<code>unverified-version</code>; 2.11.1 on Windows is the checked one). A Kimi
+round of <code>/crew:review</code> works in the same kind of copy. When it cannot run, the
+next provider in <code>qa.order</code> reviews and no round is spent. For
 <code>security</code>, the first line also names the model that was requested; if Kimi
 errors, or its log shows another model or none, Claude does the review instead.
 The log records the request only, so a substitution on Moonshot's side cannot be
@@ -180,8 +189,8 @@ release that changed files without bumping <code>version</code> reports "already
 latest version" on every machine that installed the previous copy, and keeps
 the old code. If you can see a fix in the repository and your copy does not
 have it, that is a release defect, not something a retry fixes.</p>
-<p>Deeper: <a href="quickstart.md">Quickstart</a>, and "Stale install" in
-<a href="troubleshooting.md">Troubleshooting</a>.</p>
+<p>Deeper: <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/quickstart.md">Quickstart</a>, and "Stale install" in
+<a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a>.</p>
 <h2 id="init-and-migrate">Init and Migrate</h2>
 <p>Source: <code>plugin/crew/commands/init.md</code> and <code>plugin/crew/commands/migrate.md</code>.</p>
 <p><code>/crew:init</code> sets a repository up: it writes <code>.crew/config.json</code>, picks a
@@ -211,7 +220,7 @@ per repository: <code>--preview</code> first, then <code>--apply</code>, which t
 <code>UNKNOWN</code>, never <code>0</code>. A config older than 0.20 (no <code>schema</code>, or 1-6) is
 upgraded by <code>/crew:migrate</code> itself in the same run.</p>
 <p>On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while <code>guards.git.allow</code> is set. Cleanup also skips a file whose formatting would change outside the fix, and a machine file with a pending confirmation. Manual <code>crew_config_doctor.py --apply</code> remains available and may require confirming the switch again.</p>
-<p>Deeper: <a href="quickstart.md">Quickstart</a>.</p>
+<p>Deeper: <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/quickstart.md">Quickstart</a>.</p>
 <h2 id="the-lifecycle">The Lifecycle</h2>
 <p>Source: <code>plugin/crew/hooks/scripts/crew_ticket.py</code> and
 <code>plugin/crew/commands/approve.md</code>.</p>
@@ -248,8 +257,8 @@ header's <code>status:</code> token, so the commands can move a ticket through <
 <p>Several tickets can be approved together. <code>/crew:approve T-4..T-6</code>
 shows a pending list first, and <code>/crew:approve --confirm</code> records them, all or
 none.</p>
-<p>Deeper: <a href="daily-workflow.md">Daily workflow</a> and
-<a href="daily-workflow-scope.md">Daily workflow: scope and approval</a>.</p>
+<p>Deeper: <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/daily-workflow.md">Daily workflow</a> and
+<a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/daily-workflow-scope.md">Daily workflow: scope and approval</a>.</p>
 <h2 id="review-the-ledger-and-acceptance">Review, the Ledger and Acceptance</h2>
 <p>Source: <code>plugin/crew/hooks/scripts/review_ledger.py</code> and
 <code>plugin/crew/commands/review.md</code>.</p>
@@ -283,7 +292,7 @@ changed since that round. One exception: when the final round allowed is
 ledger accepts it automatically and files one follow-up ticket quoting every
 finding. Any edit after review invalidates the receipt; committing the
 reviewed change does not.</p>
-<p>Deeper: "Review loops" in <a href="troubleshooting.md">Troubleshooting</a>.</p>
+<p>Deeper: "Review loops" in <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a>.</p>
 <h2 id="refresh-artifacts">Refresh Artifacts</h2>
 <p>Source: <code>plugin/crew/commands/implement.md</code> and
 <code>plugin/crew/hooks/scripts/crew_refresh_check.py</code>.</p>
@@ -366,7 +375,7 @@ Bash or PowerShell command whose own text prints the whole process environment
 <code>$env:API_KEY</code>) into the agent's context, where it would land in the
 transcript. A command it cannot read is refused as could-not-tell. PowerShell
 <code>if</code>, <code>while</code>, <code>do</code>, <code>param</code> and <code>function</code> statements are read, with what is
-inside them (CLDDEV-378). Set
+inside them. Set
 <code>report</code> first. <em>What it cannot see:</em> a script or program the command runs, an
 alias defined outside the command, or a renamed binary; keeping credentials out
 of the agent's environment is the stronger control (L-0776).</p>
@@ -389,8 +398,8 @@ forty-five. It stops itself before its hook times out, because a timeout is not 
 <p>The guards stop drift and accidents, not a session set on forging local
 state: the receipts are files on your machine. The completion audit and the
 reviewer are the backstop.</p>
-<p>Deeper: <a href="daily-workflow-scope.md">Daily workflow: scope and approval</a>, and
-"Cloud guard false positives" in <a href="troubleshooting.md">Troubleshooting</a>.</p>
+<p>Deeper: <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/daily-workflow-scope.md">Daily workflow: scope and approval</a>, and
+"Cloud guard false positives" in <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a>.</p>
 <h2 id="autopilot-today">Autopilot Today</h2>
 <p>Source: <code>plugin/crew/commands/autopilot.md</code> and
 <code>plugin/crew/hooks/scripts/crew_autopilot.py</code>.</p>
@@ -462,7 +471,7 @@ that order; if a write fails part-way, run the same command again and it finishe
 files still holding the old title. Text you added after the title on the card is kept; a card
 whose text does not start with the title INDEX holds is refused, and nothing is changed.
 A note heading you added text to, or a malformed INDEX row, is refused the same way.</p>
-<p>Deeper: <a href="memory-and-obsidian.md">Memory and Obsidian</a>.</p>
+<p>Deeper: <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/memory-and-obsidian.md">Memory and Obsidian</a>.</p>
 <h2 id="multi-session-work">Multi-Session Work</h2>
 <p>Source: <code>plugin/crew/hooks/scripts/crew_train.py</code> and
 <code>docs/crew/reference/10-the-daily-loop.md</code> (moved out of the crew README's section 10).</p>
@@ -499,8 +508,8 @@ worktree:</p>
 <li>Auto-clear on native Windows with no tmux pane never types: <code>auto</code> resolves to
   <code>notify</code>, which prints a message (the <code>sendkeys</code> method was removed in crew 1.2.61).</li>
 </ul>
-<p>Deeper: "Windows notes" in <a href="troubleshooting.md">Troubleshooting</a> and
-<a href="auto-cycle.md">Auto wrap-up, clear and resume</a>.</p>
+<p>Deeper: "Windows notes" in <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a> and
+<a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/auto-cycle.md">Auto wrap-up, clear and resume</a>.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <p>Source: <code>CLAUDE.md</code>, "Landmines", and
 <code>docs/guides/crew/src/troubleshooting.md</code>. Each entry is a real failure from
@@ -546,7 +555,7 @@ Fix: run it from the worktree that holds the reviewed change.</p>
 <p><strong>A new hook or command does not appear after an update.</strong>
 Cause: the running session cached the old plugin. Fix: <code>/reload-plugins</code>, or
 restart <code>claude</code>.</p>
-<p>Deeper: <a href="troubleshooting.md">Troubleshooting</a>.</p>
+<p>Deeper: <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/troubleshooting.md">Troubleshooting</a>.</p>
 <h2 id="what-is-coming">What Is Coming</h2>
 <p>These tickets are approved or filed and have not landed. Nothing in this
 guide describes them as present.</p>
@@ -674,7 +683,7 @@ section says what it stops and what it does not.</p>
 <ul>
 <li><code>/crew:config</code> shows where every value comes from, and sets either file
   through a validated, dry-run-first menu.</li>
-<li>The <a href="configuration-reference.md">configuration reference</a> lists every
+<li>The <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/docs/guides/crew/src/configuration-reference.md">configuration reference</a> lists every
   setting with its allowed values, default, layer and the version it arrived
   in. It is generated from the code.</li>
 <li><code>plugin/crew/CONFIG.md</code> is the generated settings table and ships with the

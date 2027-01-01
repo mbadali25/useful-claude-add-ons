@@ -20,6 +20,9 @@ scripts/check-windows-shards.py's `check_partition`, not a second copy.
 A set may be unselected only on a pull_request, and must then have left no
 artifact.
 
+`--minimal` is for pr-tests.yml, which has no wallclock job: the combined set is
+checked the same way, and a wallclock result or artifact is a failure.
+
 Exit 0: pass. Exit 1: a failure, one `::error::` line per problem. Exit 2: usage.
 """
 
@@ -53,13 +56,18 @@ def parse_args(argv):
     ap.add_argument("--artifacts", required=True)
     ap.add_argument("--select-result", required=True)
     ap.add_argument("--combined", required=True, help="ci-select's `combined` output")
-    ap.add_argument("--crew", required=True, help="ci-select's `crew` output")
+    ap.add_argument("--crew", help="ci-select's `crew` output")
     ap.add_argument("--splits", type=int, required=True, help="combined-set shard count")
-    ap.add_argument("--wallclock-splits", type=int, required=True)
+    ap.add_argument("--wallclock-splits", type=int)
+    ap.add_argument("--minimal", action="store_true", help="there is no wallclock job (pr-tests.yml)")
     ap.add_argument("--job", type=SHARDS._job, action="append", required=True,  # pylint: disable=protected-access
                     help="NAME=RESULT for each shard job; repeat")
     args = ap.parse_args(argv)
-    if args.splits < 1 or args.wallclock_splits < 1:
+    if args.minimal and (args.crew is not None or args.wallclock_splits is not None):
+        ap.error("--minimal takes no --crew or --wallclock-splits")
+    if not args.minimal and (args.crew is None or args.wallclock_splits is None):
+        ap.error("--crew and --wallclock-splits are required without --minimal")
+    if args.splits < 1 or (not args.minimal and args.wallclock_splits < 1):
         ap.error("shard counts must be >= 1")
     return args
 
@@ -88,15 +96,22 @@ def main(argv=None) -> int:
     problems = []
     named = [name for name, _ in args.job]
     for name in REQUIRED_JOBS:
-        if named.count(name) != 1:
-            problems.append(f"{named.count(name)} results given for job {name}, expected 1")
+        want = 0 if args.minimal and name == "wallclock" else 1
+        if named.count(name) != want:
+            problems.append(f"{named.count(name)} results given for job {name}, expected {want}")
     if args.select_result != "success":
         problems.append(f"the select job's result is {args.select_result!r}, so which suites "
                         "had to run is unknown")
     problems += [f"job {name}: result {result!r}" for name, result in args.job
                  if result != "success"]
     problems += check_set(args, "combined", args.combined, args.splits)
-    problems += check_set(args, "wallclock", args.crew, args.wallclock_splits)
+    if args.minimal:
+        present = os.listdir(args.artifacts) if os.path.isdir(args.artifacts) else []
+        problems += [f"unexpected artifact {name}: this workflow has no wallclock job"
+                     for name in sorted(present) if "-wallclock" in name]
+        print("::notice::wallclock set NOT RUN here; pytest-crew.yml runs it nightly")
+    else:
+        problems += check_set(args, "wallclock", args.crew, args.wallclock_splits)
     for problem in problems:
         print(f"::error::{SHARDS.escape_annotation(problem)}")
     print(f"test ({args.python}): " + (f"FAIL, {len(problems)} problem(s)" if problems else "PASS"))

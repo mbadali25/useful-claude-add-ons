@@ -20,6 +20,7 @@ GUARD = os.path.join(_S, "scope_guard.py")
 DATA = os.path.join(_S, "scope_data.py")
 SPELL = os.path.join(_S, "scope_spelled.py")
 MOVED = os.path.join(_S, "scope_moves.py")
+FILES = os.path.join(_S, "scope_files.py")
 CHECKER = os.path.join(os.path.dirname(os.path.dirname(CREW)), "scripts", "check-tooling-pr.py")
 
 _AUTO = "tests/test_verify_trust_auto.py::"
@@ -223,8 +224,8 @@ TRUST_MUTATIONS = (
     ("scope guard: a short store name is ignored (CLDDEV-215)", GUARD,
      'return "~" in text and any(', 'return False and any(',
      _GAPS_ + "test_short_store"),
-    ("scope guard: a short target must already exist (CLDDEV-215)", GUARD,
-     "or _short_store(os.path.basename(path))", "or False",
+    ("scope guard: a short target must already exist (CLDDEV-215)", FILES,
+     'or guard["_short_store"](name)', "or False",
      _GAPS_ + "test_short_target"),
     ("scope guard: short config directories need a live alias (CLDDEV-215)", GUARD,
      r'|(?<![\w.-])claude~[0-9]+/+', '',
@@ -602,8 +603,9 @@ TRUST_MUTATIONS = (
      "        failure = None\n        for _attempt in range(3):\n",
      "        except OSError:\n            pass\n        failure = None\n        for _attempt in range(3):\n",
      _T + "test_lock_an_owner_token_that_cannot_be_written_gives_up_and_leaves_no_lock"),
-    ("scope guard: an unreadable store location crashes the trust refusal (L-0888)", GUARD,
-     "    except verify_trust.TrustError:\n", "    except ZeroDivisionError:\n",
+    ("scope guard: an unreadable store location crashes the trust refusal (L-0888)", FILES,
+     "        return os.path.abspath(verify_trust.store_path())\n    except verify_trust.TrustError:\n",
+     "        return os.path.abspath(verify_trust.store_path())\n    except ZeroDivisionError:\n",
      _S_ + "test_a_write_of_the_store_is_refused_when_the_store_location_env_is_relative[verify-trust.json]"),
     ("trust store: a userinfo URL parses as the owner's (L-0888)", TRUST,
      '_HTTPS = re.compile(r"https://([^/@:\\s]+)/',
@@ -674,8 +676,8 @@ TRUST_MUTATIONS = (
      "        if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):\n",
      "        if False:\n",
      _S_ + "test_a_spelled_out_trust_change_is_refused[verb-before-import-module]"),
-    ("scope guard: a Write of the trust store is allowed (L-0888)", GUARD,
-     "    for target in targets(data):\n        absolute = os.path.abspath(target)\n",
+    ("scope guard: a Write of the trust store is allowed (L-0888)", FILES,
+     "    for target in guard[\"targets\"](data):\n        absolute = os.path.abspath(target)\n",
      "    for target in []:\n        absolute = os.path.abspath(target)\n",
      _S_ + "test_a_write_or_edit_of_the_store_is_refused[Write-module]"),
     ("trust gate: the second check does not hold verify.json to the bytes the matcher parsed "
@@ -1299,10 +1301,10 @@ TRUST_MUTATIONS = (
      'return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), '
      '"crew", "config.json")',
      _AUTO + "test_planted_config"),
-    ("auto trust: alternate crew config allowed", GUARD,
+    ("auto trust: alternate crew config allowed", FILES,
      'any(p.endswith("/crew/config.json") for p in names)', 'False',
      _S_ + "test_relocation_write"),
-    ("auto trust: settings redirect allowed", GUARD,
+    ("auto trust: settings redirect allowed", FILES,
      'if settings:\n            env = after.get("env", {})',
      'if settings:\n            env = {}',
      _S_ + "test_relocation_write"),
@@ -1318,12 +1320,12 @@ TRUST_MUTATIONS = (
     ("auto trust: merge base omitted", TRUST,
      'dict.fromkeys((tip.strip(), base.strip()))', '(tip.strip(),)',
      _AUTO + "test_stale"),
-    ("auto trust: machine config edit allowed", GUARD,
-     'and _machine_edit_changes(tool, tool_input, candidate)', 'and False',
+    ("auto trust: machine config edit allowed", FILES,
+     'and machine_edit_changes(tool, payload, candidate)):', 'and False):',
      _S_ + "test_machine_edit"),
     ("auto trust: shell checks config only for known write verbs", GUARD,
-     'if _machine_config_named(text, cwd, message, msys=msys) and not',
-     'if _WRITES_RE.search(text) and _machine_config_named(text, cwd, message, msys=msys) and not',
+     '(found := _machine_config_named(text, cwd, message, msys=msys, note=note)) and not',
+     '_WRITES_RE.search(text) and (found := _machine_config_named(text, cwd, message, msys=msys, note=note)) and not',
      _S_ + "test_machine_unlisted_write"),
     ("auto trust: shell ignores copies into the config directory", GUARD,
      'copy_command = _COPY_COMMAND.search(folded)', 'copy_command = None',
@@ -1501,8 +1503,8 @@ TRUST_MUTATIONS = (
      'if dest and dest.endswith(".py") and', "if dest and",
      _TX_ + "test_edit_blocked[edit.sh]"),
     ("scope guard: all trust checks skip saved Python bodies", GUARD,
-     'command = _strip_heredocs(command, tool, "prose")',
-     'command = _strip_heredocs(command, tool, "interpreter")',
+     'command = _strip_heredocs(scope_data.without_plain_notes(command, tool, data.get("cwd")), tool, "prose")',
+     'command = _strip_heredocs(scope_data.without_plain_notes(command, tool, data.get("cwd")), tool, "interpreter")',
      _TX_ + "test_edit_blocked[verb]"),
     # CLDDEV-248: an opener in a comment, a quote or another body opens nothing.
     ("scope guard: an opener counts wherever it stands (CLDDEV-248)", GUARD,
@@ -2077,8 +2079,8 @@ TRUST_MUTATIONS = (
      'args',
      _DATA_ + 'test_config_write_beside_git_show_blocked[mkdir-named-like-an-option]'),
     ('scope guard: a carriage return is read (CLDDEV-288)', DATA,
-     '[\\0\\1\\r]',
-     '[\\0\\1]',
+     '[\\0\\1\\r]", command) or not (',
+     '[\\0\\1]", command) or not (',
      _DATA_ + 'test_config_write_beside_git_show_blocked[carriage-return]'),
     ("scope guard: a joined reading gets git's names set aside (CLDDEV-288)", GUARD,
      'command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))',
@@ -3391,6 +3393,8 @@ TRUST_MUTATIONS = (
      'any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", word) for',
      _REACH_ + "test_a_large_command_is_read_in_bounded_time[long-flag]"),
 )
-TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_holders").HOLDER_MUTATIONS + __import__("sabotage_files").FILE_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_plain").PLAIN_MUTATIONS
 TRUST_MUTATIONS += __import__("sabotage_documents").DOCUMENT_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_shapes").SHAPE_MUTATIONS
+TRUST_MUTATIONS += __import__("sabotage_root").ROOT_MUTATIONS

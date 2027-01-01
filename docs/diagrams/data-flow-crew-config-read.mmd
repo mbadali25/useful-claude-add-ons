@@ -25,8 +25,8 @@
 %%    TwoFiles section below
 %% Note RES: which .crew/ the repo file is read from. Python: crew_common.repo_config_dir
 %%    plugin/crew/hooks/scripts/crew_common.py:96 (T-0088). bash: crew_repo_config_dir
-%%    plugin/crew/hooks/scripts/_common.sh:328; PowerShell: Get-CrewRepoConfigDir, one body copied into
-%%    promote-gate.ps1:142 (T-0096; the copies in cloud-guard.ps1 and auto-clear.ps1 went with L-0727 slice 3). Own config.json or crew.json
+%%    plugin/crew/hooks/scripts/_common.sh:328; the PowerShell copies (T-0096) went with
+%%    L-0727 slice 3 and CLDDEV-334. Own config.json or crew.json
 %%    wins whole; else a linked worktree reads the main checkout's; unknown (git cannot tell) inherits
 %%    nothing. L-0680 adds the session hooks (notify, handoff-read, handoff-write, context-watch, both
 %%    flavours until L-0727 slice 3 deleted the .ps1 copies of those five hooks).

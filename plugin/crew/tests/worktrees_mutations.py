@@ -99,6 +99,10 @@ WORKTREES_MUTATIONS = (
       "            return 0\n"
       "        print(message, file=sys.stderr)"),
      _T + "test_the_hook_cli_prints_only_the_path_on_stdout_and_exits_1_on_refusal"),
+    ("worktrees: the printed hook commands lose their Python flags", WT,
+     "\"{python}\" -E -s -X utf8 \"{script}\" {which}",
+     "\"{python}\" \"{script}\" {which}",
+     _T + "test_the_snippet_names_both_events_and_this_script"),
     ("worktrees: the wave admits any directory", CW,
      "        if not (standard and os.path.normcase(os.path.realpath(top)).startswith(",
      "        if False and not (standard and os.path.normcase(os.path.realpath(top)).startswith(",

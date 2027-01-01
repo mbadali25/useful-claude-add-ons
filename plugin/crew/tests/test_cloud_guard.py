@@ -7,8 +7,9 @@ with must-block and must-allow cases, sabotage-tested. This is that suite for
 Every decision case runs two ways, each as its own test function so the
 sabotage harness can aim at the fast one:
 
-    python   `python3 cloud_guard.py`, the module the wrapper delegates to
-    bash     `bash cloud-guard.sh`
+    python   `python3 cloud_guard.py`, the module on its own
+    bash     the same module as the dispatcher starts it for a Bash hook, with
+             the bash flavour named (CLDDEV-338; it was `bash cloud-guard.sh`)
 
 The python driver runs every case by default. The bash driver runs a parity
 sample by default (`_B_SHELL`, `_A_SHELL`, `_I_SHELL`, `_DRIVERS_SAMPLE`, and
@@ -17,8 +18,11 @@ the wrapper tests at the end) and the rest of the matrix as `slow` --
 
 Each case names the TOOL whose command it is (`Bash` or `PowerShell`), and the
 same case runs through both drivers: the tool decides the parser, never the
-wrapper that happened to run. cloud-guard.sh judges a PowerShell-tool call
+flavour that happened to run. The bash flavour judges a PowerShell-tool call
 too, so the PowerShell cases run through it unchanged.
+
+A third driver, `wrapper`, is `bash cloud-guard.sh`. Only the tests of what the
+shell itself does use it: no python, a killed shell, the flavour it names.
 
 Isolation: every subprocess gets its own HOME/USERPROFILE (so the machine-
 global crew config and `~/.azure` are fixtures), its own CLAUDE_PROJECT_DIR,
@@ -99,12 +103,12 @@ def _fixture(tmp_path, repo_cfg=None, global_cfg=None):
     return repo
 
 
-def _argv(driver):
+def _command(driver, env):
+    """(argv, env) of one driver."""
     if driver == "python":
-        return [sys.executable, _PY]
-    if driver == "bash":
-        return [_BASH, _SH]
-    raise AssertionError(driver)
+        return [sys.executable, _PY], env
+    return crew_fixtures.guard_command(
+        _SCRIPTS, "cloud-guard", {"bash": "module", "wrapper": "wrapper"}[driver], env=env)
 
 
 KILLED_UNJUDGED = "could not tell"
@@ -140,14 +144,14 @@ def run_hook(driver, tmp_path, tool, command, extra_env=None, payload=None,
     body = payload if payload is not None else {
         "tool_name": tool, "tool_input": {"command": command},
         "cwd": str(tmp_path / "repo")}
+    argv, env = _command(driver, _clean_env(tmp_path, extra_env))
     proc = subprocess.run(
-        _argv(driver),
-        input=raw if raw is not None else json.dumps(body).encode("utf-8"),
-        capture_output=True, env=_clean_env(tmp_path, extra_env),
+        argv, input=raw if raw is not None else json.dumps(body).encode("utf-8"),
+        capture_output=True, env=env,
         cwd=str(tmp_path), timeout=120, check=False)
     out = proc.stdout.decode("utf-8", "replace").strip()
     err = proc.stderr.decode("utf-8", "replace")
-    signal_no = killed_by(proc.returncode, driver)
+    signal_no = killed_by(proc.returncode, "bash" if driver == "wrapper" else "python")
     if signal_no is not None:
         # Silence from a hook that never finished is not its allow. PreToolUse
         # reads any status but 0 and 2 as non-blocking, so the agent would
@@ -640,7 +644,6 @@ def test_must_block_python(tmp_path, case):
     _block("python", tmp_path, case)
 
 
-@needs_bash
 @pytest.mark.parametrize("case", _B_SHELL)
 def test_must_block_bash(tmp_path, case):
     _block("bash", tmp_path, case)
@@ -651,7 +654,6 @@ def test_must_allow_python(tmp_path, case):
     _allow("python", tmp_path, case)
 
 
-@needs_bash
 @pytest.mark.parametrize("case", _A_SHELL)
 def test_must_allow_bash(tmp_path, case):
     _allow("bash", tmp_path, case)
@@ -783,7 +785,6 @@ def test_identity_python(tmp_path, case):
     _identity("python", tmp_path, case)
 
 
-@needs_bash
 @pytest.mark.parametrize("case", _I_SHELL)
 def test_identity_bash(tmp_path, case):
     _identity("bash", tmp_path, case)
@@ -793,14 +794,14 @@ def test_identity_bash(tmp_path, case):
 
 _DRIVERS = [
     pytest.param("python", id="python"),
-    pytest.param("bash", id="bash", marks=(needs_bash, crew_fixtures.SLOW)),
+    pytest.param("bash", id="bash", marks=crew_fixtures.SLOW),
 ]
 # The same drivers with the shells in the default run, for the switch tests
 # that form the per-shell parity sample: off, malformed input, ask, and a
 # systemMessage passed through on stdout.
 _DRIVERS_SAMPLE = [
     pytest.param("python", id="python"),
-    pytest.param("bash", id="bash", marks=needs_bash),
+    pytest.param("bash", id="bash"),
 ]
 
 
@@ -1374,7 +1375,7 @@ def test_a_hook_killed_by_sigkill_reads_as_could_not_tell_not_allow(tmp_path):
     on a hook that never ran."""
     _fixture(tmp_path, ARMED)
     decision, _reason, code, err = run_hook(
-        "bash", tmp_path, "Bash", "echo hello",
+        "wrapper", tmp_path, "Bash", "echo hello",
         extra_env=_bash_env(tmp_path, "kill -9 $$\n"))
     assert decision == KILLED_UNJUDGED == "could not tell", (decision, code, err)
     assert "killed by signal 9" in err, err
@@ -1401,7 +1402,7 @@ def test_a_sigkill_aimed_at_anything_live_during_the_probe_cannot_end_the_hook(t
         '  builtin kill "$@"\n'
         "}\n")
     decision, reason, code, err = run_hook(
-        "bash", tmp_path, "Bash", "aws s3 rm s3://bucket/ --recursive",
+        "wrapper", tmp_path, "Bash", "aws s3 rm s3://bucket/ --recursive",
         extra_env=_bash_env(tmp_path, spy))
     assert code == 0, err
     assert decision == "deny", (decision, err)
@@ -1437,7 +1438,7 @@ def test_the_guard_still_decides_inside_its_hook_timeout_with_a_lingering_python
             "cwd": str(tmp_path / "repo")}
     try:
         proc = subprocess.run(
-            _argv("bash"), input=json.dumps(body).encode("utf-8"),
+            [_BASH, _SH], input=json.dumps(body).encode("utf-8"),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env=env, cwd=str(tmp_path), timeout=15, check=False)
     finally:
@@ -1773,7 +1774,7 @@ SRL2308_R2_ALLOW = [
 ]
 
 _R2_DRIVERS = [pytest.param("python", id="python"),
-               pytest.param("bash", id="bash", marks=needs_bash)]
+               pytest.param("bash", id="bash")]
 
 
 @pytest.mark.parametrize("driver", _R2_DRIVERS)
@@ -1792,7 +1793,6 @@ def test_srl2308_r2_a_line_that_cannot_run_terraform_is_allowed(tmp_path,
     _allow(driver, tmp_path, case)
 
 
-@needs_bash
 @pytest.mark.parametrize("case", SRL2308_REAL_ALLOW + SRL2308_NOT_GATED,
                          ids=[c[0] for c in SRL2308_REAL_ALLOW
                               + SRL2308_NOT_GATED])
@@ -1801,7 +1801,6 @@ def test_srl2308_r2_the_allowed_rows_hold_through_the_bash_hook(tmp_path,
     _allow("bash", tmp_path, case)
 
 
-@needs_bash
 @pytest.mark.parametrize("case", SRL2308_REAL_REFUSE + SRL2308_STILL_GATED,
                          ids=[c[0] for c in SRL2308_REAL_REFUSE
                               + SRL2308_STILL_GATED])
@@ -2955,8 +2954,7 @@ def test_clddev247_the_range_reads_only_the_name_the_line_set(ends):
         assert set(read) == {text.split("=", 1)[0]}, text
 
 
-@pytest.mark.parametrize("driver", [
-    "python", pytest.param("bash", marks=needs_bash)])
+@pytest.mark.parametrize("driver", ["python", "bash"])
 def test_clddev247_the_hook_answers_the_same(tmp_path, driver):
     _allow(driver, tmp_path, ("n-peer", "Bash", _N_PEER))
     _block(driver, tmp_path, ("n-tool", "Bash", f"{_N_LINE}; terraform apply",

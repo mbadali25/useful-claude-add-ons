@@ -61,6 +61,25 @@ A push Pytest run has 43 jobs and a longest wait of 63.6 (median); a pull reques
 and 1.3. A push to main is capped at 8 test jobs at once (PR #973, CLDDEV-258), so its wall time is
 mostly that cap.
 
+## The small PR and main set, from 2026-12-30
+
+Owner decision, 2026-12-30: until the move to Python and Rust is done, pull requests and pushes to
+main run `.github/workflows/pr-tests.yml` in place of `pytest-crew.yml`, which now runs nightly and by
+manual dispatch only. "Before" is the baseline above.
+
+| | Before: PR | Before: push | After: PR | After: push |
+|---|---:|---:|---:|---:|
+| Test workflow, wall | 15.6 | 77.1 | 11.9 | not measured yet (needs the merge) |
+| Test workflow, runner | 236.1 | 340.3 | 52.7 | not measured yet (needs the merge) |
+| Jobs in it | 31 | 43 | 12 | 12 |
+
+"After: PR" is one run, 52817708737 (PR #1110, Windows jobs included, longest runner wait 0.3), not a
+median. Its longest job was a Linux shard at 11.0; the two Windows shards took 8.9 and 6.4.
+
+Estimate, made before the first run: about 13 wall for both events when runners are free, from the
+longest Linux shard (10.9 above) plus select and fan-in. The Windows files kept add up to 2,615 test
+seconds in run 52796255638, which on two four-worker machines is about 6 plus 2 to 3 of setup.
+
 ## History (measured by the named source)
 
 ### Sharding the Windows and Linux jobs, 2026-09-30 to 2026-10-07

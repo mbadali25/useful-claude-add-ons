@@ -22,11 +22,9 @@
 # it for the `.sh` rows it does not run directly. crew-hook.ps1 stays for Codex's `commandWindows`. Nothing
 # here stands the guards down by the OS, the environment or the shell's build triple (L-0850).
 #
-# With no usable python it runs the event's `.sh` scripts directly from the
-# static list in `_rows_for` below, in parallel, and combines them by exit code
-# (any 2 -> 2) and stdout order. Each script's own no-python fallback then
-# decides, exactly as it did when it was registered alone. The list is asserted
-# equal to crew_hook.TABLE by tests/test_hooks_json_shape.py.
+# With no usable python it answers by itself and starts no hook script: an armed repo is refused, an unarmed one
+# only where a guard would have had something to refuse, and the one command that installs Python passes
+# (CLDDEV-338). A python3 that hangs is not "no python": the watchdog ends it and _fail answers, as for any fault. tests/test_crew_hook_no_python.py is the table of answers.
 _src="${BASH_SOURCE[0]}"
 case "$_src" in
   */*) DIR="$(cd "${_src%/*}" && pwd)" ;;
@@ -202,77 +200,6 @@ _say_install_python() {
   fi
 }
 
-# Read the payload into the caller's `payload`, at most one character over what crew_py_install_call takes, so
-# a long one costs no more than a short one. `$@` is passed to read. Fails on a NUL byte, which no JSON holds.
-_read_payload() {
-  IFS= read -r "$@" -d '' -n 16385 payload && [ "${#payload}" -lt 16385 ] && return 1
-  return 0
-}
-
-# A python that exits 103 (a venv whose base is gone), 2 or another status without judging anything also
-# leaves crew with no python. The payload is then still unread, which is how that is told from a dispatcher
-# that judged the call: an install command is let through, and anything else keeps its answer below.
-_when_no_python_runs() {
-  local payload=""
-  [ "$STATUS" -lt 128 ] || return 0
-  _read_payload -t 2 <&3 || return 0
-  [ -n "$payload" ] && [ "$(_remaining_s)" -ge 10 ] || return 0
-  # shellcheck source=_common.sh
-  . "$DIR/_common.sh" 2>/dev/null || return 0
-  [ -z "$(crew_py_strict </dev/null)" ] || return 0
-  [ "$EVENT" = PreToolUse ] && crew_py_install_call "$payload" && exit 0
-  _say_install_python
-}
-
-# --- no python: the event's scripts, straight from a static list -------------
-# script;extra args;matcher ("" = every payload, "@vault" = the obsidian/vault
-# MCP tools, otherwise a |-separated tool list). One line per crew_hook.TABLE row.
-_rows_for() {
-  if [ "$HARNESS" = codex ]; then
-    case "$EVENT" in
-      SessionStart|UserPromptSubmit|SubagentStart) printf '%s\n' 'crew-context.sh;--harness codex;' ;;
-      PostToolUse) printf '%s\n' 'crew-context.sh;--harness codex;apply_patch|Edit|Write' \
-                                 'crew-context.sh;--harness codex;@vault' ;;
-    esac
-    return 0
-  fi
-  case "$EVENT" in
-    SessionStart) printf '%s\n' 'handoff-read.sh;;' 'platform-sync.sh;;' 'crew-context.sh;;' ;;
-    UserPromptSubmit) printf '%s\n' 'crew-context.sh;;' 'approval-hook.sh;;' ;;
-    PreToolUse) printf '%s\n' 'promote-gate.sh;;Bash|PowerShell' 'role-write-guard.sh;;Write|Edit' \
-                              'cloud-guard.sh;;Bash|PowerShell' 'env-guard.sh;;Bash|PowerShell' \
-                              'scope-guard.sh;;Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell' ;;
-    PostToolUse) printf '%s\n' 'crew-context.sh;;Read|Edit|Write|MultiEdit' 'crew-context.sh;;@vault' ;;
-    SubagentStart) printf '%s\n' 'crew-context.sh;;' ;;
-    PreCompact) printf '%s\n' 'handoff-write.sh;;' ;;
-    Notification) printf '%s\n' 'notify.sh;hook;' ;;
-    Stop) printf '%s\n' 'verify-gate.sh;;' 'context-watch.sh;;' 'completion-audit.sh;;' ;;
-  esac
-}
-
-_tool_matches() {
-  # $1 matcher, $2 tool ("" = could not tell: run the row)
-  local matcher="$1" tool="$2" name
-  [ -z "$matcher" ] && return 0
-  [ -z "$tool" ] && return 0
-  if [ "$matcher" = "@vault" ]; then
-    case "$tool" in
-      mcp__*obsidian*|mcp__*vault*|mcp__*basic-memory*|mcp__*basic_memory*) return 0 ;;
-    esac
-    return 1
-  fi
-  # A matcher that is not a plain |-list (a regex) cannot be judged here: run the row and
-  # let the script decide (tests/test_hooks_json_shape.py pins what TABLE may hold).
-  case "$matcher" in
-    *[!A-Za-z0-9_\|]*) return 0 ;;
-  esac
-  local IFS='|'
-  for name in $matcher; do
-    [ "$name" = "$tool" ] && return 0
-  done
-  return 1
-}
-
 # Kill `$2...` after `$1` seconds unless the watchdog is stopped first. Sets WATCHDOG
 # to the watchdog's pid; stop it with `_unwatch`. The TERM trap is set BEFORE the sleeper
 # starts and ends it through the job table (`jobs -p`), which has it from the fork, so a
@@ -302,95 +229,359 @@ _remaining_s() {
   echo $(( DEADLINE_MS / 1000 - now_s ))
 }
 
-# No python: the event's scripts run directly, each reading the payload from a file,
-# under the same deadline as the dispatcher. A script that exits 2 blocks; one that
-# exits anything else (a crash, a signal, the deadline) never decided, which is a
-# fault on the events where a hook may block.
-_run_without_python() {
-  local payload="" tool tmp n=0 script extra matcher rc i left size pids="" fault="" pid
-  local names=()
-  tmp=$(mktemp -d 2>/dev/null) || _fail "no temporary directory for the no-python path"
-  left=$(_remaining_s)
-  [ "$left" -gt 0 ] || { rm -rf "$tmp"; _fail "the python probe used the whole deadline"; }
-  # at most 8 MiB, like crew_hook.py: head stops reading there
-  head -c 8388609 <&3 >"$tmp/in" &
-  local readpid=$!
-  _watchdog "$((left + 2))" "$readpid"
-  wait "$readpid"
-  rc=$?
-  _unwatch
-  if [ "$rc" != 0 ]; then
-    rm -rf "$tmp"
-    _fail "stdin did not close before the deadline"
+# --- no python: the answer is given here -------------------------------------
+# Without a Python crew cannot judge anything, so no guard script is started. What cannot be told is a refusal
+# on PreToolUse, never "none" or "allowed". The command that installs Python is looked for before anything else
+# and with bash builtins only, so a missing tool, a hanging git or a full disk cannot lock the user out of it.
+PAYLOAD_LIMIT=8388608
+# role_write_guard.py's deny list and pm; tests/test_crew_hook_no_python.py holds the two together.
+RESTRICTED_ROLES='explorer|researcher|reviewer|security|session-relay|pm'
+payload="" START="" TMP="" FAULT=""
+
+# The start of stdin into `payload`, waiting at most $1 s: one character over what crew_py_install_call takes, so
+# a long payload costs no more than a short one. START is read's status: 1 = stdin ended, 0 = there is more, or
+# a NUL byte (which no JSON holds) when `payload` is shorter than that, above 128 = it did not close in time.
+# bash 3.2 (macOS) says 1 for that too, and leaves `payload` empty: so nothing read in the whole time is that.
+_read_start() {
+  local from=$SECONDS
+  IFS= read -r -t "$1" -d '' -n 16385 payload <&3
+  START=$?
+  if [ "$START" = 1 ] && [ -z "$payload" ] && [ "$((SECONDS - from))" -ge "$1" ]; then
+    START=142
   fi
-  size=$(wc -c <"$tmp/in" | tr -d ' ')
-  if [ "$size" -gt 8388608 ]; then
-    rm -rf "$tmp"
-    _fail "stdin is larger than 8388608 bytes"
+}
+
+# Every way out after _read_rest removes its folder with this. An EXIT trap must not do it: a watchdog that is
+# ended right after its fork can still run the trap it inherited, and the folder would go while it is in use.
+_clean() {
+  [ -z "$TMP" ] || rm -rf "$TMP"
+  TMP=""
+}
+
+# The whole payload into $TMP/in. FAULT says why that could not be done.
+_read_rest() {
+  local out=/dev/null left pid rc size
+  if TMP=$(mktemp -d 2>/dev/null) && [ -n "$TMP" ]; then
+    out="$TMP/in"
+    printf '%s' "$payload" >"$out" || FAULT="the payload could not be stored"
+  else
+    TMP=""
+    FAULT="no temporary directory for the no-python path"
   fi
-  if [ "$EVENT" = PreToolUse ] && _read_payload <"$tmp/in" && crew_py_install_call "$payload"; then
-    rm -rf "$tmp"
-    exit 0
-  fi
-  tool=""
-  # The tool name is read only from a payload that at least ends like a JSON
-  # object and names it once; anything else runs every row of the event, as
-  # crew_hook.py does for a payload that does not parse.
-  if [ "$(grep -o '"tool_name"' "$tmp/in" | wc -l | tr -d ' ')" = 1 ] \
-     && [ "$(tr -d '\r\n\t ' <"$tmp/in" | tail -c 1)" = "}" ]; then
-    tool=$(tr -d '\r\n' <"$tmp/in" \
-           | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-  fi
-  while IFS=';' read -r script extra matcher; do
-    [ -n "$script" ] || continue
-    _tool_matches "$matcher" "$tool" || continue
-    if [ ! -f "$DIR/$script" ]; then
-      rm -rf "$tmp"
-      _fail "$script is missing at $DIR/$script"
-    fi
-    n=$((n + 1))
-    # shellcheck disable=SC2086
-    CREW_HOOK_FLAVOUR=bash bash "$DIR/$script" $extra <"$tmp/in" >"$tmp/$n.out" 2>"$tmp/$n.err" &
-    pids="$pids $!"
-    names+=("$script")
-  done < <(_rows_for)
-  left=$(_remaining_s)
-  _watchdog "$((left + 2))" $pids
-  i=0
-  for pid in $pids; do
-    i=$((i + 1))
-    wait "$pid"
-    echo $? >"$tmp/$i.rc"
-  done
-  _unwatch
-  local blocked=0
-  for i in $(seq 1 "$n"); do
-    rc=$(cat "$tmp/$i.rc" 2>/dev/null || echo 255)
+  if [ "$START" -gt 128 ]; then
+    FAULT="stdin did not close before the deadline"
+  elif [ "$START" = 0 ]; then
+    [ "${#payload}" -ge 16385 ] || printf '\0' >>"$out"
+    left=$(_remaining_s)
+    [ "$left" -gt 0 ] || left=0
+    # at most 8 MiB, like crew_hook.py: head stops reading there
+    head -c "$((PAYLOAD_LIMIT + 1))" <&3 >>"$out" 2>/dev/null &
+    pid=$!
+    _watchdog "$((left + 2))" "$pid"
+    wait "$pid" 2>/dev/null
+    rc=$?
+    _unwatch
     case "$rc" in
       0) ;;
-      2) blocked=1; cat "$tmp/$i.err" >&2 ;;
-      *) script="${names[$((i - 1))]}"; fault="$fault $script exited $rc without a decision;" ;;
+      137) FAULT="stdin did not close before the deadline" ;;
+      *) FAULT="stdin could not be read" ;;
     esac
-  done
-  if [ "$blocked" = 1 ]; then
-    rm -rf "$tmp"
-    _say_install_python
-    exit 2
+    if [ -z "$FAULT" ]; then
+      size=$(wc -c <"$out") && [ -n "$size" ] || FAULT="the size of stdin could not be told"
+      [ "$((size))" -le "$PAYLOAD_LIMIT" ] || FAULT="stdin is larger than $PAYLOAD_LIMIT bytes"
+    fi
   fi
-  if [ -n "$fault" ]; then
-    for i in $(seq 1 "$n"); do cat "$tmp/$i.err" >&2; done
-    rm -rf "$tmp"
-    _say_install_python
-    _fail "${fault# }"
-  fi
-  for i in $(seq 1 "$n"); do
-    cat "$tmp/$i.out"
-    cat "$tmp/$i.err" >&2
-  done
-  # without python no script answers a session start on stdout, so this is the event's one answer
-  [ "$EVENT" = SessionStart ] && [ -z "$(cat "$tmp"/*.out)" ] && _say_install_python
-  rm -rf "$tmp"
+}
+
+_refuse() {
+  _clean
+  echo "crew-hook: $1; refused, because without Python crew cannot judge it." >&2
+  _say_install_python
+  exit 2
+}
+
+_pass() {
+  _clean
+  [ -z "${1:-}" ] || echo "crew-hook: $1." >&2
+  _say_install_python
   exit 0
+}
+
+# Run the judgement named $1 in a process group of its own, under what is left of the deadline, so a
+# git or grep that hangs is ended with it. Its status is the verdict: 0 pass, 2 refuse; anything else, a kill
+# included, is "could not tell". What it prints is left in $TMP/why.
+_bounded() {
+  local out=/dev/null left pid rc
+  [ -z "$TMP" ] || out="$TMP/why"
+  left=$(_remaining_s)
+  [ "$left" -gt 0 ] || left=0
+  set -m
+  (
+    set +m
+    set -o pipefail
+    export LC_ALL=C
+    case "$1" in
+      call) _judge_call ;;
+      prompt) _judge_prompt ;;
+      stop) _judge_stop ;;
+      compact) _judge_compact ;;
+      object) _ends_like_an_object ;;
+      *) false ;;
+    esac
+  ) </dev/null >"$out" 2>/dev/null &
+  pid=$!
+  set +m
+  _watchdog "$((left + 2))" -- "-$pid"
+  wait "$pid" 2>/dev/null
+  rc=$?
+  _unwatch
+  return "$rc"
+}
+
+_ends_like_an_object() {
+  [ "$(tr -d ' \t\r\n' <"$TMP/in" | tail -c 1)" = "}" ]
+}
+
+# Can the payload be read without a JSON parser? Read whole, no NUL byte, every brace outside a text closed (it is
+# not cut off), and no key spelled with an escaped letter (it could repeat one that is looked for). Line breaks are
+# folded into $TMP/flat first, because a key and its colon may stand on two lines. The content of a Write has its
+# quotes escaped, so JSON in it does not look like a key.
+_plain() {
+  local size
+  [ -z "$FAULT" ] || return 1
+  size=$(wc -c <"$TMP/in") || return 1
+  [ "$(tr -d '\000' <"$TMP/in" | wc -c)" -eq "$size" ] || return 1
+  _ends_like_an_object || return 1
+  tr '\r\n' '  ' <"$TMP/in" >"$TMP/flat" || return 1
+  sed -e 's/\\.//g' -e 's/"[^"]*"//g' "$TMP/flat" >"$TMP/bare" || return 1
+  size=$(tr -cd '{' <"$TMP/bare" | wc -c) || return 1
+  [ "$(tr -cd '}' <"$TMP/bare" | wc -c)" -eq "$size" ] || return 1
+  grep -a -q '"[^"\]*\\u00[4-7][0-9A-Fa-f][^"]*"[[:space:]]*:' "$TMP/flat"
+  [ $? = 1 ]
+}
+
+# How often the pattern is in the payload, as COUNT. Counted by match, not by line.
+_count() {
+  grep -a -o -E "$1" "$TMP/flat" >"$TMP/hits"
+  [ $? -le 1 ] || return 1
+  COUNT=$(wc -l <"$TMP/hits") || return 1
+  COUNT=$((COUNT))
+}
+
+# The text value of key $1 as VALUE. 1 = no such key, 2 = there, but not once with a text that needs no decoding.
+_value() {
+  local key="\"$1\"[[:space:]]*:" text="${2:-[^\"\\]*}" hit
+  _count "$key" || return 2
+  [ "$COUNT" != 0 ] || return 1
+  [ "$COUNT" = 1 ] || return 2
+  hit=$(grep -a -o -E "${key}[[:space:]]*\"$text\"[[:space:]]*[,}]" "$TMP/flat") || return 2
+  hit=${hit#*:}
+  hit=${hit#*\"}
+  VALUE=${hit%\"*}
+}
+
+_trim() {
+  VALUE=${VALUE#"${VALUE%%[! ]*}"}
+  VALUE=${VALUE%"${VALUE##*[! ]}"}
+}
+
+_judge_role() {
+  _value agent_type
+  case $? in
+    0) ;;
+    1) return 0 ;;
+    *) echo "the role this call runs under cannot be read"; return 2 ;;
+  esac
+  case "$VALUE" in *[!\ -~]*) echo "the role this call runs under cannot be read"; return 2 ;; esac
+  shopt -s nocasematch
+  _trim
+  case "$VALUE" in crew:*) VALUE=${VALUE:5} ;; esac
+  _trim
+  case "|$RESTRICTED_ROLES|" in
+    *"|$VALUE|"*) echo "the role $VALUE does not write files"; return 2 ;;
+  esac
+  return 0
+}
+
+# Is a deployment map committed here? A map in the checkout means there is a .crew folder, and that is armed. The
+# questions to git are _promote_gate.map_absent_from_head's.
+_judge_map() {
+  local dir ref map
+  echo "whether a deployment map is committed here cannot be told"
+  cd -P "${CLAUDE_PROJECT_DIR:-$PWD}" || return 2
+  if [ -z "${GIT_DIR:-}" ]; then
+    dir=$PWD
+    until [ -e "$dir/.git" ] || [ -L "$dir/.git" ]; do
+      [ -x "$dir" ] || return 2
+      [ "$dir" != / ] || return 0
+      dir=${dir%/*}
+      dir=${dir:-/}
+    done
+  fi
+  if map=$(git ls-tree HEAD -- .crew/verify.json); then
+    [ -n "$map" ] || return 0
+    echo "a deployment map is committed here"
+    return 2
+  fi
+  ref=$(git symbolic-ref -q HEAD) && [ -n "$ref" ] || return 2
+  git show-ref --verify -q "$ref"
+  [ $? = 1 ] || return 2
+}
+
+_judge_call() {
+  if ! _plain || ! _value tool_name; then
+    echo "the call cannot be read"
+    return 2
+  fi
+  case "$VALUE" in
+    Write|Edit|MultiEdit|NotebookEdit) _judge_role ;;
+    Bash|PowerShell) _judge_map ;;
+    ''|*[!A-Za-z0-9_.:-]*) echo "the tool's name cannot be read"; return 2 ;;
+  esac
+}
+
+# 2 = the prompt names a command whose approval approval-hook.sh would have recorded.
+_judge_prompt() {
+  grep -a -q -F -e crew:allow-run -e crew:approve -e crew:confirm-config "$TMP/in"
+  case $? in
+    0) return 2 ;;
+    1) return 0 ;;
+  esac
+  return 3
+}
+
+# 0 = this Stop continues one that was refused. Refusing it again would never end.
+_judge_stop() {
+  _plain && _count '"stop_hook_active"[[:space:]]*:' && [ "$COUNT" = 1 ] \
+    && _count '"stop_hook_active"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]' && [ "$COUNT" = 1 ]
+}
+
+# Remove the pre-compact record of session $1, or of every session when that is empty, from the checkout in the
+# current folder. One that stays is marked, as handoff-write.sh does, so no resume trusts it.
+_clear_records() {
+  local common dir record dirs=()
+  if common=$(git rev-parse --git-common-dir) && [ -n "$common" ]; then
+    dirs=("$common/crew")
+  else
+    dirs=(.work/crew)
+    [ ! -d .git ] || dirs+=(.git/crew)
+    echo "crew-hook: git could not name the folder of the pre-compact record; only ${dirs[*]} was checked."
+  fi
+  for dir in "${dirs[@]}"; do
+    for record in "$dir"/precompact-${1:-*}.json; do
+      [ -e "$record" ] || [ -L "$record" ] || continue
+      rm -f "$record"
+      if [ -e "$record" ] || [ -L "$record" ]; then
+        : >"${record%.json}.stuck"
+      fi
+    done
+  done
+}
+
+# Without Python no record of this compaction is written, so an older one must not stand for it.
+_judge_compact() {
+  local session="" root other="" plain=0
+  _plain && plain=1
+  if [ "$plain" = 1 ] && _value session_id; then
+    case "$VALUE" in
+      *[!\ -~]*) ;;
+      *) session=${VALUE//[!A-Za-z0-9_-]/_}; session=${session:0:100} ;;
+    esac
+  fi
+  root=$(cd -P "${CLAUDE_PROJECT_DIR:-$PWD}" && pwd) || root=""
+  if [ "$plain" = 1 ]; then
+    _value cwd '([^"\]|\\\\)*'
+    case $? in
+      0) other=$(cd -P "${VALUE//\\\\/\\}" && pwd) || plain=0 ;;
+      1) ;;
+      *) plain=0 ;;
+    esac
+  fi
+  [ "$plain" = 1 ] || echo "crew-hook: the payload could not be read whole, so the folder it names was not checked."
+  [ -z "$root" ] || (cd "$root" && _clear_records "$session")
+  [ -z "$other" ] || [ "$other" = "$root" ] || (cd "$other" && _clear_records "$session")
+  return 0
+}
+
+# One answer per event, from what _read_rest left.
+_answer() {
+  local why="" rc
+  if [ "$HARNESS" = codex ]; then
+    # crew registers no guard for Codex, so there is nothing to refuse
+    _clean
+    [ -z "$FAULT" ] || _fail "$FAULT"
+    _pass
+  fi
+  case "$EVENT" in
+    PreToolUse)
+      _armed && _refuse "${FAULT:-crew guards this repo}"
+      [ -z "$FAULT" ] || _refuse "$FAULT"
+      _bounded call && _pass
+      while IFS= read -r rc; do why=$rc; done <"$TMP/why"
+      _refuse "${why:-the call could not be judged before the deadline}"
+      ;;
+    UserPromptSubmit)
+      if [ -z "$FAULT" ]; then
+        _bounded prompt
+        case $? in
+          0) _pass ;;
+          2) _refuse "nothing was recorded for the crew command in this prompt" ;;
+          *) FAULT="the prompt could not be read" ;;
+        esac
+      fi
+      _armed && _refuse "$FAULT"
+      _pass "$FAULT"
+      ;;
+    Stop)
+      _armed || _pass
+      [ -z "$FAULT" ] || _refuse "$FAULT"
+      _bounded stop && _pass "nothing was verified"
+      _refuse "nothing was verified"
+      ;;
+    PreCompact)
+      _bounded compact || echo "crew-hook: the pre-compact record may not have been removed." >&2
+      [ -z "$TMP" ] || while IFS= read -r why; do printf '%s\n' "$why" >&2; done <"$TMP/why"
+      _pass "$FAULT"
+      ;;
+    *) _pass ;;
+  esac
+}
+
+_answer_without_python() {
+  local left
+  left=$(_remaining_s)
+  # the install command is let through even when the search for a python used all the time there was
+  _read_start "$((left > 0 ? left : 2))"
+  [ "$EVENT" = PreToolUse ] && [ "$START" = 1 ] && crew_py_install_call "$payload" && exit 0
+  if [ "$left" -le 0 ]; then
+    _say_install_python
+    _fail "the python probe used the whole deadline"
+  fi
+  _read_rest
+  _answer
+}
+
+# A python that exits 103 (a venv whose base is gone), 2 or another status without judging anything also leaves
+# crew with no python. The payload is then still unread and whole, which is how that is told from a dispatcher
+# that judged the call: its status stands. A 2 on PreToolUse stays a refusal either way.
+_when_no_python_runs() {
+  [ "$STATUS" -lt 128 ] || return 0
+  _read_start 2
+  [ "$START" != 0 ] || [ "${#payload}" -ge 16385 ] || return 0
+  [ -n "$payload" ] && [ "$(_remaining_s)" -ge 10 ] || return 0
+  # shellcheck source=_common.sh
+  . "$DIR/_common.sh" 2>/dev/null || return 0
+  [ -z "$(crew_py_strict </dev/null)" ] || return 0
+  [ "$EVENT" = PreToolUse ] && crew_py_install_call "$payload" && exit 0
+  if [[ $payload =~ ^[[:space:]]*\{ ]]; then
+    _read_rest
+    if [ -z "$FAULT" ] && _bounded object; then
+      [ "$EVENT" = PreToolUse ] && [ "$STATUS" = 2 ] && _refuse "python3 exited 2 without judging this call"
+      _answer
+    fi
+  fi
+  _clean
+  _say_install_python
 }
 
 exec 3<&0
@@ -411,7 +602,8 @@ _dispatch() {
   # nothing reads it yet (PR B makes crew_py_strict consume it). CREW_HOOK_POSIX_TMP tells the dispatcher
   # where THIS bash's /tmp is: the MSYS runtime rewrites the value to the Windows directory on the way into
   # a native python (no fork), and python cannot derive it. Without it the Stop audit keeps its wrapper.
-  CREW_PYTHON="$1" PYTHONUTF8=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" "$DIR/crew_hook.py" "${args[@]}" <&3 &
+  # The flags every crew Python file is started with: OWN_FLAGS in crew_hook.py says why (CLDDEV-417).
+  CREW_PYTHON="$1" PYTHONUTF8=1 PYTHONIOENCODING=utf-8 CREW_HOOK_POSIX_TMP=/tmp "$1" -E -s -X utf8 ${PYTHONDONTWRITEBYTECODE:+-B} "$DIR/crew_hook.py" "${args[@]}" <&3 &
   local pypid=$!
   _watchdog "$((remaining + 2))" "$pypid"
   wait "$pypid"
@@ -448,7 +640,7 @@ fi
 
 PY=$(crew_py_strict </dev/null) || PY=""
 if [ -z "$PY" ]; then
-  _run_without_python
+  _answer_without_python
 fi
 _dispatch "$PY"
 case "$STATUS" in

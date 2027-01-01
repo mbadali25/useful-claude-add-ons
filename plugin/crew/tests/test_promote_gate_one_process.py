@@ -43,13 +43,15 @@ def _env(tmp_path, root):
     return env
 
 
-def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None):
+def _run(tmp_path, spec, scripts=_SCRIPTS, trace=False, extra_env=None, flavour="sh"):
     root, short, full, base = corpus.build(tmp_path, spec)
     env = _env(tmp_path, root)
     env.update(extra_env or {})
-    argv = [_BASH] + (["-x"] if trace else []) + [(scripts / "promote-gate.sh").as_posix()]
     if trace:
+        argv = [_BASH, "-x", (scripts / "promote-gate.sh").as_posix()]
         env["PS4"] = "+ "
+    else:
+        argv, env = crew_fixtures.bash_gate(flavour, scripts, env)
     proc = subprocess.run(argv, input=corpus.payload(root, spec, short, full, base),
                           capture_output=True, env=env, cwd=str(root), check=False, timeout=170)
     return proc, root, short
@@ -61,7 +63,6 @@ def _text(data):
 
 # --- 1. the decision corpus --------------------------------------------------
 
-@needs_bash
 @pytest.mark.parametrize("spec", corpus.CASES, ids=corpus.NAMES)
 def test_the_corpus_decides_as_the_old_gate_did(spec, tmp_path):
     proc, root, short = _run(tmp_path, spec)
@@ -158,12 +159,11 @@ def test_a_gate_that_cannot_start_blocks(tmp_path):
     assert got == 2, err
 
 
-# --- 2b. a PowerShell call the .ps1 does not judge (CLDDEV-334) ------------------
+# --- 2b. a PowerShell call (CLDDEV-334) -------------------------------------------
 #
-# promote-gate.ps1 answers 0 unless OS is Windows_NT, so the shell hands it a call
-# only then. Every other PowerShell call is judged here, read as PowerShell; where
-# the shell used to read it as Bash (no PowerShell on PATH, or no .ps1 beside it)
-# that reading still counts as well, so nothing it refused is allowed.
+# Every PowerShell call is judged here, on every system, read as PowerShell. Where
+# no PowerShell is on PATH the shell used to read it as Bash; that reading still
+# counts as well, so nothing it refused is allowed.
 
 _BLOCKED_AS_BASH_ONLY = 'echo "a\\"; git status; deploy-stg'      # a backslash escapes nothing in PowerShell
 _BLOCKED_AS_POWERSHELL_ONLY = "deploy-stg; Pop-Location"
@@ -183,16 +183,11 @@ def _path_less(tmp_path, *names):
     return ";".join(kept)
 
 
-def _ps_run(tmp_path, command, *, state=None, tool="PowerShell", os_name=None, path=None, twin=True,
+def _ps_run(tmp_path, command, *, state=None, tool="PowerShell", os_name=None, path=None, project=None,
             python=True, gate=None, before=None, **extra):
-    """promote-gate.sh on one call. PowerShell is on PATH unless `path` says otherwise."""
-    scripts = _SCRIPTS
-    if gate is not None:
-        scripts = _stub_scripts(tmp_path, gate)
-        if twin:
-            shutil.copyfile(_SCRIPTS / "promote-gate.ps1", scripts / "promote-gate.ps1")
-    elif not twin:
-        scripts = _copied_scripts(tmp_path, "promote-gate.ps1")
+    """promote-gate.sh on one call. PowerShell is on PATH unless `path` says otherwise.
+    `project` replaces CLAUDE_PROJECT_DIR; the gate is started in the repository."""
+    scripts = _SCRIPTS if gate is None else _stub_scripts(tmp_path, gate)
     root, _, _, _ = corpus.build(tmp_path, corpus.case("ps", command, 0, state=state or _OPEN))
     marker = root / ".crew" / ".deploy-in-flight"
     if before is not None:
@@ -201,6 +196,8 @@ def _ps_run(tmp_path, command, *, state=None, tool="PowerShell", os_name=None, p
     env.pop("OS", None)
     if os_name is not None:
         env["OS"] = os_name
+    if project is not None:
+        env["CLAUDE_PROJECT_DIR"] = str(project)
     if not python:
         del env["CREW_PYTHON"]
     if path is None:
@@ -247,7 +244,7 @@ def test_a_powershell_call_in_a_repository_with_no_map_is_allowed(tmp_path):
 
 
 @needs_bash
-@pytest.mark.parametrize("missing", ["powershell", "twin"])
+@pytest.mark.parametrize("missing", ["powershell"])
 @pytest.mark.parametrize("command,why", [
     ("deploy-prod", "has no all-pass row"),
     (_BLOCKED_AS_POWERSHELL_ONLY, "changes directory after"),
@@ -256,22 +253,22 @@ def test_a_powershell_call_in_a_repository_with_no_map_is_allowed(tmp_path):
 def test_with_no_hand_off_possible_both_readings_must_pass(tmp_path, missing, command, why):
     """The shell read this call as Bash. What that refused stays refused, and a
     block by either reading leaves no in-flight marker."""
-    where = {"path": _path_less(tmp_path, "pwsh", "powershell")} if missing == "powershell" else {"twin": False}
-    code, err, left = _ps_run(tmp_path, command, **where)
+    code, err, left = _ps_run(tmp_path, command, path=_path_less(tmp_path, "pwsh", missing))
     assert code == 2 and why in err, err
     assert left is None
 
 
 @needs_bash
 def test_a_block_by_the_second_reading_keeps_an_earlier_marker(tmp_path):
-    code, err, left = _ps_run(tmp_path, _BLOCKED_AS_POWERSHELL_ONLY, twin=False, before="prod abc1234\n")
+    code, err, left = _ps_run(tmp_path, _BLOCKED_AS_POWERSHELL_ONLY, before="prod abc1234\n",
+                              path=_path_less(tmp_path, "pwsh", "powershell"))
     assert code == 2, err
     assert left == "prod abc1234"
 
 
 @needs_bash
 def test_both_readings_that_pass_allow(tmp_path):
-    code, err, left = _ps_run(tmp_path, "deploy-stg", twin=False)
+    code, err, left = _ps_run(tmp_path, "deploy-stg", path=_path_less(tmp_path, "pwsh", "powershell"))
     assert code == 0, err
     assert left.startswith("staging ")
 
@@ -299,16 +296,33 @@ def test_a_powershell_reading_that_decides_nothing_blocks(tmp_path, status):
     assert f"failed to run (exit {status})" in err and "This is not a pass." in err, err
 
 
+_ON_WINDOWS = pytest.mark.parametrize("os_name", ["Windows_NT", "windows_nt"])
+
+
 @needs_bash
-@pytest.mark.parametrize("os_name", ["Windows_NT", "windows_nt"])
-def test_on_windows_the_hand_off_to_the_ps1_is_unchanged(tmp_path, os_name):
-    """`-ne` ignores case in the .ps1, so the shell does as well."""
-    bin_dir = tmp_path / "ps-bin"
-    crew_fixtures.write_shim(bin_dir, "powershell.exe", sh_body="#!/bin/sh\necho \"handed $*\" >&2\nexit 2\n")
-    code, err, _ = _ps_run(tmp_path, "echo hi", os_name=os_name,
-                           path=crew_fixtures.shell_path("sh", [bin_dir]))
-    assert code == 2, err
-    assert "handed" in err and "promote-gate.ps1" in err, err
+@_ON_WINDOWS
+@pytest.mark.parametrize("command,want,why", [
+    ("deploy-prod", 2, "has no all-pass row"),
+    (_BLOCKED_AS_POWERSHELL_ONLY, 2, "changes directory after"),
+    (_BLOCKED_AS_BASH_ONLY, 0, ""),
+    ("$x = Get-Date; $x", 0, ""),
+], ids=["either", "powershell-only", "bash-only", "a-variable"])
+def test_on_windows_the_wrapper_judges_the_call_itself(tmp_path, os_name, command, want, why):
+    """It handed the call to promote-gate.ps1 until CLDDEV-334. The PowerShell on
+    PATH here answers nothing, so a call still handed on would be allowed."""
+    code, err, left = _ps_run(tmp_path, command, os_name=os_name)
+    assert code == want and why in err, err
+    assert (left is None) is ("deploy-stg" not in command or want == 2), left
+
+
+@needs_bash
+@_ON_WINDOWS
+@pytest.mark.parametrize("command,want", [("deploy-prod", 2), ("git status", 0)], ids=["deploy", "ordinary"])
+def test_on_windows_an_unusable_project_folder_is_no_way_past(tmp_path, os_name, command, want):
+    """must-block: promote-gate.ps1 went on in the folder it was started in, so the
+    wrapper does too. must-allow: an ordinary command still passes."""
+    code, err, _ = _ps_run(tmp_path, command, os_name=os_name, project=tmp_path / "no-such-folder")
+    assert code == want, err
 
 
 # --- 3. the spawn count --------------------------------------------------------
@@ -405,7 +419,6 @@ def test_the_clock_counts_from_the_shells_start(monkeypatch):
     assert _promote_gate.Clock().deadline == 1009
 
 
-@needs_bash
 def test_the_configured_deadline_is_enforced_end_to_end(tmp_path):
     """A deadline shorter than one second leaves the policy-map listing no time:
     the gate blocks, naming the deadline, and does not deploy."""
@@ -413,10 +426,9 @@ def test_the_configured_deadline_is_enforced_end_to_end(tmp_path):
     root, short, full, base = corpus.build(tmp_path, spec)
     (root / ".crew" / "config.json").write_text(
         json.dumps({"promote": {"deadlineSeconds": 0.4}}), encoding="utf-8")
-    proc = subprocess.run([_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()],
-                          input=corpus.payload(root, spec, short, full, base),
-                          capture_output=True, env=_env(tmp_path, root), cwd=str(root),
-                          check=False, timeout=170)
+    argv, env = crew_fixtures.bash_gate("sh", _SCRIPTS, _env(tmp_path, root))
+    proc = subprocess.run(argv, input=corpus.payload(root, spec, short, full, base),
+                          capture_output=True, env=env, cwd=str(root), check=False, timeout=170)
     err = _text(proc.stderr)
     assert proc.returncode == 2, err
     assert "inside the gate's deadline" in err, err
@@ -618,10 +630,12 @@ def test_the_python_route_dispatch_reader_that_raises_blocks(tmp_path, monkeypat
 @pytest.mark.parametrize("helper", ["_promote_dispatch.py", "_promote_tree.py", "_promote_github.py"])
 def test_a_helper_that_ends_the_interpreter_is_never_an_allow(tmp_path, helper):
     """The helpers are imported now, so a broken or replaced one that calls
-    sys.exit(0) must not end the whole gate with an allow nobody decided."""
+    sys.exit(0) must not end the whole gate with an allow nobody decided. Both
+    routes: `--as-wrapper` has its own catch, and the wrapper starts the plain one."""
     scripts = _copied_scripts(tmp_path)
     (scripts / helper).write_text("raise SystemExit(0)\n", encoding="utf-8")
     spec = next(c for c in corpus.CASES if c["name"] == "prod-with-every-precondition-met")
-    proc, root, _ = _run(tmp_path / "run", spec, scripts=scripts)
-    assert proc.returncode == 2, _text(proc.stderr)
-    assert not (root / ".crew" / ".deploy-in-flight").exists()
+    for flavour in crew_fixtures.BASH_GATES:
+        proc, root, _ = _run(tmp_path / flavour, spec, scripts=scripts, flavour=flavour)
+        assert proc.returncode == 2, f"{flavour}: {_text(proc.stderr)}"
+        assert not (root / ".crew" / ".deploy-in-flight").exists(), flavour

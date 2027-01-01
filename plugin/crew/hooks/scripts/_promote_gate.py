@@ -1,30 +1,44 @@
 #!/usr/bin/env python3
-"""promote-gate.sh's whole decision, in ONE python process (crew 1.3.41).
+"""The promote gate's whole decision, in ONE python process (crew 1.3.41).
 
     python3 _promote_gate.py [--language bash|powershell] < <hook payload>
                                                    (cwd: the project dir)
+    python3 _promote_gate.py --as-wrapper < <hook payload>
+                                                   (cwd: any)
+
+--as-wrapper (CLDDEV-338) is promote-gate.sh's whole answer for a Bash call, its
+shell checks included: it enters CLAUDE_PROJECT_DIR (else `.`), and a folder it
+cannot enter is exit 0; a map that is not a regular file or a directory is
+refused. A missing map is sought at HEAD, then in the index. A recovered map
+is judged and reported dirty. Every status below is answered with
+0 or 2 and the wrapper's lines. The one exception is crew_selflimit's 124, which
+ends the process with no BLOCKED line: it is no decision, and a caller must
+refuse on it. It is stricter in three places: a repository git cannot read, a
+PowerShell call with a map, and on Windows a POSIX path python cannot enter are
+refused. The hook dispatcher starts it for a Bash call where the project folder
+cannot be entered or the map is not a regular file (crew_hook._promote_plan).
 
 THE LANGUAGE is how the command is read, stated by the caller and never guessed
 from the payload or the OS; `bash` when it is not given, and a value that is
 neither blocks. `powershell` (CLDDEV-333) is PowerShellGate below: it answers as
-promote-gate.ps1 does, writes every message whole and decides with 0 or 2. The one
-other status is 124, crew_selflimit's: no decision, which the dispatcher reads as
-fail-closed. promote-gate.sh passes it for a PowerShell call that promote-gate.ps1
-would not judge (CLDDEV-334: OS is not Windows_NT, or no PowerShell can run it).
+the old PowerShell gate did (deleted by CLDDEV-334), writes every message whole and
+decides with 0 or 2. The one other status is 124, crew_selflimit's: no decision,
+which the dispatcher reads as fail-closed. The dispatcher and promote-gate.sh pass it for every PowerShell call,
+on every system (CLDDEV-334).
 
 Why. On Git Bash every process start is an MSYS fork (0.3-0.5 s here when the
 host is quiet, 1-3 s under load), and the gate used to run about forty-five of
 them for one deploy: eight python starts, a dozen `git` probes, and the `$(...)`
 subshells around them. That is 19-20 s best case against a 20 s hook timeout,
 and 35-50 s when several lanes run at once, so a deploy-shaped command timed
-out, which is not a block. promote-gate.sh now does only what needs a shell (the
+out, which is not a block. promote-gate.sh, now the fallback, does only what needs a shell (the
 PowerShell hand-off, the opt-out, the python lookup, the no-python jq fallback)
 and runs this file once. Every rule below is the one the shell script held, in
 the same order and with the same messages; the matcher, the verdict, the
 dispatch, tree, github and review readers are the modules that were already
 there, called in-process instead of through `$(...)`.
 
-Exit status, the protocol with promote-gate.sh:
+Exit status without --as-wrapper, the protocol with the dispatcher and promote-gate.sh:
     0         allow
     2         block; the whole message was written to stderr
     10 + N    the containment match could not read the map (the old ENV_STATUS N,
@@ -168,17 +182,23 @@ _GIT = shutil.which("git")
 def git(args, cwd=None, timeout=None, data=None):
     """(status, stdout text) of one git run; (127, '') when git cannot run, 124
     on a timeout. stdout loses its trailing newlines, as `$(...)` did."""
+    code, out, _ = git_answer(args, timeout, None, cwd, data)
+    return code, out.rstrip("\n")
+
+
+def git_answer(args, timeout, env, cwd=None, data=None):
+    """Keep stderr: git can exit successfully after failing to expand a sparse index."""
     if _GIT is None:
-        return 127, ""
+        return 127, "", ""
     try:
         done = subprocess.run([_GIT] + list(args), cwd=cwd, capture_output=True, check=False,
-                              timeout=timeout, input=data,
+                              timeout=timeout, input=data, env=env,
                               stdin=None if data is not None else subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return 124, ""
+        return 124, "", ""
     except OSError:
-        return 127, ""
-    return done.returncode, done.stdout.decode("utf-8", errors="replace").rstrip("\n")
+        return 127, "", ""
+    return done.returncode, done.stdout.decode("utf-8", errors="replace"), done.stderr.decode("utf-8", errors="replace")
 
 
 def git_parallel(jobs, timeout=None):
@@ -370,6 +390,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         self.cmd = ""
         self.run_cwd = ""
         self.head_map = os.environ.get("CREW_HEAD_MAP", "")
+        self.index_copies = []
         self.map_dirty = os.environ.get("CREW_MAP_DIRTY", "")
         self.envname = ""
         self.sha = ""
@@ -409,13 +430,16 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         self.run_cwd = clean(payload_field(doc, "cwd"))
 
     def opted_out(self):
-        """No map at all is an opt-out: none in the working copy AND none
-        committed. A map deleted from the working copy but committed at HEAD is
-        not (T-0505): it is matched as the committed one, and reported dirty."""
+        """Respect the shell's HEAD answer, otherwise ask HEAD and the index."""
         if os.path.exists(MAP):
             return False
         if not self.head_map:
-            _, self.head_map = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP])
+            answer = self.index_copies or committed_map()
+            if isinstance(answer, list):
+                self.index_copies = answer
+                self.map_dirty = "is not in the checkout. This copy is from git's index, not the committed state"
+                return False
+            self.head_map = answer
         if not self.head_map:
             return True
         self.map_dirty = "deleted, and committed at HEAD"
@@ -427,8 +451,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         blob. The exact git answer is the arbiter, never a re-implementation."""
         if not os.path.exists(MAP):
             return
+        status = 0
         if not self.head_map:
-            _, self.head_map = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP])
+            status, blob = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP], timeout=WRAPPER_GIT_SECONDS)
+            self.head_map = blob if status == 0 else ""
         if self.head_map:
             code, work = git(["hash-object", "--", MAP])
             if code != 0 or not work:
@@ -436,8 +462,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             elif work != self.head_map:
                 self.map_dirty = "differs from HEAD"
         else:
-            code, out = git(["ls-files", "--others", "--exclude-standard", "--", MAP])
-            if out:
+            code, out = git(["ls-files", "--others", "--exclude-standard", "--", MAP], timeout=WRAPPER_GIT_SECONDS)
+            if in_checkout() and (code != 0 or status != 1 or not map_absent_from_head()):
+                self.map_dirty = "could not be compared with HEAD"
+            elif out:
                 self.map_dirty = "untracked - in no commit"
 
     # -- step 0: is it a deploy at all? -------------------------------------
@@ -493,6 +521,8 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         if self.provably_no_deploy():
             return 0
         self.hash_dirt()
+        if self.index_copies:
+            return self.judge_index()
         if self.git_allowed():
             return 0
 
@@ -501,6 +531,41 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         if not names:
             return 0
         return self.judge(names)
+
+    def judge_index(self):
+        """Only unanimous git exemptions can skip dispatch across conflict stages."""
+        import _promote_match  # pylint: disable=import-outside-toplevel
+        readings = []
+        for stage, blob in self.index_copies:
+            self.head_map = blob
+            if blob:
+                try:
+                    names = self.match_environments()
+                except (_promote_match.Unreadable, RecursionError):
+                    pass
+                else:
+                    readings.append((blob, names, self.git_allowed()))
+                    continue
+            say(f"Could not read {MAP} from git's index at stage {stage}.")
+        if not readings:
+            repair_map()
+        if all(exempt for _, _, exempt in readings):
+            return 0
+        environments = []
+        for self.head_map, names, _ in readings:
+            os.environ["CREW_HEAD_MAP"] = self.head_map
+            os.environ["CREW_MAP_DIRTY"] = self.map_dirty
+            environments.extend(self.add_dispatched(names or []))
+        return self.judge(list(dict.fromkeys(environments))) if environments else 0
+
+    def check_missing_blob(self):
+        """Offer repair advice only when the index lists the missing map.
+
+        Otherwise leave the original diagnostic to the map reader.
+        """
+        if self.head_map and not os.path.exists(MAP) and index_maps():
+            if git(["cat-file", "-t", self.head_map], timeout=WRAPPER_GIT_SECONDS) != (0, "blob"):
+                repair_map()
 
     def judge(self, names):
         """Every check of a command that deploys to `names`."""
@@ -552,8 +617,13 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         try:
             names = _promote_match.names(self.cmd, self.head_map, self.map_dirty)
         except _promote_match.Unreadable as exc:
+            if self.index_copies:
+                raise
+            self.check_missing_blob()
             names, status, why = [], exc.status, exc.why
-        except Exception:  # pylint: disable=broad-except
+        except Exception as exc:  # pylint: disable=broad-except
+            if self.index_copies and isinstance(exc, RecursionError):
+                raise
             names, status, why = [], 1, traceback.format_exc().rstrip("\n")
         if status != 0:
             if why:
@@ -861,10 +931,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
 
 
 class PowerShellGate(Gate):
-    """The gate for a PowerShell command (CLDDEV-333): promote-gate.ps1's order,
-    reading and wording over the same checks. Where the two would differ the
+    """The gate for a PowerShell command (CLDDEV-333): the old PowerShell gate's order,
+    reading and wording over the same checks. Where the two differed the
     stricter answer is the one given; test_promote_gate_powershell_parity.py
-    lists each such difference with its reason.
+    holds each such case.
 
     It is started directly, with no shell in front, so it enters the project dir
     itself, takes nothing a parent left in CREW_HEAD_MAP / CREW_MAP_DIRTY, and
@@ -880,7 +950,7 @@ class PowerShellGate(Gate):
         # getcwd() is physical on POSIX, so the name the project dir was given is kept
         self.location = os.getcwd()
         with contextlib.suppress(OSError):
-            wanted = os.path.abspath(os.environ.get("CLAUDE_PROJECT_DIR") or ".")
+            wanted = os.path.abspath(project_path())
             os.chdir(wanted)
             self.location = wanted
         super().__init__()
@@ -963,8 +1033,10 @@ class PowerShellGate(Gate):
             self.deny("PROMOTION BLOCKED: the hook payload names a tool input and does not parse as "
                       "JSON, so crew cannot tell whether this command deploys. This is not a pass.")
         self.hash_dirt()
+        if self.index_copies:
+            return self.judge_index()
         # The map is read and validated before the git-only switch is asked: a
-        # malformed map blocks every command, as promote-gate.ps1 has it.
+        # malformed map blocks every command.
         names = self.match_environments()
         if names is None or self.git_allowed():
             return 0
@@ -979,6 +1051,9 @@ class PowerShellGate(Gate):
         try:
             return _promote_ps.environments(self.raw, self.head_map, self.map_dirty)
         except _promote_match.Unreadable as exc:
+            if self.index_copies:
+                raise
+            self.check_missing_blob()
             self.deny(f"PROMOTION BLOCKED: {exc.why}",
                       "  This is NOT a pass. Crew cannot tell whether this command deploys, so it",
                       "  cannot tell whether a pre-deploy gate applies to it. Fix .crew/verify.json,",
@@ -992,7 +1067,7 @@ class PowerShellGate(Gate):
 
     def add_dispatched(self, names):
         self.envname = ",".join(names) if names else "workflow dispatch"
-        if self.cmd.startswith("\ufeff"):  # CLDDEV-343, as promote-gate.ps1
+        if self.cmd.startswith("\ufeff"):  # CLDDEV-343
             self.block("the command starts with a byte order mark, so the gate cannot tell which "
                        "program it runs. This is not a pass. Send it without the mark.")
         _promote_dispatch = self.require(
@@ -1059,7 +1134,7 @@ class PowerShellGate(Gate):
 
     def settle_tree(self, base, trees, rundirs):
         """(tree, run_top) of the directories the command named. Two of git's names
-        that differ by case alone are one tree on Windows, as in promote-gate.ps1,
+        that differ by case alone are one tree on Windows,
         and the checks after this one compare the names returned here."""
         known = [Tree(self.project).top]
 
@@ -1093,7 +1168,7 @@ class PowerShellGate(Gate):
 
     def same_repository(self, tree, run_top, project_top):
         """judge() compares the common dirs with their links resolved;
-        promote-gate.ps1 compares them as git names them, so a pair that is equal
+        the old PowerShell gate compared them as git names them, so a pair that is equal
         only once resolved is refused here. One git could not name is judge()'s."""
         told, project = Tree(tree).common_as_told, Tree(project_top).common_as_told
         if not told or not project:
@@ -1235,12 +1310,198 @@ def committed_as_is(blob):
     return blob in (blob_id(data), blob_id(data.replace(b"\r\n", b"\n")))
 
 
+# --------------------------------------------------------------------------
+# --as-wrapper (CLDDEV-338): what promote-gate.sh answers in shell
+
+WRAPPER_FLAG = "--as-wrapper"
+WRAPPER_GIT_SECONDS = 5
+WINDOWS = os.name == "nt"   # a name, so the Windows refusal is tested everywhere
+
+
+def project_path():
+    wanted = os.environ.get("CLAUDE_PROJECT_DIR") or "."
+    return re.sub(r"^/([A-Za-z])(?:/|$)", r"\1:/", wanted) if WINDOWS else wanted
+
+
+def enter_project():
+    """The wrapper's `cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0`: False where it
+    exits 0. On Windows the wrapper's bash also takes `/c/...` and its own mount
+    paths: the drive form is translated, and another POSIX path python cannot
+    enter is refused, never read as a folder that is not there."""
+    wanted = project_path()
+    try:
+        os.chdir(wanted)
+    except (OSError, ValueError):
+        if WINDOWS and wanted.startswith("/"):
+            say(f"PROMOTION BLOCKED: crew cannot enter the project folder {wanted}, so it cannot read "
+                "the deployment map. This is not a pass.")
+            raise Stop(2) from None
+        return False
+    return True
+
+
+def in_checkout():
+    """Is there a `.git` here or above (or a GIT_DIR named)?"""
+    if os.environ.get("GIT_DIR"):
+        return True
+    here = os.getcwd()
+    while not os.path.lexists(os.path.join(here, ".git")):
+        parent = os.path.dirname(here)
+        if parent == here:
+            return False
+        here = parent
+    return True
+
+
+def map_absent_from_head():
+    """git's 1 is also its answer when an object is missing, so "no map" has to
+    be shown: HEAD's trees list and hold none, or the branch has no commit yet."""
+    code, listed = git(["ls-tree", "HEAD", "--", MAP], timeout=WRAPPER_GIT_SECONDS)
+    if code == 0:
+        return not listed
+    code, ref = git(["symbolic-ref", "-q", "HEAD"], timeout=WRAPPER_GIT_SECONDS)
+    return code == 0 and git(["show-ref", "--verify", "-q", ref], timeout=WRAPPER_GIT_SECONDS)[0] == 1
+
+
+EMPTY_BLOBS = {"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+               "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"}
+
+
+def index_maps():
+    """(stage, blob) pairs, [] for absent, None for unknown. A blank blob is unreadable."""
+    env = {k: v for k, v in os.environ.items() if k != "GIT_INDEX_FILE" and not k.startswith("GIT_TRACE")}
+    env["LC_ALL"] = "C"
+    code, out, err = git_answer(["ls-files", "--cached", "-s", "--", MAP], WRAPPER_GIT_SECONDS, env)
+    if code:
+        return None
+    if not out:
+        if err and any(not line.startswith("hint:") for line in err.removesuffix("\n").split("\n")):
+            return None
+        return []
+    copies = []
+    for line in out.removesuffix("\n").split("\n"):
+        row = re.fullmatch(r"(100644|100755|120000|160000) ([a-f0-9]{40}(?:[a-f0-9]{24})?) ([0-3])\t(.+)", line)
+        if not row:
+            return None
+        mode, blob, stage, path = row.groups()
+        if path != MAP and not path.startswith(MAP + "/"):
+            return None
+        copies.append((stage, blob if path == MAP and mode.startswith("100") else ""))
+    return copies
+
+
+def repair_map(empty=False):
+    say(f"PROMOTION BLOCKED: no readable copy of {MAP}. Put it back with the file editing tool, "
+        "which this gate does not stop.")
+    if empty:
+        say(f"In your own terminal run git rm --cached {MAP} if this repository has no deployment map, "
+            "otherwise repair HEAD.")
+    else:
+        say(f"In your own terminal run git fetch, or restore a good copy and run git add {MAP}.")
+    raise Stop(2)
+
+
+def committed_map():
+    """HEAD blob, index copies, or an empty string when there is no map to judge."""
+    code, blob = git(["rev-parse", "-q", "--verify", "HEAD:./" + MAP], timeout=WRAPPER_GIT_SECONDS)
+    if code == 0 and blob:
+        return blob
+    absent = False
+    if (code == 1 and map_absent_from_head()) or not in_checkout():
+        if not in_checkout():
+            return ""
+        absent = True
+    copies = index_maps() if code not in (0, 124, 127) else None
+    if copies and all(blob in EMPTY_BLOBS for _, blob in copies):
+        if absent:
+            return ""
+        repair_map(empty=True)
+    if copies:
+        if not absent:
+            say(f"No {MAP} here. git could not tell whether one is committed. Checking the index.")
+        return [(stage, "" if blob in EMPTY_BLOBS else blob) for stage, blob in copies]
+    if absent:
+        return ""
+    say(f"PROMOTION BLOCKED: there is no .crew/verify.json here and git could not tell whether one is "
+        f"committed (git rev-parse exit {code}), so crew cannot tell whether this command deploys. "
+        "This is not a pass.")
+    raise Stop(2)
+
+
+def wrapper_answer(status):
+    """promote-gate.sh's reading of the gate's own status: 0 or 2, with its lines."""
+    if status in (0, 2):
+        return status
+    if ENV_BASE < status < VERDICT_BASE:
+        say(f"PROMOTION BLOCKED: .crew/verify.json could not be read as a deployment map (exit "
+            f"{status - ENV_BASE}).")
+        say("  The reason is printed above this line, on stderr, by the check itself")
+        say("  - or, if nothing is there, the check crashed and the traceback is.")
+        say("  This is NOT a pass. Crew cannot tell whether this command deploys,")
+        say("  so it cannot tell whether a pre-deploy gate applies to it. Fix the")
+        say("  JSON, or delete .crew/verify.json if this repo should not be gated.")
+    elif VERDICT_BASE < status < VERDICT_BASE + 10:
+        say("    This is not a pass. Something in .crew/verify.json or a rollback")
+        say("    runbook could not be read - a malformed 'last verified' date does")
+        say("    exactly this. Fix the input and re-run; the traceback is above.")
+    else:
+        say(f"PROMOTION BLOCKED: the promote gate (_promote_gate.py) failed to run (exit {status}), so "
+            "crew cannot tell whether this command deploys. This is not a pass. Its reason is above.")
+    return 2
+
+
+def wrapper_checks(raw):
+    """The status for one Bash payload: the wrapper's checks, then the gate."""
+    if not enter_project():
+        return 0
+    if os.path.exists(MAP) and not os.path.isfile(MAP) and not os.path.isdir(MAP):
+        say("PROMOTION BLOCKED: .crew/verify.json is not a regular file (a FIFO, socket or device), so "
+            "crew cannot read the deployment map without hanging. This is not a pass. Replace it with "
+            "the map file.")
+        return 2
+    head = dirty = ""
+    if not os.path.exists(MAP):
+        head = committed_map()
+        if not head:
+            return 0
+        dirty = "deleted, and committed at HEAD"
+    try:
+        doc = json.loads(raw)
+    except (ValueError, RecursionError):
+        doc = {}
+    if payload_field(doc, "tool_name") == "PowerShell":
+        say("PROMOTION BLOCKED: _promote_gate.py --as-wrapper reads a Bash command only, and this is a "
+            "PowerShell call. This is not a pass.")
+        return 2
+    os.environ["CREW_HEAD_MAP"] = head if isinstance(head, str) else ""
+    os.environ["CREW_MAP_DIRTY"] = dirty
+    gate = Gate()
+    if isinstance(head, list):
+        gate.index_copies = head
+    return gate.run(raw)
+
+
+def wrapper_entry(payload):
+    """--as-wrapper's exit code for `payload`: 0 or 2. The wrapper reads up to
+    the first NUL (`read -d ''`) and ends it with a newline."""
+    try:
+        status = wrapper_checks(payload.split("\0", 1)[0] + "\n")
+    except Stop as stop:
+        status = stop.code
+    except (Exception, SystemExit):  # pylint: disable=broad-except
+        traceback.print_exc()
+        status = 1
+    return wrapper_answer(status)
+
+
 def main(argv=()):
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
         except (AttributeError, ValueError):
             pass
+    if list(argv) == [WRAPPER_FLAG]:
+        return wrapper_entry(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     language = language_of(list(argv))
     if language is None:
         say("PROMOTION BLOCKED: _promote_gate.py was not told a command language it knows (--language "

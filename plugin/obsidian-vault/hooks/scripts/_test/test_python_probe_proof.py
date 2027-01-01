@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""The interpreter probe in all three wrappers proves Python 3, is bounded, and
+"""The launcher's interpreter probe proves Python 3.8 or later, is bounded, and
 kills the whole process tree when it times out.
 
     python3 hooks/scripts/_test/test_python_probe_proof.py
 
 crew 1.0 Windows burn-in, Codex round 1 (FAIL 3):
 
-* the resolvers returned whatever path followed the token, without checking
+* the resolver returned whatever path followed the token, without checking
   Python >= 3 or that sys.executable exists. A Python 2 on PATH, or a fake
-  that prints `vault-guard-python:C:\\missing.exe` and exits 0, was accepted.
-* vault-guard.sh:88 -- the bash every-match probes were unbounded, so a
+  that prints the token with `C:\\missing.exe` and exits 0, was accepted.
+* the bash every-match probes were unbounded, so a
   hanging PATH candidate stalled the hook forever.
 * a timeout killed only the candidate, so a launcher's child holding the
   redirected handles lived on.
 
-Each wrapper's resolver is lifted out of the tracked file (never edited in
+The resolver is lifted out of the tracked vault-hook.sh (never edited in
 place) and run against a PATH built for the case. Needs bash. Exit 0 all
 passed, 1 a failure.
 """
@@ -28,9 +28,10 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
-REAL = os.path.realpath(sys.executable)
+# Forward slashes: the form the launcher uses, on Windows too.
+REAL = pathlib.Path(os.path.realpath(sys.executable)).as_posix()
 BASH = shutil.which("bash")
-HOOKS = ("vault-guard", "bridge-status", "vault-capture")
+HOOKS = ("vault-hook",)
 FAILURES = []
 
 
@@ -48,12 +49,17 @@ def bash_resolve(stem, path):
     """(resolved, rejected) from `<stem>.sh`'s own resolver on `path`."""
     u = stem.replace("-", "_")
     src = (SCRIPTS / f"{stem}.sh").read_text(encoding="utf-8")
-    driver = (_body(src, f"_{u}_reject() {{") + _body(src, f"_{u}_resolve_python() {{")
+    driver = (_body(src, f"_{u}_bounded() {{")
+              + _body(src, f"_{u}_reject() {{") + _body(src, f"_{u}_resolve_python() {{")
               + f'_{u}_resolve_python\nprintf "PY=%s\\nREJ=%s\\n" "${u.upper()}_PY" '
                 f'"${u.upper()}_REJECTED"\n')
-    done = subprocess.run([BASH, "-c", driver], env=dict(os.environ, PATH=path),
-                          stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                          check=False, timeout=60)
+    # From a file: Windows argument quoting would eat the resolver's backslashes.
+    with tempfile.TemporaryDirectory() as folder:
+        script = pathlib.Path(folder) / "driver.sh"
+        script.write_text(driver, encoding="utf-8", newline="\n")
+        done = subprocess.run([BASH, script.as_posix()], env=dict(os.environ, PATH=path),
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              check=False, timeout=60)
     return _parse(done.stdout)
 
 
@@ -187,8 +193,8 @@ def run():
 
 # --- FIX (Codex review of crew-1.0, item 1): the "memoized within this
 #     process" caching an earlier version carried in each `.sh` resolver
-#     never had a second call to save -- each of these three hooks calls
-#     its resolver exactly once per process (`if ! _..._resolve_python`),
+#     never had a second call to save -- the launcher calls
+#     its resolver exactly once per process (`if ! _vault_hook_resolve_python`),
 #     unlike crew's copies, which are additionally broken by their `$(...)`
 #     call sites. Kept as inert weight either way; removed rather than left
 #     in as a claimed optimisation that never fires.
@@ -202,26 +208,6 @@ def check_no_dead_memo():
             FAILURES.append(
                 f"{stem}.sh still carries a memoization for its resolver "
                 "that never has a second call to save")
-
-
-# --- FIX (crew-1.0 Windows burn-in re-run, item 2): a `-c` probe string that
-#     is handed to `cmd.exe /d /c` for a .cmd/.bat shim must carry no `%`:
-#     cmd.exe expands `%...%` pairs before the child ever sees them. crew's
-#     Resolve-CrewPython (crew-hook.ps1) prints a `json.dumps(...)` line, which
-#     has none. STATIC: whether a `%` reaches cmd.exe is a fact about the
-#     source, not something this sandbox can execute end to end.
-
-
-def check_no_percent_reaches_cmd():
-    crew_src = (SCRIPTS.parent.parent.parent / "crew" / "hooks" / "scripts"
-                / "crew-hook.ps1").read_text(encoding="utf-8")
-    crew_body = _body(crew_src, "function Resolve-CrewPython {")
-    crew_start = crew_body.index("$probeArgs = ")
-    crew_line = crew_body[crew_start:crew_body.index("\n", crew_start)]
-    if "%" in crew_line:
-        FAILURES.append(
-            "crew's Resolve-CrewPython probe string contains '%', which "
-            f"cmd.exe expands the same way: {crew_line.strip()!r}")
 
 
 def check_tools_tolerates_duplicate_names():
@@ -276,7 +262,6 @@ def check_tools_tolerates_duplicate_names():
 run()
 check_tools_tolerates_duplicate_names()
 check_no_dead_memo()
-check_no_percent_reaches_cmd()
 print(f"RESULT: {len(FAILURES)} failed")
 for failure in FAILURES:
     print("FAIL:", failure)

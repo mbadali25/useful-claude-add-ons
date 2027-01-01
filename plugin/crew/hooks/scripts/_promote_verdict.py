@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""promote-gate's pre-deploy verdict (checks 1-3 of promote-gate.sh's header): the
+"""promote-gate's pre-deploy verdict (checks 1-3): the
 upstream PASS rows, the rollback runbook and the human approval marker, for every
 matched environment.
 
@@ -10,7 +10,7 @@ calls it without starting another python.
     verdict(tree, blob, deadline, sha, full, envs, language="bash") -> [reason, ...]
                                                      (cwd: the project dir)
 
-`language` "powershell" (CLDDEV-333) reads the values as promote-gate.ps1 does: an
+`language` "powershell" (CLDDEV-333) reads the values as the old PowerShell gate did: an
 environment in PROMOTIONS.md and the word `none` ignoring case, a lone `requires`
 string as one upstream, and two messages in its wording. A value it cannot use is
 an unmet precondition there, never nothing.
@@ -34,7 +34,7 @@ class CouldNotTell(Exception):
 
 
 def as_powershell(cfg, fold):
-    """One environment's entry with the values promote-gate.ps1 reads another way
+    """One environment's entry with the values a PowerShell call reads another way
     put into the form the rules below take."""
     cfg = dict(cfg) if isinstance(cfg, dict) else {}
     needs = cfg.get("REQUIRES")

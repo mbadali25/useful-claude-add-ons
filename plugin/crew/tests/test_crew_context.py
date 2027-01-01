@@ -15,6 +15,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_context
 import crew_recall
+import crew_value
 from context_fixtures import (log_records, make_obsidian_config, make_repo,
                               make_stub_cli, payload)
 
@@ -25,6 +26,10 @@ def _isolated_recall(tmp_path, monkeypatch):
     monkeypatch.setenv("CREW_VAULT_OPS", str(tmp_path / "absent-vault-ops.py"))
     monkeypatch.setenv("CREW_OBSIDIAN_CONFIG", str(tmp_path / "absent-obsidian.json"))
     monkeypatch.delenv("OBSIDIAN_VAULT_PLUGIN_ROOT", raising=False)
+
+
+# What an emission carrying the shared rule may add: the text and its line break (CLDDEV-420).
+VALUE_EXTRA = len(crew_value.TEXT) + 1
 
 
 def _run(data):
@@ -61,8 +66,9 @@ def test_startup_emission_stays_within_twelve_lines_and_1500_chars(tmp_path, stu
     text = _run(payload("SessionStart", root, source="startup"))
 
     assert text
-    assert len(text) <= crew_context.STARTUP_CHARS == 1500
-    assert len(text.splitlines()) <= crew_context.STARTUP_LINES == 12
+    assert (crew_context.STARTUP_CHARS, crew_context.STARTUP_LINES) == (1500, 12)
+    assert len(text) <= 1500 + VALUE_EXTRA
+    assert len(text.splitlines()) <= 12 + 1
 
 
 def test_resume_with_a_handoff_carries_it_within_3000_chars(tmp_path):
@@ -71,7 +77,8 @@ def test_resume_with_a_handoff_carries_it_within_3000_chars(tmp_path):
     text = _run(payload("SessionStart", root, source="resume"))
 
     assert "HANDOFF-TOKEN" in text
-    assert len(text) <= crew_context.RESUME_CHARS == 3000
+    assert crew_context.RESUME_CHARS == 3000
+    assert len(text) <= 3000 + VALUE_EXTRA
 
 
 def test_a_stale_handoff_is_archived_rather_than_injected(tmp_path, monkeypatch):

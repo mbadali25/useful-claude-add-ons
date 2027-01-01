@@ -418,7 +418,7 @@ def require_change_rank(value):
 
 # The one-shot approval marker `ask` stops for, and where the guard writes what
 # it let through. Both live under `.crew/` beside `.approved-<env>-<sha>`,
-# which `promote-gate.sh` already uses for the same job: a PreToolUse hook has
+# which the promote gate already uses for the same job: a PreToolUse hook has
 # no interactive stdin, so "stop for a yes" can only mean "refuse, name the
 # exact command, and name the file that approves THAT command".
 GUARD_APPROVAL_PREFIX = ".approved-guard-"
@@ -433,7 +433,7 @@ GUARD_LOG_PATH = os.path.join(".crew", "guard.log")
 # another day is what let it through. The design note asks `ask` to stop for a
 # yes "at that moment", and a file with no time bound is not that moment.
 #
-# `promote-gate.sh`'s `.approved-<env>-<sha>` needs no TTL because its key is a
+# The promote gate's `.approved-<env>-<sha>` needs no TTL because its key is a
 # commit sha, so the next commit invalidates it. Keying on the command text --
 # which is what makes approving one force push not approve the next -- gives up
 # that natural expiry, so the bound has to be explicit.

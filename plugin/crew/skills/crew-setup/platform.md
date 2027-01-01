@@ -39,10 +39,10 @@ or empty. Record the result in `.crew/config.json`:
 ```
 
 **You no longer have to remember to re-detect.** A `SessionStart` hook
-(`hooks/scripts/platform-sync.sh`, delegating to `crew_platform.py`)
-does it on every session start and repairs the block in place. On Windows
-under Git Bash the hook dispatcher runs `crew_platform.py` itself, without the
-`.sh` wrapper (CLDDEV-335; `CREW_HOOK_DIRECT=0` takes the wrapper route). `.crew/config.json`
+(`hooks/scripts/crew_platform.py`, with `platform-sync.sh` as the fallback)
+does it on every session start and repairs the block in place. The hook
+dispatcher runs `crew_platform.py` itself, without the `.sh` wrapper (on Windows,
+under Git Bash only; `CREW_HOOK_DIRECT=0` takes the wrapper route). `.crew/config.json`
 is machine-local - the policy is `.crew/*` ignored with a named un-ignore list of
 `codemap/`, `endpoints.json` and `verify.json`, and the config is not on it - so
 the block is never wrong because it travelled. It goes wrong in place: the same
@@ -176,9 +176,6 @@ correct secret-capture form and misses the wrong one.
 The remaining hooks judge no command, so both flavours are simply wired to their
 event with no branch — `hooks.json` has no way to know in advance which shell a
 given machine actually has, so one flavour failing is expected, not a bug.
-(`hooks/scripts/_common.sh` also ships a `crew_tool_dispatch` helper for judging
-a command from inside a single bash-registered script, if you'd rather dispatch
-that way for a hook you add yourself.)
 
 If you add your own hook, follow the same shape: register both flavours (or
 dispatch from one), and branch on the tool, never the OS.

@@ -297,10 +297,11 @@ def checks(base):
     assert partial["metadata"]["duration_s"] < 13
     (base / "hang").unlink()
 
-    variants(base, env)
-    worker_deadline(base)
-    signals(base, fake, env)
-    probes(base)
+    print("ok   runs, reports and time limits")
+    for name, part in (("variants", lambda: variants(base, env)), ("worker deadline", lambda: worker_deadline(base)),
+                       ("signals", lambda: signals(base, fake, env)), ("probes", lambda: probes(base))):
+        part()
+        print(f"ok   {name}")  # one line per finished part: scripts/preflight.py counts them
 
 
 def main():
@@ -313,9 +314,31 @@ def main():
     line = "PreToolUse scope-guard.sh 231 attempts=2 start_ms=123 end_ms=140 ms=17"
     for note in (' first_said="first try failed"', ' fell_back="exit 1"', ''):
         for outcome in ("exit=0", "timeout"):
-            row = bench["timing"](line + note + " " + outcome, True)
+            row = bench["timing"](line + note + " " + outcome, bench["direct_rows"]({}))
             assert (row["ms"], row["attempts"], row["outcome"]) == (17, 2, outcome)
             assert row["flavour"] == ("bash" if "fell_back" in note else "direct")
+    sys.path.insert(0, str(SCRIPT.parents[1] / "plugin/crew/hooks/scripts"))
+    import crew_hook  # pylint: disable=import-outside-toplevel,import-error
+    every = {name.removesuffix(".sh") for name in crew_hook.DIRECT}
+    rows = bench["direct_rows"]
+    assert rows({}, False) == rows({"MSYSTEM": "MINGW64"}, True) == every
+    assert rows({}, True) == every - {"platform-sync"}
+    with tempfile.TemporaryDirectory(prefix="crew-launcher-") as tmp:
+        root = Path(tmp)
+        off = {"CREW_HOOK_DIRECT": "0", "CLAUDE_PLUGIN_ROOT": tmp}
+        assert rows(off, False) == set()
+        dispatcher = root / "hooks/scripts/crew_hook.py"
+        dispatcher.parent.mkdir(parents=True)
+        dispatcher.write_bytes(b'env.get("CREW_HOOK_DIRECT")\n')
+        assert rows(off, True) == rows(off, False) == set()
+        dispatcher.write_bytes(b"direct = True\n")
+        assert rows(off, False) == every
+        missing = subprocess.run([sys.executable, "-B", str(SCRIPT), "--launcher", "ps1", "--plugin-root", tmp,
+                                  "--load", "0", "--time-limit", "5", "--out", str(root / "out")],
+                                 capture_output=True, timeout=10, check=False)
+        assert missing.returncode == 2 and b"crew-hook.ps1" in missing.stderr, missing.stderr
+    assert bench["timing"](line + " exit=0", set())["flavour"] == "bash"
+    print("ok   percentiles and timing rows")
     with tempfile.TemporaryDirectory(prefix="crew-fake-") as tmp:
         checks(Path(tmp))
     print(f"measure-crew-hooks self-test passed ({time.perf_counter() - start:.2f}s)")

@@ -2,7 +2,7 @@
 
 hooks.json registers 8 launcher commands: one per event, the bash one (crew 1.3.60: the second,
 PowerShell registration cost about 0.4 s of start-up per hook and ran every guard twice; crew-hook.ps1
-is now only Codex's `commandWindows`). `TABLE` in crew_hook.py is the one contract for what the
+is registered by nothing since CLDDEV-338 P7). `TABLE` in crew_hook.py is the one contract for what the
 launcher runs. These tests keep
 the rest of the system on that contract:
 
@@ -11,16 +11,15 @@ the rest of the system on that contract:
     same event, matcher, script, argument and timeout (the recorded entry list);
   * every script TABLE names exists, and so does each PowerShell twin the plugin ships
     (a twin whose file is gone is not used: the row's `.sh` judges the call);
-  * crew-hook.sh's no-python list, and both launchers' event timeouts, equal TABLE;
+  * both launchers' event timeouts equal TABLE (without python the launcher starts no script, and
+    test_crew_hook_no_python.py holds it to refusing every call a guard row of TABLE would see);
   * the Codex registrations are the HOOK_TABLE rows, through the launcher.
 """
 import glob
 import json
 import os
 import re
-import subprocess
-
-import pytest
+import sys
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_hook
@@ -33,10 +32,6 @@ SCRIPTS = os.path.join(PLUGIN, "hooks", "scripts")
 HOOKS_JSON = os.path.join(PLUGIN, "hooks", "hooks.json")
 SH_TEXT = h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
 PS1_TEXT = h.read_text(os.path.join(SCRIPTS, "crew-hook.ps1"))
-BASH = "bash"
-# A bare `bash` on Windows is WSL's launcher, and the sh launcher is not a Windows path (it exits 0
-# there); the same table-equality is proven on the POSIX hosts.
-not_on_windows = pytest.mark.skipif(h.WINDOWS, reason="the sh launcher is not a Windows path")
 
 
 def _hooks():
@@ -102,32 +97,27 @@ def test_hooks_json_is_what_the_instruction_generator_renders_from_the_table():
 
 REMOVED_TWINS = frozenset({"cloud-guard.ps1", "env-guard.ps1"})
 
-# L-0727's whole point, stated as one number. Fourteen of the sixteen hook
-# `.ps1` files are gone (slice 1-4; L-0869 took the last four: verify-gate,
-# completion-audit, scope-guard, approval-hook). Two are left, and they are
-# left for different reasons:
-#
-#   crew-hook.ps1   - the launcher itself, the single Windows entry point
-#   promote-gate.ps1 - no longer a `twin=` (CLDDEV-334): promote-gate.sh still
-#                      hands a `PowerShell` call to it on Windows when the
-#                      direct python gate is off or gave no decision
+# L-0727's whole point, stated as one number. Fifteen of the sixteen hook `.ps1`
+# files are gone (slice 1-4; L-0869 took verify-gate, completion-audit,
+# scope-guard and approval-hook, CLDDEV-334 took promote-gate). What is left is
+# crew-hook.ps1, the launcher itself.
 #
 # This is deliberately a GLOB and not a check of `row.twin`: none of the four
 # L-0869 deleted ever had a `twin=` row (they have been judged by their `.sh`
 # since slice 2), so a `row.twin` assertion cannot see them come back. A
 # re-added `.ps1` beside the launcher is exactly the regression to catch -
 # whether or not any TABLE row points at it.
-HOOK_PS1_LEFT = ["crew-hook.ps1", "promote-gate.ps1"]
+HOOK_PS1_LEFT = ["crew-hook.ps1"]
 
 
-def test_only_the_launcher_and_the_one_surviving_twin_remain_as_hook_ps1():
+def test_only_the_launcher_remains_as_hook_ps1():
     found = sorted(os.path.basename(p) for p in glob.glob(os.path.join(SCRIPTS, "*.ps1")))
 
     assert found == HOOK_PS1_LEFT, (
         f"hooks/scripts holds {found}; L-0727 leaves exactly {HOOK_PS1_LEFT}. A new "
         "hook .ps1 needs its own ticket: on Windows the dispatcher runs the .sh "
-        "through a strictly resolved Git Bash, so a twin is only ever justified for "
-        "a PowerShell tool call whose text PowerShell itself must read.")
+        "through a strictly resolved Git Bash, and the python gate reads a PowerShell "
+        "tool call itself.")
 
 
 def test_every_table_script_exists_and_so_does_each_twin_that_ships():
@@ -181,40 +171,6 @@ def test_the_table_covers_every_script_the_event_needs_and_dedupes_nothing_by_ac
     keys = [(r.event, r.script, r.extra, r.matcher) for r in crew_hook.TABLE]
 
     assert len(keys) == len(set(keys)) == 18
-
-
-def _rows_for_function():
-    start = SH_TEXT.index("_rows_for() {")
-    return SH_TEXT[start:SH_TEXT.index("\n}\n", start) + 3]
-
-
-def _launcher_rows(event, harness):
-    script = f'EVENT={event}\nHARNESS={harness}\n{_rows_for_function()}\n_rows_for\n'
-    done = subprocess.run([BASH, "-c", script], capture_output=True, text=True, check=True)
-    return done.stdout.splitlines()
-
-
-def _table_rows(event, harness):
-    lines = []
-    for row in crew_hook.TABLE:
-        if row.event != event:
-            continue
-        if harness == "codex":
-            if row.codex is None:
-                continue
-            matcher = "@vault" if row.codex == crew_hook.VAULT_MATCHER else row.codex
-            lines.append(f"{row.script};--harness codex;{matcher}")
-        else:
-            matcher = "@vault" if row.matcher == crew_hook.VAULT_MATCHER else row.matcher
-            lines.append(f"{row.script};{' '.join(row.extra)};{matcher}")
-    return lines
-
-
-@not_on_windows
-@pytest.mark.parametrize("harness", ["claude", "codex"])
-@pytest.mark.parametrize("event", crew_hook.EVENTS)
-def test_the_no_python_list_in_crew_hook_sh_equals_the_table(event, harness):
-    assert _launcher_rows(event, harness) == _table_rows(event, harness)
 
 
 def test_the_sh_launcher_timeouts_equal_the_registration_timeouts():
@@ -278,8 +234,9 @@ def test_codex_registrations_go_through_the_launcher_with_the_harness_flag():
         for entry in entries:
             hook = entry["hooks"][0]
             assert hook["command"] == f'bash "/opt/crew/hooks/scripts/crew-hook.sh" {event} --harness codex'
-            assert hook["commandWindows"] == ('powershell -NoProfile -ExecutionPolicy Bypass -File '
-                                              f'"\\opt\\crew\\hooks\\scripts\\crew-hook.ps1" {event} -Harness codex')
+            script = os.path.normpath("/opt/crew/hooks/scripts/crew_hook.py")
+            assert hook["commandWindows"] == (
+                f"& '{sys.executable}' -E -s -X utf8 '{script}' {event} --harness codex")
             assert hook["timeout"] == crew_hook.event_timeout(event)
 
 
@@ -322,19 +279,3 @@ def test_the_ps1_flavour_guard_trusts_the_platform_not_only_the_environment():
     # parameter default (which runs before it) puts OS back on a real Windows host
     assert guard == ["if ($env:OS -ne 'Windows_NT') { exit 0 }"]
     assert default in PS1_TEXT
-
-
-@not_on_windows
-@pytest.mark.parametrize("matcher,tool,runs", [
-    ("Write|Edit", "Edit", True), ("Write|Edit", "Bash", False), ("", "Bash", True), ("Bash", "", True),
-    ("@vault", "mcp__obsidian__search", True), ("@vault", "Read", False),
-    ("mcp__.*(x|y)", "Read", True),  # a regex it cannot judge: the row runs and the script decides
-])
-def test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge(matcher, tool, runs):
-    start = SH_TEXT.index("_tool_matches() {")
-    function = SH_TEXT[start:SH_TEXT.index("\n}\n", start) + 3]
-
-    done = subprocess.run([BASH, "-c", f"{function}\n_tool_matches '{matcher}' '{tool}'; echo $?"],
-                          capture_output=True, text=True, check=True)
-
-    assert (done.stdout.strip() == "0") is runs

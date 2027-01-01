@@ -18,6 +18,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_context
 import crew_fixtures
+import crew_value
 from context_fixtures import (log_records, make_obsidian_config, make_repo,
                               make_stub_cli, payload)
 
@@ -188,7 +189,8 @@ def test_an_unsaved_state_keeps_only_the_session_start_minimum(tmp_path, monkeyp
 
     text = _run(payload("SessionStart", root, source="resume"))
 
-    assert text.startswith("crew context (resume): branch ") and len(text.splitlines()) == 1
+    assert text.startswith("crew context (resume): branch ")
+    assert text.splitlines()[1:] == [crew_value.TEXT]
 
 
 # --- the session lock -------------------------------------------------------

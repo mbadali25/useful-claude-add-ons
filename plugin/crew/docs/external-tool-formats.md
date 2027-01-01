@@ -17,7 +17,7 @@ It is never a pass.
 
 ## Codex CLI
 
-**What crew calls.** `review_run.command_for` (`plugin/crew/hooks/scripts/review_run.py:874`)
+**What crew calls.** `review_run.command_for` (`plugin/crew/hooks/scripts/review_run.py:883`)
 reads the codex row of `plugin/crew/hooks/scripts/review_providers.py` (R-10), whose
 `_codex_command` runs `codex exec` with these flags and nothing else:
 
@@ -73,7 +73,7 @@ raw U+2028 (`plugin/crew/tests/golden/review/uca-t0072--T-0072-build--2BJpY8/eve
 `agent_message` item's text. It counts a turn as complete only on
 `turn.completed`. A `turn.failed`, an `error` event or an unparseable line is
 an error, and a stream with no completed turn is also an error. The verdict
-parser (`review_run.py:1272`) turns any of those into INCOMPLETE of class
+parser (`review_run.py:1324`) turns any of those into INCOMPLETE of class
 `tool`, which is refunded. Every event and item type in the committed corpus is
 one of the documented types (`test_golden_codex_events_use_documented_types`).
 On 2026-09-28, the 26 local streams used only `thread.started`, `turn.started`,
@@ -82,6 +82,13 @@ On 2026-09-28, the 26 local streams used only `thread.started`, `turn.started`,
 `agent_message`, and only the last one is the answer.
 
 Probed: codex-cli 0.155.1 on Linux (Ubuntu), 2026-09-28. `codex exec --help` lists `--json`, `-s, --sandbox`, `--skip-git-repo-check`, `-C, --cd`, `-m, --model`, `-c, --config`, `-o, --output-last-message`. The live stream probe (`CREW_PROBE_LIVE=1`, run once by hand, 2026-09-28) hit the account's usage limit. It did not get its CLEAN, but it did capture the real failure shape: four lines, `thread.started`, `turn.started`, then a top-level `error` event carrying `message`, then `turn.failed` carrying `error.message`, all of them documented types. `codex_final_message` returned no message and the limit text as the error, which the verdict parser records as an INCOMPLETE of class `tool` (refunded). A CLEAN live run is still unprobed.
+
+**The feature list (CLDDEV-421).** With `dev.codex.fastMode` on, `crew_codex_dev.py` runs
+`codex -c service_tier=fast features list` before a developer build. Each row is a feature name, a stage (one or
+more words) and `true` or `false`, split by spaces. `fast_problem` wants exit 0 and exactly one `fast_mode` row
+ending in `true`. Codex accepts a misspelt `service_tier` without an error, so crew's key is a boolean, not a tier name.
+
+Probed: codex-cli 0.179.0 on Windows, 2026-12-31. The row read `fast_mode  stable  true`, and `false` with `-c features.fast_mode=false`. Not probed: an older Codex, or whether a build was really served fast.
 
 ## wsl.exe
 
@@ -121,9 +128,9 @@ Probed: not probed. The T-0087 host is Linux (Ubuntu) with no `wsl.exe`, so `tes
 **What crew calls.** On Windows, `review_checks.resolve_executable("codex")` or
 `resolve_executable("copilot")` (the absolute `PATH` entries only, never the current
 directory) resolves an npm-installed CLI to its `.cmd` shim. `review_run.through_batch_shim`
-(`plugin/crew/hooks/scripts/review_run.py:474`) names a provider whose resolved
-path ends `.cmd` or `.bat` (`BATCH_SHIM_SUFFIXES`, `:323`), and
-`review_run.prompt_argument` (`:481`) never hands such a provider the prompt
+(`plugin/crew/hooks/scripts/review_run.py:483`) names a provider whose resolved
+path ends `.cmd` or `.bat` (`BATCH_SHIM_SUFFIXES`, `:332`), and
+`review_run.prompt_argument` (`:490`) never hands such a provider the prompt
 inline: it passes the one-line pointer to `prompt.txt` that an over-limit prompt
 already gets, and says why on stderr.
 

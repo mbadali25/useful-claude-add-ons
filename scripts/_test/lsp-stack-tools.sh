@@ -86,6 +86,11 @@ eval "$(awk '/^# --- 22\. LSP plugins/,/^# --- Summary/' "$SCRIPT" | sed '$d')"
 # The extension-conflict rule lives beside install_group, outside step 22, because
 # the repo-plugins row asks it too. Lifted up to (not including) install_group.
 eval "$(awk '/^is_windows_shell\(\) \{/,/^install_group\(\) \{/' "$SCRIPT" | sed '$d')"
+# It asks the shared core first. With no script file there is none, so the script's own
+# rule runs here; installer-state.py covers the shared one.
+SCRIPT_FILE=""
+eval "$(awk '/^# --- Shared Python core/,/^# --- Detection: marketplaces/' "$SCRIPT" | sed '$d')"
+eval "$(awk '/^# --- Detection: what to do with a wanted plugin/,/^# --- Detection: MCP servers/' "$SCRIPT" | sed '$d')"
 # What 'claude plugin list' would report, as a space-separated list of bare names,
 # and a recorder in place of the real install_plugin: no case here runs claude.
 FAKE_INSTALLED=""
@@ -764,6 +769,17 @@ else
   install_pses >/dev/null 2>&1; rc=$?
   check "pses: second run -> already installed" "0 1" "$rc $COUNT_SKIPPED"
   check "pses: second run -> no download"       ""    "$(cat "$PSES_URLS")"
+
+  # CLDDEV-336: the comparison ignores case (a pin may be pasted in capitals), and
+  # does so without ${var,,}, which bash 3.2 cannot run.
+  newstubs; pses_reset
+  stub pwsh 'exit 0'
+  pses_curl_stub
+  upper="$FIXTURE_SHA"
+  for pair in aA bB cC dD eE fF; do upper="${upper//${pair:0:1}/${pair:1:1}}"; done
+  PSES_SHA256="$upper"
+  install_pses >/dev/null 2>&1; rc=$?
+  check "pses: an upper-case pin still matches" 0 "$rc"
 fi
 PSES_SHA256="$REAL_PSES_SHA256"
 pses_reset
@@ -1120,6 +1136,9 @@ Invoke-Expression (Get-Block '^\$script:PsesSha256' '^\$script:PsesSha256')
 Invoke-Expression (Get-Block '^function Get-PsesDirectory' '^\}')
 Invoke-Expression (Get-Block '^function Install-Pses \{' '^\}')
 Invoke-Expression (Get-Block '^function Get-LspPluginConflict' '^\}')
+# Only a file named install-prerequisites.ps1 has a shared core, so this one has none.
+Invoke-Expression (Get-Block '^function Find-SharedCore' '^\}')
+Invoke-Expression (Get-Block '^function Get-SharedPluginVerdict' '^\}')
 Invoke-Expression (Get-Block '^function Install-ClaudePluginUnlessConflict' '^\}')
 # FUNCTION-MOCKED, not lifted, for the same reason Sync-SessionEnvironment is:
 # the real ones run 'claude', read the host OS and download from GitHub.

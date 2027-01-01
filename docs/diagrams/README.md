@@ -195,7 +195,7 @@ flowchart TB
 
 ## Data flow crew config no python
 
-What three guards do when they cannot find python: role-write-guard.sh cannot evaluate the roleWrites guard (guards.profile and guards.overrides.roleWrites), so it always blocks a restricted role; cloud-guard.sh reads the resolved repo file and the machine file crudely, treats a layer as unarmed only when it can PROVE every profile and cloudGuard value is the literal off, and refuses otherwise or when git cannot name a lane's main checkout; env-guard.sh does the same for envGuard.
+What three guards do when they cannot find python (python stopped working while the hooks run, or a hook is run by hand; with no python at all crew-hook.sh answers by itself and starts none of them, CLDDEV-338): role-write-guard.sh cannot evaluate the roleWrites guard (guards.profile and guards.overrides.roleWrites), so it always blocks a restricted role; cloud-guard.sh reads the resolved repo file and the machine file crudely, treats a layer as unarmed only when it can PROVE every profile and cloudGuard value is the literal off, and refuses otherwise or when git cannot name a lane's main checkout; env-guard.sh does the same for envGuard.
 
 ```mermaid
 flowchart LR
@@ -356,7 +356,7 @@ flowchart TB
 | `DEF` | default_config() plugin/crew/hooks/scripts/crew_config.py:245 141 leaves (executed on batch-7-build after merging T-0011, whose three repo-only ship keys made main's 138 into 141) composed from crew_state's PM_DEFAULTS :1145, QA_DEFAULTS :1197, DEV_DEFAULTS :1207, WORKTREE_DEFAULTS :1235, CONTEXT_DEFAULTS :770, RESUME_DEFAULTS :733, AUTOPILOT_DEFAULTS :1133 - repo-only (re-exported from crew_guards: INSTALL_DEFAULTS :48, GUARD_DEFAULTS :198, PRODUCTION_DEFAULTS :222, CLOUD_DEFAULTS :239 - repo-only, ENVIRONMENTS_DEFAULTS :251 - nonProd repo-only), and crew_upgrade's GRAPH_BLOCK :48 / DOCS_BLOCK :107 / BITBUCKET_BLOCK :150 / GITHUB_BLOCK :173 / CHANGE_BLOCK :203 |
 | `GLB` | ~/.claude/crew/config.json read_global_config() plugin/crew/hooks/scripts/crew_config.py:767 never raises - absent, malformed or non-object all return {}, because this is reached from a SessionStart hook |
 | `REPO` | .crew/config.json - schema 7 crew_state.load_config() plugin/crew/hooks/scripts/crew_state.py:267 NOT the same file crew_context.py reads first - see the TwoFiles section below |
-| `RES` | which .crew/ the repo file is read from. Python: crew_common.repo_config_dir plugin/crew/hooks/scripts/crew_common.py:96 (T-0088). bash: crew_repo_config_dir plugin/crew/hooks/scripts/_common.sh:328; PowerShell: Get-CrewRepoConfigDir, one body copied into promote-gate.ps1:142 (T-0096; the copies in cloud-guard.ps1 and auto-clear.ps1 went with L-0727 slice 3). Own config.json or crew.json wins whole; else a linked worktree reads the main checkout's; unknown (git cannot tell) inherits nothing. L-0680 adds the session hooks (notify, handoff-read, handoff-write, context-watch, both flavours until L-0727 slice 3 deleted the .ps1 copies of those five hooks). T-0051 made notify a thin wrapper around crew_notify.py with no resolver copy of its own. Still own-file only: the verify gate, the scope and completion wrappers. |
+| `RES` | which .crew/ the repo file is read from. Python: crew_common.repo_config_dir plugin/crew/hooks/scripts/crew_common.py:96 (T-0088). bash: crew_repo_config_dir plugin/crew/hooks/scripts/_common.sh:328; the PowerShell copies (T-0096) went with L-0727 slice 3 and CLDDEV-334. Own config.json or crew.json wins whole; else a linked worktree reads the main checkout's; unknown (git cannot tell) inherits nothing. L-0680 adds the session hooks (notify, handoff-read, handoff-write, context-watch, both flavours until L-0727 slice 3 deleted the .ps1 copies of those five hooks). T-0051 made notify a thin wrapper around crew_notify.py with no resolver copy of its own. Still own-file only: the verify gate, the scope and completion wrappers. |
 | `TMPL` | default_global_config() plugin/crew/hooks/scripts/crew_config.py:432 81 leaves (executed, batch-7-build) across 20 blocks: autopilot (T-0050's five personal keys), qa, dev, worktree, secondOpinion, memory (2 of 5 repo leaves), notify, pm, context.autoClear (8 of 9 - unsafeFocus is excluded, see AutoClear below), resume, docs, bitbucket, github, install, guards (all TEN names), environments (prodUnattended only), change, git, route, shellRoute - the single definition both rules below are enforced against |
 | `PRUNE` | _prune() plugin/crew/hooks/scripts/crew_config.py:699 keeps only keys present in the template. Descends structurally, so naming a block grants only the leaves under it. |
 | `FILT` | filter_global() plugin/crew/hooks/scripts/crew_config.py:725 returns (kept, ignored) |
@@ -1053,8 +1053,8 @@ L-0777: how a crew explorer, researcher or security dispatch runs on Kimi Code r
 flowchart LR
     AGENT["<b>crew:explorer / researcher / security</b><br/>Claude dispatcher, one Bash call"]
     ROUTE{"<b>route()</b><br/>role pinned to kimi,<br/>family not the author's?"}
-    PROBE{"<b>kimi_probe.probe</b><br/>tree unchanged<br/>and state ok?"}
-    LAUNCH["<b>kimi -p</b> read-only<br/>per-role allowlist,<br/>no Bash, Write or Edit"]
+    PROBE{"<b>kimi_probe.probe</b><br/>nothing withheld, version<br/>checked, tree unchanged,<br/>state ok?"}
+    LAUNCH["<b>kimi_box copy, then kimi -p</b><br/>works in the copy, reads only,<br/>no search, Bash, Write or Edit"]
     FP{"tree fingerprint<br/>after the run"}
     OK(["<b>exit 0</b> KIMI OK<br/>answer relayed, redacted"])
     UNAV(["<b>exit 3</b> KIMI UNAVAILABLE<br/>agent runs on Claude,<br/>says so on line 1"])
@@ -1066,7 +1066,7 @@ flowchart LR
     PROBE -->|not ok| UNAV
     PROBE -->|ok| LAUNCH
     LAUNCH --> FP
-    FP -->|timed out, failed,<br/>no final message| UNAV
+    FP -->|timed out, failed, escaped,<br/>no final message| UNAV
     FP -->|clean| MODEL{"<b>security only</b><br/>session log shows the<br/>requested model?"}
     MODEL -->|yes, or another role| OK
     MODEL -->|model-unconfirmed| UNAV
@@ -1076,10 +1076,10 @@ flowchart LR
 
 | Box | Details |
 |---|---|
-| `ROUTE` | crew_kimi_agent.route() plugin/crew/hooks/scripts/crew_kimi_agent.py:219 resolves the role through crew_state.resolve_role; security is in REVIEWING_DEV_ROLES (crew_state.py:1183), so a pin in the author's family is barred and an empty author set is author-unknown, never no conflict |
-| `FP` | review_run.tree_fingerprint before the probe, after it and, after a SETTLE_S wait (_settled_problem :258), after the run or a failed probe (crew_kimi_agent.py:309-374); a change is exit 8, a tree that cannot be read after the run is exit 8 (KIMI TREE UNKNOWN) |
-| `LAUNCH` | kimi -p with a per-role agent file (ROLE_TOOLS :96, Write/Edit/Bash disallowed), an empty skills dir, kimi_env(), stdin closed, its own process group, the timeout (DEFAULT_TIMEOUT :70) |
-| `MODEL` | security only (crew_kimi_agent.py:387-393): kimi_probe.requested_model reads the run's session log, which records the model the client requested, not what the server used, so a server-side substitution cannot be detected |
+| `ROUTE` | crew_kimi_agent.route() plugin/crew/hooks/scripts/crew_kimi_agent.py:246 resolves the role through crew_state.resolve_role; security is in REVIEWING_DEV_ROLES (crew_state.py:1183), so a pin in the author's family is barred and an empty author set is author-unknown, never no conflict |
+| `FP` | review_run.tree_fingerprint before the probe, after it and, after a SETTLE_S wait (_settled_problem :285), after the run or a failed probe (crew_kimi_agent.py:366-428); a change is exit 8, a tree that cannot be read after the run is exit 8 (KIMI TREE UNKNOWN) |
+| `LAUNCH` | kimi_box.build fills a temporary copy (CLDDEV-403), Kimi's working directory; kimi -p with a per-role agent file (ROLE_TOOLS :109, Write/Edit/Bash disallowed), an empty skills dir, kimi_env(), stdin closed, its own process group, the timeout (DEFAULT_TIMEOUT :80) |
+| `MODEL` | security only (crew_kimi_agent.py:444-455): kimi_probe.requested_model reads the run's session log, which records the model the client requested, not what the server used, so a server-side substitution cannot be detected |
 
 - **Source:** `process-crew-kimi-agent.mmd`
 - **Drawn from:** `plugin/crew/hooks/scripts/crew_kimi_agent.py`, `plugin/crew/agents/explorer.md`, `plugin/crew/hooks/scripts/crew_state.py`

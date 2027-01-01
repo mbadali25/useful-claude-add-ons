@@ -6,9 +6,15 @@ It does not clear the conversation: a hook cannot reset its parent's state. It
 drives the terminal the way a human would -- except method `notify`, which
 types nothing and prints a systemMessage saying it is safe to run the command.
 
-auto-clear.sh is still the entry. It reads the arguments, changes to the repo
-and runs this with `root session source resume dry_run force`, and its `$BASH`
-in CREW_AC_BASH. With no python it does nothing: nothing checked never clears.
+By hand (CLDDEV-338), with auto-clear.sh's own options:
+
+    crew_auto_clear.py --session ID [--root DIR]     apply the conditions, then send
+    crew_auto_clear.py --dry-run --force             print the plan, send nothing
+    crew_auto_clear.py --resume --session ID --source clear|compact [--dry-run]
+
+crew_context.py (to resume), `crew_context_watch.py entry` and auto-clear.sh pass six values instead, `root
+session source resume dry_run force`, from the repo, with the bash to use in CREW_AC_BASH. With no python
+auto-clear.sh does nothing: nothing checked never clears.
 
 Every condition lives in crew_autocycle.py, and every one is a refusal: the
 MACHINE opted in (context.autoClear.enabled in ~/.claude/crew/config.json; a
@@ -25,7 +31,7 @@ by hand: no hook passes it and no config key turns it on.
 The keystrokes are sent by a detached bash script, after a delay: this runs
 from a Stop hook, and the prompt does not exist until the turn has ended.
 
-Standard library only; the shell starts it with `-I -X utf8`, so it puts its
+Standard library only; its callers start it with `-I -X utf8`, so it puts its
 own directory on sys.path.
 """
 
@@ -362,7 +368,38 @@ def clear(root, session, dry_run, force):
     note(f"sent - method {method}, target {label}, command '{command}' in {delay}s")
 
 
+def options(argv):
+    """The six values from the options a person types, or None after saying which argument is unknown.
+    Changes to the root, as auto-clear.sh does; a root it cannot enter is an empty tuple."""
+    flags = {"--resume": "0", "--dry-run": "0", "--force": "0"}
+    values = {"--session": "", "--source": "", "--root": os.environ.get("CLAUDE_PROJECT_DIR") or "."}
+    rest = list(argv)
+    while rest:
+        name = rest.pop(0)
+        if name in flags:
+            flags[name] = "1"
+        elif name in values:
+            values[name] = (rest.pop(0) if rest else "") or ("." if name == "--root" else "")
+        else:
+            emit(f"auto-clear: unknown argument '{name}'\n", sys.stderr)
+            return None
+    try:
+        os.chdir(values["--root"])
+    except OSError:
+        return ()
+    if os.name == "nt" and os.environ.get("TMUX") and not os.environ.get("CREW_AC_BASH"):
+        # Never a bare `bash`, which can be WSL's here. Unresolved only stops a send that needs it.
+        import crew_shell  # pylint: disable=import-outside-toplevel
+        found = crew_shell.resolve_gitbash(strict=True, lkg=crew_shell.LastKnownGood())[0]
+        os.environ["CREW_AC_BASH"] = found or "crew-no-git-bash"
+    return (_posix(os.getcwd()), values["--session"], values["--source"], *flags.values())
+
+
 def main(argv):
+    if not argv or argv[0].startswith("--"):
+        argv = options(argv)
+        if not argv:
+            return 2 if argv is None else 0
     root, session, source, resuming, dry_run, force = argv
     # Gated on the `.crew/` DIRECTORY, not on a config.json (owner decision,
     # crew 1.0 F4): autoClear is a machine-global switch and must work in any

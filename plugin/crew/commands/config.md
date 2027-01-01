@@ -85,8 +85,8 @@ How it writes, whatever the arguments say:
   owns it), `schema`, `scope.mode` and `scope.allowCliApproval` (the scope
   guard's trust root, a hand edit by the owner or `/crew:init`), and
   `context.autoClear.onlyRepos` / `.onlySessions` (read from the machine file
-  only); `context.autoClear.enabled` and `resume.auto` take only a veto
-  (`false`) or `null` at the repo layer.
+  only); `context.autoClear.enabled`, `resume.auto` and `dev.codex.fastMode`
+  take only a veto (`false`) or `null` at the repo layer.
 - **`worktrees.root` (crew 1.3.19).** A plain string write in either layer
   (the repo wins): an absolute directory, `~` allowed, outside the repo. A
   relative path or one inside the repo is not rejected at write time but is
@@ -94,7 +94,7 @@ How it writes, whatever the arguments say:
   default is never substituted for it. Setting it moves nothing: existing
   worktrees stay where they are (`/crew:worktrees list` shows them).
 - **`promote.deadlineSeconds` (crew 1.3.41).** A plain number of seconds in either layer (the repo
-  wins) or `null`: how long `promote-gate.sh` may run, counted from the moment its
+  wins) or `null`: how long the promote gate may run, counted from the moment its
   shell began. null derives it from the guard's hook timeout less 4 s (16 of 20). A value above
   the timeout less 2 s is clamped to that; zero, a negative, a string or a boolean reads as null.
 - **`verify.stopBudgetSeconds` (crew 1.3.158).** Repo layer only. A whole number from 1 to 540 (the Stop hook's 600 s timeout less the gate's 60 s margin; default

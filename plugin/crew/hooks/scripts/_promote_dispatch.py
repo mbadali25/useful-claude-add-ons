@@ -12,7 +12,7 @@ the same environment.
 
     python3 _promote_dispatch.py "<command>"     (cwd: the project dir)
     python3 _promote_dispatch.py --shell powershell -   (L-0664: the command
-            on stdin, read as PowerShell; promote-gate.ps1's call)
+            on stdin, read as PowerShell)
 
 stdout, one record per line, tab-separated:
 
@@ -90,7 +90,7 @@ class Selector(Block):
 
 
 def fold(text):
-    """promote-gate.sh's case fold for the map's keys."""
+    """The promote gate's case fold for the map's keys."""
     return "".join(c.upper() if len(c.upper()) == 1 else c for c in text)
 
 
@@ -1788,9 +1788,8 @@ def _decide_text(command, shell, maps, plain=False):
 
 
 def _git_allowed(command):
-    """`crew_gitallow.promote_exempt` for promote-gate.ps1 (crew 1.3.125): the
-    PowerShell flavour's one python call answers it too, so the switch costs
-    no extra process start. False whenever it cannot be told."""
+    """`crew_gitallow.promote_exempt` for a PowerShell command given to this
+    module by itself (crew 1.3.125). False whenever it cannot be told."""
     try:
         import crew_gitallow  # pylint: disable=import-outside-toplevel
         return crew_gitallow.promote_exempt(command, "powershell", os.getcwd())
@@ -1815,7 +1814,7 @@ def main(argv):
     command = argv[1] if len(argv) > 1 else ""
     if command == "-":
         # Windows PowerShell can put one byte order mark in front of what it
-        # pipes. Any other is the command's own, which promote-gate.ps1 refuses.
+        # pipes. Any other is the command's own, and is refused.
         command = sys.stdin.read().removeprefix("\ufeff")
         if command.startswith("\ufeff"):
             print("block\tthe gate could not tell which environment this deploys: the command "
@@ -1827,7 +1826,7 @@ def main(argv):
     as_sent = command[:-2] if command.endswith("\r\n") else command.rstrip("\n")
     command, plain = as_read(command)
     if shell == "powershell" and command.strip() and _git_allowed(as_sent):
-        # promote-gate.ps1 exits 0 on this record, before any other is read.
+        # a caller allows on this record, before any other is read.
         print("allow\tguards.git.allow")
         return 0
     try:

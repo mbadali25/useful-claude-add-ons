@@ -16,15 +16,23 @@ import pytest
 import yaml
 
 import context  # noqa: F401  pylint: disable=unused-import
+import kimi_box
 import kimi_probe
 import review_ledger as rl
 import review_run
-from kimi_fixtures import LATE_WRITE_S, fake_kimi_bin, kimi_home
+from kimi_fixtures import (KIMI_REVIEW, LATE_WRITE_S, carry_knobs, fake_kimi_bin, kimi_home,
+                           pass_knobs)
 from review_fixtures import env_with_path, git, init_repo
 
 _SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
-_RUN = os.path.join(_SCRIPTS, "review_run.py")
 _PATCH = os.path.join(_SCRIPTS, "review_patch.py")
+
+
+@pytest.fixture(autouse=True)
+def _knobs_reach_the_fake(monkeypatch):
+    pass_knobs(monkeypatch)
+    # The fake's version is a verified one on whatever platform this runs on.
+    monkeypatch.setattr(kimi_box, "VERIFIED", frozenset({("2.11.1", sys.platform)}))
 
 
 @pytest.fixture(name="repo")
@@ -55,9 +63,10 @@ def _run(repo, tmp_path, probe="ok", mode="clean", model="k3", args=(), **env_ex
     fakes = fake_kimi_bin(tmp_path / "bin")
     home = kimi_home(tmp_path / "kimi-home")
     env = env_with_path(fakes, FAKE_KIMI_PROBE=probe, FAKE_KIMI_MODE=mode,
-                        KIMI_CODE_HOME=str(home), **env_extra)
+                        KIMI_CODE_HOME=str(home), **{"FAKE_KIMI_ROOT": str(repo), **env_extra})
+    carry_knobs(fakes, env)
     result = subprocess.run(
-        [sys.executable, _RUN, "--root", str(repo), "--ticket", "T1", "--scratch",
+        [*KIMI_REVIEW, "--root", str(repo), "--ticket", "T1", "--scratch",
          str(scratch), "--provider", "kimi", "--model", model, "--work-dir", str(work),
          *args],
         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, env=env,
@@ -96,7 +105,7 @@ def test_run_kimi_not_installed_spends_no_round(repo, tmp_path):
                KIMI_CODE_HOME=str(kimi_home(tmp_path / "kimi-home")))
 
     result = subprocess.run(
-        [sys.executable, _RUN, "--root", str(repo), "--ticket", "T1", "--scratch",
+        [*KIMI_REVIEW, "--root", str(repo), "--ticket", "T1", "--scratch",
          str(scratch), "--provider", "kimi", "--model", "k3"],
         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, env=env,
         timeout=120)
@@ -159,9 +168,13 @@ def test_run_kimi_argv_and_env(repo, tmp_path):
     assert probe["argv"][:2] == ["-p", "Reply with exactly: PROBE_OK"]
     assert argv[argv.index("-m") + 1] == "kimi-code/k3"
     assert argv[argv.index("--output-format") + 1] == "stream-json"
-    assert argv[argv.index("--agent-file") + 1] == str(scratch / "kimi-reviewer.md")
-    assert argv[argv.index("--skills-dir") + 1] == str(scratch / "kimi-no-skills")
-    assert os.listdir(scratch / "kimi-no-skills") == []
+    # CLDDEV-403: beside the copy the round works in, never in the scratch directory.
+    beside = argv[argv.index("--add-dir") + 1]
+    assert beside == os.path.join(os.path.dirname(review["cwd"]), kimi_box.IO)
+    assert argv[argv.index("--agent-file") + 1] == os.path.join(beside, "kimi-reviewer.md")
+    assert argv[argv.index("--skills-dir") + 1] == os.path.join(beside, "kimi-no-skills")
+    assert review["skills"] == []
+    assert not (scratch / "kimi-reviewer.md").exists()
     for call in calls:
         assert call["stdin"] == ""
         assert not [k for k in call["env"]
@@ -175,12 +188,14 @@ def test_kimi_prompt_argument_is_byte_identical_to_codex(repo, tmp_path, size):
     if size == "over-limit":
         text = (scratch / "prompt.txt").read_text(encoding="utf-8")
         (scratch / "prompt.txt").write_text(
-            text + "\n" + "x" * (review_run.INLINE_PROMPT_LIMIT + 1), encoding="utf-8",
+            # Prose: one unbroken run this long is itself withheld (kimi_box).
+            text + "\n" + "over it " * (review_run.INLINE_PROMPT_LIMIT // 8 + 1), encoding="utf-8",
             newline="\n")
     dump = tmp_path / "dump.jsonl"
 
     _run(repo, tmp_path, FAKE_KIMI_DUMP=str(dump))
-    argv = json.loads(dump.read_text(encoding="utf-8").splitlines()[-1])["argv"]
+    review = json.loads(dump.read_text(encoding="utf-8").splitlines()[-1])
+    argv = review["argv"]
     # Codex's argument for the binary Kimi resolved to: on Windows the fake is
     # `kimi.cmd`, a batch shim, and both providers get the file pointer there
     # (CI on #540), exactly as a real npm-installed `codex.cmd` would.
@@ -188,8 +203,13 @@ def test_kimi_prompt_argument_is_byte_identical_to_codex(repo, tmp_path, size):
     codex = review_run.command_for("codex", "codex", str(repo),
                                    review_run.prompt_argument(str(scratch / "prompt.txt"), exe),
                                    "", "")
+    # CLDDEV-403: a prompt given by file is the copy beside the box, word for word.
+    beside = argv[argv.index("--add-dir") + 1]
 
-    assert argv[argv.index("-p") + 1] == codex[-1]
+    assert argv[argv.index("-p") + 1] == codex[-1].replace(str(scratch), beside)
+    assert (review["prompt_file"] is None) == (codex[-1].startswith("Review. "))
+    if review["prompt_file"] is not None:
+        assert review["prompt_file"] == (scratch / "prompt.txt").read_text(encoding="utf-8")
 
 
 def test_kimi_agent_file_is_read_only(tmp_path):
@@ -1089,7 +1109,7 @@ def _main_with_survivor_unknown(repo, tmp_path, monkeypatch, capsys):
 
     def stop(started):
         calls.append(started)
-        return (True, review_run.KIMI_SURVIVOR_UNKNOWN) if len(calls) == 2 else (False, None)
+        return (True, review_run.KIMI_SURVIVOR_UNKNOWN) if len(calls) == 3 else (False, None)
 
     monkeypatch.setattr(review_run, "stop_survivors", stop)
     code = review_run.main(["--root", str(repo), "--ticket", "T1", "--scratch", str(scratch),
@@ -1131,8 +1151,8 @@ def test_run_kimi_a_probe_survivor_that_will_not_die_spends_no_round(repo, tmp_p
 
 
 def _kimi_main_timing_out(repo, tmp_path, monkeypatch, capsys, timeout_call):
-    """review_run.main for kimi where launch call `timeout_call` (1 = the
-    probe, 2 = the review) times out and stop_survivors cannot stop what it
+    """review_run.main for kimi where launch call `timeout_call` (1 = the version,
+    2 = the probe, 3 = the review) times out and stop_survivors cannot stop what it
     left; every other call is real."""
     scratch, work = tmp_path / "scratch", tmp_path / "work"
     _bundle(repo, scratch)
@@ -1161,7 +1181,7 @@ def test_run_kimi_a_timed_out_probe_with_an_unstoppable_survivor_stops(repo, tmp
                                                                       monkeypatch, capsys):
     """Must-block (group review r3 of #540): a timed-out probe is checked for
     survivors too; one that cannot be stopped exits 8, never 2."""
-    code, err, review = _kimi_main_timing_out(repo, tmp_path, monkeypatch, capsys, 1)
+    code, err, review = _kimi_main_timing_out(repo, tmp_path, monkeypatch, capsys, 2)
 
     assert (code, review, rl.status(str(repo), "T1")["rounds"]) == (
         review_run.EXIT_PROBE_CHANGED, None, []), err
@@ -1172,7 +1192,7 @@ def test_run_kimi_a_timed_out_review_is_checked_for_survivors(repo, tmp_path, mo
                                                               capsys):
     """Must-block (group review r3): a timed-out review round still asks
     stop_survivors; one it cannot stop is a reason on the INCOMPLETE round."""
-    code, err, review = _kimi_main_timing_out(repo, tmp_path, monkeypatch, capsys, 2)
+    code, err, review = _kimi_main_timing_out(repo, tmp_path, monkeypatch, capsys, 3)
 
     assert (code, review["verdict"]) == (3, "INCOMPLETE"), err
     assert review_run.KIMI_SURVIVOR_UNKNOWN in review["reasons"]
@@ -1436,7 +1456,7 @@ def _main_with_a_refused_kill(repo, tmp_path, monkeypatch, capsys, from_call):
 
 @_POSIX_ONLY
 def test_run_kimi_a_review_kill_refused_is_incomplete(repo, tmp_path, monkeypatch, capsys):
-    code, _err, review = _main_with_a_refused_kill(repo, tmp_path, monkeypatch, capsys, 2)
+    code, _err, review = _main_with_a_refused_kill(repo, tmp_path, monkeypatch, capsys, 3)
 
     assert (code, review["verdict"]) == (3, "INCOMPLETE")
     assert review_run.KIMI_SURVIVOR_UNKNOWN in review["reasons"]
@@ -1445,7 +1465,7 @@ def test_run_kimi_a_review_kill_refused_is_incomplete(repo, tmp_path, monkeypatc
 @_POSIX_ONLY
 def test_run_kimi_a_probe_kill_refused_is_unknown_and_spends_no_round(repo, tmp_path,
                                                                      monkeypatch, capsys):
-    code, err, review = _main_with_a_refused_kill(repo, tmp_path, monkeypatch, capsys, 1)
+    code, err, review = _main_with_a_refused_kill(repo, tmp_path, monkeypatch, capsys, 2)
 
     # Group review of #540: a probe process that could not be stopped stops
     # the review (exit 8), never "Kimi unavailable" (2).
