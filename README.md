@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.347**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 - **obsidian-vault 0.5.22**: Vault recall finishes before its time limit on a large vault. Recall on a vault of about 4,000 notes is faster, so its 2.5 second limit no longer cuts the search short.
-- **crew 2.0.345**: Crew works on Windows from a folder with an apostrophe in its name. On Windows, crew's hooks and verify gate now work when the plugin, the project or the temp folder has an apostrophe in its name, such as `O'Brien`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
