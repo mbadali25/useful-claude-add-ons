@@ -59,7 +59,11 @@ _ZERO_WHY = ("the mutation reads /dev/zero unbounded; only Linux bounds the "
 # one entry of sabotage.MUTATIONS (test_sabotage_harness.py asserts it).
 _LOOKUP_WHY = ("only Windows looks a program up in the working directory, or starts one through "
                "a .cmd launcher")
+_WATCHDOG_WHY = "its target cases need /dev/fd hidden, which the tests do only on Linux"
 PLATFORM_ONLY = {
+    "the watchdog starts in POSIX mode": (_LINUX, _WATCHDOG_WHY),
+    "a failed watchdog redirection lets python answer 0": (_LINUX, _WATCHDOG_WHY),
+    "the watchdog sleeps after the launcher could not open /dev/fd": (_LINUX, _WATCHDOG_WHY),
     "provider launch: the child looks in its working directory": (_WIN, _LOOKUP_WHY),
     "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),
     "kimi launch: a missing node does not stop the launcher": (_WIN, _LOOKUP_WHY),

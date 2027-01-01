@@ -327,10 +327,10 @@ CREW_HOOK_MUTATIONS = (
      "  if (@('PreToolUse', 'UserPromptSubmit', 'Stop') -contains $HookEvent -and $crewCatchArmed) { exit 2 }\n",
      "  if (@('PreToolUse', 'UserPromptSubmit', 'Stop') -contains $HookEvent -and $crewCatchArmed) { exit 0 }\n",
      _S + "test_the_ps1_launcher_catches_an_unexpected_error_and_exits_2_for_an_armed_blocking_event"),
-    # CLDDEV-289. On bash 3.2, 17b-0 also catches dropping set +o posix.
-    ("the watchdog starts in POSIX mode without /dev/fd", SH,
+    # CLDDEV-289. 17b-0 catches dropping set +o posix on bash 3.2, 17c-2 on bash 5.2.
+    ("the watchdog starts in POSIX mode", SH,
      "set +o posix\n", "",
-     _WD + "test_armed_python[17c-2]"),
+     _WD + "test_armed_python"),
     ("a failed watchdog redirection lets python answer 0", SH,
      "  ) || kill -KILL $victims 2>/dev/null\n", "  )\n",
      _WD + "test_armed_python[17a-0]"),

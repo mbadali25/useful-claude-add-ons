@@ -142,6 +142,16 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Fixed - crew 2.0.318: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+
+- **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
+- The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
+- No time limit changed, and nothing that was refused is now allowed.
+- **Refused now, allowed before, only where the system has no `/dev/fd`.** The timer cannot start there, so a call that Python would have allowed in a guarded repo is refused. So is a call outside one when no Python works either. The command that installs Python still passes.
+- With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
+- bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
+- No config key.
+
 ### Changed - crew 2.0.315: a promotion check whose git question failed no longer reads as "no deployment map" (CLDDEV-338)
 
 - **Summary.** When `.crew/verify.json` is missing and git cannot say whether one is committed, the promotion gate now looks in git's index and refuses rather than let a deploy through unchecked.
