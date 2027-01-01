@@ -3119,8 +3119,7 @@ def _explained(reason, data, today):
     """The lines under a refusal: what the guard read when a shell command may change the machine config, or `today`."""
     if data.get("tool_name") in SHELLS and reason == _AUTO_REFUSAL:
         try:
-            command = data["tool_input"]["command"]
-            return scope_built.hint(reason, command, data["tool_name"], _resolved_machine_config())
+            return scope_built.hint(reason, data["tool_input"]["command"])
         except Exception:  # pylint: disable=broad-except
             pass  # the refusal stands, with the lines it always had
     return today

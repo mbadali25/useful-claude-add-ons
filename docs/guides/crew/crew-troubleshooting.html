@@ -847,12 +847,10 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.</li>
 <li>“May change <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.314 the lines
-  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it, and
-  what to do next. “Stop” means the command may really reach crew's config, or the guard cannot prove that it does
-  not: if it was not meant to, ask the owner. The Write or Edit tool is named only for one plain command that writes a
-  quoted text to a <code>.md</code> or <code>.txt</code> file, such as <code>echo '&lt;text&gt;' &gt; notes.md</code>. Write that text with the tool. Do not
-  move the refused command into a script.
+  Only the owner should edit it by hand, and approving trust does not lift this refusal. Since crew 2.0.317 the lines
+  below it say what the guard found in the text (“Determined”), or that it could not tell which words decided it,
+  and then always “Stop”: the command may really reach crew's config, or the guard cannot prove that it does not. If
+  it was not meant to, ask the owner. Do not move the refused command into a script.
   In Bash, reading the file is not a change to it: <code>sha256sum</code>,
   <code>cmp</code> and <code>diff</code> with their common read-only options may be given it, alone or piped to <code>head</code>. A redirect to a
   file, another option or another program on the line is judged as before.

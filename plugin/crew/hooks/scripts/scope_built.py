@@ -198,20 +198,9 @@ _EDGE = r"""\s'"`;&|<>()=,"""     # what ends a path word in scope_guard.py's `_
 _SHOWN_PATH_RE = re.compile(r"[A-Za-z0-9._/~:${}%-]{1,60}")
 _FOLDER_RE = re.compile(r"\b(?:cd|sl|chdir|pushd|popd|(?:Set|Push|Pop)-Location)\b", re.IGNORECASE)
 _ROOTED_RE = re.compile(r"[/~$%]|[A-Za-z]:")
-_CONFIG_RE = re.compile(r"config\.json|\.claude|claude~[0-9]|CLAUDE_CONFIG|(?:\$[\w:{}]+|%\w+%)/+crew(?![\w.-])"
-                        r"|\.git/|hooks/|/hooks", re.IGNORECASE)      # and a git hook, which the next commit runs
-# The only commands that are shown the Write or Edit tool: one command, a literal text, a literal target that cannot
-# be config.json or a git hook. Do not widen these for an odd spelling; "stop" is the answer for what is not proven.
-_TEXT_FILE = r"[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|txt)"
-_TEXT_SHAPES = {
-    "Bash": re.compile(rf"echo '(?P<text>[^'\0\r]*)' >>? {_TEXT_FILE}"),
-    "PowerShell": re.compile(rf"(?:Set|Add)-Content {_TEXT_FILE} '(?P<text>[^'\0\r\u2018-\u201e]*)'"),
-}
 _READ_LINE = "the guard reads the text and does not run it."
 _STOP_LINE = ("  Stop: if this is meant to change crew's config, only the owner does that. "
               "Approving trust does not change this.")
-_ROUTE_LINE = ("  If this only writes or sends text, write that text with the Write or Edit tool. Do not move the "
-               "refused command into a script. Approving trust does not change this.")
 _DETERMINED = {
     "above": "the text holds the copy, move or unpack word `{word}` and the path `{path}`, a folder "
              "above crew's config",
@@ -221,27 +210,10 @@ _DETERMINED = {
 }
 
 
-def _only_text(command, tool, patterns, config):
-    """Whether the whole command is one of `_TEXT_SHAPES`, what decided stands only in its text, and nothing names
-    crew's config. Anything else is not proven to be harmless, so it is told to stop."""
-    bare = command.translate(str.maketrans("", "", "'\"`"))
-    folder = os.path.dirname(config).replace("\\", "/").lower() if config else None
-    for reading in (bare.replace("\\", "/"), bare.replace("\\", "")):
-        if _CONFIG_RE.search(reading) or folder and folder in reading.lower():
-            return False
-    shape = _TEXT_SHAPES.get(tool)
-    found = shape.fullmatch(command) if shape else None
-    if found is None:
-        return False
-    text = found["text"].replace("\\", "/")
-    outside = (command[:found.start("text")] + command[found.end("text"):]).replace("\\", "/")
-    return all(one.search(text) and not one.search(outside) for one in patterns)
-
-
-def hint(reason, command, tool, config):
-    """The lines under a refusal that read `command` as a change of the machine config, which is at `config`: what
-    the guard determined, what it could not tell, and what to do. A word is shown only where the command as sent
-    holds it whole, and no line says how to get the refused action to run."""
+def hint(reason, command):
+    """The lines under a refusal that read `command` as a change of the machine config: what the guard determined, what
+    it could not tell, and to stop. A word is shown only where the command as sent holds it whole. No line offers
+    another way, not even another tool: the guard cannot tell a harmless text from a change."""
     kind, path, word = getattr(reason, "evidence", ()) or ("none", "", "")
     sent = command.replace("\\", "/")
     patterns = [re.compile(rf"(?<![\w-]){re.escape(word)}(?!\w)", re.IGNORECASE)] if word else []
@@ -255,10 +227,8 @@ def hint(reason, command, tool, config):
         known = False      # the guard read it from the folder of the call
     if not known:
         return [f"  Could not tell: which words decided it, or whether anything is changed; {_READ_LINE}", _STOP_LINE]
-    route = kind == "above" and _only_text(command, tool, patterns, config)
     return [f"  Determined: {_DETERMINED[kind].format(path=path, word=word)}.",
-            f"  Could not tell: whether anything is changed there; {_READ_LINE}",
-            _ROUTE_LINE if route else _STOP_LINE]
+            f"  Could not tell: whether anything is changed there; {_READ_LINE}", _STOP_LINE]
 
 
 def after(data):

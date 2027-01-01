@@ -1,14 +1,12 @@
 """Sabotage cases for what a refusal for the machine config says (CLDDEV-402). None of them changes a verdict. Each
-makes the guard say what it did not determine, or name another tool where the command may really change the config."""
+makes the guard say what it did not determine, or offer another way to do what it refused."""
 import os
 
 _S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
 GUARD = os.path.join(_S, "scope_guard.py")
 BUILT = os.path.join(_S, "scope_built.py")
 _W_ = "tests/test_scope_guard_refusal_words.py::"
-_SHAPE_ = _W_ + "test_a_command_of_no_proven_shape_is_told_to_stop"
-_SIGN_ = _W_ + "test_no_sign_outside_the_text_keeps_the_write_tool"
-_TEXT_ = _W_ + "test_a_text_that_is_written_is_shown_the_write_tool"
+_TEXT_ = _W_ + "test_a_text_that_only_mentions_it_is_told_to_stop"
 _UNKNOWN_ = _W_ + "test_words_the_guard_cannot_name_are_not_shown"
 
 REFUSAL_WORD_MUTATIONS = (
@@ -47,43 +45,12 @@ REFUSAL_WORD_MUTATIONS = (
     ("refusal words: a path is shown though the command changes folder (CLDDEV-402)", BUILT,
      "not _ROOTED_RE.match(path) and _FOLDER_RE.search(command):", "False:",
      _UNKNOWN_ + "[relative-after-a-change-of-folder]"),
-    ("refusal words: the route is shown for a copy onto the config (CLDDEV-402)", BUILT,
-     'route = kind == "above" and', 'route = kind == "config" or kind == "above" and',
-     _W_ + "test_a_copy_onto_the_config_names_it_and_no_other_tool[folder-trust]"),
-    ("refusal words: the key gets the route (CLDDEV-402)", BUILT,
-     'route = kind == "above" and', 'route = kind == "key" or kind == "above" and',
-     _SHAPE_ + "[key-document]"),
-    ("refusal words: the text may name the config (CLDDEV-402)", BUILT,
-     "if _CONFIG_RE.search(reading) or folder and folder in reading.lower():", "if False:",
-     _SHAPE_ + "[names-the-config]"),
-    ("refusal words: a git hook is only a text (CLDDEV-402)", BUILT,
-     r'r"|\.git/|hooks/|/hooks"', 'r""',
-     _SHAPE_ + "[hook-folder]"),
-    ("refusal words: the words may stand outside the text (CLDDEV-402)", BUILT,
-     "one.search(text) and not one.search(outside)", "one.search(command)",
-     _W_ + "test_a_word_beside_the_text_is_told_to_stop"),
-    ("refusal words: a carriage return is plain text (CLDDEV-402)", BUILT,
-     r"[^'\0\r]*", r"[^'\0]*",
-     _SHAPE_ + "[line-ends-of-windows]"),
-    ("refusal words: a prefix proves the command (CLDDEV-402)", BUILT,
-     "shape.fullmatch(command)", "shape.match(command)",
-     _SHAPE_ + "[two-commands]"),
-    ("refusal words: the target may have any extension (CLDDEV-402)", BUILT,
-     r"\.(?:md|txt)", "",
-     _SHAPE_ + "[program-target]"),
-    ("refusal words: the target may start with a slash (CLDDEV-402)", BUILT,
-     "[A-Za-z0-9_][A-Za-z0-9_./-]*", "[A-Za-z0-9_./-]+",
-     _SHAPE_ + "[whole-path]"),
-    ("refusal words: the target may hold any character (CLDDEV-402)", BUILT,
-     "[A-Za-z0-9_./-]*", ".*",
-     _SIGN_ + "[echo-*]"),
-    ("refusal words: a quote can stand inside the text (CLDDEV-402)", BUILT,
-     r"[^'\0\r]*", r"[^\0\r]*",
-     _SHAPE_ + "[two-texts]"),
-    ("refusal words: PowerShell curly quotes are plain text (CLDDEV-402)", BUILT,
-     r"\u2018-\u201e", "",
-     _SHAPE_ + "[powershell-curly-quote]"),
-    ("refusal words: the tool is ignored (CLDDEV-402)", BUILT,
-     "_TEXT_SHAPES.get(tool)", '_TEXT_SHAPES["Bash"]',
-     _SHAPE_ + "[other-tool]"),
+    ("refusal words: another tool is offered where the words are known (CLDDEV-402)", BUILT,
+     'whether anything is changed there; {_READ_LINE}", _STOP_LINE]',
+     'whether anything is changed there; {_READ_LINE}", "  Write that text with the Write or Edit tool."]',
+     _TEXT_ + "[echo]"),
+    ("refusal words: another tool is offered where the words are not known (CLDDEV-402)", BUILT,
+     'or whether anything is changed; {_READ_LINE}", _STOP_LINE]',
+     'or whether anything is changed; {_READ_LINE}", "  Write that text with the Write or Edit tool."]',
+     _UNKNOWN_ + "[variable]"),
 )

@@ -46,9 +46,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.314 (CLDDEV-402)
-- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.314 (CLDDEV-402)
-- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.314 (CLDDEV-402)
+- crew 2.0.309: re-bump only - a lint fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
+- crew 2.0.310: re-bump only - a review fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
+- crew 2.0.311: re-bump only - a review fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
+- crew 2.0.314: re-bump only - a review fix came after this number was set, so this ships as 2.0.317 (CLDDEV-402)
 - scripts/preflight.py (no version): a quick check, `tar-round-trip`, unpacks an archive in the run's scratch folder by its full path with `tar --force-local`. Without that flag, Git Bash's tar reads the `G:` of a Windows path as a remote host (CLDDEV-249).
 - docs/runbooks/run-a-workflow.md (no version): new. Do not switch claude.ai account while a workflow is running, and what to do if it happened (CLDDEV-236).
 - crew 2.0.306: re-bump only - main moved before this landed, so it ships as 2.0.307.
@@ -145,11 +146,21 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.314: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
+### Changed - crew 2.0.317 - batch: CLDDEV-277, CLDDEV-402
+
+#### Fixed - crew: links between guides work in downloaded copies, and the configuration reference fits the page (CLDDEV-277)
+
+- **Summary.** Links from one crew guide to another now open on GitHub from a downloaded DOCX or PDF, and the configuration reference's tables no longer run off the page.
+- `docs/guides/crew/src/build.py` rewrites relative links in every guide, not only the Configuration Guide. 24 links in five guides pointed at a `.md` file that a download does not have.
+- The configuration reference's key tables go from six columns to three: the layer and arrival version sit under each key, and the default sits above its values. The facts are unchanged.
+- `scripts/_test/crew-guide.py` fails on a relative link in any built guide, and in the configuration reference on a table of more than four columns or a key table column with no width.
+- The files attached to release v1.2 keep both faults until the guides are built for a new release.
+
+#### Changed - crew: the scope guard says why it refused a command that may change its trust setting (CLDDEV-402)
 
 - **Summary.** When the scope guard refuses a command because it may change crew's trust setting, it now says which words it found, what it could not tell, and what to do next.
 - The same commands are refused as before. Only the explanation changed.
-- It says to stop, because only the owner changes that setting. It names the Write or Edit tool only for one plain command that writes a quoted text to a `.md` or `.txt` file; any other command gets "stop", harmless or not.
+- It always says to stop, because only the owner changes that setting. It offers no other way, even when the command only mentions a copy.
 - The troubleshooting guide no longer suggests running a refused copy as a script or in a separate command, or moving a here-document to its own command.
 - No config key.
 
