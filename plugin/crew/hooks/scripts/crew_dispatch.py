@@ -19,7 +19,7 @@ import unicodedata
 from crew_guards import (
     _GATE_CONTROL_RE, _GateReader, _HOLE, _LINE_CACHE, _PLAIN_WORD_RE, _PS_LAUNCHERS,
     _Unsure, _bash_trigger, _brace_expand, _glob_names, _head_name, _name_candidates,
-    ps_trigger)
+    ps_trigger, register_ansi_cache)
 
 
 # --- workflow dispatches (T-0009) -------------------------------------------
@@ -165,6 +165,7 @@ def _gh_name(word):
     return word.replace("\\", "/").rsplit("/", 1)[-1].lower() in _GH_NAMES
 
 
+@register_ansi_cache
 @functools.lru_cache(maxsize=_LINE_CACHE)
 def _dispatch_mentions(text, shell, wild=True):
     """`(gh, verb)` for the generous read of `text` (`_name_candidates`: quotes

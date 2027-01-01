@@ -1397,11 +1397,29 @@ _BRACE_LIMIT = 4096
 # on it, so padding a line with n commands cost n reads of all of it, and a
 # hook that times out refuses nothing (CLDDEV-307). Each function under
 # `_LINE_CACHE` is a pure function of its arguments, so a remembered answer
-# is the answer; the bound only limits memory.
+# is the answer within one reading. The bound only limits memory.
 _LINE_CACHE = 4096
+_ANSI = {"bash": False, "differs": False}
+_ANSI_CLEAR = []
 
 
-def _ansi_c_decode(body):
+def register_ansi_cache(reader):
+    """Include a reader in another module without importing it here."""
+    _ANSI_CLEAR.append(reader.cache_clear)
+    return reader
+
+
+def set_ansi_reading(bash):
+    """Start a fresh reading. A cached result would also skip the comparison."""
+    _ANSI.update(bash=bash, differs=False)
+    for reader in tuple(globals().values()):
+        if hasattr(reader, "cache_clear"):
+            reader.cache_clear()
+    for clear in _ANSI_CLEAR:
+        clear()
+
+
+def _earlier_ansi_c(body):
     """What a bash `$'...'` body stands for, `\\xHH`/`\\u`/octal/`\\cX`
     included."""
     def one(m):
@@ -1413,6 +1431,56 @@ def _ansi_c_decode(body):
         value = int(octal, 8) if octal else int(hexa or uni or wide, 16)
         return chr(min(value, 0x10ffff))
     return _ANSI_ESCAPE_RE.sub(one, body)
+
+
+_ANSI_BRACED = re.compile(r"\\x\{([0-9a-fA-F]*)\}?")
+
+
+def _bash_ansi_c(body):
+    """Read a quoted body as bash does."""
+    parts, start = [], 0
+    while (at := body.find("\\", start)) >= 0:
+        parts.append(body[start:at])
+        braced = _ANSI_BRACED.match(body, at)
+        if braced:
+            # Keep the slice short: int() of a long run is slow.
+            digits = body[max(braced.start(1), braced.end(1) - 2):braced.end(1)]
+            char = chr(int(digits or "0", 16))
+            start = braced.end()
+        elif match := _ANSI_ESCAPE_RE.match(body, at):
+            start = match.end()
+            simple, hexa, uni, wide, octal, ctrl = match.groups()
+            if simple:
+                char = _ANSI_SIMPLE[simple]
+            elif ctrl is not None:
+                if ctrl == "\\" and body.startswith("\\", start):
+                    start += 1
+                char = "\x7f" if ctrl == "?" else chr(ord(ctrl.upper()[0]) & 0x1f)
+            elif octal:
+                char = chr(int(octal, 8) & 0xff)
+            else:
+                value = min(int(hexa or uni or wide, 16), 0x10ffff)
+                char = "\ufffd" if 0xd800 <= value <= 0xdfff else chr(value)
+        else:
+            char = "\\"
+            start = at + 1
+        if char == "\0":
+            return "".join(parts)
+        parts.append(char)
+    parts.append(body[start:])
+    return "".join(parts)
+
+
+def ansi_reading(body, earlier):
+    """Compare both readings even when keeping the earlier one."""
+    bash = _bash_ansi_c(body)
+    if earlier != bash:
+        _ANSI["differs"] = True
+    return bash if _ANSI["bash"] else earlier
+
+
+def _ansi_c_decode(body):
+    return ansi_reading(body, _earlier_ansi_c(body))
 
 
 def _first_brace_list(word):
