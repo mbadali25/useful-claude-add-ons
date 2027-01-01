@@ -146,6 +146,11 @@ map commands are NOT PINNED (not guaranteed); --plan and a refusal return
 before that line. A relative venv path is made absolute before the heavy-run call,
 which runs from --root.
 
+Each launched table step gets a temp directory. We list leftovers and try
+to remove it, reporting uncertainty without changing the verdict. Windows
+sets only TMPDIR, so writes through TEMP or TMP alone are unseen. Map mode
+(_run_command) keeps its existing environment and has no temp report.
+
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
 """
@@ -163,6 +168,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1097,10 +1103,76 @@ def _open_cwd(root: str, cwd: str):
     return fd, f"/proc/self/fd/{fd}"
 
 
+def is_link(path: str) -> bool:
+    info = os.lstat(path)
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def remove_temp(root: str) -> bool:
+    for _ in range(15):
+        try:
+            if is_link(root):
+                return False
+            if os.name == "nt":
+                for folder, dirs, files in os.walk(root):
+                    dirs[:] = [d for d in dirs if not is_link(os.path.join(folder, d))]
+                    for name in files:
+                        path = os.path.join(folder, name)
+                        if not is_link(path) and not os.lstat(path).st_mode & stat.S_IWRITE:
+                            os.chmod(path, stat.S_IWRITE)
+            shutil.rmtree(root)
+        except OSError:
+            pass
+        try:
+            os.lstat(root)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def make_temp() -> str:
+    """Not mkdtemp: its 0700 shuts out a suite that drops privileges. The mode is the parent's."""
+    parent = tempfile.gettempdir()
+    for _ in range(5):
+        root = os.path.join(parent, "gstep-" + os.urandom(3).hex())
+        try:
+            os.mkdir(root)
+        except FileExistsError:
+            continue
+        if os.name != "nt":
+            try:
+                os.chmod(root, stat.S_IMODE(os.stat(parent).st_mode))
+            except OSError:
+                remove_temp(root)
+                raise
+        return root
+    raise FileExistsError("could not reserve a step temp directory")
+
+
+def finish_temp(root: str | None, reason: str = "") -> dict:
+    names = []
+    if root is not None:
+        try:
+            if not is_link(root):
+                names = sorted(os.listdir(root))
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            reason = str(exc) or type(exc).__name__
+        finally:
+            # A cleanup error must never replace the step's result.
+            with contextlib.suppress(Exception):
+                if remove_temp(root):
+                    root = None
+    state = "could not tell" if reason else "left" if names or root else "clean"
+    return {"state": state, "names": names[:20], "count": len(names), "root": root, "reason": reason}
+
+
 def new_result(step: Step, ctx: Context) -> dict:
     return {"name": step.name, "phase": step.phase, "group": step.group, "argv": list(step.argv),
             "cwd": step.cwd, "timeout": step.timeout, "rc": None, "state": None, "reason": "",
-            "seconds": 0.0, "log": os.path.join(ctx.out, "logs", f"{step.name}.log")}
+            "seconds": 0.0, "temp": None, "log": os.path.join(ctx.out, "logs", f"{step.name}.log")}
 
 
 def run_step(step: Step, ctx: Context) -> dict:
@@ -1132,20 +1204,35 @@ def run_step(step: Step, ctx: Context) -> dict:
         return res
     fd, cwd = opened
     unpinned = unpinned_lint(step, argv) if ctx.gate is None else []
+    env = step_env(step, ctx) or dict(os.environ)
+    root, problem = None, ""
+    try:
+        root = make_temp()
+    except OSError as exc:
+        problem = str(exc) or type(exc).__name__
+    else:
+        env["TMPDIR"] = root
+        # Git for Windows shares /tmp across shells based on the first shell's
+        # TMP/TEMP. Removing it would break the other group (test_msys_tmp_pin.py).
+        if os.name != "nt":
+            env.update(TMP=root, TEMP=root)
     started_at = time.monotonic()
     try:
         rc, timed_out, started, note = spawn_and_wait(argv, cwd, res["log"], step.timeout,
-                                                      ctx.grace, env=step_env(step, ctx))
+                                                      ctx.grace, env=env)
     finally:
+        res["seconds"] = round(time.monotonic() - started_at, 1)
+        res["temp"] = finish_temp(root, problem)
         if fd is not None:
             os.close(fd)
-    res["seconds"] = round(time.monotonic() - started_at, 1)
     res["rc"] = rc
     state, reason = classify(rc, timed_out, started)
     if note:
         reason = note
     if STOP.is_set() and state != PASS:
         state, reason = CNT, f"runner stopped by a signal while this step ran ({reason})"
+    if state == CNT or STOP.is_set():
+        res["temp"].update(state="could not tell", reason=res["temp"]["reason"] or reason or "stopped")
     if state == PASS and unpinned:
         # The tool exited 0; the step records 77, as `gate-venv.py run --fallback` returns.
         res["rc"], state = EXIT_SKIP, SKIP
@@ -1155,10 +1242,41 @@ def run_step(step: Step, ctx: Context) -> dict:
     return res
 
 
+def temp_line(temp) -> str:
+    if temp is None:
+        return ""
+    unknown = " -- temp: could not tell"
+    if not isinstance(temp, dict) or set(temp) != {"state", "names", "count", "root", "reason"}:
+        return unknown
+    state, names, count, root, reason = (temp[k] for k in ("state", "names", "count", "root", "reason"))
+    if (state not in ("clean", "left", "could not tell") or not isinstance(reason, str)
+            or type(count) is not int or not 0 <= count <= sys.maxsize or not isinstance(names, list)
+            or len(names) != min(20, count) or not all(isinstance(n, str) for n in names)
+            or (root is not None and not (isinstance(root, str) and root))
+            or (state != "could not tell" and (reason or (state == "left") != bool(count or root)))):
+        return unknown
+    if state == "clean":
+        return ""
+    line = " -- temp: left" if state == "left" else unknown
+    if reason:
+        line += f" ({ascii(reason)[1:-1]})"
+    if count:
+        if state != "left":
+            line += "; seen"
+        line += f" {count}: " + ", ".join(map(ascii, names))
+        if count > len(names):
+            line += ", ..."
+    if root:
+        line += "; not removed: " + (root if root.isascii() and root.isprintable() else ascii(root)[1:-1])
+    return line
+
+
 def summary_line(res: dict) -> str:
     line = (f"{res['state']} {res['name']} rc={res['rc']} secs={res['seconds']} "
             f"log={res['log']}")
-    return f"{line} -- {res['reason']}" if res["reason"] else line
+    if res["reason"]:
+        line += f" -- {res['reason']}"
+    return line + temp_line(res.get("temp"))
 
 
 # ---- inner: the heavy and solo phases, inside the one heavy-run call ------
