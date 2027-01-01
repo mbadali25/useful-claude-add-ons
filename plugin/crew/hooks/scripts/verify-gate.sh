@@ -391,7 +391,8 @@ if [ "${1:-}" = "--price" ]; then
       *) PRICE_TARGET="$a" ;;
     esac
   done
-  case "$PRICE_TARGET" in /*) _crew_native_path_into PRICE_TARGET "$PRICE_TARGET" ;; esac
+  # Nothing is trusted yet, so the conversion looks its tools up on the sanitized PATH.
+  case "$PRICE_TARGET" in /*) PATH="${GATE_SAFE_PATH:-/usr/bin:/bin}" _crew_native_path_into PRICE_TARGET "$PRICE_TARGET" ;; esac
   # L-0888: pricing RUNS every rule's command, so it needs the same trust the
   # Stop gate does, for the map it is about to run. The repo's own map is
   # judged like a Stop; any other file is judged by its own bytes (a hash

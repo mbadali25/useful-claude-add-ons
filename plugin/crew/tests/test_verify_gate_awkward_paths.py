@@ -10,6 +10,7 @@ import subprocess
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_fixtures
 import verify_trust
 import test_verify_gate_trust as trust
 from test_awkward_paths import WINDOWS, _posix
@@ -146,6 +147,32 @@ def test_absolute_price_path(tmp_path):
     _approve(root)
     output = _output(_run(root, "--price", _posix(root / ".crew/verify.json"), "--force"))
     assert "UNKNOWN" not in output and mark.is_file(), output
+
+
+@pytest.mark.parametrize("target", ["/tmp/crew-no-such-folder/map.json", "missing"])
+def test_price_path_uses_safe_tools(tmp_path, monkeypatch, target):
+    """MUST-BLOCK: a path that needs converting is converted before the trust
+    check, so tools the repo put first on PATH must not do it."""
+    bash = crew_fixtures.resolve_bash_no_prepend()
+    assert bash, "no Git Bash that keeps the caller's PATH order"
+    monkeypatch.setattr(trust, "_BASH", bash)
+    mark = tmp_path / "ran"
+    root = _project(tmp_path, mark)
+    (root / "bin").mkdir()
+    names = ("cygpath", "timeout")
+    for name in names:
+        hit = _posix(tmp_path / name)
+        (root / "bin" / name).write_bytes(f'#!/bin/sh\n: >> "{hit}"\nexec /usr/bin/{name} "$@"\n'.encode())
+    env = {"PATH": str(root / "bin") + os.pathsep + os.environ["PATH"]}
+    if target == "missing":
+        target = _posix(tmp_path / "nope.json")
+    done = _run(root, "--price", target, env=env)
+    assert [name for name in names if (tmp_path / name).exists()] == []
+    assert "not run" in _output(done, 1) and not mark.exists()
+    # Control: this bash, with this PATH, does find the repo's copies.
+    subprocess.run([bash, "-c", "timeout 5 cygpath -m /tmp"], cwd=root, env=dict(os.environ, **env),
+                   capture_output=True, check=True, timeout=30)
+    assert all((tmp_path / name).exists() for name in names)
 
 
 @pytest.mark.parametrize("folder", ["plain", "it's"])

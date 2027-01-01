@@ -45,6 +45,9 @@ WINDOWS_ENTRIES = (
     _unconverted("PROGRESS_EXTRAS", _G + "gate_temp_paths[False-one]"),
     _unconverted("EXTRAS_FILE", _G + "gate_temp_paths[False-one]"),
     _unconverted("CREW_REPO_CONFIG", _G + "inherited_budget[it's]"),
+    ("awkward paths: price path on the caller's PATH", GATE,
+     'PATH="${GATE_SAFE_PATH:-/usr/bin:/bin}" _crew_native_path_into PRICE_TARGET',
+     "_crew_native_path_into PRICE_TARGET", _G + "price_path_uses_safe_tools[missing]"),
 )
 
 AWKWARD_PATH_MUTATIONS = WINDOWS_ENTRIES + (
