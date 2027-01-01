@@ -634,7 +634,7 @@ GHDEPLOY_MUTATIONS = (
      "    if False:\n",
      _G + "test_the_sha_input_must_be_the_reviewed_head[sha-input-twice-sh]"),
     ("promote-gate: a short or uppercase sha input passes", GHRULE,
-     "    if value is None or not _HEX40.fullmatch(value):\n",
+     "    if value is None or not _FULL_SHA.fullmatch(value):\n",
      "    if value is None:\n",
      _G + "test_the_sha_input_must_be_the_reviewed_head[sha-input-short-sh]"),
     ("promote-gate: a sha input that is not HEAD passes", GHRULE,

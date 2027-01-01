@@ -21,7 +21,7 @@ Print the exact sequence you would run, in order, with the commands resolved fro
 Run these in order. **Stop at the first failure** and report which gate failed with the error text verbatim.
 
 **Gate 1 - pre-deploy.**
-- Every environment in `requires` has, as its NEWEST `.work/PROMOTIONS.md` row for the sha you are about to deploy, an all-pass row. A later failure revokes it. The row must carry the full 40-character sha: a short row never counts.
+- Every environment in `requires` has, as its NEWEST `.work/PROMOTIONS.md` row for the sha you are about to deploy, an all-pass row. A later failure revokes it. The row must carry the full sha (40 or 64 characters): a short row never counts.
 - An accepted review covers this exact tree: a ticket's receipt standing on its latest round, whose reviewed head has the same tree as the sha you are deploying. A merge commit that differs from the reviewed head does not count. Only `requireReview: false` plus a `reviewReason` and a `reviewWaiverSha` equal to this promotion's train base (the merge-base of the sha with the base branch; SRL-3312) on the environment waives it; `requireHuman` does not.
   - **Opt-in: the repository's own merge gate as the evidence.** When no ticket receipt covers the tree, an environment's `externalReview` (`command` argv with `{sha}` / `{deployed}` / `{pr}` placeholders, `match` `"tree"` or `"sha"`, optional `expect` and `timeoutSeconds`) runs that gate for the deployed sha, or - with `match: "tree"` - for a parent of it with the identical tree (a merged, up-to-date PR head; `{pr}` comes only from GitHub's `Merge pull request #N from ...` subject, for its second parent). Exit 0, UTF-8 output and the `expect` line cover it; anything else - non-zero, timeout, not found, no `expect` line - does not. `variants`, `{followups_url}`: crew-verification. It is honoured only for an environment named `development` or `dev`; any other name, production included, also needs `externalReviewOutsideDevelopment: true` on that entry. Its configuration is read from the map committed in the deployed sha. It does not get your `PYTHONPATH`.
 - The tree the deploy runs from is clean, is at the sha you are about to deploy, and that sha is pushed. That is the tree `promote-gate` judges: the Bash call's working directory, moved by a leading `cd <dir> &&` and named by any `git -C <dir>`. To deploy from a clean worktree while the main checkout is dirty, run the declared command there.
@@ -87,7 +87,7 @@ Relay the script's outcomes unflattened: **exit 3** scope undetermined, nothing 
 
 ## After
 
-Append one row to `.work/PROMOTIONS.md` with the real result of every gate, failures included, and the full 40-character sha (`git rev-parse HEAD` of the tree deployed). Then:
+Append one row to `.work/PROMOTIONS.md` with the real result of every gate, failures included, and the full sha (`git rev-parse HEAD` of the tree deployed). Then:
 
 - **All gates green:** say which environment now runs which sha, and name the next promotion from this environment's `promotesTo` - e.g. `qa is now on a1b2c3d; next is /crew:promote production`. If absent, say this is the last environment in the chain.
 - **Any gate failed:** say which gate, quote the error, and state the two options - roll back using the runbook, or fix forward. Do not pick for me on production. Do not resume mid-sequence; the whole sequence runs again from gate 1.
