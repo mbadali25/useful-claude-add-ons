@@ -7,7 +7,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 import scope_moves
-from test_scope_guard_false_matches import HOME, _account, drive, refusal, saved  # pylint: disable=unused-import
+from test_scope_guard_false_matches import HOME, _account, drive, refusal, saved  # noqa: F401  pylint: disable=unused-import
 
 ZIP = "python3 -m zipfile"
 TAR = "python3 -m tarfile"
@@ -63,7 +63,7 @@ def test_bash_writer(command):
 
 
 @pytest.mark.parametrize("command", ["git -C / am", "git -C / pull", "patch -d /"])
-def test_current_root(command, drive):
+def test_current_root(command, drive):  # noqa: F811
     assert (refusal(command, "PowerShell") is None) == (drive == "other-drive")
 
 
