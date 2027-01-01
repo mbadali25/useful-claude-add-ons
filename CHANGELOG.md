@@ -48,6 +48,15 @@ read entries under any `## [` heading.
 
 - doc-builder 1.7.7: re-bump only - review fixes came after this number was set, so this ships as 1.7.8 (CLDDEV-410)
 - doc-builder 1.7.6: re-bump only - review fixes came after this number was set, so this ships as 1.7.7 (CLDDEV-410)
+- crew 2.0.338: re-bump only - main was merged after this number was set, so this ships as 2.0.339 (CLDDEV-280)
+- crew 2.0.336: re-bump only - main moved before this landed, so it ships as 2.0.338.
+- crew 2.0.318: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.321: re-bump only - 2.0.336 adds a fix found on macOS and the merge of main (CLDDEV-289)
+- crew 2.0.323: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.325: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.328: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.334: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
+- crew 2.0.335: re-bump only - main was merged after this number was set, so this ships as 2.0.336 (CLDDEV-289)
 - crew 2.0.331: re-bump only - main moved before this landed, so it ships as 2.0.337.
 - crew 2.0.329: re-bump only - main was merged after this number was set, so this ships as 2.0.332 (CLDDEV-280)
 - crew 2.0.242: re-bump only - main was merged after this number was set, so this ships as 2.0.327
@@ -161,6 +170,24 @@ read entries under any `## [` heading.
 - Rebuilding HTML removes remote addresses, including network shares, in element attributes and in `url()` and `@import` in style sheets and style attributes. Sheets that cannot be cleaned reliably are omitted.
 - Linked local style sheets and other local files are not rewritten. Removal skips addresses elsewhere in CSS, such as image functions that take a plain string, content embedded in `data:` addresses and non-HTML input such as `.docx`. Local file reads are unrestricted.
 - HTTP and HTTPS requests go to an unreachable proxy, without the caller's proxy variables; measured with HTML input on LibreOffice 26.2.7.3 on Linux. Network shares do not use the proxy. Windows, macOS and other input formats are untested. Word is outside these protections.
+
+### Fixed - crew 2.0.339: the promote gate works in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
+- The sha input, the committed map's id, the review waiver's train base and the reviewed head are each a full id of exactly 40 or exactly 64 characters. Lengths from 41 to 63 are still refused, and the sha input must still equal HEAD.
+- A commit id written in a deploy command is now also checked when it is 41 to 64 characters long. One that names a commit other than HEAD is refused. A 64-character digest that names no commit is still left alone.
+- No config key.
+
+### Fixed - crew 2.0.338: a hook on macOS no longer waits up to 27 seconds when no Python works (CLDDEV-289)
+
+- **Summary.** On macOS, a crew hook that found no working Python now and then took 27 seconds to answer; it now answers at once.
+- The launcher stopped its timer with a signal. macOS's bash 3.2 could hold that signal back until the timer's sleep was over. The timer now waits for a line from the launcher, and no signal is sent.
+- No time limit changed, and nothing that was refused is now allowed, apart from the command that installs Python in the `POSIXLY_CORRECT` case below.
+- Where the system has no `/dev/fd`, a second kind of timer with the same limit is used, and the answers are as before.
+- **Refused now, let through before, only where bash's `errexit` is inherited** through `SHELLOPTS` or `BASH_ENV`. The launcher now switches it off for itself. With it on, a guarded repo with no Python, or with one that hangs, got no refusal; it gets one now.
+- With `POSIXLY_CORRECT` set, the launcher answers as it does without it. On bash 3.2 the command that installs Python used to be refused then.
+- bash 3.2's `child setpgid` line no longer reaches the output of a check made without Python.
+- No config key.
 
 ### Fixed - crew 2.0.337 - batch: CLDDEV-400
 

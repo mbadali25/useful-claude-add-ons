@@ -772,7 +772,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             kind, oid, rest = (fields + ["", "", ""])[1:4]
             if not re.fullmatch(r"[0-9a-f]+", oid or ""):
                 kind = "bad"
-            if not (kind == "blob" and len(oid) == 40 and rest):
+            if not (kind == "blob" and len(oid) in (40, 64) and rest):
                 self.block(f".crew/verify.json in the deployed sha {full} is not a file, so it "
                            "cannot be read as the deployment map. This is not a pass.")
             blob = oid

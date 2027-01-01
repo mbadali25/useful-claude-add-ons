@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **doc-builder 1.7.8**: Remote resources are removed before LibreOffice converts HTML. When doc-builder converts HTML with LibreOffice, remote images and style sheets are removed first, so they are not downloaded; hyperlinks stay.
-- **crew 2.0.337**: The audit's kill test no longer signals in the middle of an exec.
+- **crew 2.0.339**: The promote gate works in a SHA-256 repository. You can now promote from a repository that uses 64-character commit ids; before, the promote gate refused every declared deploy there once its deployment map was committed.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

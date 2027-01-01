@@ -14,7 +14,7 @@ Kinds:
   Crun  the same outside a substitution: it must name the tree the deploy
         runs in, since its output feeds nothing
   bare  a git invocation with no `-C`: it resolves in the chain's directory
-  hex   a 7-40 character hex token, a candidate literal sha
+  hex   a 7-64 character hex token, a candidate literal sha
   bad   anything the gate cannot read with certainty (GEN-05), so it refuses
         rather than guesses: a directory token the shell would expand (`$`, a
         backtick) or `-`; a git global option outside a short allowlist; `-C`
@@ -56,7 +56,9 @@ _ARG = re.compile(r"\s+" + _TOKEN)
 # the subcommand is could-not-tell.
 _GIT_FLAGS = {"--no-pager", "-P", "--paginate", "-p", "--no-replace-objects",
               "--literal-pathspecs", "--no-optional-locks", "--no-lazy-fetch"}
-_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
+# Git resolves abbreviations up to the repository's id length. Missing a
+# 41-63 character abbreviation would skip the check. This only adds refusals.
+_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{7,64}(?![0-9A-Za-z])")
 
 
 def _value(match, first):
