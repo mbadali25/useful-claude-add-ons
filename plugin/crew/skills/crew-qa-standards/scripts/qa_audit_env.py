@@ -236,7 +236,8 @@ def _verify_scripts(root):
         return []
     out = []
     for dirpath, _, names in os.walk(base):
-        out += [os.path.join(dirpath, n) for n in sorted(names) if n.endswith(".sh")]
+        out += [os.path.join(dirpath, n) for n in sorted(names)
+                if n.endswith(".sh") or (dirpath == base and n == "run-all.py")]
     return out
 
 
@@ -258,12 +259,28 @@ def _script_defects(text):
     return found
 
 
+def _python_defects(text):
+    """Recognise the three live constructs in the setup runner."""
+    live = [line.rstrip() for line in text.split("\n") if line.strip() and not line.lstrip().startswith("#")]
+    found = []
+    if 'ENV = os.getenv("ENV") or "dev"' in live:
+        found.append("reads an inherited ENV with a default (an ENV=prd left in a shell targets production)")
+    # A dedent past the last elif leaves the loop without an unknown-flag branch.
+    if any(flag.strip() == 'elif arg == "--read-only":' and body.strip() == "READONLY = True"
+           and len(after) - len(after.lstrip()) < len(flag) - len(flag.lstrip())
+           for flag, body, after in zip(live, live[1:], live[2:])):
+        found.append("the argument loop has no else, so it silently drops unknown flags")
+    if '    say(f"REGRESSION target: {ENV} (read-only)")' in live:
+        found.append("prints \"(read-only)\" unconditionally, so every run reads read-only")
+    return found
+
+
 def check_verify_scripts(root, ci, tests):
     """G3 (standards 2 and 21, defect D1): the template's known bugs, in the repo's copy."""
     title = "_verify scripts: explicit env, strict flags, zero checks fails"
     scripts = _verify_scripts(root)
     if not scripts:
-        return _row("G3", title, NA, "no _verify/*.sh")
+        return _row("G3", title, NA, "no _verify/*.sh or _verify/run-all.py")
     bad = []
     for path in scripts:
         try:
@@ -274,7 +291,8 @@ def check_verify_scripts(root, ci, tests):
             why = "it vanished while being read"
         if text is None:
             return _row("G3", title, UNKNOWN, f"could not read {os.path.relpath(path, root)} ({why})")
-        bad += [f"{os.path.relpath(path, root)}: {d}" for d in _script_defects(text)]
+        defects = _python_defects if path.endswith(".py") else _script_defects
+        bad += [f"{os.path.relpath(path, root)}: {d}" for d in defects(text)]
     if bad:
         return _row("G3", title, GAP, "; ".join(bad[:6]))
     return _row("G3", title, PASS, f"{len(scripts)} script(s); none carry the template's known defects")

@@ -3,6 +3,7 @@ plus the N/A and UNKNOWN cases that keep "could not tell" from reading as a
 pass. Every repo here is a throwaway directory under tmp_path."""
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -34,6 +35,30 @@ def _ci(root, *runs):
 
 def _status(root, rule):
     return next(r for r in qa_audit.audit(str(root)) if r["rule"] == rule)
+
+
+def test_g3_python_runner(tmp_path, monkeypatch):
+    script = "_verify/run-all.py"
+    template = Path(__file__).resolve().parents[1] / "skills/crew-setup/templates" / script
+    text = template.read_bytes().decode("utf-8")
+    _write(tmp_path, "_verify/helper.py", text)
+    row = _status(tmp_path, "G3")
+    assert row["status"] == qa_audit.NA and "_verify/*.sh" in row["evidence"] and script in row["evidence"]
+    _write(tmp_path, script, text)
+    row = _status(tmp_path, "G3")
+    assert row["status"] == qa_audit.GAP
+    assert all(msg in row["evidence"] for msg in ("inherited ENV", "drops unknown flags", "every run reads read-only"))
+    fixed = text.replace('ENV = os.getenv("ENV") or "dev"', 'ENV = "dev"')
+    fixed = fixed.replace("READONLY = True", "READONLY = True\n        else:\n            return 1")
+    fixed = fixed.replace('{ENV} (read-only)")', '{ENV}" + (" (read-only)" if READONLY else ""))')
+    _write(tmp_path, script, fixed + "\n".join("# " + line for line in text.split("\n")))
+    assert _status(tmp_path, "G3")["status"] == qa_audit.PASS
+
+    def denied(_path):
+        raise PermissionError
+
+    monkeypatch.setattr(qa_audit.qa_audit_env, "read_text", denied)
+    assert _status(tmp_path, "G3")["status"] == qa_audit.UNKNOWN
 
 
 # --- H2 parallel runner -----------------------------------------------------------------

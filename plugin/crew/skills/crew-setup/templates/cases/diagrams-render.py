@@ -192,6 +192,8 @@ def invoke(*args, folder=None):
                 code = child.wait(timeout=0.2)
             except subprocess.TimeoutExpired:
                 continue
+            if WIN and code == signal.SIGINT << 8:
+                remember(signal.SIGINT, None)
             if WIN and STOP:
                 break
             return (128 - code if code < 0 else code), trimmed(reader.read()) if reader else b""

@@ -234,9 +234,28 @@ def test_python(tmp_path):
 @pytest.mark.skipif(getattr(os, "geteuid", lambda: 0)() == 0, reason="mode 000 cannot deny reads on Windows or as root")
 def test_unreadable(tmp_path):
     prepare(tmp_path, {"x.sh": ENV_CASE})
-    (tmp_path / "_verify/cases/x.sh").chmod(0)
-    result = execute(tmp_path, [sys.executable, NEW, *RO], environment(tmp_path))
-    assert result[0] == 0 and b"SKIP x (not declared '# readonly: yes')" in result[1]
+    path = tmp_path / "_verify/cases/x.sh"
+    mode = path.stat().st_mode
+    path.chmod(0)
+    try:
+        result = subprocess.run([sys.executable, NEW, *RO], cwd=tmp_path, env=environment(tmp_path),
+                                capture_output=True, timeout=LIMIT, check=False)
+    finally:
+        path.chmod(mode)
+    assert result.returncode == 0 and b"SKIP x (not declared '# readonly: yes')" in result.stdout
+
+
+@WINDOWS
+@pytest.mark.parametrize("first, body", [
+    ("a.sh", b"touch started\nkill -INT $$\n"),
+    ("a.py", b"from pathlib import Path\nPath('started').touch()\nraise SystemExit(130)\n"),
+])
+def test_child_interrupt(tmp_path, first, body):
+    prepare(tmp_path, {first: body, "b.py": b"from pathlib import Path\nPath('later').touch()\n"}, clean=True)
+    status, out, err, files = execute(tmp_path, [sys.executable, NEW], environment(tmp_path))
+    assert "started" in files and "later" not in files and "cleaned" in files
+    assert status == 130 and not err
+    assert out == b"REGRESSION target: dev (read-only)\n"
 
 
 @pytest.mark.parametrize("entry", ["", "."])

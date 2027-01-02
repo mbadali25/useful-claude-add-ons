@@ -136,7 +136,7 @@ def report(branch, tools):
     return [
         ("stack:", "".join(" " + name for name in stack) or "  unknown"),
         ("smoke:", smoke),
-        ("regression:", "present" if isfile("_verify/run-all.sh") else "MISSING"),
+        ("regression:", "present" if isfile("_verify/run-all.sh") or isfile("_verify/run-all.py") else "MISSING"),
         ("tests:", f"{len(lines(tests))} files matching test/spec"),
         ("ci:", "present" if ci else "none"),
         ("crew:", "already set up" if isfile(".crew/config.json") else "new"),

@@ -81,6 +81,25 @@ def _map(box, text):
     (box.repo / ".crew" / "verify.json").write_text(text, encoding="utf-8")
 
 
+@pytest.mark.parametrize("launcher", ["python3", "python", "py -3", "py"])
+def test_python_runner_tools(tmp_path, launcher):
+    box = _box(tmp_path, "Linux")
+    script = "_verify/custom.py"
+    (box.repo / script).write_bytes(b'    # run("unused", "commented")\n    run("unit", "crew-unit", "-q")\n'
+                                    b"    run('lint', 'crew-lint')\n")
+    for path in ("other.py", "_verify/helper.py", "_verify/cases/nested.py"):
+        (box.repo / path).parent.mkdir(exist_ok=True)
+        (box.repo / path).write_bytes(b'run("outside", "crew-outside")\n')
+    cmd = f"{launcher} {script} --env dev"
+    _map(box, json.dumps({"always": [cmd, cmd, f"{launcher} other.py", f"{launcher} _verify/cases/nested.py"]}))
+    code, out, err = _run(box, _NEW, ())
+    assert code == 0, err
+    names = [line.split()[0] for line in out.splitlines() if line.strip()]
+    assert launcher.split()[0].encode() in names
+    assert names.count(b"crew-unit") == names.count(b"crew-lint") == 1
+    assert b"commented" not in out and b"crew-outside" not in out
+
+
 _KERNELS = ("MINGW64_NT-10.0", "Linux")
 
 

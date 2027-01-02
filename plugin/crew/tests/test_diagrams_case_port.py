@@ -124,6 +124,16 @@ def test_real_bash(tmp_path):
     assert status == 0 and out.startswith(b"PASS a\n") and not err, out
 
 
+@runner.WINDOWS
+def test_mmdc_interrupt(tmp_path):
+    env = prepare(tmp_path, {"a": "ok", "b": "ok"})
+    (tmp_path / "bin/mmdc").write_bytes(b'#!/usr/bin/env bash\necho "$2" >> started\nkill -INT $$\n')
+    status, out, err, files = runner.execute(tmp_path, [sys.executable, NEW], env)
+    assert files["started"].splitlines() == [os.fsencode(Path(DEFAULT) / "a.mmd")]
+    assert status == 130 and not out and not err
+    assert not list((tmp_path / "tmp").iterdir())
+
+
 def test_signal(tmp_path):
     env = prepare(tmp_path, {"a": "wait"})
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if runner.WIN else 0

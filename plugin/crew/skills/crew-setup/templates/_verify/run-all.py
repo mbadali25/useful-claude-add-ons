@@ -182,6 +182,9 @@ def check(name, argv, python):
             try:
                 cmd = {"args": [sys.executable, *argv[1:]]} if python else shell(argv)
                 status = subprocess.call(**cmd, stdout=writer, stderr=subprocess.STDOUT)
+                # Git Bash can receive Ctrl+C without this runner seeing it.
+                if WIN and status == (130 if python else signal.SIGINT << 8):
+                    remember(signal.SIGINT, None)
                 if WIN and not python and status == signal.SIGTERM << 8:
                     # Git Bash kill -TERM stops the case first (3840). Give it time
                     # to terminate this runner before reporting a spurious failure.

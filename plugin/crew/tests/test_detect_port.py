@@ -221,6 +221,15 @@ def test_same_report_as_the_old_script(tmp_path, name):
     _same(tmp_path, CASES[name])
 
 
+@pytest.mark.parametrize("extra", [(), ("_verify/run-all.sh",)])
+def test_python_regression_runner(tmp_path, extra):
+    case = _case("_verify/run-all.py", *extra)
+    _repo(tmp_path, case)
+    result = _run(_NEW, tmp_path, case)
+    assert result.returncode == 0, result.stderr
+    assert b"regression:      present" in result.stdout
+
+
 # Two scripts that both saw nothing would agree, so what the frozen script says
 # is pinned where a case depends on this file having built it properly.
 @pytest.mark.parametrize("name, lines", {
