@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.368: re-bump only - main moved before this landed, so it ships as 2.0.369.
 - crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.361: re-bump only - main moved before this landed, so it ships as 2.0.362.
@@ -186,6 +187,25 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+- crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
+
+### Fixed - crew 2.0.369 - batch: CLDDEV-338
+
+#### Fixed - crew: Codex patches bring their code map slice, and the scope-block count survives other guards' rows (CLDDEV-338)
+
+- **Summary.** Under Codex, editing a file with a patch now brings that subsystem's code map notes, and crew's metrics
+  count a ticket's scope blocks again when other guards have written to the same log.
+- CLDDEV-338: Codex hands a hook the patch as `tool_input.command` (read in its source at `rust-v0.180.0`, not captured
+  from a live session). `crew_context.py` read only `input` and `patch`, so it found no file and added nothing.
+  It now looks in all three, so other text in `input` does not hide a patch in `command`.
+- CLDDEV-404: `crew_metrics.py` wanted seven columns in every `.crew/guard.log` row. The Stop limit, cloud, env and
+  production guards write six, so one such row made `scopeBlocks` UNKNOWN. It now knows both shapes. A row
+  that is missing columns, or was cut inside its ten-digit time and glued to the next row, makes the count UNKNOWN.
+  The log's format is unchanged.
+- CLDDEV-338: a test holds the promote gate to judging a git command that only some conflict copies of
+  `.crew/verify.json` exempt. The gate itself is unchanged.
+- CLDDEV-338: the full CI run lists the oldest-Python compile test as not run on Windows, where the runner has no
+  Python older than 3.12. The Linux 3.11 jobs still run it.
 
 ### Changed - crew 2.0.367 - batch: CLDDEV-338
 

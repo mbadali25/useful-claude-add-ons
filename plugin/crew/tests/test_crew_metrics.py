@@ -7,6 +7,7 @@ import os
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_hook
 import crew_metrics as cm
 import review_ledger
 from scope_fixtures import approve_as_user, make_repo, make_ticket
@@ -66,9 +67,9 @@ def test_record_with_every_source_present(repo, tmp_path):
     approve_as_user(repo, "T-1")  # session "sess-1", via user-prompt
     _ledger_result(repo, "T-1")
     _write_guard_log(repo, [
-        (1000, "scope", "block", "block", "T-1", "other/x.py", "outside touch"),
-        (1001, "scope", "block", "report", "T-1", "other/y.py", "outside touch (report)"),
-        (1002, "scope", "block", "block", "T-2", "other/z.py", "different ticket"),
+        (1798761600, "scope", "block", "block", "T-1", "other/x.py", "outside touch"),
+        (1798761601, "scope", "block", "report", "T-1", "other/y.py", "outside touch (report)"),
+        (1798761602, "scope", "block", "block", "T-2", "other/z.py", "different ticket"),
     ])
     _write_context_log(repo, [
         {"session": "sess-1", "chars": 100, "event": "UserPromptSubmit"},
@@ -101,6 +102,48 @@ def test_record_with_every_source_present(repo, tmp_path):
 # --------------------------------------------------------------------------
 # record: each source missing -> UNKNOWN, never 0
 
+_SCOPE_BLOCK = (1798761601, "scope", "block", "block", "T-1", "x", "outside scope")
+
+
+def test_scope_blocks_with_stop_unknown_log(repo):
+    _write_guard_log(repo, [_SCOPE_BLOCK])
+    crew_hook._stop_unknown_log(str(repo), "blocked-by-checks", ["check"])
+    assert "\tcrew-hook\t" in (repo / ".crew" / "guard.log").read_text(encoding="utf-8")
+    assert cm._scope_blocks(str(repo), "T-1")[0] == 1
+
+
+def test_scope_blocks_with_other_guards(repo):
+    _write_guard_log(repo, [
+        _SCOPE_BLOCK,
+        (1798761602, "cloudIdentity", "block", "deny", "aws", "aws s3 ls"),
+        (1798761603, "envGuard", "block", "deny", ".env", "-"),
+        (1798761604, "prodServer", "block", "deny", "prod", "ssh prod"),
+    ])
+    assert cm._scope_blocks(str(repo), "T-1")[0] == 1
+
+
+@pytest.mark.parametrize("bad", [
+    _SCOPE_BLOCK[:-1],
+    (1798761601, "sco1798761600", "envGuard", "block", "deny", ".env"),
+    (1798761601, "envGuard", "block", "deny", ".env", "-", "extra"),
+    (1798761601, "envGuard", "block", "deny", ".env"),
+])
+def test_scope_blocks_unknown_with_malformed_row(repo, bad):
+    _write_guard_log(repo, [_SCOPE_BLOCK, bad])
+    assert cm._scope_blocks(str(repo), "T-1")[0] == cm.UNKNOWN
+
+
+@pytest.mark.parametrize("cut", [1, 5, 9, 10])
+@pytest.mark.parametrize("following", [
+    (1798761602, "envGuard", "block", "deny", ".env", "-"),
+    (1798761602, *_SCOPE_BLOCK[1:]),
+])
+def test_scope_blocks_unknown_when_timestamp_glued_to_next_row(repo, cut, following):
+    prefix = str(_SCOPE_BLOCK[0])[:cut]
+    _write_guard_log(repo, [(prefix + str(following[0]), *following[1:])])
+    assert cm._scope_blocks(str(repo), "T-1")[0] == cm.UNKNOWN
+
+
 def test_scope_blocks_unknown_when_guard_log_absent(repo):
     make_ticket(repo, "T-1")
     approve_as_user(repo, "T-1")
@@ -114,7 +157,7 @@ def test_scope_blocks_unknown_when_guard_log_absent(repo):
 def test_scope_blocks_is_a_real_zero_when_log_exists_but_names_no_block(repo):
     make_ticket(repo, "T-1")
     approve_as_user(repo, "T-1")
-    _write_guard_log(repo, [(1, "scope", "report", "report", "T-1", "x", "would block")])
+    _write_guard_log(repo, [(1798761601, "scope", "report", "report", "T-1", "x", "would block")])
 
     row = cm.record(str(repo), "T-1")
 
@@ -1003,7 +1046,7 @@ def test_scope_blocks_unknown_when_guard_log_has_a_truncated_row(repo):
     path = os.path.join(str(repo), ".crew", "guard.log")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write("1000\tscope\tblock\n")  # crashed mid-write, only 3 of 7 fields
+        handle.write("1798761600\tscope\tblock\n")  # crashed mid-write, only 3 of 7 fields
 
     row = cm.record(str(repo), "T-1")
 
