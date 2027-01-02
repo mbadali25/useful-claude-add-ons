@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.368**: Codex patches bring their code map slice, and the scope-block count survives other guards' rows.
-- **crew 2.0.364**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
+- **crew 2.0.367**: The Windows test suites run the registered bash launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

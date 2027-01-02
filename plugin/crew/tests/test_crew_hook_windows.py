@@ -36,6 +36,7 @@ ON_WINDOWS = h.WINDOWS
 native = pytest.mark.skipif(not ON_WINDOWS, reason="needs a real Windows host: the win-repo-2 run is spec A10's "
                             "evidence, and a skip there is a failed acceptance")
 needs_pwsh = h.needs_pwsh
+launchers = pytest.mark.parametrize("flavour", [pytest.param("sh", marks=h.needs_bash), "ps1"])
 
 
 def _payload(tool, **tool_input):
@@ -295,27 +296,30 @@ def test_notify_and_handoff_write_side_effects_are_counted_once(tmp_path):
 
 
 @native
-def test_a_power_shell_cloud_call_is_denied_natively(tmp_path):
+@launchers
+def test_a_power_shell_cloud_call_is_denied_natively(tmp_path, flavour):
     root, home = rgh.build_repo(str(tmp_path), True)
 
-    code, out, err = h.run_launcher("ps1", "PreToolUse", _payload("PowerShell", command=rgh.CLOUD), root, home)
+    code, out, err = h.run_launcher(flavour, "PreToolUse", _payload("PowerShell", command=rgh.CLOUD), root, home)
 
     assert code == 0, err
     assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 @native
-def test_a_power_shell_declared_deploy_is_blocked_natively(tmp_path):
+@launchers
+def test_a_power_shell_declared_deploy_is_blocked_natively(tmp_path, flavour):
     root, home = rgh.build_repo(str(tmp_path), True)
 
-    code, _, err = h.run_launcher("ps1", "PreToolUse", _payload("PowerShell", command="deploy-prod"), root, home)
+    code, _, err = h.run_launcher(flavour, "PreToolUse", _payload("PowerShell", command="deploy-prod"), root, home)
 
     assert code == 2, err
 
 
 @native
+@launchers
 @pytest.mark.parametrize("source", ["clear", "compact"])
-def test_session_start_clear_and_compact_yield_the_auto_resume_status_line(source, tmp_path):
+def test_session_start_clear_and_compact_yield_the_auto_resume_status_line(source, tmp_path, flavour):
     root, home = rgh.build_repo(str(tmp_path), True)
     os.makedirs(os.path.join(home, ".claude", "crew"), exist_ok=True)
     with open(os.path.join(home, ".claude", "crew", "config.json"), "w", encoding="utf-8") as handle:
@@ -323,7 +327,7 @@ def test_session_start_clear_and_compact_yield_the_auto_resume_status_line(sourc
     payload = json.dumps({"hook_event_name": "SessionStart", "source": source, "session_id": "s-1",
                           "cwd": root}).encode()
 
-    code, out, err = h.run_launcher("ps1", "SessionStart", payload, root, home)
+    code, out, err = h.run_launcher(flavour, "SessionStart", payload, root, home)
 
     assert code == 0, err
     assert "Auto-resume" in json.loads(out)["hookSpecificOutput"]["additionalContext"]

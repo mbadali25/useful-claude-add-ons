@@ -4,15 +4,16 @@
 for a matrix of payloads (every event, the tool names of every matcher including
 `PowerShell` and an MCP vault tool, a must-block and a must-allow payload per
 guard, an armed and an unarmed repo, and stdin with a BOM, non-ASCII, CRLF and a
-malformed JSON body). This suite replays each case through the REAL launcher for
-this OS, in a fresh fixture, and holds the combined result to the spec's U2 merge
+malformed JSON body). This suite replays each case through both real launchers
+in fresh fixtures and holds the combined result to the spec's U2 merge
 of the recorded children: exit code, block/allow, permissionDecision and every
 blocking child's stderr.
 
 The recorded argv of every child is also held against `crew_hook.select`, the
 pure selector the dispatcher uses (the A5 `select` check), and the Codex-shaped
 payloads are replayed with `--harness codex`. The command Codex runs on Windows is held to
-crew-hook.ps1, which it replaced (CLDDEV-338 P7), on every Codex event and both PostToolUse matchers.
+crew-hook.ps1, which it replaced (CLDDEV-338 P7), and to crew-hook.sh when Bash
+is available, on every Codex event and both PostToolUse matchers.
 
 Without python the launcher answers by itself (CLDDEV-338 P2). What the scripts did then is recorded
 too, and is replayed under a PATH with no python in it: the launcher may be stricter in the cases
@@ -113,8 +114,6 @@ def test_only_the_name_of_the_system_is_told_for_a_mac():
 @pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("key", PYTHON_KEYS, ids=h.golden_ids)
 def test_launcher_matches_the_golden_result(key, flavour, tmp_path):
-    if h.WINDOWS and flavour == "sh":
-        pytest.skip("the sh launcher is run on Windows by test_crew_hook_windows.py and test_crew_hook_direct.py")
     record = rgh.load_golden()[key]
     if flavour == "ps1" and not h.WINDOWS and record["case"].startswith("powershell-cloud"):
         pytest.skip("the fake OS=Windows_NT stands the bash cloud-guard down for a PowerShell call (its twin "
@@ -257,20 +256,23 @@ def test_codex_windows_command_answers_as_the_ps1_launcher_did(name, shell, tmp_
     made = context_fixtures.make_repo(tmp_path, subsystems={"alpha": (
         ["src/alpha/core.py", "src/alpha/util.py", "src/alpha/io.py"], ["ALPHA-LANDMINE na\u00efve \u65e5\u672c"])})
     results = []
-    for side in ("ps1", "direct"):
+    sides = ("ps1", "direct", "sh") if h.BASH else ("ps1", "direct")
+    for side in sides:
         base = tmp_path / side
         root, home = str(base / "repo"), str(base / "home")
         shutil.copytree(made, root)
         os.makedirs(home)
         for event, fields, _ in steps:
             data = _codex_payload(event, fields, root)
-            if side == "ps1":
-                got = h.run_launcher("ps1", event, data, root, home, harness="codex")
+            if side != "direct":
+                got = h.run_launcher(side, event, data, root, home, harness="codex")
             else:
                 got = _run_codex_command(shell, _windows_command(event, context._ROOT), data, root, home)  # pylint: disable=protected-access
         results.append((got[0], *(rgh.normalise(text.replace("\r\n", "\n"), root, home) for text in got[1:])))
 
     assert results[0] == results[1]
+    if h.BASH:
+        assert results[2] == results[1]
     assert results[1][0] == 0 and bool(results[1][1]) is steps[-1][2], results[1]
 
 
