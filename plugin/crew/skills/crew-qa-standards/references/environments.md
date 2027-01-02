@@ -45,6 +45,8 @@ The `_verify/` template shipped since crew 0.2.0 carries bugs both repositories 
   `if "$@" >/dev/null 2>&1` (FAIL with no reason); `check()` defined but never called (0/0 exits 0).
 - **Apply.** Refuse without `--env`; refuse unknown flags; assert the remote host before acting;
   count what was examined and FAIL on zero; a required check that SKIPs fails.
+- **Python runner.** `_verify/run-all.py` is read too, for the first three above in their Python form.
+  No other `.py` file under `_verify/` is.
 
 ### G4 — Generated directories are ignored [audited]
 

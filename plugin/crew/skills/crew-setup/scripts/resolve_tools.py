@@ -111,6 +111,27 @@ def names():
     out_bytes(" ".join(found).encode("utf-8") + b"\n")
 
 
+def scan_runner(args, found, scripts_seen):
+    """Only look for literal run calls in a directly named _verify runner."""
+    if args[:1] == ["-3"]:
+        args = args[1:]
+    if not args or not re.fullmatch(r"(?:\./)?_verify/[^/\\:]+\.py", args[0]):
+        return
+    script = os.path.normpath(args[0])
+    if script in scripts_seen or not os.path.isfile(script):
+        return
+    scripts_seen.add(script)
+    call = re.compile(r"""^\s*run\(\s*(["'])[^'"]*\1\s*,\s*(["'])([\w.+-]+)\2\s*[,)]""")
+    try:
+        with open(script, encoding="utf-8", errors="replace", newline=None) as source:
+            for line in source:
+                match = call.match(line)
+                if match and match[3] not in found:
+                    found.append(match[3])
+    except OSError:
+        pass
+
+
 def scan(cmd_str, found, scripts_seen):
     """`bash some/script.sh` (or `sh`) resolves only "bash" itself, which tells
     you nothing about what the script calls. Look inside it too, so a rule that
@@ -146,6 +167,8 @@ def scan(cmd_str, found, scripts_seen):
             continue
         if word not in found:
             found.append(word)
+        if word in ("python3", "python", "py"):
+            scan_runner(toks[1:], found, scripts_seen)
 
 
 def row(name, where, use):

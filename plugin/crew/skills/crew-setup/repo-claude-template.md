@@ -14,7 +14,7 @@
 | build | `<...>` |
 | test  | `<...>` |
 | verify | `bash _verify/smoke.sh` |
-| regression | `bash _verify/run-all.sh` |
+| regression | `python3 _verify/run-all.py` |
 | promote | `/crew:promote <development\|qa\|production>` |
 | migrate | `<...>` |
 

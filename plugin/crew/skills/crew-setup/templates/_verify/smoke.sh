@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # _verify/smoke.sh - fast and shallow. Exit 0 = safe to merge/promote, 1 = stop.
-# 5-9 checks, under 90 seconds total. Depth belongs in run-all.sh.
+# 5-9 checks, under 90 seconds total. Depth belongs in run-all.py.
 set -uo pipefail
 
 ENV="${ENV:-dev}"

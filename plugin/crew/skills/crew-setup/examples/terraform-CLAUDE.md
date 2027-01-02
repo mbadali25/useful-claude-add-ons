@@ -13,7 +13,7 @@
 | validate | `terraform validate` |
 | docs | `terraform-docs .` (gate uses `--output-check`) |
 | verify | `bash _verify/smoke.sh` |
-| regression | `bash _verify/run-all.sh` |
+| regression | `python3 _verify/run-all.py` |
 | python | `ruff check . && ruff format --check .` |
 
 ## Where things are

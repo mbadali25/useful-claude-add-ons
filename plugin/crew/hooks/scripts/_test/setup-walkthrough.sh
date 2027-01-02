@@ -72,7 +72,7 @@ cp "$P/skills/crew-setup/repo-claude-template.md" CLAUDE.md
 cp -r "$P/skills/crew-setup/templates/_verify" ./_verify
 mkdir -p _verify/cases
 has _verify/smoke.sh    "_verify/smoke.sh scaffolded"
-has _verify/run-all.sh  "_verify/run-all.sh scaffolded"
+has _verify/run-all.py  "_verify/run-all.py scaffolded"
 has _verify/README.md   "_verify/README.md scaffolded"
 
 A=$(bash "$S/claude-md-audit.sh" 2>&1)
@@ -95,10 +95,11 @@ grep -q "SMOKE:" <<<"$OUT" && ok "smoke.sh prints a pass count" || bad "smoke.sh
 [ "$RC" = "0" ] && ok "smoke.sh exits 0 when green" || bad "smoke.sh exit ($RC)"
 printf '# readonly: yes\nexit 0\n' > _verify/cases/read-orders.sh
 printf 'exit 0\n' > _verify/cases/write-order.sh
-OUT=$(bash _verify/run-all.sh --env prod --read-only 2>&1)
+PY=$(command -v python3 || command -v python)
+OUT=$("$PY" _verify/run-all.py --env prod --read-only 2>&1)
 grep -q "PASS read-orders" <<<"$OUT"  && ok "run-all --read-only RUNS a declared read-only case" || bad "run-all readonly runs"
 grep -q "SKIP write-order" <<<"$OUT" && ok "run-all --read-only SKIPS an undeclared case" || bad "run-all readonly skips"
-bash _verify/run-all.sh --env prod >/dev/null 2>&1; [ "$?" = "1" ] && ok "run-all refuses writes against prod without --read-only" || bad "run-all prod refusal"
+"$PY" _verify/run-all.py --env prod >/dev/null 2>&1; [ "$?" = "1" ] && ok "run-all refuses writes against prod without --read-only" || bad "run-all prod refusal"
 
 echo "############ PHASE 4 - code map ############"
 mkdir -p .crew/codemap

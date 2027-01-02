@@ -361,7 +361,7 @@ Setup is nine resumable phases (`/crew:init`), and every artifact it writes is a
 | `.crew/config.json` | phase 1 | Provider, tracker, memory, context and notification settings |
 | `.crew/verify.json` | phase 5 | Which checks a changed path requires, which specialist reviews it, and the promotion sequence per environment |
 | `.crew/codemap/` | phase 4 | One note per subsystem, every claim anchored to `file:line` and a sha |
-| `_verify/` | phase 3 | `smoke.sh`, `run-all.sh`, `cases/`, and a `README.md` recording what each check covers and when it last proved it could fail |
+| `_verify/` | phase 3 | `smoke.sh`, `run-all.py`, `cases/`, and a `README.md` recording what each check covers and when it last proved it could fail |
 | `docs/reference/` | `/crew:reference` | Every endpoint, every headless capability and every outbound call (`integrations.md`, linted, judged by the refresh check), anchored |
 | `.work/` | as work happens | Tickets, findings, the handoff note, and `PROMOTIONS.md` |
 | `CLAUDE.md` | phase 1 | Created if absent; if present, missing sections are **appended, never overwritten** |

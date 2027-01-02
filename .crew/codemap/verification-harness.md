@@ -85,7 +85,7 @@ move whenever a rule is inserted, which is why the prose below names ids, not nu
   16 crew-suite 377s :303 | 17 poll-fixtures 24s :308 >crew-suite
   18 crew-upgrade 10s :315 >crew-suite | 19 crew-migrate 12s :328 >crew-suite
   20 crew-ticket-approval 103s :338 >crew-suite | 21 prompt-validation 1s :348
-  22 crew-diagrams-render 8s :355 | 23 setup-verify-templates 10s :361 | 24 claude-md-audit 219s :368
+  22 crew-diagrams-render 8s :355 | 23 setup-verify-templates 100s :361 | 24 claude-md-audit 219s :368
   25 crew-docs-check-script 83s :378 | 26 powershell-lint 5s :384 | 27 python-lint 38s :391
   28 gizmoduck 477s :398 | 29 ai-connect 600s :404 | 30 mcp-servers 196s :410
   31 bitbucket-merge-gate 5s :416 | 32 doc-builder-checklist 1s :422 | 33 skill-suites 13s :428
