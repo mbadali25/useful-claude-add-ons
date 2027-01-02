@@ -35,6 +35,7 @@ INCOMPLETE = (b"VERIFY GATE: the Python gate is not complete in this crew versio
               b"Verification did NOT run. Work is not complete.\n")
 KEY = "a" * 64
 RULE = KEY[:16]
+SNAPSHOT = f"{RULE}-{KEY}-{KEY}"
 LOCK = ".crew/.verify-gate.lock"
 DEFER = b"deferred to /crew:verify: check (12s)\n"
 EXCLUDE = b"verify-gate: rules[1] declared reach: network - not run on Stop, run /crew:verify --all\n"
@@ -71,8 +72,8 @@ PLANTS = {
                                               (_record("skipped"), b'{"rules":{}}')]),
     "F11": (".crew/.verify-gate.timings.json", [(_json({"rules": {RULE: 1}}), _json({"rules": other}))
                                                 for other in ({}, {RULE: "1"})]),
-    "F12": (".crew/.verify-gate.passes.json", [(_json({"snapshot": KEY, "cmds": []}),
-                                              _json({"snapshot": KEY, "cmds": ["x"]}))]),
+    "F12": (".crew/.verify-gate.passes.json", [(_json({"snapshot": SNAPSHOT, "cmds": []}),
+                                              _json({"snapshot": SNAPSHOT, "cmds": ["x"]}))]),
     "F13": (".crew/.verify-gate.fingerprint", [(b"a" * 40 + b"\n", b"b" * 40 + b"\n")]),
     "F14": (".crew/.verify-gate.base-at", [(b"HEAD\n", None)]),
     "F15": (".crew/.verify-gate.reach-notice", [(KEY.encode() + b"\n", None)]),
@@ -81,7 +82,7 @@ PLANTS = {
                                             (b"t\t" + KEY.encode() + b"\n", b"s\t" + b"b" * 64 + b"\n",
                                              b"s\t" + KEY.encode() + b"\nx\n")]),
     "F18": (".crew/.verify-gate.inflight.json", [(_flight("x"), _flight("y")), (None, _flight("x"))]),
-    "F19": ("lock", [("full", None), ("full", "token")]),
+    "F19": ("lock", [("full", None), ("full", "token"), ("full", "no-claim"), ("full", "bad-claim")]),
     "F20": (LOCK + "/token", [(None, b"left\n")]),
     "F21": ("state/env", [(_json({"A": "1"}), _json(other)) for other in ({"A": "1", "B": "2"}, {}, {"A": "2"})]),
     "F22": ("state/cwd", [(b"@root/repo", b"@root/other")]),
@@ -101,7 +102,9 @@ if data.get("lock"):
     lock = state / "lock"
     lock.mkdir()
     (lock / "token").write_bytes(b"sh-42-1700000000-1\n")
-    if data["lock"] == "full":
+    if data["lock"] != "no-claim":
+        (lock / "claim").write_bytes(b"x" if data["lock"] == "bad-claim" else b"")
+    if data["lock"] != "token":
         (lock / "owner").write_bytes(b"proc 42 500 sh-42-1700000000-1\n")
 extra = data.get("extra")
 if extra:
@@ -159,7 +162,7 @@ def test_field_notices_its_own_plant(field, key, a, b):
     case = _case({key: a}, {key: b}, exits=(a, b) if key == "exit" else (0, 0))
     report = p.run_case(case)
     result = report.results[case.name, field]
-    malformed = (field == "F11" and b'"1"' in b) or (field == "F17" and b.count(b"\n") > 1)
+    malformed = b == "bad-claim" or (field == "F11" and b'"1"' in b) or (field == "F17" and b.count(b"\n") > 1)
     assert not report.passed and result.kind == (COULD_NOT_TELL if malformed else DIFFERENT), report.text
     assert field in report.text
 
@@ -190,6 +193,12 @@ def test_unreadable_never_equal(other, entry):
 @pytest.mark.parametrize("field,value", [("F10", b"{"), ("F11", b'{"rules":{},"new":1}'), ("F17", b"unknown\n")])
 def test_unknown_shape_even_with_equal_bytes(field, value):
     assert p.compare_field(field, READ(value), READ(value)).kind == COULD_NOT_TELL
+
+
+@pytest.mark.parametrize("snapshot", [KEY, SNAPSHOT[1:], SNAPSHOT + "a", SNAPSHOT.replace("-", ":"), None])
+def test_invalid_pass_snapshot(snapshot):
+    value = READ(_json({"snapshot": snapshot, "cmds": []}))
+    assert p.compare_field("F12", value, value).kind == COULD_NOT_TELL
 
 
 @pytest.mark.parametrize("a,b,off", [(A, B, ()), (C, B, ("sh",)), (A, C, ("py",)), (B, A, ("sh", "py"))],
@@ -325,11 +334,14 @@ def _map(name, seconds=None):
     return (json.dumps(doc, indent=2) + "\n").replace("\n", os.linesep).encode()
 
 
-@pytest.mark.parametrize("missing", ["trace", "map"])
+@pytest.mark.parametrize("missing", ["trace", "map", "crlf"])
 def test_pricing_needs_trace_and_map_change(missing):
-    data = {"out": PRICE.format(1).replace("\n", os.linesep).encode(), "state/trace": b"rule0\n",
+    data = {"out": PRICE.format(1).encode(), "state/trace": b"rule0\n",
             ".crew/verify.json": _map("pricing", 1)}
-    del data["state/trace" if missing == "trace" else ".crew/verify.json"]
+    if missing == "crlf":
+        data["out"] = data["out"].replace(b"\n", b"\r\n")
+    else:
+        del data["state/trace" if missing == "trace" else ".crew/verify.json"]
 
     def build(side):
         (side.repo / ".crew/verify.json").write_bytes(_map("pricing"))
@@ -381,6 +393,21 @@ def test_cleanup_failure_names_full_path(monkeypatch):
     monkeypatch.setattr(p, "cleanup", fail)
     report = p.run_case(_case())
     assert not report.passed and paths and all(path.is_absolute() and str(path) in report.text for path in paths)
+
+
+def test_validate_requires_original_sentinel(tmp_path, monkeypatch):
+    # Exercise ownership directly, without starting a gate or needing a checkout.
+    monkeypatch.setattr(p, "_outside", lambda root: None)
+    repo, home, temp, state = (tmp_path / name for name in ("repo", "home", "temp", "state"))
+    (repo / ".git").mkdir(parents=True)
+    env = {"HOME": str(home), "USERPROFILE": str(home), "TMP": str(temp), "TEMP": str(temp), "TMPDIR": str(temp)}
+    side = p.Side(0, "py", (), tmp_path, tmp_path / "owned", repo, home, temp, state, "", env)
+    side.owned = (tmp_path, b"original", (repo / ".git").stat())
+    side.sentinel.write_bytes(b"original")
+    p.validate(side)
+    side.sentinel.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="sentinel"):
+        p.validate(side)
 
 
 @pytest.mark.parametrize("bad", ["checkout", "linked", "parent", "no-sentinel", "nested-temp", "unequal"])
@@ -443,12 +470,14 @@ sys.exit(int(sys.argv[2]))
 def _trusted_gate(side):
     scripts = side.state / "private/hooks/scripts"
     shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__", "_test"))
+    account = side.state / "account"
+    account.mkdir()
     trust = scripts / "verify_trust.py"
     source = trust.read_bytes()
     for key in ("home", "profile", "anchor"):
         lookup = f"{key} = _account_home()".encode()
         assert source.count(lookup) == 1
-        source = source.replace(lookup, f"{key} = {str(side.home)!r}".encode())
+        source = source.replace(lookup, f"{key} = {str(account)!r}".encode())
     trust.write_bytes(source)
     side.env.pop("CREW_TEST_TRUST_ALL", None)
     side.env.update(CREW_VERIFY_TRUST_FILE=str(side.state / "trust.json"), CLAUDE_CONFIG_DIR=str(side.home / "machine"))
@@ -472,10 +501,6 @@ def _shell(name, side):
         token = repo / LOCK / "token"
         token.write_bytes(b"holder\n")
         os.utime(token, (1700000000,) * 2)
-        clock = side.state / "date"
-        clock.write_bytes(b'#!/bin/sh\n[ "$1" = +%s ] || exec /bin/date "$@"\necho 1700000001\n')
-        clock.chmod(0o700)
-        side.env["PATH"] = str(side.state) + os.pathsep + side.env["PATH"]
     if name in ("held", *SIGNALS):
         (side.state / "hold").touch()
     gate = _trusted_gate(side) if name == "pricing" else SCRIPTS / "verify-gate.sh"
@@ -489,15 +514,14 @@ def _real(name):
                "deferred": "NOT advanced - 1 rule command(s)", "credited": "COVERED by rules[0]",
                "backed-off": "backed off, lock held by holder (1s old",
                "pricing": "pricing", "held": "goes-on"}.get(name, f"gate received {name}")
-    absent = {"F12", "F14", "F15", "F17", "F18", "F20"}
+    absent = {"F14", "F15", "F17", "F20"}
+    absent.update({"F10", "F11", "F12"} if name in SIGNALS else {"F18"})
     if name not in ("pass", "held", "credited"):
         absent.update(("F9", "F13"))
     if name == "credited":
         absent.update(("F13", "F16"))  # --all bypasses fingerprinting and the quiet log.
-    if name in ("pricing", "backed-off") or name in SIGNALS:
-        absent.update({"F5", "F6", "F7", "F8", "F10", "F11", "F16"})
     if name in ("pricing", "backed-off"):
-        absent.add("F19")
+        absent.update({"F5", "F6", "F7", "F8", "F10", "F11", "F12", "F16", "F19"})
     if name == "backed-off":
         absent.update({"F4", "F21", "F22"})
         absent.remove("F20")
@@ -524,6 +548,8 @@ def test_real_shell_against_itself():
             assert case.name in report.text and NOT_COMPARED in report.text
             continue
         for run in report.runs[case.name]:
+            absent = {key for key, value in run.fields.items() if value == ABSENT}
+            assert absent == case.absent, (case.name, run.command)
             assert run.code == case.exits[0]
             if case.signal:
                 assert f"gate received {case.signal}".encode() in run.stderr
@@ -533,7 +559,7 @@ def test_real_shell_against_itself():
             if case.barrier:
                 assert run.ready and isinstance(run.fields["F19"], READ)
             if case.name == "pricing":
-                pattern = re.escape(PRICE.replace("\n", os.linesep)).replace(r"\{\}", "([1-9][0-9]*)")
+                pattern = re.escape(PRICE).replace(r"\{\}", "([1-9][0-9]*)")
                 match = re.fullmatch(pattern, run.stdout.decode())
                 assert match and run.map_bytes == _map("pricing", int(match[1]))
                 assert int(match[1]) <= math.ceil(run.elapsed)
@@ -574,11 +600,11 @@ def test_replacements_count_even_when_bytes_match(tmp_path):
     (0, 0, 1, False), (1, 2, 2, False), (1.5, 1.5, 2, False), (1, "1", 2, False)],
                          ids=["minimum", "ceil", "exact", "above", "zero", "disagree", "fraction", "string"])
 def test_price_seconds_bounded_by_own_elapsed_time(printed, saved, elapsed, ok):
-    out = PRICE.format(printed).replace("\n", os.linesep).encode()
+    out = PRICE.format(printed).encode()
     doc = _map("pricing", saved)
     text, data = p.normalise_price(out, doc, elapsed)
     if ok:
-        assert text == READ(PRICE.format("<N>").replace("\n", os.linesep).encode(), 1)
+        assert text == READ(PRICE.format("<N>").encode(), 1)
         assert data == READ(doc.replace(f'"seconds": {saved}'.encode(), b'"seconds": <N>', 1), 1)
     else:
         assert (text, data) == (READ(out), READ(doc))
