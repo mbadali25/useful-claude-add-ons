@@ -130,6 +130,61 @@ GATE_PORT_MUTATIONS = (
         '_require(None in (sh, py) or py == ABSENT, "out of date exemption")',
         _PARITY + "test_not_compared_invalid_when_python_has_value[absent]",
     ),
+    (
+        "58. index entries are ignored", _RUNNER,
+        "return version, tuple(entries), extensions", "return version, (), extensions",
+        _PARITY + "test_index_entries",
+    ),
+    (
+        "59. index flags are dropped", _RUNNER,
+        "entries.append((mode, oid, flags, extended,", "entries.append((mode, oid,",
+        _PARITY + "test_index_flags[assume]",
+    ),
+    (
+        "60. regular file contents are ignored", _RUNNER,
+        'extra = normalise("F2", READ(path.read_bytes()), root=side.root)', 'extra = b""',
+        _PARITY + "test_other_paths[rewrite]",
+    ),
+    (
+        "61. git directory contents are skipped", _RUNNER,
+        "in _walk(side.root):", 'in _walk(side.root, skip={side.repo / ".git"}):',
+        _PARITY + "test_other_paths[.git/config]",
+    ),
+    (
+        "62. unknown index extensions are accepted", _RUNNER,
+        '_require(tag in (b"TREE",', '_require(True or tag in (b"TREE",',
+        _PARITY + "test_invalid_index[extension]",
+    ),
+    (
+        "63. exclusions are missing from the report", _RUNNER,
+        "lines.extend(EXCLUSIONS)", "lines.extend(())",
+        _PARITY + "test_report_exclusions[False]",
+    ),
+    (
+        "64. case kinds are missing from the report", _RUNNER,
+        'lines.append(f"case {case.name}: {left} against {right}"', 'lines.append(f"case {case.name}"',
+        _PARITY + "test_report_kinds",
+    ),
+    (
+        "65. equal values override declared absence", _RUNNER,
+        "    if absent:", "    if absent and sh != py:",
+        _PARITY + "test_declared_absence[both]",
+    ),
+    (
+        "66. the elapsed limit is ignored", _RUNNER,
+        "limit is None or int(m[1]) > limit", "limit is None",
+        _PARITY + "test_elapsed_limit[budget]",
+    ),
+    (
+        "67. the pair runs outside the MSYS pin", _RUNNER,
+        "with msys_tmp_pinned(resolve_bash(), probe):", "if True:",
+        "tests/test_msys_tmp_pin.py::test_every_crew_test_that_overrides_tmp_does_it_inside_the_pin",
+    ),
+    (
+        "68. Linux orphans are not looked for", _RUNNER,
+        "adopted = _adopted(ignore) if ignore is not None else ()", "adopted = ()",
+        _PARITY + "test_real_survivor[session]",
+    ),
 )
 
 if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):

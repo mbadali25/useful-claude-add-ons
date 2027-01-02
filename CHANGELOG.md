@@ -193,7 +193,7 @@ read entries under any `## [` heading.
 ### Added - crew 2.0.371: a runner that compares the verify gate's shell and Python versions (CLDDEV-337)
 
 - **Summary.** Nothing changes for users: this adds the test runner that will check the verify gate's Python version against the shell one.
-- The runner gives each gate its own identical throwaway repo and compares 23 fields, from the exit code to the files left in `.crew/`. A value it cannot read never counts as equal.
+- The runner gives each gate its own identical throwaway repo and compares 23 fields, from the exit code to everything left in the repo: the git index, refs, config and file contents included. A value it cannot read never counts as equal, and each report lists what is not compared.
 - The shell gate still runs. No Python gate module exists yet.
 - The review harness list, the verify map and the CI receipt name the coming `verify_gate*.py` modules, so they are covered from their first commit.
 

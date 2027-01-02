@@ -1,9 +1,10 @@
 """CLDDEV-337. Compare two gate runs in isolated, runner-owned repositories."""
 from collections import namedtuple
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import ctypes
 from dataclasses import dataclass, field
+import hashlib
 import json
 import math
 import os
@@ -12,12 +13,13 @@ import re
 import shutil
 import signal
 from stat import S_IFMT, S_ISDIR, S_ISLNK, S_ISREG, S_IREAD, S_IWRITE
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 
-from crew_fixtures import kill_process_group, popen_gate, resolve_bash
+from crew_fixtures import kill_process_group, msys_tmp_pinned, popen_gate, resolve_bash
 from poll_fixtures import poll_until
 
 
@@ -93,6 +95,7 @@ class Side:
     head: str
     env: dict[str, str]
     owned: tuple = field(init=False, repr=False)
+    seal: Path | None = None
 
     def baseline(self):
         """Record identical fixture inputs at HEAD before making the test edit."""
@@ -112,7 +115,7 @@ class Case:
     exits: tuple[int, int]
     witnesses: tuple[str, str]
     absent: frozenset[str]
-    kinds: tuple[str, str] = ("sh", "sh")
+    kinds: tuple[str, str]
     args: tuple[str, ...] = ()
     stdin: bytes = b"{}"
     env: dict[str, str] = field(default_factory=dict)
@@ -207,6 +210,7 @@ def load_entries(entries, cases):
         key, case = (e.case, e.field), by_name.get(e.case)
         _require(case and e.field in FIELDS and key not in table and
                  all(isinstance(s, str) and s.strip() for s in (e.reason, e.ends)), f"invalid entry {key}")
+        _require(e.field not in case.absent, f"entry for declared absence {key}")
         if e.kind == NOT_COMPARED:
             valid = (e.reason == SHELL_ONLY and e.case in ("Q4", "E17") or e.reason == WINDOWS_SIGNAL
                      and os.name == "nt" and case.signal in _SIGNALS and case.signal == e.case)
@@ -232,6 +236,9 @@ def compare_field(name, sh, py, *, absent=False, entry=None) -> Result:
         _require(sh != py, "out of date entry")
         off = tuple(k for k, v in (("sh", sh), ("py", py)) if v != getattr(entry, k))
         return Result(DIFFERENT if off else DIFFERS_AS_STATED, off)
+    if absent:
+        off = tuple(k for k, v in (("sh", sh), ("py", py)) if v != ABSENT)
+        return Result(DIFFERENT if off else EQUAL, off)
     return Result(COULD_NOT_TELL if sh == py == ABSENT and not absent else EQUAL if sh == py else DIFFERENT)
 
 
@@ -244,6 +251,9 @@ def _roots(root):
                 paths.add(Path(buf.value))
     names = {s for path in paths for s in (str(path), path.as_posix(), json.dumps(str(path))[1:-1])}
     if os.name == "nt":
+        host = Path(tempfile.gettempdir()).resolve()
+        if root.resolve().is_relative_to(host):
+            names.add("/tmp/" + root.resolve().relative_to(host).as_posix())
         names.update("/" + p.drive[0].lower() + p.as_posix()[2:] for p in paths if p.drive.endswith(":"))
     spellings = b"|".join(re.escape(os.fsencode(s)) for s in sorted(names, key=len, reverse=True))
     return rb"(?<![\w./\\-])(?:" + spellings + rb")(?=$|[/\\\s'\";,:\)\]])"
@@ -264,7 +274,7 @@ _PATTERNS = {"F3": _TIMES, "F16": (*_TIMES, _DATE), "F11": (rb'"[a-f0-9]{16}"\s*
              "F21": (rb'"(?:_|PWD|OLDPWD)"\s*:\s*"((?:[^"\\]|\\.)*)"', rb'"SHLVL"\s*:\s*"(\d+)"')}
 
 
-def normalise(name, value, *, root, head=None) -> Value:
+def normalise(name, value, *, root, head=None, limit=None) -> Value:
     """Replace known variable spans and count the replacements."""
     if not isinstance(value, READ) or not _known(name, value):
         return value
@@ -276,6 +286,8 @@ def normalise(name, value, *, root, head=None) -> Value:
         return READ(data.replace(head.encode(), b"<HEAD>"), count + 1)
     for pattern in _PATTERNS.get(name, ()):
         for m in reversed(list(re.finditer(pattern, data, re.M))):
+            if (name == "F11" or pattern in _TIMES[:2]) and (limit is None or int(m[1]) > limit):
+                continue
             data = data[:m.start(1)] + (b"1" if name in ("F11", "F18") else b"<N>") + data[m.end(1):]
             count += 1
     return READ(data, count)
@@ -348,7 +360,7 @@ def _outside(path):
             raise ValueError("refused temp inside repository")
 
 
-def _side(case, base, index):
+def _side(case, base, index, temps):
     root = base / str(index)
     root.mkdir()
     _outside(root)
@@ -356,8 +368,8 @@ def _side(case, base, index):
     for path in (repo, home, temp, state, repo / ".crew"):
         path.mkdir()
     env = dict(_base(), HOME=str(home), USERPROFILE=str(home), XDG_CACHE_HOME=str(home / "cache"),
-               APPDATA=str(home / "app"), LOCALAPPDATA=str(home / "local"), TMPDIR=str(temp), TMP=str(temp),
-               TEMP=str(temp), CREW_VERIFY_TRUST_FILE=str(state / "trust.json"), GIT_CONFIG_NOSYSTEM="1",
+               APPDATA=str(home / "app"), LOCALAPPDATA=str(home / "local"),
+               **temps, CREW_VERIFY_TRUST_FILE=str(state / "trust.json"), GIT_CONFIG_NOSYSTEM="1",
                GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1") | case.env
     side = Side(index, case.kinds[index], (), root, root / "owned", repo, home, temp, state, "", env)
     side.sentinel.write_bytes(os.urandom(32))
@@ -410,23 +422,89 @@ def _walk(folder, skip=()):
             yield from _walk(path, skip)
 
 
-def _tree(side, initial=False):
-    skip = {side.repo / ".git"} if initial else set()
-    for base in ((side.repo,) if initial else (side.repo, side.home, side.temp)):
-        for path, info in _walk(base, skip):
-            mode = info.st_mode if os.name == "posix" else S_IFMT(info.st_mode)
-            extra = b""
-            if S_ISLNK(mode) or getattr(info, "st_reparse_tag", 0):
-                extra = os.fsencode(os.readlink(path))
-            elif initial and S_ISREG(mode):
+_PROCESS_GRACE_SECONDS = 2
+EXCLUSIONS = (
+    "F23 excludes the contents of the .crew files in F9 to F18 and the lock folder "
+    "because their own fields compare them.",
+    "Excluded index stat data because Git caches checkout-specific values and may zero size.",
+    "Excluded runner state contents and known fixture names because scripts and witnesses vary by side.",
+    "Excluded file times, inode, device and link count because each checkout is independent.",
+    "Excluded owner, ACL, extended attributes and data streams because the walker reads ordinary files and modes.",
+    "Excluded anything outside the side's root because only the fixture tree is inventoried.",
+    "Excluded processes that left the process group off Linux and Windows because only the group is observable.",
+    f"Processes that end within {_PROCESS_GRACE_SECONDS} seconds after the gate exits are not reported.",
+)
+_STATE = frozenset(("date init trust.json stdin out err ready release trace env cwd witness started hold "
+                    "gate.py gate.sh poll_fixtures.py lock lock/token lock/claim lock/owner lock/deadline "
+                    "account private").split())
+
+
+def _index(raw):
+    _require(len(raw) >= 32 and raw[:4] == b"DIRC", "invalid index header")
+    data = raw[:-20]
+    _require(hashlib.sha1(data).digest() == raw[-20:], "invalid index checksum")
+    version, count = struct.unpack_from(">II", data, 4)
+    _require(version in (2, 3), "unsupported index version")
+    pos, entries = 12, []
+    for _ in range(count):
+        start = pos
+        _require(pos + 62 <= len(data), "short index entry")
+        mode, oid, flags = struct.unpack_from(">24xI12x20sH", data, pos)
+        pos += 62
+        extended = b""
+        if flags & 0x4000:
+            _require(version == 3 and pos + 2 <= len(data), "invalid extended index flags")
+            extended = data[pos:pos + 2]
+            pos += 2
+        end = data.find(b"\0", pos)
+        _require(end > pos and min(end - pos, 0xfff) == flags & 0xfff, "invalid index path")
+        entries.append((mode, oid, flags, extended, data[pos:end]))
+        pos = start + ((end - start) // 8 + 1) * 8
+        _require(pos <= len(data) and not any(data[end:pos]), "invalid index padding")
+    extensions = data[pos:]
+    while pos < len(data):
+        _require(pos + 8 <= len(data), "short index extension")
+        tag, length = struct.unpack_from(">4sI", data, pos)
+        _require(tag in (b"TREE", b"REUC", b"EOIE", b"IEOT"), "unknown index extension")
+        pos += 8 + length
+        _require(pos <= len(data), "truncated index extension")
+    return version, tuple(entries), extensions
+
+
+def _mode(info):
+    if os.name == "posix":
+        return info.st_mode
+    return S_IFMT(info.st_mode) | (info.st_file_attributes & 7)
+
+
+def _tree(side, initial=False, target=None):
+    crew = side.repo / ".crew"
+    covered = {crew / file for file in _FILES.values()} | {target}
+    omitted = {side.state / name for name in _STATE} | {side.seal}
+    _require(_read(side.sentinel) == READ(side.owned[1]), "changed sentinel")
+    yield ".", _mode(side.root.lstat()), b""
+    for path, info in _walk(side.root):
+        name = path.relative_to(side.root).as_posix()
+        mode = _mode(info)
+        extra = b""
+        if path.is_relative_to(side.state):
+            if path not in omitted:
+                yield name, S_IFMT(mode), extra
+            continue
+        if S_ISLNK(mode) or getattr(info, "st_reparse_tag", 0):
+            extra = os.fsencode(os.readlink(path))
+        elif S_ISREG(mode) and path != side.sentinel:
+            if path == side.repo / ".git/index":
+                extra = _index(path.read_bytes())
+            elif initial or (path not in covered and path.parent != crew / ".verify-gate.lock"):
                 extra = normalise("F2", READ(path.read_bytes()), root=side.root)
-            yield path.relative_to(side.root).as_posix(), mode, extra
+        yield name, mode, extra
 
 
 def _inputs(side):
     validate(side)
     return (side.head, _git(side, "rev-parse", "HEAD", "HEAD^{tree}"), _git(side, "ls-files", "--stage", "-z"),
-            normalise("F2", READ((side.repo / ".git/config").read_bytes()), root=side.root), tuple(_tree(side, True)))
+            tuple(_tree(side, True)))
 
 
 def start(side, case):
@@ -463,8 +541,77 @@ def survivors(proc):
     return ()
 
 
+def _children():
+    children = set()
+    for folder in Path("/proc").iterdir():
+        if not folder.name.isdecimal():
+            continue
+        try:
+            stat = (folder / "stat").read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        _, sep, rest = stat.rpartition(b")")
+        fields = rest.split()
+        _require(sep and len(fields) >= 2 and fields[1].isdigit(), "invalid process stat", OSError)
+        if int(fields[1]) == os.getpid():
+            children.add(int(folder.name))
+    return children
+
+
+def _adopted(ignore, kill=False):
+    live = set()
+    for pid in _children() - ignore:
+        with suppress(ChildProcessError):
+            if not os.waitpid(pid, os.WNOHANG)[0]:
+                live.add(pid)
+                if kill:
+                    with suppress(ProcessLookupError):
+                        os.kill(pid, signal.SIGKILL)
+    # An exiting child can hand us another descendant during the scan.
+    return live or (_children() - ignore)
+
+
+@contextmanager
+def _subreaper():
+    if sys.platform != "linux":
+        yield None
+        return
+
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def prctl(option, arg):
+        if libc.prctl(option, arg, 0, 0, 0) < 0:
+            err = ctypes.get_errno()
+            raise OSError(err, os.strerror(err))
+
+    previous = ctypes.c_int()
+    prctl(37, ctypes.byref(previous))
+    ignore = _children()
+    prctl(36, 1)
+    try:
+        yield ignore
+    finally:
+        try:
+            remaining = poll_until(lambda: _adopted(ignore, kill=True), lambda p: not p, 5)
+            _require(not remaining, "adopted process did not stop", OSError)
+        finally:
+            prctl(36, previous.value)
+
+
 def _execute(side, case):
+    with _subreaper() as ignore:
+        return _wait_gate(side, case, ignore)
+
+
+def _wait_gate(side, case, ignore):
     ready, start_time, proc = False, time.monotonic(), start(side, case)
+    if ignore is not None:
+        ignore.add(proc.pid)
+
+    def remaining():
+        adopted = _adopted(ignore) if ignore is not None else ()
+        return survivors(proc) or adopted
+
     try:
         _require(os.name != "nt" or proc.job, "process job unavailable", OSError)
         if case.barrier:
@@ -476,7 +623,8 @@ def _execute(side, case):
         code = poll_until(proc.poll, lambda v: v is not None, case.timeout - (time.monotonic() - start_time))
         _require(code is not None, "timeout waiting for gate", TimeoutError)
         elapsed = time.monotonic() - start_time
-        _require(not poll_until(lambda: survivors(proc), lambda p: not p, 2), "process survived gate exit", OSError)
+        _require(not poll_until(remaining, lambda p: not p, _PROCESS_GRACE_SECONDS),
+                 "process survived gate exit", OSError)
         return code, ready, elapsed
     finally:
         if os.name == "nt" or proc.returncode is None:
@@ -577,7 +725,9 @@ def _capture(side, case):
     _require(path.resolve().is_relative_to(side.repo), "refused external map")
     before = _read(path)
     code, ready, elapsed = _execute(side, case)
-    stdout, stderr = ((state / stream).read_bytes() for stream in ("out", "err"))
+    streams = [_read(state / stream) for stream in ("out", "err")]
+    _require(all(isinstance(v, READ) for v in streams), "unreadable output")
+    stdout, stderr = (v.data for v in streams)
     trace, after = _read(state / "trace"), _read(path)
     _require(not any(isinstance(v, UNREADABLE) for v in (trace, before, after)), "unreadable witness")
     run = Run((*side.command, *case.args), code, stdout, stderr, getattr(trace, "data", None),
@@ -593,9 +743,12 @@ def _capture(side, case):
               "F21": _read(state / "env"), "F22": _read(state / "cwd")}
     values.update({k: _read(crew / file) for k, file in _FILES.items()})
     values.update(_lists(stderr, values["F16"], ABSENT if mode == "pricing" else trace))
-    values["F23"] = READ(repr((tuple(_tree(side)), after)).encode(), getattr(after, "replaced", 0))
+    values["F23"] = READ(repr((tuple(_tree(side, target=path)), after)).encode(), getattr(after, "replaced", 0))
     check_plants(values)
-    run.fields.update((k, normalise(k, v, root=side.root, head=side.head)) for k, v in values.items())
+    trace_bytes = run.trace or b""
+    lines = trace_bytes.count(b"\n") + int(bool(trace_bytes) and not trace_bytes.endswith(b"\n"))
+    limit = math.ceil(elapsed) + lines
+    run.fields.update((k, normalise(k, v, root=side.root, head=side.head, limit=limit)) for k, v in values.items())
     return run
 
 
@@ -615,9 +768,14 @@ def _difference(a, b):
 def _pair(case, errors, shell_only):
     base = Path(tempfile.mkdtemp(prefix="gate-")).resolve()
     try:
-        sides = [_side(case, base, i) for i in range(2)]
-        _require(_inputs(sides[0]) == _inputs(sides[1]), "unequal starting repositories")
-        return tuple(_capture(side, case) for side in (sides[:1] if shell_only else sides))
+        probe = dict(os.environ, TMP=str(base), TEMP=str(base))
+        with msys_tmp_pinned(resolve_bash(), probe):
+            sides = []
+            for i in range(2):
+                temp = str(base / str(i) / "temp")
+                sides.append(_side(case, base, i, dict(TMP=temp, TEMP=temp, TMPDIR=temp)))
+            _require(_inputs(sides[0]) == _inputs(sides[1]), "unequal starting repositories")
+            return tuple(_capture(side, case) for side in (sides[:1] if shell_only else sides))
     finally:
         try:
             cleanup(base)
@@ -667,5 +825,10 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
     counts = {k: sum(r.kind == k for r in results.values()) for k in (EQUAL, DIFFERS_AS_STATED, NOT_COMPARED)}
     counts["failed"] = len(results) - sum(counts.values())
     lines = [f"{k} {v}" for k, v in counts.items()] + list(map(str, entries))
+    lines.extend(EXCLUSIONS)
+    for case in cases:
+        left, right = case.kinds
+        lines.append(f"case {case.name}: {left} against {right}"
+                     + (" (same kind on both sides)" if left == right else ""))
     lines += [f"excluded {n}" for n in excluded] + errors
     return Report(not errors and not counts["failed"], results, counts, runs, entries, excluded, "\n".join(lines))

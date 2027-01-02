@@ -1,6 +1,7 @@
 """CLDDEV-337. Check the recorder with planted changes and two independent shell runs."""
 from dataclasses import replace
 from functools import partial
+import hashlib
 import json
 import math
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -90,7 +92,7 @@ PLANTS = {
 }
 
 STAND_IN = r'''
-import sys
+import os, shutil, subprocess, sys
 from pathlib import Path
 from poll_fixtures import poll_until
 root = Path.cwd().parent
@@ -118,6 +120,27 @@ for name, value in data.items():
         path = root / name if name.startswith("state/") else Path(name)
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(value.replace(b"@root", root.as_posix().encode()))
+if data.get("mtime"):
+    os.utime("seed.txt", (1700000000,) * 2)
+if "chmod" in data:
+    Path("seed.txt").chmod(data["chmod"])
+if "rootmode" in data:
+    root.chmod(data["rootmode"])
+if "link" in data:
+    Path("link").symlink_to(data["link"])
+if data.get("delete"):
+    Path(data["delete"]).unlink()
+if data.get("object"):
+    obj = next(Path(".git/objects").glob("??/*"))
+    mode = obj.stat().st_mode
+    obj.chmod(mode | 0o200)
+    obj.write_bytes(b"changed")
+    obj.chmod(mode)
+for args in data.get("git", []):
+    subprocess.run([shutil.which("git"), *args], check=True, timeout=10, capture_output=True)
+if "child" in data:
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], **data["child"])
+    (state / "pid").write_bytes(str(child.pid).encode())
 sys.stdout.buffer.write(data.get("out", b""))
 sys.stderr.buffer.write(data.get("err", b""))
 sys.exit(data.get("exit", 0))
@@ -134,10 +157,10 @@ def _fake(pair, side):
     script.write_bytes(f"data = {data!r}\n{STAND_IN}".encode())
     if side.kind == "sh":
         wrapper = side.state / "gate.sh"
-        wrapper.write_bytes(b'exec python3 -E -s -X utf8 ../state/gate.py\n')
+        wrapper.write_bytes(b'exec python3 -B -E -s -X utf8 ../state/gate.py\n')
         side.command = (p.resolve_bash(), str(wrapper))
     else:
-        side.command = (sys.executable, "-E", "-s", "-X", "utf8", str(script))
+        side.command = (sys.executable, "-B", "-E", "-s", "-X", "utf8", str(script))
 
 
 def _case(a=None, b=None, **changes):
@@ -160,10 +183,12 @@ def test_plants_cover_exactly_the_fields():
                                            for f, (key, pairs) in PLANTS.items() for i, (a, b) in enumerate(pairs)])
 def test_field_notices_its_own_plant(field, key, a, b):
     case = _case({key: a}, {key: b}, exits=(a, b) if key == "exit" else (0, 0))
+    case = replace(case, absent=case.absent - {field})
     report = p.run_case(case)
     result = report.results[case.name, field]
     malformed = b == "bad-claim" or (field == "F11" and b'"1"' in b) or (field == "F17" and b.count(b"\n") > 1)
     assert not report.passed and result.kind == (COULD_NOT_TELL if malformed else DIFFERENT), report.text
+    assert result.off == ()
     assert field in report.text
 
 
@@ -400,14 +425,16 @@ def test_validate_requires_original_sentinel(tmp_path, monkeypatch):
     monkeypatch.setattr(p, "_outside", lambda root: None)
     repo, home, temp, state = (tmp_path / name for name in ("repo", "home", "temp", "state"))
     (repo / ".git").mkdir(parents=True)
-    env = {"HOME": str(home), "USERPROFILE": str(home), "TMP": str(temp), "TEMP": str(temp), "TMPDIR": str(temp)}
-    side = p.Side(0, "py", (), tmp_path, tmp_path / "owned", repo, home, temp, state, "", env)
-    side.owned = (tmp_path, b"original", (repo / ".git").stat())
-    side.sentinel.write_bytes(b"original")
-    p.validate(side)
-    side.sentinel.write_bytes(b"changed")
-    with pytest.raises(ValueError, match="sentinel"):
+    probe = dict(os.environ, TMP=str(tmp_path), TEMP=str(tmp_path))
+    with p.msys_tmp_pinned(p.resolve_bash(), probe):
+        env = {"HOME": str(home), "USERPROFILE": str(home), "TMP": str(temp), "TEMP": str(temp), "TMPDIR": str(temp)}
+        side = p.Side(0, "py", (), tmp_path, tmp_path / "owned", repo, home, temp, state, "", env)
+        side.owned = (tmp_path, b"original", (repo / ".git").stat())
+        side.sentinel.write_bytes(b"original")
         p.validate(side)
+        side.sentinel.write_bytes(b"changed")
+        with pytest.raises(ValueError, match="sentinel"):
+            p.validate(side)
 
 
 @pytest.mark.parametrize("bad", ["checkout", "linked", "parent", "no-sentinel", "nested-temp", "unequal"])
@@ -483,6 +510,8 @@ def _trusted_gate(side):
     side.env.update(CREW_VERIFY_TRUST_FILE=str(side.state / "trust.json"), CLAUDE_CONFIG_DIR=str(side.home / "machine"))
     subprocess.run([sys.executable, "-E", "-s", str(trust), "approve", "--root", str(side.repo), "--yes"],
                    cwd=side.repo, env=side.env, check=True, capture_output=True, timeout=30)
+    seal, = (account / ".claude/crew/trust-seals").glob("store-*.json")
+    side.seal = seal
     return scripts / "verify-gate.sh"
 
 
@@ -525,7 +554,10 @@ def _real(name):
     if name == "backed-off":
         absent.update({"F4", "F21", "F22"})
         absent.remove("F20")
-    return p.Case(name, partial(_shell, name), args=args, env={"CREW_VERIFY_VERBOSE": "0"}, exits=(code, code),
+    if SYSTEM == "nt" and name in SIGNALS:
+        absent.clear()
+    return p.Case(name, partial(_shell, name), kinds=("sh", "sh"), args=args, exits=(code, code),
+                  env={"CREW_VERIFY_VERBOSE": "0"},
                   witnesses=(witness, witness), absent=frozenset(absent), barrier=name in ("held", *SIGNALS),
                   signal=name if name in SIGNALS else None)
 
@@ -537,7 +569,7 @@ def test_real_shell_against_itself():
                     for name in SIGNALS for field in p.FIELDS) if SYSTEM == "nt" else ()
     report = p.run_cases(cases, p.SHELL_CASES[SYSTEM], entries=entries)
     assert p.SHELL_CASES[SYSTEM] == expected
-    assert set(report.runs) == set(expected) and all(len(pair) == 2 for pair in report.runs.values())
+    assert set(report.runs) == set(expected) and all(len(pair) == 2 for pair in report.runs.values()), report.text
     assert report.passed and len(report.results) == len(cases) * 23, report.text
     for case in cases:
         omitted = case.signal and SYSTEM == "nt"
@@ -548,6 +580,8 @@ def test_real_shell_against_itself():
             assert case.name in report.text and NOT_COMPARED in report.text
             continue
         for run in report.runs[case.name]:
+            inventory = run.fields["F23"].data.decode("utf-8")
+            assert "repo/.git/index" in inventory and "repo/seed.txt" in inventory, case.name
             absent = {key for key, value in run.fields.items() if value == ABSENT}
             assert absent == case.absent, (case.name, run.command)
             assert run.code == case.exits[0]
@@ -584,8 +618,8 @@ def test_only_known_places_are_normalised(field, a, b, tmp_path):
 def test_elapsed_and_head_replacements_are_position_specific(tmp_path):
     for name, value in (("F3", VERDICT), ("F16", VERDICT), ("F9", b"a" * 40), ("F14", b"a" * 40)):
         other = value.replace(b"1s/", b"3s/") if name in ("F3", "F16") else b"b" * 40
-        a = p.normalise(name, READ(value), root=tmp_path, head="a" * 40)
-        b = p.normalise(name, READ(other), root=tmp_path, head="b" * 40)
+        a = p.normalise(name, READ(value), root=tmp_path, head="a" * 40, limit=3)
+        b = p.normalise(name, READ(other), root=tmp_path, head="b" * 40, limit=3)
         assert a == b and a.replaced == 1
 
 
@@ -628,3 +662,176 @@ def test_gate_port_rule_runs_this_suite():
 def test_every_gate_module_is_in_optional_receipt():
     names = PORT | {path.name for path in SCRIPTS.glob("verify_gate*.py") if path.is_file()}
     assert {f"plugin/crew/hooks/scripts/{name}" for name in names} <= set(ci_receipt.GATE_IMPL_OPTIONAL)
+
+
+def test_case_requires_kinds():
+    with pytest.raises(TypeError):
+        p.Case("fake", _fake, (0, 0), ("started",) * 2, frozenset())
+
+
+def test_report_kinds():
+    other = _case(name="elsewhere", systems=(), kinds=("sh", "py"))
+    lines = p.run_cases((_case(), other), ("fake",)).text.splitlines()
+    assert "case fake: py against py (same kind on both sides)" in lines
+    assert "case elsewhere: sh against py" in lines
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_report_exclusions(fail):
+    report = p.run_case(_case(b={"out": b"x"} if fail else {}))
+    assert report.passed != fail, report.text
+    assert p.EXCLUSIONS and set(p.EXCLUSIONS) <= set(report.text.splitlines())
+    assert "Processes that end within 2 seconds after the gate exits are not reported." in p.EXCLUSIONS
+    assert ("F23 excludes the contents of the .crew files in F9 to F18 and the lock folder "
+            "because their own fields compare them.") in p.EXCLUSIONS
+    for item in ("index stat", "state", "times", "inode", "device", "link count", "owner", "ACL",
+                 "extended attributes", "data streams", "outside", "process group"):
+        assert item in "\n".join(p.EXCLUSIONS)
+
+
+@pytest.mark.parametrize("a,b,off", [(A, A, ("sh", "py")), (A, ABSENT, ("sh",)), (ABSENT, A, ("py",))],
+                         ids=["both", "left", "right"])
+def test_declared_absence(a, b, off):
+    assert p.compare_field("F4", a, b, absent=True) == p.Result(DIFFERENT, off)
+
+
+def test_absent_entry_refused():
+    with pytest.raises(ValueError):
+        p.load_entries((replace(STATED, field="F4"),), (_case(),))
+
+
+@pytest.mark.parametrize("field,data", [("F3", VERDICT), ("F16", b"verify-gate: 1s  check\n"),
+                                        ("F11", _json({"rules": {RULE: 1}}))], ids=["budget", "rule", "timings"])
+def test_elapsed_limit(field, data, tmp_path):
+    value = READ(data)
+    assert p.normalise(field, value, root=tmp_path, limit=1).replaced == 1
+    for limit in (0, None):
+        assert p.normalise(field, value, root=tmp_path, limit=limit) == value
+
+
+def test_elapsed_outlier():
+    report = p.run_case(_case({"err": b"verify-gate: 1s  check\n"}, {"err": b"verify-gate: 9999s  check\n"}))
+    assert not report.passed and report.results["fake", "F3"].kind == DIFFERENT, report.text
+
+
+if SYSTEM == "nt":
+    def test_msys_root():
+        root = Path(tempfile.gettempdir()).resolve() / "gate-test" / "1"
+        assert p.normalise("F2", READ(b"/tmp/gate-test/1/repo"), root=root) == READ(b"<ROOT>/repo", 1)
+
+
+_CHANGES = {
+    "empty": {"git": [["read-tree", "--empty"]]},
+    "cached": {"git": [["rm", "--cached", "seed.txt"]]},
+    "add": {"git": [["add", "seed.txt"]]},
+    "assume": {"git": [["update-index", "--assume-unchanged", "seed.txt"]]},
+    "skip": {"git": [["update-index", "--skip-worktree", "seed.txt"]]},
+    "rewrite": {"./seed.txt": b"reed\n"}, "truncate": {"./seed.txt": b""},
+    "unborn": {".git/HEAD": b"ref: refs/heads/new\n"},
+    "detach": {".git/HEAD": b"HEAD\n"},
+    "ref": {".git/refs/heads/new": b"HEAD\n"}, "stash": {".git/refs/stash": b"HEAD\n"},
+    "reflog": {"delete": ".git/logs/HEAD"}, "object": {"object": True},
+    "extra-state": {"state/extra": b"x"}, "missing-index": {"delete": ".git/index"},
+}
+_CONTENTS = ("./untracked", "./ignored", ".git/config", ".git/hooks/test", ".git/info/exclude",
+             ".crew/.verify-gate.new", "../home/file", "../file", "../temp/file")
+if SYSTEM == "posix":
+    _CHANGES.update(chmod={"chmod": 0o700}, rootmode={"rootmode": 0o750}, link={"link": "two"})
+
+
+@pytest.mark.parametrize("change", [*_CHANGES, *_CONTENTS])
+def test_other_paths(change):
+    left, right = {}, _CHANGES.get(change, {})
+    if change in _CONTENTS:
+        left, right = {change: b"one"}, {change: b"two"}
+    if change == "add":
+        left = {"./seed.txt": b"edited"}
+        right = left | right
+    if change == "ignored":
+        for data in (left, right):
+            data["./.gitignore"] = b"ignored\n"
+    if change == "rootmode":
+        left = {"rootmode": 0o700}
+    if change == "link":
+        left = {"link": "one"}
+    report = p.run_case(_case(left, right))
+    assert not report.passed and report.results["fake", "F23"] == p.Result(DIFFERENT), report.text
+    assert report.counts[EQUAL] == 22, report.text
+
+
+def test_index_refresh():
+    report = p.run_case(_case(b={"mtime": True, "git": [["update-index", "--refresh"]]}))
+    assert report.passed and report.counts[EQUAL] == 23, report.text
+
+
+def _index_bytes(data):
+    return data + hashlib.sha1(data).digest()
+
+
+@pytest.mark.parametrize("fault", ["extension", "version", "short", "checksum", "trailing"])
+def test_invalid_index(fault):
+    data = b"DIRC" + (4 if fault == "version" else 2).to_bytes(4, "big") + bytes(4)
+    data += {"extension": b"XXXX" + bytes(4), "trailing": b"x"}.get(fault, b"")
+    raw = _index_bytes(data[:-1] if fault == "short" else data)
+    with pytest.raises(ValueError):
+        p._index(raw[:-1] + bytes([raw[-1] ^ 1]) if fault == "checksum" else raw)
+
+
+@pytest.mark.parametrize("flags", [0x8001, 0x1001, 0x2001], ids=["assume", "stage1", "stage2"])
+def test_index_flags(flags):
+    header = b"DIRC" + (2).to_bytes(4, "big") + (1).to_bytes(4, "big") + bytes(60)
+    assert p._index(_index_bytes(header + b"\x00\x01a\0")) != p._index(
+        _index_bytes(header + flags.to_bytes(2, "big") + b"a\0"))
+
+
+def test_extended_index_flags():
+    header = b"DIRC" + (3).to_bytes(4, "big") + (1).to_bytes(4, "big") + bytes(60) + b"\x40\x01"
+    path = b"a" + bytes(7)
+    assert p._index(_index_bytes(header + b"\x40\0" + path)) != p._index(_index_bytes(header + b"\x20\0" + path))
+
+
+def test_index_entries():
+    header = b"DIRC" + (2).to_bytes(4, "big") + (1).to_bytes(4, "big")
+    entry = bytes(60) + b"\x00\x01"
+    assert p._index(_index_bytes(header + entry + b"a\0")) != p._index(_index_bytes(header + entry + b"b\0"))
+
+
+@pytest.mark.parametrize("path,reason", [(".git/index", "index"), ("../owned", "sentinel")])
+def test_invalid_observation(path, reason):
+    _unknown(p.run_case(_case(b={path: b"broken"})), reason)
+
+
+_CHILDREN = {"plain": {}} if SYSTEM == "nt" or sys.platform == "linux" else {}
+if sys.platform == "linux":
+    _CHILDREN.update(session={"start_new_session": True}, group={"process_group": 0},
+                     isolated={"start_new_session": True, "env": {}, "cwd": "/"})
+
+
+if _CHILDREN:
+    @pytest.mark.parametrize("kind", _CHILDREN)
+    def test_real_survivor(kind, monkeypatch):
+        clean, children = p.cleanup, []
+
+        def collect(base):
+            try:
+                children.append(int((base / "0/state/pid").read_bytes()))
+            finally:
+                clean(base)
+
+        monkeypatch.setattr(p, "cleanup", collect)
+        report = p.run_case(_case({"child": _CHILDREN[kind]}))
+        _unknown(report, "process")
+        pid, = children
+        if SYSTEM == "nt":
+            kernel = p.ctypes.windll.kernel32
+            handle = kernel.OpenProcess(0x100000, False, pid)
+            if handle:
+                try:
+                    assert kernel.WaitForSingleObject(handle, 5000) == 0
+                finally:
+                    kernel.CloseHandle(handle)
+            else:
+                assert kernel.GetLastError() == 87
+        else:
+            with pytest.raises(ProcessLookupError):
+                os.kill(pid, 0)
