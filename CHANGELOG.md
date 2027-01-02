@@ -187,7 +187,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Changed - crew 2.0.364 - batch: CLDDEV-338
+### Changed - crew 2.0.367 - batch: CLDDEV-338
 
 #### Changed - crew: the Windows test suites run the registered bash launcher (CLDDEV-338)
 
