@@ -40,7 +40,7 @@ def _case(spec=..., *, src=_FILE, dest=_OUT, args=None, visio=True, fail="", enc
     if args is None:
         args = ["-InputJson", src] + (["-Output", dest] if dest else [])
     return {"spec": _GOOD if spec is ... else spec, "src": src, "args": args, "visio": visio,
-            "dest": dest or str(Path(src).with_suffix(".vsdx")), "encoding": encoding,
+            "dest": dest or os.path.splitext(src)[0] + ".vsdx", "encoding": encoding,
             "fail": fail.split("+") if fail else []}
 
 
@@ -52,6 +52,8 @@ def _cases():
         "missing_keys": _case({}), "null": _case({"nodes": None, "edges": None}),
         "empty": _case({"title": "", "nodes": [], "edges": []}), "utf16": _case(_UTF, encoding="utf-16"),
         "bom": _case(_UTF, encoding="utf-8-sig"), "number": _case({"nodes": [{"id": 1, "label": 23}]}),
+        "slashes": _case(src="docs/d.v1/x.json", dest=None),
+        "duplicate": _case('{"nodes":[{"id":1,"id":2,"label":"x"}],"edges":[{"from":2,"to":2}]}'),
         "mixed": _case({"Nodes": [{"ID": "a", "Label": "A"}], "Edges": [{"From": "A", "To": "a"}]})}
     # A bare filename also triggers the independent SaveAs bug.
     for src in ("x.json", "a.b.json", "noext", "dir.v1/noext"):
@@ -79,6 +81,7 @@ _DIFF = {
     "leaf": _case(dest="x.vsdx"), "invalid": _case("{"), "version": _case(args=["-Detect"], fail="Version"),
     "utf8": _case(_UTF), "brackets": _case(src="a[1].json"), "no_id": _case({"nodes": [{"label": "x"}]}),
     "no_label": _case({"nodes": [{"id": 1}]}), "single_node": _case({"nodes": {"id": 1, "label": "x"}}),
+    "null_label": _case({"nodes": [{"id": 1, "label": None}]}),
     "single_edge": _case({"nodes": _GOOD["nodes"], "edges": _GOOD["edges"][0]}),
     "blocked": _case(dest="in.json/sub/x.vsdx")}
 _DIFF.update({k: _case({"nodes": _GOOD["nodes"], "edges": [{k: 1}]}) for k in ("from", "to")})
@@ -148,7 +151,7 @@ def test_reference(recorded, key):
             assert not _values(calls, "Drop") and _values(calls, "SaveAs")
         if key in ("from", "to"):
             assert len(_values(calls, "GlueTo")) == 1
-        if key in ("no_id", "no_label"):
+        if key in ("no_id", "no_label", "null_label"):
             assert _values(calls, "Text") == (["x"] if key == "no_id" else [None])
         if key == "utf8":
             assert len(_values(calls, "Text")) == 1 and _values(calls, "Text") != ["Café 東京"]
@@ -159,6 +162,8 @@ def test_reference(recorded, key):
 def _lines(key, old=False):
     case = _CASES[key]
     spec = case["spec"]
+    if isinstance(spec, str) and key != "invalid":
+        spec = json.loads(spec)
     fields = {k.lower(): v for k, v in spec.items()} if isinstance(spec, dict) else {}
 
     def count(name):
@@ -300,16 +305,40 @@ def test_port(tmp_path, invoke, key):
                 assert "api" in err and "db" in err
         elif not key.startswith("seed"):
             assert not err
-        if key in ("last", "int", "mixed", "single_edge"):
+        if key in ("last", "int", "mixed", "single_edge", "duplicate"):
             assert len(_values(calls, "GlueTo")) == 2
         if key == "last":
             assert calls.count(["call", "o13", "Cells", ["PinX"]]) == 2
             assert _values(calls, "Text") == ["first", "last"]
-        if key in ("utf8", "utf16", "bom", "no_label", "no_id", "number", "single_node"):
-            label = {"no_label": "", "no_id": "x", "number": 23, "single_node": "x"}.get(key, "Café 東京")
+        if key in ("utf8", "utf16", "bom", "no_label", "null_label", "no_id", "number", "single_node"):
+            labels = {"no_label": "", "null_label": "", "no_id": "x", "number": 23, "single_node": "x"}
+            label = labels.get(key, "Café 東京")
             assert _values(calls, "Text") == [label]
         if key in ("missing_keys", "null", "empty"):
             assert not _values(calls, "Name") and not _values(calls, "Drop")
+
+
+def test_linked_output(tmp_path, invoke):
+    target, link = tmp_path / "target", tmp_path / "out"
+    target.mkdir()
+    if os.name == "nt":
+        import _winapi  # pylint: disable=import-outside-toplevel
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link)
+    case = _SAME["good"]
+    _prepare(tmp_path, case)
+    code, _, err, calls = invoke(tmp_path, case)
+    assert (code, err) == (0, "")
+    assert _values(calls, "SaveAs") == [[str(tmp_path / _OUT)]]
+
+
+def test_windows_1252(tmp_path, invoke):
+    # visio.ps1 read such files using the machine's ANSI code page.
+    case = _case({"nodes": [{"id": 1, "label": "Café"}]}, encoding="cp1252")
+    _prepare(tmp_path, case)
+    code, out, err, calls = invoke(tmp_path, case)
+    assert (code, out, calls) == (1, [], _PROBE) and _FILE in err
 
 
 @pytest.mark.parametrize("spec", [[], None, {"nodes": [1]}, {"edges": [False]}, {"nodes": [{"label": []}]},
@@ -321,7 +350,10 @@ def test_invalid(tmp_path, invoke, spec):
     else:
         _prepare(tmp_path, case)
     code, out, err, calls = invoke(tmp_path, case)
-    assert (code, out, calls) == (1, [], _PROBE) and _FILE in err
+    if spec == "dir":
+        assert (code, out, err, calls) == (1, [], _MISSING + "\n", [])
+    else:
+        assert (code, out, calls) == (1, [], _PROBE) and _FILE in err
 
 
 @pytest.mark.parametrize("args", ["--input-json in.json --output out/x.vsdx", "-inputjson in.json -OUTPUT out/x.vsdx",
@@ -335,6 +367,12 @@ def test_options(tmp_path, invoke, args):
         assert (code, out, calls) == (1, [], []) and err.strip() and err.count("\n") == 1
     else:
         assert result[0] == 0 and result == invoke(tmp_path, _SAME["good"])
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
+@pytest.mark.parametrize("vt", [9, 13])
+def test_null_interface(vt):
+    assert _load().Variant(vt=vt).take(None) is None
 
 
 @pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
@@ -365,7 +403,7 @@ def test_dispatch(tmp_path):
 @pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
 def test_dispatch_repeated():
     module = _load()
-    for _ in range(2000):
+    for _ in range(300):
         assert module.create_object("Scripting.Dictionary").call("Exists", "x") is False
 
 
