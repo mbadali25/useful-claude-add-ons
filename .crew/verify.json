@@ -520,9 +520,13 @@
       "why": "CLDDEV-332: find_polluter.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#find-polluter" },
 
     { "id": "setup-verify-templates", "paths": ["plugin/crew/skills/crew-setup/templates/**",
+                "plugin/crew/tests/data/run_all_frozen.sh",
+                "plugin/crew/tests/data/diagrams_case_frozen.sh",
+                "plugin/crew/tests/test_run_all_port.py",
+                "plugin/crew/tests/test_diagrams_case_port.py",
                 "plugin/crew/tests/test_setup_verify_templates.py"],
-      "seconds": 10,
-      "run": ["python3 -m pytest plugin/crew/tests/test_setup_verify_templates.py -q -p no:randomly"],
+      "seconds": 100,
+      "run": ["python3 -m pytest plugin/crew/tests/test_setup_verify_templates.py plugin/crew/tests/test_run_all_port.py plugin/crew/tests/test_diagrams_case_port.py -q -p no:randomly"],
       "reach": "local",
       "why": "T-0502: crew-setup's _verify runners show a failing check's output tail and report exit 77 as SKIP, and the ready diagram case passes the --no-sandbox puppeteer config so it renders as root. Full rationale: docs/crew/verify-rationale.md#setup-verify-templates" },
 

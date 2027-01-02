@@ -8,7 +8,7 @@ Checks live in **`_verify/`**. Setup looks for it first, along with `qa/`, `spec
 _verify/
   README.md       # what each check covers, and when it was last sabotage-tested
   smoke.sh        # fast and shallow: does it respond
-  run-all.sh      # the regression suite: does everything else still work
+  run-all.py      # the regression suite: does everything else still work
   cases/          # one file per concern, called by the two runners
 ```
 
@@ -16,7 +16,7 @@ _verify/
 
 A repo that already has a working `scripts/smoke.sh` keeps it. The gate checks `_verify/smoke.sh` first and falls back, so there is no reason to migrate a harness that works.
 
-Both template runners print the last 5 lines of a failing check's output under its `FAIL` line, and report exit 77 (a tool or environment the check needs is absent) as `SKIP`, not a failure (T-0502). A repo with Mermaid sources also gets the ready case `_verify/cases/diagrams-render.sh` (from `skills/crew-setup/templates/cases/`): it renders every `.mmd` with the `--no-sandbox` puppeteer config, so it works as root in CI containers, prints mmdc's own error lines on a failed render, and exits 77 without `mmdc`. A bare `mmdc` call in a case fails as root with "Running as root without --no-sandbox is not supported". Repos set up before this keep their runners and cases; to pick it up, copy the case, and replace each runner's counter line (`PASS=0; FAIL=0`, now with `SKIP=0`), its `check()` / `run()` function, the `CUR_OUT` / `cleanup` / `trap` lines above it and its final count line with the template's - `check()` alone fails under `set -u` on the first exit 77, because the old `smoke.sh` has no `SKIP` counter.
+Both template runners print the last 5 lines of a failing check's output under its `FAIL` line, and report exit 77 (a tool or environment the check needs is absent) as `SKIP`, not a failure (T-0502). A repo with Mermaid sources also gets the ready case `_verify/cases/diagrams-render.py` (from `skills/crew-setup/templates/cases/`): it renders every `.mmd` with the `--no-sandbox` puppeteer config, so it works as root in CI containers, prints mmdc's own error lines on a failed render, and exits 77 without `mmdc`. A bare `mmdc` call in a case fails as root with "Running as root without --no-sandbox is not supported". `run-all.py` is Python and runs `.sh` and `.py` cases; `smoke.sh` stays bash. Repos set up before this keep their runners and cases, and need do nothing. An older `run-all.sh` runs `.sh` cases only and says nothing about a `.py` one, so to use the diagram case there, copy it and add `run "diagrams-render" python3 _verify/cases/diagrams-render.py --env "$ENV"` to `run-all.sh`. To pick up the output tail and exit 77 as well, replace each runner's counter line (`PASS=0; FAIL=0`, now with `SKIP=0`), its `check()` / `run()` function, the `CUR_OUT` / `cleanup` / `trap` lines above it and its final count line with those of the template's `smoke.sh` (for `run-all.sh`, take the whole `run-all.py` instead) - `check()` alone fails under `set -u` on the first exit 77, because the old `smoke.sh` has no `SKIP` counter.
 
 At this point `_verify/smoke.sh` exists but contains no checks, so the gate passes vacuously. The crew has no safety net.
 

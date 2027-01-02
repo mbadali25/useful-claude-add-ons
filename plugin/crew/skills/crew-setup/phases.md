@@ -158,7 +158,7 @@ menu and `global-config.md` the walkthrough it cites.
 
 Create
 `.crew/`, `.work/`, `docs/adr/`, `_verify/` from template (README.md, smoke.sh,
-run-all.sh, cases/), gitignore
+run-all.py, cases/), gitignore
 entries for secrets, and a `CLAUDE.md` if absent. Write `.crew/config.json` from
 `${CLAUDE_PLUGIN_ROOT}/templates/config.template.json`: Read the template, then
 Write its content with the answers above filled in — do not hand-write the JSON; that file (and the heal path
@@ -346,20 +346,23 @@ Checks live in `_verify/`. Look for it first, along with `qa/`, `spec/` and
 second home for checks beside an existing one.
 
 If none exists, create `_verify/` from `templates/_verify/`: `README.md`,
-`smoke.sh`, `run-all.sh`, and an empty `cases/`. Then fill it, in this
+`smoke.sh`, `run-all.py`, and an empty `cases/`. Then fill it, in this
 session. Nothing else happens in this repo until
 `bash _verify/smoke.sh` runs green from a clean checkout.
 
 If the repo has Mermaid sources (`.mmd` files, usually `docs/diagrams/`), copy
-`templates/cases/diagrams-render.sh` into `_verify/cases/` (set `DIAGRAMS_DIR`
+`templates/cases/diagrams-render.py` into `_verify/cases/` (set `DIAGRAMS_DIR`
 when they live elsewhere); with an adopted harness, put it beside that
-harness's own checks and call it from its runner - it needs only bash and
-`mmdc`. Never write a case that calls `mmdc` bare: headless Chromium refuses
-to start as root, which is how CI containers run, and fails with "Running as
-root without --no-sandbox is not supported". The ready case passes the
-`--no-sandbox` config every time, prints mmdc's own last lines when a render
-fails, and exits 77 (SKIP) where mmdc is not installed. A repo with no
-diagrams does not get it.
+harness's own checks and call it from its runner - it needs only Python, bash
+and `mmdc`. An older `_verify/run-all.sh` runs `cases/*.sh` only and says nothing
+about a `.py` case: add
+`run "diagrams-render" python3 _verify/cases/diagrams-render.py --env "$ENV"`
+to it, or the same with `check` to `smoke.sh`. Never write a case that calls
+`mmdc` bare: headless Chromium refuses to start as root, which is how CI
+containers run, and fails with "Running as root without --no-sandbox is not
+supported". The ready case passes the `--no-sandbox` config every time, prints
+mmdc's own last lines when a render fails, and exits 77 (SKIP) where mmdc is not
+installed. A repo with no diagrams does not get it.
 
 `_verify/README.md` is part of the deliverable, not an afterthought. Its layout
 table lists what each script covers and its status table records when each check

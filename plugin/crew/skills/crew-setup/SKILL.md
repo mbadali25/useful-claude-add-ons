@@ -94,7 +94,7 @@ Do not ask more. Everything else has a sane default and can change later.
 _verify/                   # from template, NOT filled in
   README.md                # layout + status tables
   smoke.sh                 # fast and shallow
-  run-all.sh               # regression suite
+  run-all.py               # regression suite
   cases/                   # one file per concern
 docs/adr/0001-adopt-crew.md
 CLAUDE.md                  # created if absent; if present, sections APPENDED, never overwritten

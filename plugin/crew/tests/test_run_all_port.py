@@ -343,20 +343,26 @@ def test_conversion(tmp_path):
     same(tmp_path / "arg", {"x.sh": ENV_CASE}, ["--env", "/qa"], MSYS_NO_PATHCONV="1")
 
 
-def wait_for(predicate):
-    end = time.monotonic() + 15
+def ready_within(predicate, seconds):
+    end = time.monotonic() + seconds
     while not predicate():
-        assert time.monotonic() < end
+        if time.monotonic() >= end:
+            return False
         time.sleep(0.03)
+    return True
 
 
-def interrupted(root, command, event, flags=0):
+def wait_for(predicate):
+    assert ready_within(predicate, 15)
+
+
+def interrupted(root, command, event):
     case = (b"trap 'touch trapped' EXIT\ntouch started\n"
             b"for ((i=0;i<100;i++)); do [ -f go ] && break; sleep .05; done\ntouch finished\n")
     prepare(root, {"x.sh": case}, clean=True)
     if not command[0] or not BASH:
         pytest.skip("needs bash for the running case")
-    with subprocess.Popen(command, cwd=root, env=environment(root), creationflags=flags,
+    with subprocess.Popen(command, cwd=root, env=environment(root),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
         try:
             wait_for((root / "started").exists)
@@ -366,8 +372,7 @@ def interrupted(root, command, event, flags=0):
             out, err = proc.communicate(timeout=LIMIT)
         finally:
             proc.kill()
-    if not flags:  # D7 and POSIX send TERM to the runner alone. BREAK hits the entire group.
-        wait_for((root / "trapped").exists)
+    wait_for((root / "trapped").exists)
     wait_for(lambda: not list((root / "tmp").iterdir()))
     return proc.returncode, out, err, tree(root)
 
@@ -393,7 +398,42 @@ def test_kill(tmp_path):
     assert err == b""
 
 
+def break_attempt(root):
+    # Use only builtins after startup. A fork during BREAK can orphan a second log holder.
+    case = (b"cat /proc/$$/winpid > winpid || exit 1\n: > started\n"
+            b"while [[ ! -f go && $SECONDS -lt 10 ]]; do :; done\n")
+    prepare(root, {"x.sh": case}, clean=True)
+    env = environment(root)
+    output = root / "output"
+    with output.open("wb") as stream, subprocess.Popen(
+            [sys.executable, NEW], cwd=root, env=env, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+            stdout=stream, stderr=subprocess.STDOUT) as proc:
+        try:
+            wait_for((root / "started").exists)
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+            (root / "go").touch()
+            if ready_within(lambda: proc.poll() is not None, 20):
+                assert proc.returncode == 130
+                assert (root / "cleaned").exists()
+                assert output.read_bytes() == b"REGRESSION target: dev (read-only)\n"
+                if ready_within(lambda: not list((root / "tmp").iterdir()), 3):
+                    return True
+        finally:
+            proc.kill()
+            proc.wait(timeout=LIMIT)
+            # Git Bash can hang after BREAK, holding the delete-on-close log open.
+            if list((root / "tmp").iterdir()):
+                pid = int((root / "winpid").read_bytes())
+                taskkill = Path(env["SYSTEMROOT"]) / "System32/taskkill.exe"
+                subprocess.run([taskkill, "/F", "/PID", str(pid)], env=env, timeout=LIMIT, check=True)
+                wait_for(lambda: not list((root / "tmp").iterdir()))
+    return False
+
+
 @WINDOWS
 def test_break(tmp_path):
-    result = interrupted(tmp_path, [sys.executable, NEW], signal.CTRL_BREAK_EVENT, subprocess.CREATE_NEW_PROCESS_GROUP)
-    assert result[0] == 130 and "cleaned" in result[3]
+    for attempt in range(1, 6):
+        if break_attempt(tmp_path / str(attempt)):
+            return
+        print(f"CTRL_BREAK attempt {attempt} hung")
+    pytest.fail("All five CTRL_BREAK attempts hung")
