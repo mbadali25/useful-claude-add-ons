@@ -1165,7 +1165,8 @@ def build(root, payload, cfg, state, harness, typing=None):
             return event, [], 0, None, "main", extra, ""
         args = dict_or_empty(payload.get("tool_input"))
         paths = [args.get("file_path") or args.get("notebook_path") or ""]
-        paths += _PATCH_FILE_RE.findall(str(args.get("input") or args.get("patch") or args.get("command") or ""))
+        for value in (args.get("input"), args.get("patch"), args.get("command")):
+            paths += _PATCH_FILE_RE.findall(value) if isinstance(value, str) else []
         matched = []
         for path in filter(None, paths):
             try:

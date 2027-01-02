@@ -144,6 +144,16 @@ def test_apply_patch_injects_the_touched_subsystem(tmp_path, key):
     assert "ALPHA-LANDMINE" in text
 
 
+@pytest.mark.parametrize("other_input", ["plain text", {"text": "plain text"}])
+def test_apply_patch_finds_command_despite_other_input(tmp_path, other_input):
+    root = make_repo(tmp_path)
+    patch = ("*** Begin Patch\n*** Update File: src/alpha/core.py\n"
+             "@@\n-old = 1\n+old = 2\n*** End Patch\n")
+    text = _run(payload("PostToolUse", root, tool_name="apply_patch",
+                        tool_input={"input": other_input, "command": patch}))
+    assert "ALPHA-LANDMINE" in text
+
+
 def test_a_path_on_another_drive_is_outside_the_repo_and_the_rest_still_match(tmp_path, monkeypatch):
     """ntpath.relpath raises ValueError across drives (CLDDEV-289). The raise
     is injected so the case runs on Linux too."""

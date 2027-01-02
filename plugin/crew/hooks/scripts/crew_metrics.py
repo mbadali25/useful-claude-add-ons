@@ -279,9 +279,9 @@ _GUARD_LOG_FIELDS = {"scope": 7, "roleWrites": 7}
 
 
 def _scope_blocks(root, ticket):
-    """(count_or_UNKNOWN, source_note). Check each guard's row width and rule
-    name. A truncated row joined to the next timestamp can hide a block even
-    when the combined row has six fields."""
+    """(count_or_UNKNOWN, source_note). Check the ten-digit timestamp, row
+    width and rule name. A truncated timestamp joined to the next row can
+    hide a block even when the field count is correct."""
     path = os.path.join(root, _GUARD_LOG)
     try:
         with open(path, encoding="utf-8") as handle:
@@ -295,7 +295,9 @@ def _scope_blocks(root, ticket):
             continue
         cells = line.split("\t")
         rule = cells[1] if len(cells) > 1 else ""
-        if len(cells) != _GUARD_LOG_FIELDS.get(rule, 6) or not re.fullmatch(r"[a-z][a-zA-Z]*|crew-hook", rule):
+        if (len(cells) != _GUARD_LOG_FIELDS.get(rule, 6)
+                or not re.fullmatch(r"[0-9]{10}", cells[0])
+                or not re.fullmatch(r"[a-z][a-zA-Z]*|crew-hook", rule)):
             malformed += 1
             continue
         if rule == "scope" and cells[3] == "block" and cells[4] == ticket:
