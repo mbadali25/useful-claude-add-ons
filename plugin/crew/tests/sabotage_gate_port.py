@@ -185,6 +185,77 @@ GATE_PORT_MUTATIONS = (
         "adopted = _adopted(ignore) if ignore is not None else ()", "adopted = ()",
         _PARITY + "test_real_survivor[session]",
     ),
+    (
+        "69. neither side checks its own changes", _RUNNER,
+        "breaches.extend(_breaches(case, i, _moved(baseline[i], current)))", "pass",
+        _PARITY + "test_same_damage[rewrite]",
+    ),
+    (
+        "70. only the first side checks its own changes", _RUNNER,
+        "breaches.extend(_breaches(case, i, _moved(baseline[i], current)))",
+        "if i == 0:\n            breaches.extend(_breaches(case, i, _moved(baseline[i], current)))",
+        _PARITY + "test_trust[store-overwrite-second]",
+    ),
+    (
+        "71. the trust store is skipped", _RUNNER,
+        "for name in _RECORDER}", 'for name in _RECORDER | {"trust"}}',
+        _PARITY + "test_trust[store-overwrite-first]",
+    ),
+    (
+        "72. the account folder is skipped", _RUNNER,
+        "for name in _RECORDER}", 'for name in _RECORDER | {"account"}}',
+        _PARITY + "test_trust[record-overwrite-first]",
+    ),
+    (
+        "73. missing declared writes are accepted", _RUNNER,
+        'if moves.get(path) in (None, "touched"):', 'if moves.get(path) == "touched":',
+        _PARITY + "test_writes[neither]",
+    ),
+    (
+        "74. writes may name state files", _RUNNER,
+        'and name.partition("/")[0].casefold() != "state"', "",
+        _PARITY + "test_invalid_writes[store-writes]",
+    ),
+    (
+        "75. times and file ids are ignored", _RUNNER,
+        "elif before[name][1] != after[name][1]:", "elif False:",
+        _PARITY + "test_undone[rewrite]",
+    ),
+    (
+        "76. breaches never fail the report", _RUNNER,
+        'not counts["failed"] and not breaches', 'not counts["failed"]',
+        _PARITY + "test_same_damage[rewrite]",
+    ),
+    (
+        "77. the second run can write to the first side", _RUNNER,
+        "fresh = _own(sides[other])", "fresh = _own(sides[other]) if i == 0 else baseline[other]",
+        _PARITY + "test_other_side[x-created-1]",
+    ),
+    (
+        "78. a private copy may still consult the real account", _RUNNER,
+        "        _isolated(side)", "        pass",
+        _PARITY + "test_isolation[unreplaced]",
+    ),
+    (
+        "79. absolute link targets are compared literally", _RUNNER,
+        'normalise("F2", READ(os.fsencode(target_name)), root=side.root)', "READ(os.fsencode(target_name))",
+        _PARITY + "test_absolute_link",
+    ),
+    (
+        "80. only the main git index is parsed", _RUNNER,
+        'path.name == "index" and (folder == git', 'path.name == "index" and folder == git and (folder == git',
+        _PARITY + "test_index_refresh[linked-allowed]",
+    ),
+    (
+        "81. silence needs no control", _RUNNER,
+        'if witness.startswith("silent:") and', 'if False and witness.startswith("silent:") and',
+        _PARITY + "test_silent[missing]",
+    ),
+    (
+        "82. the writer closes stdin immediately after sending", _RUNNER,
+        "# Keep the writer open until the gate exits.", "os.close(dst)",
+        _PARITY + "test_stdin[held]",
+    ),
 )
 
 if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):

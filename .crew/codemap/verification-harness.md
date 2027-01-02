@@ -65,7 +65,8 @@ Since this snapshot, CLDDEV-332 moved the CLAUDE.md audit to
 
 Also since this snapshot, CLDDEV-337 added the rule `verify-gate-port` (140 s, `coveredBy` `crew-suite`). It runs
 `plugin/crew/tests/test_verify_gate_parity.py`, the tests of the runner that compares two gates
-(`plugin/crew/tests/verify_gate_parity.py`). Its mutations are in `plugin/crew/tests/sabotage_gate_port.py`. Every rule that
+(`plugin/crew/tests/verify_gate_parity.py`), and each gate's folder with its own state before the run. So far only the shell
+gate and stand-ins are run; no Python gate is tested yet. Its mutations are in `plugin/crew/tests/sabotage_gate_port.py`. Every rule that
 maps `verify_match.py` as part of the gate now also maps `plugin/crew/hooks/scripts/verify_gate*.py`; no such file exists yet.
 
 Index, id, declared seconds, line of the `"id"` key, and `>id` for `coveredBy`. Re-generate with `json.load`; positions

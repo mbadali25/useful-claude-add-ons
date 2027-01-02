@@ -1091,7 +1091,7 @@
       "coveredBy": "crew-suite",
       "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_verify_gate_parity.py -q"],
       "reach": "local",
-      "why": "CLDDEV-337: the runner that compares two gates on identical throwaway repos, field by field. It compares the shell gate with itself and with stand-ins. Full rationale: docs/crew/verify-rationale.md#verify-gate-port"},
+      "why": "CLDDEV-337: the runner that compares two gates on identical throwaway repos, field by field, and each side with its own state before the run. Only the shell gate and stand-ins run so far. Full rationale: docs/crew/verify-rationale.md#verify-gate-port"},
 
     { "id": "verify-gate-subset-cover", "paths": ["plugin/crew/hooks/scripts/verify-gate.sh",
                 "plugin/crew/hooks/scripts/verify_match.py", "plugin/crew/hooks/scripts/verify_gate*.py",
