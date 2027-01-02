@@ -58,6 +58,30 @@ def test_the_allowance_is_powershell_tool_only(tmp_path, command):
     assert decision(tmp_path, command, "Bash") != "allow"
 
 
+# A line that gives one of the listing's own names a new meaning is not the listing: the allowance matches the whole
+# text only. Most of these name no terraform command beside the filter, so a pattern that skips a leading or trailing
+# statement shows here.
+NAMED = "gps | where { $_.Name -eq 'terraform' } | select Id"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"function Get-Process {{ terraform apply }}; {LIST}", id="function-that-applies"),
+    pytest.param(f"function Get-Process {{ .\\deploy.ps1 }}; {LIST}", id="function-get-process"),
+    pytest.param(f"filter Get-Process {{ .\\deploy.ps1 }}; {LIST}", id="filter-get-process"),
+    pytest.param(f"function global:gps {{ .\\deploy.ps1 }}\n{NAMED}", id="function-gps-line-above"),
+    pytest.param(f"${{function:Get-Process}} = {{ .\\deploy.ps1 }}; {LIST}", id="function-variable"),
+    pytest.param(f"Set-Item function:Get-Process {{ .\\deploy.ps1 }}; {LIST}", id="set-item-function"),
+    pytest.param(f"Set-Alias Get-Process .\\deploy.ps1; {LIST}", id="set-alias-get-process"),
+    pytest.param(f"Set-Alias -Name gps -Value .\\deploy.ps1; {NAMED}", id="set-alias-gps"),
+    pytest.param(f"New-Alias where .\\deploy.ps1 -Force; {NAMED}", id="new-alias-where"),
+    pytest.param(f"sal select iex; {NAMED}", id="sal-select"),
+    pytest.param(f"{LIST}; Set-Alias Get-Process .\\deploy.ps1", id="redefined-after"),
+])
+def test_a_redefinition_on_the_same_line_is_refused(tmp_path, command):
+    assert decision(tmp_path, command) != "allow"
+
+
+# The listing alone was refused before the allowance, so "as before" for a line with more on it is still a refusal.
 @pytest.mark.parametrize("command", [
     pytest.param(f"{LIST} # a trailing comment", id="trailing-comment"),
 ])

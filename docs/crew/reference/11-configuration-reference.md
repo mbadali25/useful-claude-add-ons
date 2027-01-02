@@ -405,7 +405,7 @@ comment is dropped before counting; a name built at run time from parts is
 still not read (above). It does not try to catch a program renamed or
 started some other way.
 
-**A process listing is not a mention (crew 2.0.351).** A PowerShell tool command
+**A process listing is not a mention (crew 2.0.361).** A PowerShell tool command
 that is, as a whole, `Get-Process` (or `gps`) piped to one `Where-Object` filter
 on `$_.ProcessName` or `$_.Name` with `-match`, `-like` or `-eq` and a
 single-quoted pattern, optionally followed by `Select-Object` with plain
