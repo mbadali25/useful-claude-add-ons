@@ -46,8 +46,8 @@ def test_key_is_a_repo_leaf_with_the_gates_own_default():
     assert crew_config.default_config()["verify"] == {"stopBudgetSeconds": 60}
     assert crew_config.is_repo_path(KEY) is True
     # The gate's own fallback is the same 60, so declaring the key moved nothing.
-    with open(os.path.join(context._ROOT, "hooks", "scripts", "verify-gate.sh"),  # pylint: disable=protected-access
-              encoding="utf-8") as handle:
+    with open(os.path.join(context._ROOT, "hooks", "scripts", "verify_match.py"),  # pylint: disable=protected-access
+              encoding="utf-8", errors="strict", newline=None) as handle:
         assert "budget = 60\n" in handle.read()
 
 

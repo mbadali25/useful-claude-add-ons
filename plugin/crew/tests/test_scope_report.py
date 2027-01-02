@@ -18,7 +18,7 @@ path. Every case that cannot be judged says why; an empty `outside-scope:` line
 means "checked, nothing outside" and nothing else.
 
 The older defects stay covered: `TODO.md` bookkeeping is an exact match, and
-`gate_matches` stays in lockstep with the matcher verify-gate.sh embeds.
+`gate_matches` stays in lockstep with the matcher verify-gate.sh runs.
 """
 import os
 import pathlib
@@ -431,20 +431,22 @@ def test_a_todo_lookalike_reaches_the_report(repo):
 # ----------------------------------------------------------------- parity
 
 def _gate_matcher():
-    """The `matches` function verify-gate.sh actually runs, lifted out of the
-    python heredoc it embeds and compiled here, so this cannot pass against a
+    """The `matches` function verify-gate.sh actually runs, lifted from
+    verify_match.py and compiled here, so this cannot pass against a
     gate that has since changed. A failed extraction fails loudly."""
-    src = pathlib.Path(_VERIFY_SH).read_text(encoding="utf-8")
+    module = pathlib.Path(_VERIFY_SH).with_name("verify_match.py")
+    with module.open(encoding="utf-8", errors="strict", newline=None) as handle:
+        src = handle.read()
     start = src.find("def matches(path, pat):")
     assert start != -1, (
-        "could not find `def matches` in verify-gate.sh. If the gate's "
+        "could not find `def matches` in verify_match.py. If the gate's "
         "matcher moved or was renamed, this parity check is no longer "
         "checking anything -- re-point it rather than deleting it."
     )
     end = src.find("cmds, unmatched", start)
     assert end != -1, "could not find the end of the gate's matcher"
     namespace = {}
-    exec(compile(src[start:end], _VERIFY_SH, "exec"),  # pylint: disable=exec-used
+    exec(compile(src[start:end], str(module), "exec"),  # pylint: disable=exec-used
          {"fnmatch": __import__("fnmatch")}, namespace)
     return namespace["matches"]
 

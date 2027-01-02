@@ -294,10 +294,11 @@ def test_other_keys_may_repeat_and_the_budget_still_reads(flavour, tmp_path):
 
 
 def test_the_readers_bound_is_the_writers():
-    """The 540 in `verify-gate.sh` and `crew_state.STOP_BUDGET_BOUNDS` move
+    """The 540 in `verify_match.py` and `crew_state.STOP_BUDGET_BOUNDS` move
     together: the reader's literals are read off the gate, not assumed."""
     import crew_state  # pylint: disable=import-outside-toplevel
-    with open(_SH, encoding="utf-8") as fh:
+    with open(os.path.join(_ROOT, "hooks", "scripts", "verify_match.py"),
+              encoding="utf-8", errors="strict", newline=None) as fh:
         text = fh.read()
     low, high = crew_state.STOP_BUDGET_BOUNDS
     assert "1 <= _v <= 540" in text and (low, high) == (1, 540), (low, high)

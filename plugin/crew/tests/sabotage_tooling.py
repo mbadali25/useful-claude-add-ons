@@ -282,6 +282,7 @@ TOOLING_MUTATIONS = (
 # makes the gate credit a subset it must run, or makes the record treat a
 # credit as a measurement.
 GATE_SH = os.path.join(SCRIPTS, "verify-gate.sh")
+MATCHER = os.path.join(SCRIPTS, "verify_match.py")
 _COVER = "tests/test_verify_gate_subset_cover.py::"
 TOOLING_MUTATIONS += (
     (
@@ -293,7 +294,7 @@ TOOLING_MUTATIONS += (
     ),
     (
         "sh: Stop mode plans coverage too",
-        GATE_SH,
+        MATCHER,
         'if budget is None and _vr is not None and hasattr(_vr, "cover_plan"):\n',
         'if _vr is not None and hasattr(_vr, "cover_plan"):\n',
         _COVER + "test_stop_mode_never_credits[sh]",
@@ -531,7 +532,7 @@ TOOLING_MUTATIONS += (
         # back to "only a cheaper one wins" and a rule that really costs more
         # than it declares keeps its stale cheap price and never defers.
         "a dearer cached measurement no longer replaces a declared price",
-        GATE_SH,
+        MATCHER,
         "                            and cached > 0):\n"
         "                        rule_secs[ri] = cached\n"
         "                        if cached < secs:\n",
@@ -545,7 +546,7 @@ TOOLING_MUTATIONS += (
         # A JSON true is an int in python; without the bool test a cached
         # `true` prices a 90s rule at 1s.
         "a cached true prices a declared rule",
-        GATE_SH,
+        MATCHER,
         "                    if (isinstance(cached, int) and not isinstance(cached, bool)\n"
         "                            and cached > 0):\n"
         "                        rule_secs[ri] = cached\n"
@@ -562,7 +563,7 @@ TOOLING_MUTATIONS += (
         # is credited if it runs, but it still spends the budget, so the rule
         # it was deferring stays deferred on every Stop of an unchanged tree.
         "a rule that passed on this exact tree still spends the Stop budget",
-        GATE_SH,
+        MATCHER,
         "        rule_secs[_ri] = 0\n",
         "        pass\n",
         ("tests/test_verify_gate_tree_cache.py::"
@@ -582,7 +583,7 @@ TOOLING_MUTATIONS += (
         # Review r1: --all reads the cache and credits from it, so "run
         # everything" silently runs less.
         "--all credits from the tree-pass cache",
-        GATE_SH,
+        MATCHER,
         "if STOP_MODE and tree_snap and _vr is not None and hasattr(_vr, \"passes_load\"):\n",
         "if tree_snap and _vr is not None and hasattr(_vr, \"passes_load\"):\n",
         "tests/test_verify_gate_tree_cache.py::test_all_never_credits[sh]",
@@ -677,7 +678,7 @@ TOOLING_MUTATIONS += (
     (
         # A `network` rule runs on a CI runner that cannot reach its target.
         "--ci: the reach filter is not applied",
-        GATE_SH,
+        MATCHER,
         "REACH_FILTER = STOP_MODE or CI_MODE\n",
         "REACH_FILTER = STOP_MODE\n",
         _CI + "test_a_network_rule_is_excluded_named_and_does_not_fail[sh]",
@@ -686,7 +687,7 @@ TOOLING_MUTATIONS += (
         # `always`/`default` skip the reach scan under --ci: the fallback
         # reintroduces what the rule-level filter excluded.
         "--ci: an `always` command is not reach-filtered",
-        GATE_SH,
+        MATCHER,
         "        continue\n"
         "    _cls = _classify_run_reach([c]) if REACH_FILTER else None\n"
         "    if _cls is not None:\n"
@@ -721,7 +722,7 @@ TOOLING_MUTATIONS += (
         # Stop's clean-tree exclusion leaks into --ci, so the one place such
         # a rule can run never runs it.
         "--ci: a requiresCleanTree rule is excluded",
-        GATE_SH,
+        MATCHER,
         '                    if STOP_MODE and r.get("requiresCleanTree") is True:\n',
         '                    if r.get("requiresCleanTree") is True:\n',
         _CI + "test_a_requires_clean_tree_rule_runs[sh]",
@@ -858,7 +859,7 @@ TOOLING_MUTATIONS += (
     (
         # A blank rule command runs and "passes" under --ci.
         "--ci: a blank command counts as a check",
-        GATE_SH,
+        MATCHER,
         "                if CI_MODE and not str(c).strip():\n                    continue\n",
         "",
         _CI + "test_a_map_of_blank_commands_checks_nothing_and_fails[sh-spaces]",

@@ -452,10 +452,17 @@ def path_cases(checker) -> list[tuple[str, list[str], tuple[str, ...], list[str]
                    ) + (OLD_CRATE + "src/table.rs",)
     move = _crate(OLD_CRATE) + _crate(NEW_CRATE) + list(MOVE_EDITS)
     cases = []
-    for path in _crate(NEW_CRATE) + _crate(OLD_CRATE) + ["plugin/crew/hooks/native/build.py", WORKFLOW, PARITY]:
+    matcher = "plugin/crew/hooks/scripts/verify_match.py"
+    # A deletion still appears in changed_paths when the matcher goes back into the gate.
+    rollback = ["plugin/crew/hooks/scripts/verify-gate.sh", matcher, ".crew/verify.json",
+                "plugin/crew/tests/sabotage.py"]
+    for path in (_crate(NEW_CRATE) + _crate(OLD_CRATE)
+                 + ["plugin/crew/hooks/native/build.py", WORKFLOW, PARITY, matcher]):
         cases.append((f"{path} alone", [path], now, []))
         cases.append((f"{path} + feature", [path, FEATURE], now, [FEATURE]))
     cases += [
+        ("matcher rollback, HARNESS kept", rollback, now, []),
+        ("matcher rollback, HARNESS restored too", rollback, tuple(g for g in now if g != matcher), [matcher]),
         ("old table + crew_hook.py", [OLD_CRATE + "src/table.rs", "plugin/crew/hooks/scripts/crew_hook.py"], now, []),
         ("feature files only", [FEATURE, "plugin/gizmoduck/y.py"], now, None),
         ("crate move, old place not harness", move, tuple(g for g in now if g != temporary), _crate(OLD_CRATE)),
@@ -470,7 +477,8 @@ def path_cases(checker) -> list[tuple[str, list[str], tuple[str, ...], list[str]
                  ".github/workflows/rust-hook2.yml", "scripts/_test/rust-hook-parity2.py",
                  "plugin/obsidian-vault/hooks/native/a.rs", "scripts/gate-runner.py",
                  "scripts/install-prerequisites.sh", "scripts/install-prerequisites.ps1", ".gitignore",
-                 "scripts/_test/installer-requirements.py"):
+                 "scripts/_test/installer-requirements.py", "plugin/crew/hooks/scripts/verify_match2.py",
+                 "plugin/crew/hooks/scripts/verify_match.sh"):
         cases.append((f"look-alike {path}", [HARNESS_FILE, path], now, [path]))
     return cases
 
@@ -489,7 +497,9 @@ def run_path_cases(checker) -> tuple[int, int]:
         elif refused:
             good = code == 1 and sorted(lines[1:]) == sorted(f"  {p}" for p in refused)
         else:
-            good = code == 0 and f"OK - {len(paths)} harness" in lines[0]
+            # The verification map rides along without counting as a harness path.
+            count = len(paths) - paths.count(".crew/verify.json")
+            good = code == 0 and f"OK - {count} harness" in lines[0]
         passed, failed = passed + good, failed + (not good)
         print(f"  {'ok  ' if good else 'FAIL'} paths: {label}")
         if not good:
