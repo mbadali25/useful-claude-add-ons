@@ -63,11 +63,13 @@ Since this snapshot, CLDDEV-332 moved the CLAUDE.md audit to
 `test_claude_md_audit_port.py` against the frozen shell script as well as
 `_test/round-trip.sh` and `_test/placeholders.sh`.
 
-Also since this snapshot, CLDDEV-337 added the rule `verify-gate-port` (140 s, `coveredBy` `crew-suite`). It runs
+Also since this snapshot, CLDDEV-337 added the rule `verify-gate-port` (181 s, `coveredBy` `crew-suite`). It runs
 `plugin/crew/tests/test_verify_gate_parity.py`, the tests of the runner that compares two gates
 (`plugin/crew/tests/verify_gate_parity.py`), and each gate's folder with its own state before the run. So far only the shell
 gate and stand-ins are run; no Python gate is tested yet. Its mutations are in `plugin/crew/tests/sabotage_gate_port.py`. Every rule that
-maps `verify_match.py` as part of the gate now also maps `plugin/crew/hooks/scripts/verify_gate*.py`; no such file exists yet.
+maps `verify_match.py` as part of the gate now also maps `plugin/crew/hooks/scripts/verify_gate*.py`. The first such
+file is `verify_gate_output.py`, the gate's output, which nothing uses yet; the same rule runs
+`plugin/crew/tests/test_verify_gate_port_output.py`, which compares it with the shell functions it ports.
 
 Index, id, declared seconds, line of the `"id"` key, and `>id` for `coveredBy`. Re-generate with `json.load`; positions
 move whenever a rule is inserted, which is why the prose below names ids, not numbers:

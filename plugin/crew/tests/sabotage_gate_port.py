@@ -5,8 +5,10 @@ from sabotage_tooling import CHECKER, VERIFY_JSON
 
 _TESTS = os.path.dirname(os.path.abspath(__file__))
 _RUNNER = os.path.join(_TESTS, "verify_gate_parity.py")
+_OUTPUT = os.path.join(os.path.dirname(_TESTS), "hooks", "scripts", "verify_gate_output.py")
 _RECEIPT = os.path.join(os.path.dirname(_TESTS), "hooks", "scripts", "ci_receipt.py")
 _PARITY = "tests/test_verify_gate_parity.py::"
+_OUTPUT_TEST = "tests/test_verify_gate_port_output.py::"
 _CHECKER_SUITE = ("tests/test_review_contracts.py::"
                   "test_tooling_alone_checker_passes_its_must_block_must_allow_suite")
 
@@ -279,6 +281,97 @@ GATE_PORT_MUTATIONS = (
         "87. the paths a case may touch are not printed", _RUNNER,
         "for i, paths in enumerate(case.touches):", "for i, paths in ():",
         _PARITY + "test_report_touches",
+    ),
+    (
+        "16. a nested session id is taken", _OUTPUT,
+        'return bare.count("{") - bare.count("}") == 1', 'return bare.count("{") - bare.count("}") >= 1',
+        _OUTPUT_TEST + "test_nested_session",
+    ),
+    (
+        "17. one of two session ids is picked", _OUTPUT,
+        "if not key or next(keys, None):", "if not key:",
+        _OUTPUT_TEST + "test_two_sessions",
+    ),
+    (
+        "18. an unknown notice goes to the log", _OUTPUT,
+        "self._record(is_info(data),", "self._record(True,",
+        _OUTPUT_TEST + "test_unknown_notice",
+    ),
+    (
+        "19. unknown is counted as passed", _OUTPUT,
+        'if word == "pass":', 'if word in ("pass", "unknown"):',
+        _OUTPUT_TEST + "test_unknown_is_failed",
+    ),
+    (
+        "20. a missing counter reads as zero", _OUTPUT,
+        "if not _natural(getattr(self, name)):",
+        "if getattr(self, name) is None:\n                setattr(self, name, 0)\n"
+        "            if not _natural(getattr(self, name)):",
+        _OUTPUT_TEST + "test_missing_counter[None-skipped]",
+    ),
+    (
+        "21. a skipped rule is counted as passed", _OUTPUT,
+        'if word == "pass":', 'if word in ("pass", "skip77"):',
+        _OUTPUT_TEST + "test_skipped_is_not_passed",
+    ),
+    (
+        "22. unchanged though the log failed", _OUTPUT,
+        "if detail == LOG and _matches(state):", "if _matches(state):",
+        _OUTPUT_TEST + "test_unchanged_needs_the_log",
+    ),
+    (
+        "23. unchanged across sessions", _OUTPUT,
+        "stream.read(len(state) + 1) == state", r'stream.read().partition(b"\t")[2] == state.partition(b"\t")[2]',
+        _OUTPUT_TEST + "test_unchanged_needs_the_session",
+    ),
+    (
+        "24. a backed-off run replaces the log", _OUTPUT,
+        "bool(full) and not self.backed_off and self.may_log", "bool(full) and self.may_log",
+        _OUTPUT_TEST + "test_backed_off_keeps_the_log",
+    ),
+    (
+        "46. rule output that looks like a notice goes to the log", _OUTPUT,
+        "self._record(False, _bytes(data))", "self._record(is_info(_bytes(data)), _bytes(data))",
+        _OUTPUT_TEST + "test_rule_output_is_never_a_notice",
+    ),
+    (
+        "47. an unknown status word is counted nowhere", _OUTPUT,
+        "self.failed += 1", 'self.failed += int(word in ("fail", "unknown"))',
+        _OUTPUT_TEST + "test_unknown_word_is_failed[0-odd]",
+    ),
+    (
+        "48. unknown extras still give unchanged", _OUTPUT,
+        "if counts.digest is None:\n                state = b\"\"",
+        "if counts.digest is None:\n                return _Plan(result, [counts.unchanged(plain)])",
+        _OUTPUT_TEST + "test_unknown_extras_are_never_unchanged",
+    ),
+    (
+        "49. an unknown total prints no hint", _OUTPUT,
+        "if result.code or counts.total or counts.digest is None:", "if result.code or counts.total:",
+        _OUTPUT_TEST + "test_unknown_total_gives_the_hint",
+    ),
+    (
+        "53. nesting is measured only at the first text", _OUTPUT,
+        " or not _top_level(text[:key.start()])", "",
+        _OUTPUT_TEST + "test_nesting_at_the_taken_key",
+    ),
+    (
+        "54. the blocked line is printed for 143", _OUTPUT,
+        "if result.code == 2 and not plan.blocked:", "if result.code in (2, 143) and not plan.blocked:",
+        _OUTPUT_TEST + "test_no_blocked_line_for_143",
+    ),
+    (
+        "88. the repeat state is written before the text", _OUTPUT,
+        "        self._emit(plan)\n        if plan.state is not None:",
+        "        if plan.state:\n            _save(STATE, plan.state)\n        self._emit(plan)\n"
+        "        if plan.state is not None:",
+        _OUTPUT_TEST + "test_first_write_sees_the_old_state",
+    ),
+    (
+        "89. text counts as shown before the writer returned", _OUTPUT,
+        "            self.write(2, plan.pieces[index])\n            plan.shown = max(plan.shown, index + 1)",
+        "            plan.shown = index + 1\n            self.write(2, plan.pieces[index])",
+        _OUTPUT_TEST + "test_flush_inside_the_writer[retry-False-0]",
     ),
 )
 

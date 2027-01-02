@@ -740,7 +740,9 @@ def test_gate_port_rule_runs_this_suite():
     rules = json.loads((ROOT / ".crew/verify.json").read_bytes())["rules"]
     port = [r for r in rules if r.get("id") == "verify-gate-port"]
     assert len(port) == 1 and port[0].get("coveredBy") == "crew-suite"
-    assert any("plugin/crew/tests/test_verify_gate_parity.py" in cmd.split() for cmd in port[0]["run"])
+    for suite in ("test_verify_gate_parity.py", "test_verify_gate_port_output.py"):
+        assert any(f"plugin/crew/tests/{suite}" in cmd.split() for cmd in port[0]["run"])
+        assert f"plugin/crew/tests/{suite}" in port[0]["paths"]
 
 
 def test_every_gate_module_is_in_optional_receipt():
