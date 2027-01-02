@@ -181,6 +181,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - gizmoduck 0.5.18: private vulnerability reporting on GitHub
+
+- **Summary.** Security concerns are now reported through GitHub private vulnerability reporting, as `SECURITY.md` describes.
+- Removed the contact email from the marketplace owner, the gizmoduck author field and `SECURITY.md`.
+
 ### Changed - crew 2.0.361, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3: neutral placeholder values in examples
 
 - **Summary.** Examples, tests and notes now use neutral placeholder values for host names, addresses, user names and account numbers; nothing behaves differently.
