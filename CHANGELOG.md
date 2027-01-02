@@ -187,6 +187,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.365 - batch: CLDDEV-337
+
+#### Changed - crew: the verify gate's rule matcher is its own file (CLDDEV-337)
+
+- **Summary.** The verify gate now keeps its rule matcher in `verify_match.py`; which rules run, and what they report, does not change.
+- The matcher's code moved byte for byte out of `verify-gate.sh`.
+- If `verify_match.py` is missing, empty or unreadable, the gate blocks, names the file and says to update or reinstall the crew plugin.
+- The matcher is part of the review harness list, and a change to it runs the same verify rules as a change to the gate.
+
 ### Fixed - crew 2.0.364: the scope guard reads a git listing or a printed header beside a config read
 
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.

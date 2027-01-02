@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.365**: The verify gate's rule matcher is its own file.
 - **crew 2.0.364**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
-- **crew 2.0.362**: The cloud guard allows a PowerShell process listing that looks for terraform by name. A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
