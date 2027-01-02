@@ -1569,9 +1569,9 @@ SRL2308_STILL_GATED = [
 
 # Real refusals (fixtures/srl2308_refused_tf.json, sanitised; see its
 # `_about`): every `must_allow` row was refused by crew 1.2.30 and 1.2.35,
-# and every one runs no terraform but real-05's `version`. `must_refuse` is
-# real-24, a legitimate could-not-tell, and real-19, whose Python starts a
-# process with a command it builds (review round 2, fail closed; each `why`).
+# and every one runs no terraform but real-05's `version`. The three refusals
+# are real-15 (a run-time program name), real-19 (Python starts a process)
+# and real-24 (the command is uncertain). Each row records why.
 _REAL = json.loads((pathlib.Path(__file__).parent / "fixtures"
                     / "srl2308_refused_tf.json").read_text(encoding="utf-8"))
 SRL2308_REAL_ALLOW = [(r["id"], "Bash", r["command"])
@@ -1607,9 +1607,9 @@ def test_srl2308_a_real_could_not_tell_stays_refused(tmp_path, case):
 
 
 def test_srl2308_the_real_rows_are_all_there():
-    """24 allowed, real-24 and real-19 refused: a row dropped from the
-    fixture would otherwise pass silently."""
-    assert len(SRL2308_REAL_ALLOW) == 24 and len(SRL2308_REAL_REFUSE) == 2
+    """All 26 rows are present, with real-15, real-19 and real-24 refused."""
+    assert len(SRL2308_REAL_ALLOW) == 23 and len(SRL2308_REAL_REFUSE) == 3
+    assert {case[0] for case in SRL2308_REAL_REFUSE} == {"real-15", "real-19", "real-24"}
 
 
 @pytest.mark.parametrize("case", [c for c in SRL2308_STILL_GATED

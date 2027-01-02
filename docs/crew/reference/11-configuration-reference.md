@@ -373,6 +373,12 @@ reads a quoted word differently from how crew used to, the guard judges the comm
 both ways and gives the stricter answer. This only adds refusals, and a line without
 such a word is judged once, as before. No config key.
 
+**The cloud guard is stricter about lines it cannot read in full (CLDDEV-423).** On a
+Bash line crew cannot read in full, each command it does find is now judged as well:
+interpreter code, and a program named only at run time. This only adds refusals. If a
+harmless line is refused, run its commands one at a time or put the code in a file. A
+line crew can read is judged as before. No config key.
+
 One older gap, found while testing this and not changed: `cp "$(command -v
 terraform)" ./tf; ./tf destroy` runs unjudged.
 

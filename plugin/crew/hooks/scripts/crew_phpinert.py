@@ -142,6 +142,28 @@ def _span(words):
     return start, end
 
 
+def _gated(text):
+    return _RANGE_TOOL_RE.search(text) or _verb_on_line(text) is not None
+
+
+def php_line(text, commands):
+    """Check the surroundings shared by all the PHP commands on this line."""
+    if _gated(text):
+        return False
+    if re.search(r"\$\{[a-zA-Z_]\w*:?=", text):
+        return False
+    piped = False
+    heads = set()
+    for cmd in commands:
+        if cmd.writes or not cmd.words:
+            return False
+        piped |= cmd.pipe_from is not None
+        head = cmd.words[0].raw
+        if not _PHP.fullmatch(head):
+            heads.add(head)
+    return heads <= (_SAFE if piped else _COMMANDS)
+
+
 def proven(text):
     """Return Bash code word offsets only after checking the whole line."""
     if len(text) > 8192 or 'php' not in text:
@@ -197,6 +219,6 @@ def proven(text):
         last, pos = sep, separator.end()
     if (last in _CONTINUE and not word_present) or (piped and not safe):
         return ()
-    if _RANGE_TOOL_RE.search(text) or _verb_on_line(text) is not None:
+    if _gated(text):
         return ()
     return tuple(spans)

@@ -56,9 +56,14 @@ def _each(line):
 
 
 # Padding after a refused command. The first two are the ticket's own.
+_UNREAD = "echo $((1+$((2))))\n"
 PADDED = {
     "substitutions": _each("x=$(a)"),
     "subscript-shifts": _each("a[1<<2]=5"),
+    "unread-interpreters": lambda n: _UNREAD + _each("python3 -c 'print(1)'")(n),
+    "unread-php": lambda n: _UNREAD + _each("php -r 'echo 1;'")(n),
+    "unread-watch": lambda n: _UNREAD + _each("watch 'python3 --version'")(n),
+    "unread-arguments": lambda n: _UNREAD + "python3 -c 'print(1)' " + "arg " * n,
     "backticks": _each("x=`a`"),
     "escaped-backticks": _each("x=`a\\b`"),
     "parameters": _each("x=${a}"),
@@ -443,10 +448,14 @@ def _golden_message(finding):
     return what[:-len(suffix)]
 
 
-def _answer(text):
+def _answer(text, added=None):
     """`<rules refused or asked about> <digest>`: the digest covers all the guard decides from -- each
     finding, what it noted, and the terraform trigger's answers."""
     findings, ctx = _judge(text, dispatch=True)
+    # Keep the original digest for every line and check the additions, in order, separately.
+    if added is not None:
+        added.append([(i, f) for i, f in enumerate(findings) if (f.scope or {}).get("added")])
+    findings = [f for f in findings if not (f.scope or {}).get("added")]
     ctx.pop("dispatch")
     found = crew_guards.command_trigger(text, cloud_guard.GATE_HELPERS)
     row = [[[f.rule, _golden_message(f), f.destructive, f.scope] for f in findings], ctx,
@@ -465,8 +474,12 @@ def test_answers_match_the_golden_file():
     rows = _golden()
     lines = list(_lines(GOLDEN_LINES))
     assert len(rows) == len(lines)
+    added = []
     for text, row in zip(lines, rows):
-        assert _answer(text) == row, text
+        assert _answer(text, added) == row, text
+    assert sum(map(len, added)) == 284
+    payload = json.dumps(added, sort_keys=True, default=str).encode("utf-8", "strict")
+    assert hashlib.sha256(payload).hexdigest() == "aa612c9a4173bca1c4cea1fe4a2ab9f8f660bd8a5796e88476bab7f0d23a56f5"
 
 
 @pytest.mark.parametrize("text,named", [

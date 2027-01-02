@@ -17,7 +17,7 @@ _PASS = _T + "test_must_pass"
 
 MUTATIONS = (
     ("cloud awk: awk is not read", GUARD,
-     "        return _awk_findings(awk_args, stdin, text, env, depth, ctx, seq)\n",
+     "        return _awk_findings(awk_args, stdin, text, env, depth, ctx, seq, mark=mark)\n",
      "        return []\n", _BLOCK),
     ("cloud awk: the words crew reads are not capped", GUARD,
      "        return [_sed_too_long(text, \"awk\")]\n", "        pass\n",

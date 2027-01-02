@@ -543,7 +543,9 @@ start a process and names the tool or builds its name (`_code_verdict`; since CL
 PHP code is refused here, and only `cloud_guard.scan`, at depth 0 for Bash, blanks a `php -r` word that
 `crew_phpinert.proven` vouches for; `_blank_compile` hides `re.compile` from the built-name test; since CLDDEV-425 `cloud_guard.evaluate` judges a line
 a second time when `crew_guards.ansi_reading` finds a quoted word bash reads differently, and keeps the stricter answer
-(`set_ansi_reading` switches the reading and empties the line caches); and `_extra_readings` judges option words a second time; narrowed by L-0871: python and node with no
+(`set_ansi_reading` switches the reading and empties the line caches); since CLDDEV-423 a Bash text neither reader can
+read (`crew_guards.line_state`) also has each command the lexer finds judged on its own, by `cloud_guard._with_unread` and
+`crew_guards.unread_command`: these findings carry `added` in their scope and only add to the earlier ones; and `_extra_readings` judges option words a second time; narrowed by L-0871: python and node with no
 mention and no built name pass, whatever they import; see the L-0871 note at the end of this file; `_interpreter_names`, which the precise
 path also asks through `_TerraformTool.interpreted`); awk and sed programs that can start a
 process (`_stream_editor_names`, fallback only, review round 3; `command_trigger` lets a line of a

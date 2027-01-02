@@ -122,11 +122,13 @@ only the command a segment actually runs, never a word inside an argument.
 # pylint: disable=too-many-lines  # past 3400 by the environments.preProduction glue; the split is owed (TODO.md)
 import base64
 import collections
+import functools
 import fnmatch
 import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 import sys
 import threading
@@ -277,6 +279,7 @@ class _Cmd:
 
     def __init__(self, pipe_from=None):
         self.words = []
+        self.feeds = {"bodies": [], "here": []}
         self.stdin = None
         self.pipe_from = pipe_from
         # An output redirect to anything but the null device. It runs before
@@ -571,6 +574,26 @@ def _heredoc_line(text, i, joins):
         return "".join(parts), i
 
 
+class _Written(str):
+    """A bash word carries its spelling through expansion and unwrapping."""
+
+    def __new__(cls, value, raw):
+        word = super().__new__(cls, value)
+        word.raw = raw
+        return word
+
+
+def _raw(word):
+    if isinstance(word, _Written):
+        return word.raw
+    # A split word has no quoting evidence. Keep any expansion unknown.
+    return ("$@" if "$" in word or "`" in word else "") + shlex.quote(word)
+
+
+class _Copy(str):
+    """Another reading of part or all of the same text."""
+
+
 def _read_heredocs(text, i, pending, subs, unended):
     """Consume heredoc bodies starting at `text[i]`; attach each to its
     command. An unquoted delimiter leaves the body open to expansion, so its
@@ -598,7 +621,7 @@ def _read_heredocs(text, i, pending, subs, unended):
                 while j < n:
                     other, j = _heredoc_line(text, j, not quoted)
                     if (other.lstrip("\t") if strip_tabs else other) == delim:
-                        subs.append(text[j:])
+                        subs.append(_Copy(text[j:]))
                         break
                     alt.append(other)
                 _spend(j - i)
@@ -609,6 +632,7 @@ def _read_heredocs(text, i, pending, subs, unended):
         if not ended and text[start:].strip():
             unended.append(text[start:])
         body = "\n".join(lines)
+        cmd.feeds["bodies"].append((body, quoted))
         if not quoted:
             _expansion_subs(body, subs)
         cmd.stdin = body if cmd.stdin is None else cmd.stdin + "\n" + body
@@ -633,13 +657,13 @@ def _lex_bash(text, unsure=None, unended=None):
         alt = None if start is None or state["reread"] else text[start:]
         if alt and alt.strip() and not state["reread"]:
             state["reread"] = True
-            subs.append(alt)
+            subs.append(_Copy(alt))
 
     def end_word():
         word = state["word"]
         if word is None:
             return
-        value = "".join(word)
+        value = _Written("".join(word), text[state["start"]:i])
         state["word"] = None
         quoted, state["quoted"] = state["quoted"], False
         redirect = state["redirect"]
@@ -650,6 +674,7 @@ def _lex_bash(text, unsure=None, unended=None):
             state["redirect"] = None
             if redirect == "<<<":
                 state["cur"].stdin = value
+                state["cur"].feeds["here"].append(value.raw)
             elif redirect in ("<<", "<<-"):
                 # Any quoting in the delimiter keeps the body literal.
                 pending.append((value, redirect == "<<-", state["cur"],
@@ -675,11 +700,13 @@ def _lex_bash(text, unsure=None, unended=None):
     def add(chars, quoted=False):
         if state["word"] is None:
             state["word"] = []
+            state["start"] = start
         state["word"].append(chars)
         state["quoted"] = state["quoted"] or quoted
 
     i, n = 0, len(text)
     while i < n:
+        start = i
         c = text[i]
         if c == "\\":
             if text[i + 1:i + 2] == "\n":
@@ -2445,7 +2472,7 @@ def _sed_too_long(text, tool="sed"):
                    None, True, None)
 
 
-def _sed_findings(args, text, env, depth, ctx, seq):
+def _sed_findings(args, text, env, depth, ctx, seq, *, mark=None):
     """Findings for what sed is told to run (`sed_executes`): each command is
     judged as a command typed on the line, and what cannot be read is
     refused."""
@@ -2453,10 +2480,10 @@ def _sed_findings(args, text, env, depth, ctx, seq):
     if _SED_LEFT["chars"] < 0:
         return [_sed_too_long(text)]
     commands, opaque = sed_executes(args)
-    return _told_to_run("sed", commands, opaque, text, env, depth, ctx, seq)
+    return _told_to_run("sed", commands, opaque, text, env, depth, ctx, seq, mark=mark)
 
 
-def _awk_findings(args, stdin, text, env, depth, ctx, seq):
+def _awk_findings(args, stdin, text, env, depth, ctx, seq, *, mark=None):
     """`_sed_findings` for what awk is told to run (`crew_awk`); its words
     count against the same caps."""
     if not awk_may_run(args):
@@ -2469,14 +2496,14 @@ def _awk_findings(args, stdin, text, env, depth, ctx, seq):
     deadline = _SED_LEFT["deadline"] = outer or time.monotonic() + _SED_LEFT["seconds"]
     try:
         commands, opaque = awk_executes(args, stdin, _SED_LEFT)
-        return _told_to_run("awk", commands, opaque, text, env, depth, ctx, seq, deadline)
+        return _told_to_run("awk", commands, opaque, text, env, depth, ctx, seq, deadline, mark=mark)
     finally:
         _SED_LEFT["deadline"] = outer
         if outer is None:
             _SED_LEFT["seconds"] = max(0.0, deadline - time.monotonic())
 
 
-def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq, deadline=None):
+def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq, deadline=None, *, mark=None):
     out = []
     for command in commands:
         if deadline is not None and awk_late(deadline):
@@ -2491,7 +2518,7 @@ def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq, deadline=No
         gated = _literal_gate("bash", command)
         if gated is not None:
             out.append(gated)
-        out.extend(scan("bash", command, env, depth + 1, ctx, seq))
+        out.extend(scan("bash", command, env, depth + 1, ctx, seq, mark=mark))
     if opaque is not None:
         out.append(Finding(UNREADABLE_RULE, text, f"{tool} runs text crew cannot read: {opaque}",
                            None, True, None))
@@ -2689,7 +2716,7 @@ def _fd_commands(args):
     for words in found:
         if not words:
             continue
-        words = [_FD_PLACEHOLDERS_RE.sub("{}", word) for word in words]
+        words = [word if (value := _FD_PLACEHOLDERS_RE.sub("{}", word)) == word else value for word in words]
         if not any("{}" in word for word in words) and words[-1] not in ("list", "show") \
                 and not _az_verb_given(words):
             words.append("{}")
@@ -2735,7 +2762,7 @@ def _stdin_reader(argv):
     return head if head in SQL_CLIENTS else None
 
 
-def _find_findings(head, args, stdin, env, shell, depth, ctx, seq):
+def _find_findings(head, args, stdin, env, shell, depth, ctx, seq, *, mark=None, cmd=None):
     """What `find` or `fd` (`head`) is told to run, each command judged as one typed on the line.
     `sed` and `awk` that `find` names outright are `_find_seds`' to read."""
     out, seen, read = [], set(), set()
@@ -2749,7 +2776,7 @@ def _find_findings(head, args, stdin, env, shell, depth, ctx, seq):
     for moves, words in (_fd_commands if fd else _find_commands)(args):
         _tick()
         name = _head_name(words[0])
-        key = (moves, *words)
+        key = (moves, *words, tuple(map(_raw, words))) if mark and mark.unread else (moves, *words)
         if key in seen or not fd and (name in _SEDS or _AWK_NAMES_RE.match(name)):
             continue
         seen.add(key)
@@ -2770,12 +2797,13 @@ def _find_findings(head, args, stdin, env, shell, depth, ctx, seq):
         found = []
         for one, keep in ran:
             judged = _classify(one, None if fed or once in read else stdin, local_env, shell, depth, ctx, seq,
-                               fed[-1] if fed else False)
+                               fed[-1] if fed else False, mark=mark, cmd=cmd)
             found += [f for f in judged if keep or f.destructive]
         if once and not fed:
             read.add(once)
         extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed else None
-        if extra is not None and not any(f.destructive for f in found):
+        if extra is not None and not any(
+                f.destructive and (f.scope or {}).get("op") != OP_UNREADABLE_LINE for f in found):
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
         taken = _found_names(argv)
         found = [_filled_by_find(f, argv, taken) for f in found]
@@ -2785,14 +2813,84 @@ def _find_findings(head, args, stdin, env, shell, depth, ctx, seq):
     return out
 
 
-def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
+class _Mark(collections.namedtuple("_Mark", "state top direct text php", defaults=(False,))):
+    @property
+    def unread(self):
+        return self.state in ("unread", "inside")
+
+
+_OFF = _Mark("off", "", False, "")
+
+
+def _mark(shell, text, depth, parent, kind):
+    if shell != "bash" or _EXTRA["copy"] or parent == _OFF:
+        return _OFF
+    if depth and parent:
+        if parent.unread:
+            return parent._replace(state="inside", direct=parent.direct and kind == "copy", text=text)
+        if kind == "copy" or (kind == "subst" and parent.state == "first"):
+            return parent._replace(direct=parent.direct and kind == "copy", text=text)
+    try:
+        state = crew_guards.line_state(text)
+    except Exception:  # pylint: disable=broad-except
+        state = "unread"
+    if depth and state == "unread":
+        state = "inside"
+    return _Mark(state, parent.top if depth and parent else text, depth == 0, text)
+
+
+def _line_finding(top, named):
+    what = f"a terraform-family line crew could not read (found {named[:40]!r})"
+    return Finding("terraformApply", top, what, None, True, None,
+                   {"op": OP_UNREADABLE_LINE, "named": named, "word": None, "unseen": True, "added": True})
+
+
+def _word_script(argv, env, depth, mark):
+    """Read the command word in its own scope and keep only the new findings."""
+    left, sed, seen = _READING["left"], _SED_LEFT.copy(), _EXTRA["seen"]
+    lexed, added = _WORK["lexed"], _ADDED["seen"]
+    _EXTRA["seen"] = None
+    try:
+        found = scan("bash", " ".join(argv), env, depth + 1, {}, {}, mark=mark)
+    finally:
+        _READING["left"], _EXTRA["seen"] = left, seen
+        _WORK["lexed"], _ADDED["seen"] = lexed, added
+        _SED_LEFT.update(sed)
+    return [f for f in found if (f.scope or {}).get("added")]
+
+
+def _with_unread(_classify_read):
+    @functools.wraps(_classify_read)
+    def classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False, *, mark=None, cmd=None):
+        out = _classify_read(argv, stdin, env, shell, depth, ctx, seq, fed, mark=mark, cmd=cmd)
+        if not mark or mark == _OFF:
+            return out
+        try:
+            first = crew_guards.gate_word(_raw(argv[0]))
+            if crew_guards._HOLE not in first and any(c in argv[0] for c in " \t\n"):
+                out.extend(_word_script(argv, env, depth, mark))
+            if mark.unread:
+                php = (mark.direct and mark.php and _head_name(argv[0]).startswith("php")
+                       and crew_phpinert.proven(_CONTROL_RE.sub("", " ".join(map(_raw, cmd.words)))))
+                named = crew_guards.unread_command(argv, list(map(_raw, argv)), cmd.feeds, fed,
+                                                    mark.text, mark.top, php=php)
+                if named is not None:
+                    out.append(_line_finding(mark.top, named))
+        except Exception:  # pylint: disable=broad-except
+            out.append(_line_finding(mark.top, "command"))
+        return out
+    return classify
+
+
+@_with_unread
+def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False, *, mark=None, cmd=None):
     """Findings for one unwrapped simple command, recursing into anything it
     runs inline (`bash -c`, `pwsh -c`, `ssh host cmd`, `cmd /c`, `wsl`).
 
     `ctx` is the whole command's shared state (`scan`'s), `seq` this scope's
     in-sequence workspace, and `fed` True when `xargs`/`parallel` append
     words to `argv` that crew cannot see."""
-    kw = {"ctx": ctx, "seq": seq}
+    kw = {"ctx": ctx, "seq": seq, "mark": mark}
     head = _head_name(argv[0])
     args = argv[1:]
     text = " ".join(argv)
@@ -2809,14 +2907,14 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
 
     sed_args = args[1:] if head == "busybox" and args and _head_name(args[0]) in _SEDS else args
     if head in _SEDS or sed_args is not args:
-        return _sed_findings(sed_args, text, env, depth, ctx, seq)
+        return _sed_findings(sed_args, text, env, depth, ctx, seq, mark=mark)
     awk_args = args[1:] if head == "busybox" and args and _AWK_NAMES_RE.match(_head_name(args[0])) else args
     if _AWK_NAMES_RE.match(head) or awk_args is not args:
-        return _awk_findings(awk_args, stdin, text, env, depth, ctx, seq)
+        return _awk_findings(awk_args, stdin, text, env, depth, ctx, seq, mark=mark)
     if head == "find":
         unread = False
-        ran = [_sed_findings(words, text, env, depth, ctx, seq) for words in _find_seds(args)]
-        ran += [_awk_findings(words, None, text, env, depth, ctx, seq)
+        ran = [_sed_findings(words, text, env, depth, ctx, seq, mark=mark) for words in _find_seds(args)]
+        ran += [_awk_findings(words, None, text, env, depth, ctx, seq, mark=mark)
                 for words in _find_seds(args, _AWK_NAMES_RE.match)]
         for found in (one for each in ran for one in each):
             # One refusal says it for the whole `find`.
@@ -2825,7 +2923,7 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
             unread = unread or found.rule == UNREADABLE_RULE
     find_args = args if head in _FD_HEADS else _find_args(head, args)
     if find_args is not None:  # CLDDEV-396
-        out.extend(_find_findings(head, find_args, stdin, env, shell, depth, ctx, seq))
+        out.extend(_find_findings(head, find_args, stdin, env, shell, depth, ctx, seq, mark=mark, cmd=cmd))
     if head in _SHELLS:
         # `-c`, and every cluster carrying it: `bash -lc`, `sh -ec`. With no
         # `-c` at all, a heredoc or pipe on stdin is the script.
@@ -2867,7 +2965,7 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
             if flag in ("-e", "--exec", "--"):
                 if rest:
                     out.extend(_classify(rest, stdin, env, shell, depth + 1,
-                                         **kw))
+                                         cmd=cmd, **kw))
                 return out
             if flag in ("-d", "--distribution", "-u", "--user",
                         "--shell-type", "--distribution-id"):
@@ -2983,7 +3081,7 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
             if ctx is not None:
                 # The remote shell's directory is not the payload's `cwd`.
                 ctx["cd"] = True
-            out.extend(scan("bash", remote, env, depth + 1, **kw))
+            out.extend(scan("bash", remote, env, depth + 1, ctx, seq, mark=_OFF))
         return out
     return out
 
@@ -3398,7 +3496,9 @@ def _substitute(word, variables):
     out = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)",
                  repl, word)
     # The same object when nothing changed, so a `_Bare` word stays marked.
-    return word if out == word else out
+    if out == word:
+        return word
+    return _Written(out, word.raw) if isinstance(word, _Written) else out
 
 
 _PS_ENV_RE = re.compile(r"^\$env:([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?$",
@@ -3519,7 +3619,7 @@ def _ps_wrapped_findings(cmd, words, env, variables, depth):
                        for w in words[start:]]
     if _only_shows(head, argv[1:]):
         return []
-    found = _classify(argv, cmd.stdin, dict(env), "powershell", depth)
+    found = _classify(argv, cmd.stdin, dict(env), "powershell", depth, mark=_OFF, cmd=cmd)
     found = [f for f in found if f.destructive and f.rule in _PS_WRAPPED_RULES]
     _ADDED["seen"] = _ADDED["seen"] or bool(found)
     return found
@@ -3654,9 +3754,11 @@ def _split(shell, text, depth, unsure):
         cmds, subs = lexed or _lex_ps(normal)
         if _EXTRA["seen"] is not None:
             _WORK["signatures"][normal] = _signature(cmds, subs)
+        nested = len(subs)
     else:
         unended = []
         cmds, subs = _lex_bash(text, unsure, unended)
+        nested = len(subs)  # Everything appended below is a re-reading.
         plain = crew_arith.shifts_as_words(text)
         if plain != text:
             # The lexer takes an arithmetic `<<` for a here-document. The
@@ -3679,7 +3781,7 @@ def _split(shell, text, depth, unsure):
             # character to the lexer and to bash, and not a CR, so neither
             # re-read recurses.
             subs.extend((text.replace("\r", "\x01"), text.replace("\r", "")))
-    return cmds, subs
+    return cmds, [(sub, "copy" if i >= nested or isinstance(sub, _Copy) else "subst") for i, sub in enumerate(subs)]
 
 
 def _signature(cmds, subs):
@@ -3717,7 +3819,18 @@ def _copy_of(text):
     return one
 
 
-def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
+def _php_commands(cmds, subs, depth=0):
+    yield from cmds
+    for sub, kind in subs:
+        if kind == "subst":
+            if depth >= MAX_DEPTH:
+                raise _TooMuchToRead()
+            _spend(len(sub))
+            nested, more = _lex_bash(sub)
+            yield from _php_commands(nested, ((s, "subst") for s in more if not isinstance(s, _Copy)), depth + 1)
+
+
+def scan(shell, text, env=None, depth=0, ctx=None, seq=None, *, mark=None, kind="script"):
     """Every finding in `text`, read as `shell` ("bash" or "powershell").
 
     `env` is the override dict inherited from an enclosing command (`env X=Y
@@ -3736,6 +3849,7 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     # The allowlist first, on the raw text, before the lexer reads it -- once,
     # at the top: the trigger reads nested scripts itself, and a nested text
     # here is the lexer's own (sometimes deliberately widened) extraction.
+    mark = _mark(shell, text, depth, mark, kind)
     gate_text = text
     if depth == 0 and shell == 'bash':
         spans = crew_phpinert.proven(text)
@@ -3781,8 +3895,20 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         ctx["commands"] = 1 + ctx.get("commands", 0)
         ctx.setdefault("unsure", []).extend(unsure)
     findings = [gated] if gated is not None else []
-    for sub in subs:
-        findings.extend(scan(shell, sub, env, depth + 1, ctx, seq))
+    if mark.unread:
+        left = _READING["left"]
+        try:
+            named = crew_guards.unread_lookup([list(map(_raw, c.words)) for c in cmds], mark.top)
+            if named is not None:
+                findings.append(_line_finding(mark.top, named))
+            if depth == 0 and "php" in text:
+                mark = mark._replace(php=crew_phpinert.php_line(text, _php_commands(cmds, subs)))
+        except Exception:  # pylint: disable=broad-except
+            findings.append(_line_finding(mark.top, "command"))
+        finally:
+            _READING["left"] = left
+    for sub, sub_kind in subs:
+        findings.extend(scan(shell, sub, env, depth + 1, ctx, seq, mark=mark, kind=sub_kind))
     for cmd in cmds:
         _tick()
         _note_cmd(cmd, ctx)
@@ -3839,12 +3965,12 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # command of its own.
             for job in argv[1:]:
                 findings.extend(scan("bash", job, local_env, depth + 1, ctx,
-                                     seq))
+                                     seq, mark=mark))
             continue
         if not argv:
             continue
         found = _classify(argv, None if fed else cmd.stdin, local_env, shell,
-                          depth, ctx, seq, fed[-1] if fed else False)
+                          depth, ctx, seq, fed[-1] if fed else False, mark=mark, cmd=cmd)
         extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed \
             else None
         _track(argv, ctx, seq, bool(fed), shell)
@@ -4145,10 +4271,13 @@ def _evaluate_read(root, tool_name, command, data, mode):
         first = _judged(root, tool_name, command, data, mode)
     finally:
         _EXTRA["seen"] = None
-    if _strictness(first):
+    if first.pop("before"):
         return first
     again = _read_again(lambda: _judged(root, tool_name, command, data, mode), command, seen, started)
-    return again if again is not None and _strictness(again) else first
+    if again is None:
+        return first
+    again.pop("before")
+    return _stricter(first, again) if _strictness(again) else first
 
 
 def _judged(root, tool_name, command, data=None, mode="block"):
@@ -4173,6 +4302,7 @@ def _judged(root, tool_name, command, data=None, mode="block"):
     envs["ctx"] = ctx
     pins, problem = cloud_pins(root)
     worst, reasons, rows, unpinned = "allow", [], [], []
+    before = 0
     said, audits = [], []
     alone = unattended(data or {})
     git_plan = None
@@ -4216,6 +4346,8 @@ def _judged(root, tool_name, command, data=None, mode="block"):
                        "minutes)." if marker else
                        " -- and nobody is attending to answer.")
         rows.append((finding.rule, policy or "-", decision, finding.what))
+        if not scope.get("added"):
+            before = max(before, _RANK[decision])
         if decision != "allow":
             reasons.append(reason)
         if _RANK[decision] > _RANK[worst]:
@@ -4229,7 +4361,7 @@ def _judged(root, tool_name, command, data=None, mode="block"):
             note = (f"crew cloud guard (report mode, nothing enforced): block "
                     f"mode would {worst} this -- " + " | ".join(reasons))
         worst, reason = None, ""
-    return {"decision": worst, "reason": reason, "rows": rows,
+    return {"decision": worst, "reason": reason, "rows": rows, "before": before,
             "unpinned": unpinned, "note": note, "audit": audits}
 
 

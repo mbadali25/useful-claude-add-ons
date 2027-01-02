@@ -181,6 +181,11 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Security - crew 2.0.362: the cloud guard is stricter about lines it cannot read in full (CLDDEV-423)
+
+- **Summary.** On a Bash line the cloud guard cannot read in full, it now also judges each command it does find, so it can only refuse more.
+- A harmless line of that kind can now be refused; run its commands one at a time, or put the code in a file. A line the guard can read is judged as before. No config key.
+
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
