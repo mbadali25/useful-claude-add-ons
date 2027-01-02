@@ -257,6 +257,11 @@ GATE_PORT_MUTATIONS = (
         _PARITY + "test_stdin[held]",
     ),
     (
+        "84. only the first price is checked", _RUNNER,
+        "for price in prices:", "for price in prices[:1]:",
+        _PARITY + "test_forced_prices[above]",
+    ),
+    (
         "85. breaches are dropped when a field cannot be read", _RUNNER,
         "    breaches = tuple(b for group in changes.values() for b in group)",
         "    for name, group in changes.items():\n"

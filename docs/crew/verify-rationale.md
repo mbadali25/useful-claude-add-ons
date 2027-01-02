@@ -480,7 +480,7 @@ Each case names which gate runs on each side, and the report prints it, so a she
 
 Today the suite compares the shell gate with itself, and small stand-in programs with each other. No Python gate is tested yet: its modules and its cases come in later steps. The rule maps `verify_gate*.py`, so they need no new map entry. A full dispatch of `pytest-crew.yml` runs the real cases three times, because the comparison of times must be stable on hosted runners too. The three signal cases run on Linux. They can run on macOS, but no macOS job runs this suite yet. On Windows they are NOT_COMPARED and the report names them.
 
-140s: 138s through `pytest_rule.py` on the owner's Windows desktop, 2027-01-01, nearly all of it the one test that runs the real gate 18 times. That is over the 60s Stop budget, so a cold Windows checkout defers this rule to CI. On Linux (WSL, same machine) the file takes about 40s.
+140s: 138s through `pytest_rule.py` on the owner's Windows desktop, 2027-01-01, nearly all of it the one test that runs the real gate, then 18 times and since the `--price --force` form 20 times. That is over the 60s Stop budget, so a cold Windows checkout defers this rule to CI. On Linux (WSL, same machine) the file takes about 40s.
 
 ## verify-gate-subset-cover
 

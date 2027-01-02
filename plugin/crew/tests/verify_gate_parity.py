@@ -30,7 +30,7 @@ FIELDS = {f"F{i}": name for i, name in enumerate(_NAMES.split(), 1)}
 EQUAL, DIFFERS_AS_STATED, NOT_COMPARED = "EQUAL", "DIFFERS_AS_STATED", "NOT_COMPARED"
 DIFFERENT, COULD_NOT_TELL = "DIFFERENT", "COULD_NOT_TELL"
 WINDOWS_SIGNAL, SHELL_ONLY = "signal case on Windows", "shell-only state"
-_BASE = ("pass", "fail", "skip77", "unmapped", "deferred", "credited", "backed-off", "pricing", "held")
+_BASE = ("pass", "fail", "skip77", "unmapped", "deferred", "credited", "backed-off", "pricing", "pricing-force", "held")
 _SIGNALS = ("TERM", "INT", "HUP")
 SHELL_CASES = {"nt": _BASE, "posix": _BASE + _SIGNALS}
 ENTRIES = ()  # Shell-against-Python entries arrive with the Python gate.
@@ -325,6 +325,7 @@ def normalise(name, value, *, root, head=None, limit=None) -> Value:
 
 
 _PRICE = "rules[0]: PRICED   {}s\nrules[1]: SKIP     already priced 5s (use --force to re-time)\nPRICE: wrote {}\n"
+_FORCED = "rules[0]: PRICED   {}s\nrules[1]: PRICED   {}s\nPRICE: wrote {}\n"
 
 
 def _dump(doc):
@@ -336,20 +337,28 @@ def _price_rules(doc):
     return rules if isinstance(rules, list) and len(rules) == 2 and all(isinstance(r, dict) for r in rules) else None
 
 
-def normalise_price(stdout, map_bytes, elapsed) -> tuple[READ, READ]:
-    """Mask only a plausible price shared by stdout and the rewritten map."""
+def normalise_price(stdout, map_bytes, elapsed, force=False) -> tuple[READ, READ]:
+    """Mask only plausible prices shared by stdout and the rewritten map."""
     raw, doc = (READ(stdout), READ(map_bytes)), _document(map_bytes)
     rules = _price_rules(doc)
-    price = rules and rules[0].get("seconds")
-    if not _positive(price) or not math.isfinite(elapsed) or price > math.ceil(elapsed):
+    if not rules or (not force and rules[1].get("seconds") != 5) or _dump(doc) != map_bytes:
         return raw
-    pattern = re.escape(_PRICE.format(price, "@").encode()).replace(b"@", rb"[^\r\n]+")
-    if rules[1].get("seconds") != 5 or _dump(doc) != map_bytes or not re.fullmatch(pattern, stdout):
+    count = 2 if force else 1
+    prices = [rule.get("seconds") for rule in rules[:count]]
+    for price in prices:
+        if not _positive(price) or not math.isfinite(elapsed) or price > math.ceil(elapsed):
+            return raw
+    template = _FORCED if force else _PRICE
+    pattern = re.escape(template.format(*prices, "@").encode()).replace(b"@", rb"[^\r\n]+")
+    if not re.fullmatch(pattern, stdout):
         return raw
-    rules[0]["seconds"] = None
-    pos = next(i for i, (a, b) in enumerate(zip(map_bytes, _dump(doc))) if a != b)
-    return (READ(stdout.replace(f"PRICED   {price}s".encode(), b"PRICED   <N>s", 1), 1),
-            READ(map_bytes[:pos] + b"<N>" + map_bytes[pos + len(str(price)):], 1))
+    # Work backwards so the first difference still locates each original value.
+    masked = map_bytes
+    for index in reversed(range(count)):
+        rules[index]["seconds"] = None
+        pos = next(i for i, (a, b) in enumerate(zip(map_bytes, _dump(doc))) if a != b)
+        masked = masked[:pos] + b"<N>" + masked[pos + len(str(prices[index])):]
+    return READ(re.sub(rb"PRICED   \d+s", b"PRICED   <N>s", stdout, count=count), count), READ(masked, count)
 
 
 def _base():
@@ -906,7 +915,7 @@ def _lists(err, log, trace):
     return {f"F{i}": READ(v) if matched else ABSENT for i, v in enumerate(values, 5)}
 
 
-def _witness(mode, side, run, before, target, text):
+def _witness(mode, side, run, before, target, text, force=False):
     witness = _read(side.state / "witness")
     if mode.startswith("silent:"):
         return not run.stdout and not run.stderr and run.trace is None and witness == ABSENT
@@ -919,14 +928,22 @@ def _witness(mode, side, run, before, target, text):
                   b"Verification did NOT run. Work is not complete.")
         return witness == ABSENT and run.trace is None and before == run.map_bytes and notice in run.stderr
     if mode == "pricing":
-        if (run.trace != b"rule0\n" or not before or not run.map_bytes or before == run.map_bytes
-                or text != READ(_PRICE.format("<N>", target).encode(), 1)):
+        if force:
+            if run.trace != b"rule0\nrule1\n" or text != READ(_FORCED.format("<N>", "<N>", target).encode(), 2):
+                return False
+        elif run.trace != b"rule0\n" or text != READ(_PRICE.format("<N>", target).encode(), 1):
+            return False
+        if not before or not run.map_bytes or before == run.map_bytes:
             return False
         original = _document(before)
         rules = _price_rules(original)
         if not rules or "seconds" in rules[0] or any(r.get("reach") != "local" for r in rules):
             return False
-        rules[0]["seconds"] = json.loads(run.map_bytes)["rules"][0]["seconds"]
+        if rules[1].get("seconds") != 5:
+            return False
+        saved = json.loads(run.map_bytes)["rules"]
+        for index in range(text.replaced):
+            rules[index]["seconds"] = saved[index]["seconds"]
         return _dump(original) == run.map_bytes
     return mode and mode.encode() in run.stderr
 
@@ -953,11 +970,12 @@ def _capture(side, case, launched):
     _require(not any(isinstance(v, UNREADABLE) for v in (trace, before, after)), "unreadable witness")
     run = Run((*side.command, *expanded), code, stdout, stderr, getattr(trace, "data", None),
               getattr(after, "data", None), {}, ready, elapsed, fed)
+    force = expanded[:1] == ("--price",) and "--force" in expanded[1:]
     if mode == "pricing" and run.map_bytes:
-        stdout, after = normalise_price(stdout, run.map_bytes, elapsed)
+        stdout, after = normalise_price(stdout, run.map_bytes, elapsed, force)
     else:
         stdout = READ(stdout)
-    _require(_witness(mode, side, run, getattr(before, "data", None), target, stdout),
+    _require(_witness(mode, side, run, getattr(before, "data", None), target, stdout, force),
              f"missing witness {mode} on side {side.index}")
     values = {"F1": READ(str(code).encode()), "F2": stdout, "F3": READ(stderr), "F4": trace,
               "F19": _read(state / "lock", during=True), "F20": _read(crew / ".verify-gate.lock", during=False),
