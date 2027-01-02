@@ -186,6 +186,7 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+- crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
 
 ### Fixed - crew 2.0.368 - batch: CLDDEV-338
 
