@@ -773,7 +773,7 @@ def _pair(case, errors, shell_only):
             sides = []
             for i in range(2):
                 temp = str(base / str(i) / "temp")
-                sides.append(_side(case, base, i, dict(TMP=temp, TEMP=temp, TMPDIR=temp)))
+                sides.append(_side(case, base, i, {"TMP": temp, "TEMP": temp, "TMPDIR": temp}))
             _require(_inputs(sides[0]) == _inputs(sides[1]), "unequal starting repositories")
             return tuple(_capture(side, case) for side in (sides[:1] if shell_only else sides))
     finally:

@@ -666,7 +666,7 @@ def test_every_gate_module_is_in_optional_receipt():
 
 def test_case_requires_kinds():
     with pytest.raises(TypeError):
-        p.Case("fake", _fake, (0, 0), ("started",) * 2, frozenset())
+        p.Case("fake", _fake, (0, 0), ("started",) * 2, frozenset())  # pylint: disable=no-value-for-parameter
 
 
 def test_report_kinds():
@@ -821,7 +821,8 @@ if _CHILDREN:
         monkeypatch.setattr(p, "cleanup", collect)
         report = p.run_case(_case({"child": _CHILDREN[kind]}))
         _unknown(report, "process")
-        pid, = children
+        assert len(children) == 1
+        pid = children[0]
         if SYSTEM == "nt":
             kernel = p.ctypes.windll.kernel32
             handle = kernel.OpenProcess(0x100000, False, pid)
