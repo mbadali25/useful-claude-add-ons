@@ -597,7 +597,7 @@
    "in": "own",
    "kind": "local",
    "line": 223,
-   "target": "skills/crew-diagrams/scripts/visio.ps1"
+   "target": "skills/crew-diagrams/scripts/visio.py"
   },
   {
    "file": "skills/crew-terraform/SKILL.md",

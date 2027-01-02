@@ -58,10 +58,12 @@ runs the same check in this repository.
 
 ### Visio
 
-`skills/crew-diagrams/scripts/visio.ps1 -Detect` checks for an installed licence.
-If present, it builds a `.vsdx` from a small JSON node/edge spec via COM
+`python3 skills/crew-diagrams/scripts/visio.py --detect` checks for an installed Visio.
+If present, `--input-json <file> --output <file>` builds a `.vsdx` from a small JSON node/edge spec via COM
 automation — real shapes and connectors on a grid, which is a starting point a
-human then arranges, not a finished templated deliverable.
+human then arranges, not a finished templated deliverable. It exits 1 with the reason
+when nothing was saved. `visio.ps1` beside it is still there if `visio.py` fails,
+because `visio.py` has not been run against real Visio.
 
 If Visio is absent, the skill offers three honest alternatives rather than
 faking it: import the rendered SVG into Visio, keep the PNG if the ask was really

@@ -508,6 +508,16 @@
       "reach": "local",
       "why": "Windows 32s (31.1s wall, 2026-12-26). CLDDEV-332: render_diagrams.py must answer as the shell script it replaced did, with a stand-in mmdc, so unlike crew-diagrams-render it never skips. Full rationale: docs/crew/verify-rationale.md#diagrams-render-port" },
 
+    { "id": "visio-port", "paths": ["plugin/crew/skills/crew-diagrams/scripts/visio.py",
+                "plugin/crew/skills/crew-diagrams/scripts/visio.ps1",
+                "plugin/crew/tests/data/visio_recorder.ps1",
+                "plugin/crew/tests/test_visio_port.py"],
+      "seconds": 28,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_visio_port.py -q"],
+      "reach": "local",
+      "why": "Windows 28s (2027-01-02). CLDDEV-433: visio.py must make the COM calls visio.ps1 makes, and must quit Visio on every failure. The comparison needs Windows PowerShell 5.1; elsewhere only the new side runs. Full rationale: docs/crew/verify-rationale.md#visio-port" },
+
     { "id": "find-polluter", "paths": ["plugin/crew/skills/crew-debugging/find-polluter.sh",
                 "plugin/crew/skills/crew-debugging/find_polluter.py",
                 "plugin/crew/tests/data/find_polluter_frozen.sh",
