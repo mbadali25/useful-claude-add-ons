@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import pytest
 
@@ -131,11 +132,12 @@ if "link" in data:
 if data.get("delete"):
     Path(data["delete"]).unlink()
 if data.get("object"):
-    obj = next(Path(".git/objects").glob("??/*"))
+    obj = Path(data["object"])
     mode = obj.stat().st_mode
     obj.chmod(mode | 0o200)
     obj.write_bytes(b"changed")
     obj.chmod(mode)
+exec(data.get("do", ""))
 for args in data.get("git", []):
     subprocess.run([shutil.which("git"), *args], check=True, timeout=10, capture_output=True)
 if "child" in data:
@@ -157,15 +159,30 @@ def _fake(pair, side):
     script.write_bytes(f"data = {data!r}\n{STAND_IN}".encode())
     if side.kind == "sh":
         wrapper = side.state / "gate.sh"
-        wrapper.write_bytes(b'exec python3 -B -E -s -X utf8 ../state/gate.py\n')
+        wrapper.write_bytes(b'exec python3 -B -E -s -X utf8 ../state/gate.py "$@"\n')
         side.command = (p.resolve_bash(), str(wrapper))
     else:
         side.command = (sys.executable, "-B", "-E", "-s", "-X", "utf8", str(script))
 
 
+def _writes(data):
+    paths = {}
+    for name, value in data.items():
+        if "/" in name and not name.startswith("state/") and value is not None:
+            path = os.path.normpath("repo/" + name).replace("\\", "/")
+            exists = path in ("repo/seed.txt", "repo/.git/HEAD", "repo/.git/config", "repo/.git/info/exclude")
+            paths[path] = "changed" if exists else "created"
+            if name.startswith(LOCK + "/"):
+                paths["repo/" + LOCK] = "created"
+    if extra := data.get("extra"):
+        paths["repo/mode" if extra.startswith("0") else extra] = "created"
+    return paths
+
+
 def _case(a=None, b=None, **changes):
     case = p.Case("fake", partial(_fake, (a or {}, b or {})), kinds=("py", "py"), exits=(0, 0),
-                  witnesses=("started", "started"), absent=frozenset(f"F{i}" for i in range(4, 23)))
+                  writes=(_writes(a or {}), _writes(b or {})), witnesses=("started", "started"),
+                  absent=frozenset(f"F{i}" for i in range(4, 23)))
     return replace(case, **changes)
 
 
@@ -319,6 +336,7 @@ def test_wrong_absolute_exit_even_when_comparison_agrees(codes):
 
 def _unknown(report, reason):
     assert not report.passed and reason in report.text.lower(), report.text
+    assert report.breaches == ()
     assert set(report.results) == {("fake", field) for field in p.FIELDS}
     assert all(r.kind == COULD_NOT_TELL for r in report.results.values())
 
@@ -494,25 +512,38 @@ sys.exit(int(sys.argv[2]))
 '''
 
 
-def _trusted_gate(side):
+def _copy_gate(side, omit="", foreign=False):
     scripts = side.state / "private/hooks/scripts"
     shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__", "_test"))
     account = side.state / "account"
     account.mkdir()
+    side.env.pop("CREW_TEST_TRUST_ALL", None)
+    side.command = (p.resolve_bash(), str(scripts / "verify-gate.sh"))
     trust = scripts / "verify_trust.py"
+    if omit == "unreplaced":
+        return trust
+    if foreign:
+        account = side.home
     source = trust.read_bytes()
     for key in ("home", "profile", "anchor"):
+        if key == omit:
+            continue
         lookup = f"{key} = _account_home()".encode()
         assert source.count(lookup) == 1
         source = source.replace(lookup, f"{key} = {str(account)!r}".encode())
     trust.write_bytes(source)
-    side.env.pop("CREW_TEST_TRUST_ALL", None)
-    side.env.update(CREW_VERIFY_TRUST_FILE=str(side.state / "trust.json"), CLAUDE_CONFIG_DIR=str(side.home / "machine"))
+    return trust
+
+
+def _trusted_gate(side):
+    trust = _copy_gate(side)
+    account = side.state / "account"
+    side.env["CLAUDE_CONFIG_DIR"] = str(side.home / "machine")
     subprocess.run([sys.executable, "-E", "-s", str(trust), "approve", "--root", str(side.repo), "--yes"],
                    cwd=side.repo, env=side.env, check=True, capture_output=True, timeout=30)
     seal, = (account / ".claude/crew/trust-seals").glob("store-*.json")
     side.seal = seal
-    return scripts / "verify-gate.sh"
+    return trust.parent / "verify-gate.sh"
 
 
 def _shell(name, side):
@@ -536,6 +567,13 @@ def _shell(name, side):
     side.command = (p.resolve_bash(), str(gate))
 
 
+_COMMON = ".verify-gate.record.json .verify-gate.timings.json .verify-gate.passes.json"
+_SUCCESS = _COMMON + " .verify-verified-at .verify-gate.fingerprint .verify-gate.log"
+_OUTPUTS = {"pass": _SUCCESS, "held": _SUCCESS, "credited": _COMMON + " .verify-verified-at", "backed-off": "",
+            **dict.fromkeys(("fail", "skip77", "unmapped", "deferred"), _COMMON + " .verify-gate.log"),
+            **dict.fromkeys(SIGNALS, ".verify-gate.log .verify-gate.inflight.json")}
+
+
 def _real(name):
     code = {"fail": 2, "unmapped": 2, "TERM": 143, "INT": 130, "HUP": 129}.get(name, 0)
     args = {"pricing": ("--price",), "credited": ("--all",)}.get(name, ())
@@ -556,18 +594,39 @@ def _real(name):
         absent.remove("F20")
     if SYSTEM == "nt" and name in SIGNALS:
         absent.clear()
+    writes = ({"repo/.crew/verify.json": "changed"} if name == "pricing" else
+              {"repo/.crew/" + file: "created" for file in _OUTPUTS[name].split()})
     return p.Case(name, partial(_shell, name), kinds=("sh", "sh"), args=args, exits=(code, code),
-                  env={"CREW_VERIFY_VERBOSE": "0"},
+                  env={"CREW_VERIFY_VERBOSE": "0"}, writes=(writes, writes),
                   witnesses=(witness, witness), absent=frozenset(absent), barrier=name in ("held", *SIGNALS),
                   signal=name if name in SIGNALS else None)
 
 
-def test_real_shell_against_itself():
-    cases = tuple(map(_real, BASE + SIGNALS))
+@pytest.mark.parametrize("_round", range(3 if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" else 1))
+def test_real_shell_against_itself(monkeypatch, _round):
+    clean, before, after = p.cleanup, {}, {}
+
+    def pricing(side):
+        _shell("pricing", side)
+        for path in (Path(side.env["CREW_VERIFY_TRUST_FILE"]), side.seal):
+            before[path] = path.read_bytes()
+
+    def collect(base):
+        try:
+            for path in before:
+                if base in path.parents:
+                    after[path] = path.read_bytes()
+        finally:
+            clean(base)
+
+    monkeypatch.setattr(p, "cleanup", collect)
+    cases = tuple(replace(c, builder=pricing) if c.name == "pricing" else c for c in map(_real, BASE + SIGNALS))
     expected = BASE if SYSTEM == "nt" else BASE + SIGNALS
     entries = tuple(p.Entry(name, field, NOT_COMPARED, None, None, p.WINDOWS_SIGNAL, "D")
                     for name in SIGNALS for field in p.FIELDS) if SYSTEM == "nt" else ()
     report = p.run_cases(cases, p.SHELL_CASES[SYSTEM], entries=entries)
+    assert len(before) == 4 and before == after, report.text
+    assert report.breaches == (), report.text
     assert p.SHELL_CASES[SYSTEM] == expected
     assert set(report.runs) == set(expected) and all(len(pair) == 2 for pair in report.runs.values()), report.text
     assert report.passed and len(report.results) == len(cases) * 23, report.text
@@ -666,7 +725,7 @@ def test_every_gate_module_is_in_optional_receipt():
 
 def test_case_requires_kinds():
     with pytest.raises(TypeError):
-        p.Case("fake", _fake, (0, 0), ("started",) * 2, frozenset())  # pylint: disable=no-value-for-parameter
+        p.Case("fake", _fake, (0, 0), ("started",) * 2, frozenset(), writes=({}, {}))  # pylint: disable=E1120
 
 
 def test_report_kinds():
@@ -684,6 +743,22 @@ def test_report_exclusions(fail):
     assert "Processes that end within 2 seconds after the gate exits are not reported." in p.EXCLUSIONS
     assert ("F23 excludes the contents of the .crew files in F9 to F18 and the lock folder "
             "because their own fields compare them.") in p.EXCLUSIONS
+    assert {
+        "Across sides the runner's state folder compares only names and types, excluding known fixture names. "
+        "Each trust store, approval record and private gate copy is compared with its own pre-run state.",
+        "Across sides file times, inode, device and link count are excluded because checkouts are independent.",
+        "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, "
+        "temp, the runner's state folder or the private gate copy's script folder, and on Windows not when the "
+        "write time was put back or only a mode changed.",
+        "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
+        "(/tmp included), the shared script folder and the registry.",
+        "Each side's own comparison excludes the recorder's own files and __pycache__ in the private gate copy's "
+        "script folder.",
+        "The Windows archive attribute is excluded.",
+        "F21 excludes the values of _, PWD, OLDPWD and SHLVL. F22 compares the folder.",
+        "Every spelling of a side's own root counts as one across sides.",
+        "On Windows a process started between the gate's start and its job assignment may escape observation.",
+    } <= set(report.text.splitlines())
     for item in ("index stat", "state", "times", "inode", "device", "link count", "owner", "ACL",
                  "extended attributes", "data streams", "outside", "process group"):
         assert item in "\n".join(p.EXCLUSIONS)
@@ -720,6 +795,11 @@ if SYSTEM == "nt":
         assert p.normalise("F2", READ(b"/tmp/gate-test/1/repo"), root=root) == READ(b"<ROOT>/repo", 1)
 
 
+def _object(data):
+    oid = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+    return f".git/objects/{oid[:2]}/{oid[2:]}"
+
+
 _CHANGES = {
     "empty": {"git": [["read-tree", "--empty"]]},
     "cached": {"git": [["rm", "--cached", "seed.txt"]]},
@@ -730,7 +810,7 @@ _CHANGES = {
     "unborn": {".git/HEAD": b"ref: refs/heads/new\n"},
     "detach": {".git/HEAD": b"HEAD\n"},
     "ref": {".git/refs/heads/new": b"HEAD\n"}, "stash": {".git/refs/stash": b"HEAD\n"},
-    "reflog": {"delete": ".git/logs/HEAD"}, "object": {"object": True},
+    "reflog": {"delete": ".git/logs/HEAD"}, "object": {"object": _object(b"seed\n")},
     "extra-state": {"state/extra": b"x"}, "missing-index": {"delete": ".git/index"},
 }
 _CONTENTS = ("./untracked", "./ignored", ".git/config", ".git/hooks/test", ".git/info/exclude",
@@ -739,29 +819,380 @@ if SYSTEM == "posix":
     _CHANGES.update(chmod={"chmod": 0o700}, rootmode={"rootmode": 0o750}, link={"link": "two"})
 
 
-@pytest.mark.parametrize("change", [*_CHANGES, *_CONTENTS])
-def test_other_paths(change):
+_INDEX = "repo/.git/index"
+_EDIT = "repo/" + _object(b"edited")
+_DAMAGE = {
+    **dict.fromkeys(("empty", "cached", "assume", "skip"), {_INDEX: "changed"}),
+    "add": {_INDEX: "changed", "repo/seed.txt": "changed", _EDIT: "created", _EDIT.rpartition("/")[0]: "created"},
+    **dict.fromkeys(("rewrite", "truncate", "chmod"), {"repo/seed.txt": "changed"}),
+    **dict.fromkeys(("unborn", "detach"), {"repo/.git/HEAD": "changed"}),
+    "ref": {"repo/.git/refs/heads/new": "created"}, "stash": {"repo/.git/refs/stash": "created"},
+    "reflog": {"repo/.git/logs/HEAD": "deleted"}, "object": {"repo/" + _object(b"seed\n"): "changed"},
+    "missing-index": {_INDEX: "deleted"}, "extra-state": {"state/extra": "created"},
+    "rootmode": {".": "changed"}, "link": {"repo/link": "created"},
+    "./untracked": {"repo/untracked": "created"}, "./ignored": {"repo/ignored": "created"},
+    ".git/config": {"repo/.git/config": "changed"}, ".git/hooks/test": {"repo/.git/hooks/test": "created"},
+    ".git/info/exclude": {"repo/.git/info/exclude": "changed"},
+    ".crew/.verify-gate.new": {"repo/.crew/.verify-gate.new": "created"},
+    "../home/file": {"home/file": "created"}, "../file": {"file": "created"}, "../temp/file": {"temp/file": "created"},
+}
+
+
+def _damage(change, both):
     left, right = {}, _CHANGES.get(change, {})
     if change in _CONTENTS:
         left, right = {change: b"one"}, {change: b"two"}
     if change == "add":
         left = {"./seed.txt": b"edited"}
         right = left | right
-    if change == "ignored":
-        for data in (left, right):
-            data["./.gitignore"] = b"ignored\n"
     if change == "rootmode":
-        left = {"rootmode": 0o700}
+        left = {"rootmode": 0o755}
     if change == "link":
         left = {"link": "one"}
-    report = p.run_case(_case(left, right))
+
+    def build(side):
+        if change == "rootmode":
+            side.root.chmod(0o700)
+        if change == "./ignored":
+            (side.repo / ".gitignore").write_bytes(b"ignored\n")
+        _fake((right if both else left, right), side)
+
+    damage = _DAMAGE[change]
+    touches = frozenset({"repo/.git"}) if _INDEX in damage and damage[_INDEX] == "changed" else frozenset()
+    if both:
+        return _case(builder=build), damage | dict.fromkeys(touches, "touched")
+    first = damage if change in (*_CONTENTS, "link", "rootmode") else _writes(left)
+    writes = (first, {} if change == "extra-state" else damage)
+    return _case(builder=build, writes=writes, touches=(frozenset(), touches)), damage
+
+
+def _exact(report, damage, sides=(0, 1)):
+    expected = {p.Breach("fake", i, path, kind) for i in sides for path, kind in damage.items()}
+    assert set(report.breaches) == expected and len(report.breaches) == len(expected), report.text
+
+
+@pytest.mark.parametrize("change", [*_CHANGES, *_CONTENTS])
+def test_other_paths(change):
+    case, damage = _damage(change, False)
+    report = p.run_case(case)
+    if change == "extra-state":
+        _exact(report, damage, (1,))
+    else:
+        assert report.breaches == (), report.text
     assert not report.passed and report.results["fake", "F23"] == p.Result(DIFFERENT), report.text
     assert report.counts[EQUAL] == 22, report.text
 
 
-def test_index_refresh():
-    report = p.run_case(_case(b={"mtime": True, "git": [["update-index", "--refresh"]]}))
-    assert report.passed and report.counts[EQUAL] == 23, report.text
+@pytest.mark.parametrize("change", [*_CHANGES, *_CONTENTS])
+def test_same_damage(change):
+    case, damage = _damage(change, True)
+    report = p.run_case(case)
+    _exact(report, damage)
+    assert not report.passed
+    lines = ["FAILED", f"own-state changes not declared {len(report.breaches)}"]
+    lines.extend(f"{b.case} side {b.side} {b.path} {b.kind}" for b in report.breaches)
+    assert report.text.splitlines()[:len(lines)] == lines
+    assert report.counts[EQUAL] == 23 and all(r.kind == EQUAL for r in report.results.values())
+
+
+_STORE = "state/trust/store.json"
+_SEALS = "state/account/.claude/crew/trust-seals"
+_RECORD = _SEALS + "/store-a.json"
+_CONFIG = "state/account/.claude/crew/config.json"
+_COPY = "state/private/hooks/scripts/gate-copy.py"
+
+
+def _trust_files(side, missing=None):
+    side.seal = side.root / _RECORD
+    for name in (_STORE, _RECORD, _CONFIG, _COPY):
+        path = side.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if name != missing:
+            path.write_bytes(b"initial")
+
+
+def _trust_actions():
+    for key, path in (("store", _STORE), ("record", _RECORD)):
+        yield key + "-overwrite", path, "x.write_bytes(b'new')", "changed", False
+        yield key + "-delete", path, "x.unlink()", "deleted", path == _STORE
+        yield key + "-folder", path, "x.unlink(); x.mkdir()", "changed", True
+        yield key + "-create", path, "x.touch()", "created", path == _STORE
+        yield key + "-lock", path + ".lock", "x.touch()", "created", True
+        if SYSTEM == "posix":
+            yield key + "-chmod", path, "x.chmod(0o700)", "changed", False
+            yield key + "-link", path, "x.unlink(); x.symlink_to('other')", "changed", True
+    yield "second", _SEALS + "/store-b.json", "x.touch()", "created", True
+    yield "auto", _SEALS + "/auto.json", "x.touch()", "created", True
+    yield "seals", _SEALS, "shutil.rmtree(x)", "deleted", True
+    yield "private", _COPY, "x.write_bytes(b'new')", "changed", False
+    yield "config", _CONFIG, "x.write_bytes(b'new')", "changed", False
+
+
+@pytest.mark.parametrize("sides", [(0,), (1,), (0, 1)], ids=["first", "second", "both"])
+@pytest.mark.parametrize("path,action,kind,visible", [pytest.param(*row, id=name) for name, *row in _trust_actions()])
+def test_trust(path, action, kind, visible, sides):
+    def build(side):
+        _trust_files(side, path if kind == "created" else None)
+        data = {"do": f"x = root / {path!r}\n{action}"} if side.index in sides else {}
+        _fake((data, data), side)
+
+    report = p.run_case(_case(builder=build))
+    damage = {path: kind}
+    if path == _SEALS:
+        damage[_RECORD] = "deleted"
+    if kind == "changed" and "unlink" in action:
+        damage[path.rpartition("/")[0]] = "touched"
+    _exact(report, damage, sides)
+    assert report.results["fake", "F23"].kind == (DIFFERENT if visible and len(sides) == 1 else EQUAL)
+    assert not report.passed
+
+
+@pytest.mark.parametrize("done,word,kind", [(2, "changed", None), (2, None, "changed"), (1, "changed", "not changed"),
+                                            (0, "changed", "not changed"), (2, "created", "changed")],
+                         ids=["declared", "undeclared", "one", "neither", "wrong"])
+def test_writes(done, word, kind):
+    data = _CHANGES["rewrite"]
+    report = p.run_case(_case(*(data if i < done else {} for i in range(2)),
+                              writes=({"repo/seed.txt": word} if word else {},) * 2))
+    _exact(report, {"repo/seed.txt": kind} if kind else {}, (1,) if done == 1 else (0, 1))
+    assert report.passed == (kind is None)
+
+
+@pytest.mark.parametrize("field", ["writes", "touches"])
+@pytest.mark.parametrize("path", [_STORE, "state", "State/x", "../x", "/x", "C:/x", "a\\b", "./x", "", "x//y", None],
+                         ids=["store", "state", "case", "parent", "absolute", "drive", "slash", "dot", "empty",
+                              "double", "arity"])
+def test_invalid_writes(path, field, monkeypatch):
+    monkeypatch.setattr(p, "start", lambda *args: pytest.fail("started"))
+    value = {"writes": {path: "created"}, "touches": frozenset({path})}[field]
+    with pytest.raises(ValueError, match="invalid writes"):
+        p.run_case(_case(**{field: (value,) * (2 if path is not None else 1)}))
+
+
+def test_required_writes(monkeypatch):
+    monkeypatch.setattr(p, "start", lambda *args: pytest.fail("started"))
+    with pytest.raises(TypeError):
+        p.Case("fake", _fake, (0, 0), ("started",) * 2, frozenset(), ("py",) * 2)  # pylint: disable=E1120
+    with pytest.raises(ValueError, match="invalid writes"):
+        p.run_case(_case(writes=({}, {"repo/x": "unknown"})))
+
+
+@pytest.mark.parametrize("variant", ["real", "unreplaced", "home", "profile", "anchor", "foreign", "replaced"])
+def test_isolation(variant, monkeypatch):
+    def build(side):
+        side.env.pop("CREW_TEST_TRUST_ALL", None)
+        if variant == "real":
+            side.command = (p.resolve_bash(), str(SCRIPTS / "verify-gate.sh"))
+        else:
+            _copy_gate(side, variant, variant == "foreign")
+        if not side.index:
+            side.env["CREW_TEST_TRUST_ALL"] = "1"
+
+    def marker(*_):
+        raise OSError("reached start")
+
+    monkeypatch.setattr(p, "start", marker if variant == "replaced" else lambda *_: pytest.fail("started"))
+    _unknown(p.run_case(_case(builder=build, kinds=("sh",) * 2)),
+             "reached start" if variant == "replaced" else "refused real account home")
+
+
+_RESTORE = "old = x.read_bytes(); x.write_bytes(b''); x.write_bytes(old)"
+_TRANSIENT = "x.touch(); x.unlink()"
+_SEED = "repo/seed.txt"
+_POSIX_SEED = _SEED if SYSTEM == "posix" else None
+_UNDONE = {
+    "rewrite": (_SEED, _RESTORE, _SEED), "temporary": ("repo/x", _TRANSIENT, "repo"),
+    "rename": (_SEED, "x.rename('away').rename(x)", "repo"),
+    "index": (_INDEX, _RESTORE, _INDEX), "store": (_STORE, _RESTORE, _STORE),
+    "new-store": (_STORE, _TRANSIENT, "state/trust"),
+    "mtime": (_SEED, "t=x.stat().st_mtime_ns; " + _RESTORE + "; os.utime(x, ns=(t,t))", _POSIX_SEED),
+    "mode": (_SEED, "m=x.stat().st_mode; x.chmod(m ^ 0o200); x.chmod(m)", _POSIX_SEED),
+    "ahead": (_SEED, "", None), "ahead-write": (_SEED, _RESTORE, _SEED),
+    **{d: (d + "/x", _TRANSIENT, None) for d in ("repo/.crew", "temp", "state")},
+    "config": ("repo/.git/config", "", "repo/.git/config"),
+}
+
+
+@pytest.mark.parametrize("name", _UNDONE)
+def test_undone(name):
+    path, action, seen = _UNDONE[name]
+
+    def build(side):
+        if name == "store":
+            _trust_files(side)
+        if name.startswith("ahead"):
+            os.utime(side.root / path, (time.time() + 3600,) * 2)
+        data = {"do": f"x=root/{path!r}\n{action}"}
+        if name == "config":
+            data["git"] = [["config", "core.test", "yes"], ["config", "--unset", "core.test"]]
+        _fake((data, data), side)
+
+    report = p.run_case(_case(builder=build))
+    paths = [seen] if seen else []
+    if name == "rename" and SYSTEM == "posix":
+        paths.append(_SEED)
+    if name == "config":
+        paths.append("repo/.git")
+    _exact(report, dict.fromkeys(paths, "touched"))
+    assert report.passed == (not paths)
+
+
+def test_stuck_clock(monkeypatch):
+    original = Path.lstat
+    monkeypatch.setattr(Path, "lstat", lambda x: original(x.parent / "date") if x.name == "clock" else original(x))
+    monkeypatch.setattr(p, "_CLOCK_SECONDS", .01)
+    monkeypatch.setattr(p, "start", lambda *_: pytest.fail("started"))
+    _unknown(p.run_case(_case()), "file clock did not move")
+
+
+@pytest.mark.parametrize("side", [0, 1])
+@pytest.mark.parametrize("name,kind", [("x", "created"), ("seed.txt", "changed")])
+def test_other_side(side, name, kind):
+    path = f"../{1-side}/repo/{name}"
+    data = {"do": f"(root / {path!r}).write_bytes(b'new')"}
+    report = p.run_case(_case(*(data if i == side else {} for i in range(2))))
+    _exact(report, {path: kind}, (side,))
+    assert not report.passed
+
+
+def test_absolute_link():
+    action = ("Path('link').symlink_to(root / 'temp')" if SYSTEM == "posix" else
+              "import _winapi; _winapi.CreateJunction(str(root / 'temp'), str(Path.cwd() / 'link'))")
+    report = p.run_case(_case(*({"do": action},) * 2, writes=({"repo/link": "created"},) * 2))
+    assert report.passed and report.results["fake", "F23"].kind == EQUAL, report.text
+
+
+@pytest.mark.parametrize("mode", ["allowed", "undeclared", "assume"])
+@pytest.mark.parametrize("tree", ["repo", "linked", "sub"])
+def test_index_refresh(tree, mode):
+    folder = "repo/.git" + {"repo": "", "linked": "/worktrees/linked", "sub": "/modules/sub"}[tree]
+    index = folder + "/index"
+
+    def build(side):
+        if tree == "linked":
+            p._git(side, "worktree", "add", "../linked")
+        if tree == "sub":
+            (side.repo / ".git/modules").mkdir()
+            p._git(side, "init", "--separate-git-dir", str(side.root / folder), "../sub")
+            (side.root / "sub/seed.txt").write_bytes(b"seed\n")
+            p._git(side, "-C", "../sub", "add", "seed.txt")
+            p._git(side, "-C", "../sub", "commit", "-m", "fixture")
+        os.utime(side.root / tree / "seed.txt", (1700000000,) * 2)
+        args = ["--assume-unchanged", "seed.txt"] if mode == "assume" else ["--refresh"]
+        _fake(({}, {"git": [["-C", "../" + tree, "update-index", *args]]}), side)
+
+    touches = frozenset((folder, index)) if mode != "undeclared" else frozenset()
+    report = p.run_case(_case(builder=build, touches=(frozenset(), touches)))
+    if mode == "allowed":
+        assert report.passed and report.counts[EQUAL] == 23, report.text
+    else:
+        _exact(report, {index: "changed"} if mode == "assume" else dict.fromkeys((folder, index), "touched"), (1,))
+        assert not report.passed
+
+
+_READ_STDIN = '''
+import threading
+def read():
+    try:
+        while chunk := os.read(0, 100):
+            os.write(1, chunk)
+        os.write(1, b"EOF")
+    except OSError:
+        os.write(1, b"closed")
+if os.name == "posix" and os.isatty(0):
+    os.write(1, b"tty")
+reader = threading.Thread(target=read, daemon=True)
+reader.start()
+reader.join(.2)
+'''
+
+
+@pytest.mark.parametrize("kind", ["held", "large", "trickle", "closed", "shell"] +
+                         (["terminal"] if SYSTEM == "posix" else []))
+def test_stdin(kind, monkeypatch):
+    form = {"large": "held", "shell": "closed"}.get(kind, kind)
+    payload = b"x" * 200000 if kind == "large" else b"abc\n"
+    ends = []
+    create = p._pipe
+
+    def track(terminal):
+        pair = create(terminal)
+        ends.extend(pair)
+        return pair
+
+    monkeypatch.setattr(p, "_pipe", track)
+    data = {} if kind == "large" else {"do": _READ_STDIN}
+    report = p.run_case(_case(data, data, stdin=p.Stdin(form, payload, every=2),
+                              kinds=("sh" if kind == "shell" else "py",) * 2))
+    assert report.passed, report.text
+    for run in report.runs["fake"]:
+        if form == "closed":
+            assert run.stdout == b"closed" and run.stdin is None
+        else:
+            assert run.stdin.open
+            if kind == "trickle":
+                assert 0 < run.stdin.sent < len(payload) and run.stdout == payload[:run.stdin.sent]
+            elif kind != "large":
+                assert run.stdout == (b"tty" if kind == "terminal" else b"") + payload
+                assert run.stdin.sent == len(payload)
+    if form != "closed":
+        assert len(ends) >= 4
+        for fd in ends:
+            with pytest.raises(OSError):
+                os.fstat(fd)
+
+
+@pytest.mark.parametrize("kind", ["unknown"] + (["terminal"] if SYSTEM == "nt" else []))
+def test_bad_stdin(kind):
+    _unknown(p.run_case(_case(stdin=p.Stdin(kind))), "stdin")
+
+
+def test_arguments():
+    data = {"do": "os.write(1, ('\\n'.join(sys.argv[1:])).encode())"}
+    report = p.run_case(_case(data, data, kinds=("py", "sh"), args=("@repo/x", "@msys/y")))
+    assert report.passed, report.text
+    for run in report.runs["fake"]:
+        repo = Path(run.command[-3]).parent.parent / "repo"
+        msys = "/" + repo.drive[0].lower() + repo.as_posix()[2:] if SYSTEM == "nt" else str(repo)
+        assert run.command[-2:] == (str(repo) + "/x", msys + "/y")
+        # MSYS turns the /c/... form into C:/... when bash starts a native program.
+        seen = repo.as_posix() if SYSTEM == "nt" and run.command[-3].endswith(".sh") else msys
+        assert run.stdout == f"{repo}/x\n{seen}/y".encode()
+
+
+def test_absolute_map():
+    def build(side):
+        (side.repo / ".crew/verify.json").write_bytes(_map("pricing"))
+        name = side.repo.as_posix() + "/.crew/verify.json"
+        data = {"out": PRICE.format(1).replace(".crew/verify.json", name).encode(),
+                ".crew/verify.json": _map("pricing", 1), "state/trace": b"rule0\n"}
+        _fake((data, data), side)
+
+    case = _case(builder=build, witnesses=("pricing",) * 2, args=("--price", "@msys/.crew/verify.json"),
+                 writes=({"repo/.crew/verify.json": "changed"},) * 2)
+    report = p.run_case(replace(case, absent=case.absent - {"F4"}))
+    assert report.passed, report.text
+    _unknown(p.run_case(replace(case, args=("--price", "@repo/../map"))), "external map")
+
+
+@pytest.mark.parametrize("mode", ["before", "after", "missing", "plain", "fails", "self", "output", "kinds"])
+def test_silent(mode):
+    name = "fake" if mode == "self" else "control"
+    silent = _case({"out": b"x"} if mode == "output" else {}, witnesses=("silent:" + name,) * 2)
+    data = {"state/witness": b"ok", "err": VERDICT}
+    control = _case(data, {} if mode == "fails" else data, name="control",
+                    witnesses=("PASSED" if mode == "plain" else "goes-on",) * 2,
+                    kinds=("sh" if mode == "kinds" else "py",) * 2, absent=silent.absent - {"F5", "F6", "F7", "F8"})
+    cases = (silent,) if mode in ("missing", "self") else (silent, control)
+    if mode == "before":
+        cases = cases[::-1]
+    report = p.run_cases(cases, tuple(c.name for c in cases))
+    if mode in ("before", "after"):
+        assert report.passed, report.text
+    else:
+        reason = "missing witness" if mode == "output" else "missing control " + name
+        assert not report.passed and reason in report.text
+        assert all(report.results["fake", f].kind == COULD_NOT_TELL for f in p.FIELDS)
 
 
 def _index_bytes(data):
