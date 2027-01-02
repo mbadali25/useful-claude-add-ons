@@ -192,6 +192,14 @@ read entries under any `## [` heading.
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 - crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
 
+### Changed - crew 2.0.374: the gate comparison also checks what each gate changed (CLDDEV-337)
+
+- **Summary.** Nothing changes for users: the test runner for the verify gate's move to Python can no longer call two gates the same when one of them, or both, damaged the repo or the trust files.
+- Each gate's folder is compared with its own state before the run. Every case states which files each gate writes, and anything more, or anything missing, fails the report and is listed in it.
+- A gate does not start when its trust script could still look up the real account.
+- Cases can now hold input open, feed it slowly or close it, pass the repo's own path as an argument, and expect silence when another case proves the gate would otherwise go on.
+- Only the shell gate and small stand-ins are compared so far. No Python gate exists yet.
+
 ### Added - crew 2.0.373: a runner that compares the verify gate's shell and Python versions (CLDDEV-337)
 
 - **Summary.** Nothing changes for users: this adds the test runner that will check the verify gate's Python version against the shell one.

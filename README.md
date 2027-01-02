@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.374**: The gate comparison also checks what each gate changed. Nothing changes for users: the test runner for the verify gate's move to Python can no longer call two gates the same when one of them, or both, damaged the repo or the trust files.
 - **crew 2.0.373**: A runner that compares the verify gate's shell and Python versions. Nothing changes for users: this adds the test runner that will check the verify gate's Python version against the shell one.
-- **crew 2.0.370**: The verify gate's rule matcher is its own file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
