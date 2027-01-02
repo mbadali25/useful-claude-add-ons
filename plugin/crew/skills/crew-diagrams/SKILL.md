@@ -219,12 +219,16 @@ fixes it and `/crew:done` check 4 refuses until it is fixed.
 
 Visio is Windows-only and needs an installed licence. Detect before promising:
 
-```powershell
-& '${CLAUDE_PLUGIN_ROOT}/skills/crew-diagrams/scripts/visio.ps1' -Detect
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/crew-diagrams/scripts/visio.py --detect
 ```
 
-If Visio is present, `visio.ps1` builds a `.vsdx` from a small JSON node/edge
-description via COM automation. Be honest about what that produces: real Visio
+Where `python3` is missing, use `python` or `py -3`. If Visio is present, build with
+`--input-json diagram.json --output diagram.vsdx`: `visio.py` makes a `.vsdx` from a small
+JSON node/edge description (its docstring shows the shape) via COM automation, and exits 1
+with the reason when nothing was saved. `visio.ps1` in the same folder, with `-InputJson`
+and `-Output`, is still there if `visio.py` fails, because `visio.py` has not been run
+against real Visio. Be honest about what that produces: real Visio
 shapes and connectors, laid out on a grid, that a human can then arrange and
 restyle. It is a starting point, not a finished deliverable, and it will not
 match a hand-drawn corporate template.

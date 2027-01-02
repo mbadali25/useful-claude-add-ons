@@ -1,4 +1,5 @@
 <#
+  Replaced by visio.py (python3). Kept because visio.py has not been run against real Visio yet.
   Builds a .vsdx from a simple JSON node/edge description using Visio COM.
   Requires Microsoft Visio installed and licensed on this Windows machine.
 
