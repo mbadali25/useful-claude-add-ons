@@ -1,6 +1,6 @@
 # Setting up Zoho ServiceDesk Plus Cloud
 
-Target instance: **https://ithelpdesk.solomoninsight.com** (ServiceDesk Plus
+Example instance (use your own URL): **https://helpdesk.example.com** (ServiceDesk Plus
 Cloud on a custom domain).
 
 Two things trip people up before they start, so get them straight first:
@@ -10,7 +10,7 @@ Two things trip people up before they start, so get them straight first:
    `accounts.zoho.com`, even though the API calls themselves go to your
    ServiceDesk Plus domain.
 2. **The API path includes your portal name**, in the form
-   `https://ithelpdesk.solomoninsight.com/app/<portal>/api/v3/requests`. A custom
+   `https://helpdesk.example.com/app/<portal>/api/v3/requests`. A custom
    domain does not remove the `/app/<portal>` segment. Getting this wrong is the
    most common cause of a mysterious 404.
 
@@ -18,16 +18,16 @@ Two things trip people up before they start, so get them straight first:
 
 ## Step 1 - find your portal name
 
-Sign in to https://ithelpdesk.solomoninsight.com and look at the address bar
+Sign in to your help desk (for example, https://helpdesk.example.com) and look at the address bar
 while viewing any request. The URL looks like:
 
 ```
-https://ithelpdesk.solomoninsight.com/app/PORTALNAME/ui/requests/12345/details
-                                           ^^^^^^^^^^
+https://helpdesk.example.com/app/PORTALNAME/ui/requests/12345/details
+                                 ^^^^^^^^^^
 ```
 
 That segment is your portal name (often the org short name, e.g. `itdesk` or
-`solomoninsight`). Copy it exactly, including case.
+`examplecorp`). Copy it exactly, including case.
 
 ## Step 2 - confirm your data centre
 
@@ -46,8 +46,8 @@ The accounts URL must match the data centre your Zoho org lives in. US orgs use
 | UK | `https://accounts.zoho.uk` |
 
 A data centre mismatch surfaces as `invalid_client` rather than anything helpful,
-so it's worth checking rather than assuming. Solomon Insight is US-based, so
-`https://accounts.zoho.com` is the expected value.
+so it's worth checking rather than assuming. For US accounts,
+use `https://accounts.zoho.com`.
 
 ## Step 3 - register a Self Client
 
@@ -140,7 +140,7 @@ note to it, then close it out.
 {
   "provider": "zoho_sdp",
   "zoho_sdp": {
-    "base_url": "https://ithelpdesk.solomoninsight.com",
+    "base_url": "https://helpdesk.example.com",
     "portal": "PORTALNAME",
     "accounts_url": "https://accounts.zoho.com",
     "client_id": "1000....",
@@ -158,7 +158,7 @@ note to it, then close it out.
       "site": "",
       "template": "",
       "requester_email": "",
-      "technician_email": "you@solomoninsight.com",
+      "technician_email": "you@example.com",
       "assign_self": true
     }
   }

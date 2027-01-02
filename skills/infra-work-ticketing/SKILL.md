@@ -15,7 +15,7 @@ There are two ways to reach ServiceDesk Plus. **The MCP server is the default �
 reach for it first, every time, and treat `ticketctl.py` as the fallback.**
 
 1. **The SDP MCP server — the default.** Tools named `sdp_*`, served by
-   `https://sdp-mcp.solomoninsight.com/mcp` and registered in Claude Code as the
+   `https://sdp-mcp.example.com/mcp` and registered in Claude Code as the
    connector "Solomon Service Desk Plus". **Writes are enabled.** It acts as the
    signed-in user, so SDP's own audit trail names that person rather than a
    shared service account — which is *why* it is the default and not merely a
@@ -51,16 +51,16 @@ then start running commands against DC01, it has become work.
 
 ## Choosing a path
 
-Routing lives in the `mcp` block of the config file, so the skill and the script
-agree on one answer:
+Configure endpoints per machine. Replace the example URLs in the `mcp` block
+of your config file with your own URLs:
 
 ```json
 "mcp": {
   "enabled": true,
   "prefer_mcp": true,
   "connector_name": "Solomon Service Desk Plus",
-  "endpoint": "https://sdp-mcp.solomoninsight.com/mcp",
-  "health_url": "https://sdp-mcp.solomoninsight.com/health",
+  "endpoint": "https://sdp-mcp.example.com/mcp",
+  "health_url": "https://sdp-mcp.example.com/health",
   "tool_prefix": "sdp_",
   "fallback_provider": "zoho_sdp",
   "scrub_before_write": true
@@ -309,8 +309,8 @@ Notifications go out only when the user asks for them. Add `--email` to `create`
 or `note`, or send a standalone message with `notify`:
 
 ```
-python scripts/ticketctl.py note --ticket OPS-412 --body-file note.md --email "manager@solomoninsight.com"
-python scripts/ticketctl.py notify --ticket OPS-412 --subject "SQL01 back online" --body-file summary.md --to "helpdesk@solomoninsight.com"
+python scripts/ticketctl.py note --ticket OPS-412 --body-file note.md --email "manager@example.com"
+python scripts/ticketctl.py notify --ticket OPS-412 --subject "SQL01 back online" --body-file summary.md --to "helpdesk@example.com"
 ```
 
 The two platforms differ in a way worth knowing: ServiceDesk Plus adds the
@@ -407,7 +407,7 @@ from scratch: `python scripts/ticketctl.py init`, then edit the file it names.
 
 ### The MCP server
 
-**Endpoint:** `https://sdp-mcp.solomoninsight.com/mcp`, registered in Claude Code
+**Endpoint:** `https://sdp-mcp.example.com/mcp`, registered in Claude Code
 as the connector "Solomon Service Desk Plus".
 
 Two halves, configured in different places. **Authentication** is not configured
@@ -422,8 +422,8 @@ but unauthenticated — a two-minute fix, not a reason to abandon MCP.** Tell th
 two states apart with `claude mcp list`, which prints one of:
 
 ```
-claude.ai Solomon Service Desk Plus: https://sdp-mcp.solomoninsight.com/mcp - ✔ Connected
-claude.ai Solomon Service Desk Plus: https://sdp-mcp.solomoninsight.com/mcp - ! Needs authentication
+claude.ai Solomon Service Desk Plus: https://sdp-mcp.example.com/mcp - ✔ Connected
+claude.ai Solomon Service Desk Plus: https://sdp-mcp.example.com/mcp - ! Needs authentication
 ```
 
 On `! Needs authentication`, do both of these in the same turn: tell the user to
@@ -439,7 +439,7 @@ is permanent.
 Two things the administrator controls: whether writes are enabled at all, and
 whether asset/CMDB writes are. Both are currently ON for the Solomon server.
 Either being turned off shows up as a refusal message, which is a signal to fall
-back rather than a problem to solve. `GET https://sdp-mcp.solomoninsight.com/health`
+back rather than a problem to solve. `GET https://sdp-mcp.example.com/health`
 reports both without needing a token. Repository: `service-desk-plus-mcp` in
 `aws-managed-services`.
 
@@ -448,9 +448,9 @@ reports both without needing a token. Repository: `service-desk-plus-mcp` in
 Full setup walkthroughs, both with Windows and Linux/macOS command variants:
 
 - `references/setup-zoho-sdp.md` - Zoho ServiceDesk Plus Cloud OAuth
-  (`https://ithelpdesk.solomoninsight.com`)
+  (`https://helpdesk.example.com`)
 - `references/setup-jira.md` - Jira Cloud API token and OAuth 2.0 3LO
-  (`https://solomondevteam.atlassian.net`)
+  (`https://jira.example.com`)
 - `references/configuration.md` - every config field, environment variable
   overrides, config file locations, and troubleshooting
 

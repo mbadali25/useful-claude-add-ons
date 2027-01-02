@@ -650,6 +650,8 @@ def case_readers_select_the_crew_files_and_suites_that_read_the_path():
         ("skills/cisco-meraki/tests/test_new.py", {"cisco_meraki"},
          {CREW + "test_pwsh_cache_isolation.py"}),
         ("skills/aws-opensearch/scripts/x.py", set(), {CREW + "test_tool_resolution.py"}),
+        ("skills/exchange-mailbox-cleanup/scripts/exo_preflight.ps1", {"infra_work_ticketing"}, set()),
+        ("skills/exchange-mailbox-restore/scripts/exo_preflight.ps1", {"infra_work_ticketing"}, set()),
         ("skills/doc-builder/scripts/build_report.py", {"doc_builder"},
          {CREW + "test_docs_routing.py", CREW + "test_sabotage_harness.py"}),
         ("skills/bitbucket/scripts/merge_gate.sh", {"bitbucket"},

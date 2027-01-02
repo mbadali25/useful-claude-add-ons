@@ -4,7 +4,7 @@
 
 `ticketctl.py` looks in this order and uses the first file it finds:
 
-1. `$INFRA_TICKET_CONFIG` / `%INFRA_TICKET_CONFIG%` if set
+1. `$INFRA_TICKET_CONFIG` / `%INFRA_TICKET_CONFIG%` if set (only this file is checked)
 2. `./.infra-ticket/config.json` - relative to the current directory
 3. Windows only: `%APPDATA%\infra-ticket\config.json`
 4. `~/.config/infra-ticket/config.json`
@@ -32,7 +32,39 @@ it using the wrong project" questions.
 that even if the service desk was down all afternoon, there is still a timestamped
 record of what was done.
 
+## Per-machine endpoints
+
+These four URLs have no defaults. Set the ones you use in your config file
+or supply the corresponding environment variables, which take precedence.
+
+| Config key | Environment variable |
+| --- | --- |
+| `mcp.endpoint` | `INFRA_TICKET_MCP_ENDPOINT` |
+| `mcp.health_url` | `INFRA_TICKET_MCP_HEALTH_URL` |
+| `zoho_sdp.base_url` | `ZOHO_SDP_BASE_URL` |
+| `jira.site_url` | `JIRA_SITE_URL` |
+
+A minimal config for MCP routing looks like this. Replace both URLs with
+your own. Blank or non-string values, strings containing `REPLACE_WITH`,
+and hosts at or under `example.com` count as unset.
+
+```json
+{
+  "mcp": {
+    "endpoint": "https://sdp-mcp.example.com/mcp",
+    "health_url": "https://sdp-mcp.example.com/health"
+  }
+}
+```
+
+Exchange's `exo_preflight.ps1` reads the same health URL. If unavailable,
+the walkthrough continues without ticket notes. The CLI provider also
+needs its own URL and credentials for live requests.
+
 ## Full config schema
+
+A partial config file is fine. At load time, `ticketctl.py` fills missing keys
+from defaults except for the four endpoint URLs listed above.
 
 ```json
 {
@@ -43,15 +75,15 @@ record of what was done.
     "enabled": true,
     "prefer_mcp": true,
     "connector_name": "Solomon Service Desk Plus",
-    "endpoint": "https://sdp-mcp.solomoninsight.com/mcp",
-    "health_url": "https://sdp-mcp.solomoninsight.com/health",
+    "endpoint": "https://sdp-mcp.example.com/mcp",
+    "health_url": "https://sdp-mcp.example.com/health",
     "tool_prefix": "sdp_",
     "fallback_provider": "zoho_sdp",
     "scrub_before_write": true
   },
 
   "zoho_sdp": {
-    "base_url": "https://ithelpdesk.solomoninsight.com",
+    "base_url": "https://helpdesk.example.com",
     "portal": "",
     "accounts_url": "https://accounts.zoho.com",
     "client_id": "",
@@ -75,7 +107,7 @@ record of what was done.
   },
 
   "jira": {
-    "site_url": "https://solomondevteam.atlassian.net",
+    "site_url": "https://jira.example.com",
     "auth_method": "api_token",
     "email": "",
     "api_token": "",
@@ -98,8 +130,8 @@ record of what was done.
 }
 ```
 
-Missing keys are filled from these defaults at load time, so a partial config
-file is fine - you only need the keys you're changing.
+Partial configs are supported. The URLs above are examples. `init` leaves
+all four endpoint fields empty.
 
 ### Top level
 
@@ -171,6 +203,7 @@ entirely - useful in CI, on shared boxes, or where a secrets manager injects the
 | `INFRA_TICKET_PROVIDER` | `provider` |
 | `INFRA_TICKET_PREFER_MCP` | `mcp.prefer_mcp`. Parsed as a boolean: `1/true/yes/on` are true, anything else false |
 | `INFRA_TICKET_MCP_ENDPOINT` | `mcp.endpoint` |
+| `INFRA_TICKET_MCP_HEALTH_URL` | `mcp.health_url` |
 | `ZOHO_SDP_BASE_URL` | `zoho_sdp.base_url` |
 | `ZOHO_SDP_PORTAL` | `zoho_sdp.portal` |
 | `ZOHO_SDP_CLIENT_ID` | `zoho_sdp.client_id` |
@@ -264,6 +297,7 @@ assembled the way you expect.
 
 | Symptom | Fix |
 | --- | --- |
+| `(not set)` or a missing provider URL | Replace the example URL in the loaded config or set its environment variable above. Doctor needs both MCP URLs to probe health. |
 | `no config file found` | Run `init`, or set `INFRA_TICKET_CONFIG` |
 | `config at ... is not valid JSON` | A trailing comma or unquoted key. JSON allows no comments |
 | Wrong project/portal being used | A `./.infra-ticket/config.json` in the current directory is shadowing the user-level one. `doctor` prints which file loaded |

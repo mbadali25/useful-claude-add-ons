@@ -664,11 +664,13 @@
       "why": "1s. reach: local - checklist.sh checks doc-builder's own output files already in this checkout." },
 
     { "id": "skill-suites", "paths": ["skills/mermaid-svg-bitbucket/**", "skills/notify/**",
-                "skills/cisco-meraki/**", "skills/windows-ssm/**"],
+                "skills/cisco-meraki/**", "skills/windows-ssm/**", "skills/infra-work-ticketing/**",
+                "skills/exchange-mailbox-cleanup/scripts/exo_preflight.ps1",
+                "skills/exchange-mailbox-restore/scripts/exo_preflight.ps1"],
       "seconds": 13,
-      "run": ["python3 -m pytest skills/mermaid-svg-bitbucket/tests/ skills/notify/tests/ skills/cisco-meraki/tests/ skills/windows-ssm/tests/ -q"],
+      "run": ["python3 -m pytest skills/mermaid-svg-bitbucket/tests/ skills/notify/tests/ skills/cisco-meraki/tests/ skills/windows-ssm/tests/ skills/infra-work-ticketing/tests/ -q"],
       "reach": "local",
-      "why": "7s. Four skill suites in one local pytest invocation. reach: local - four skill test suites against their own fixtures, no network call." },
+      "why": "7s. Five skill suites in one local pytest invocation. reach: local - five skill test suites against their own fixtures, no network call." },
 
     { "id": "verify-harness-smoke", "paths": ["_verify/**"],
       "seconds": 419,

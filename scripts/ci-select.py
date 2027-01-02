@@ -87,6 +87,7 @@ COMPONENTS = (
     ("doc_builder", "skills/doc-builder/", "skills/doc-builder/scripts/_test/"),
     ("intune_graph", "skills/intune-graph/", "skills/intune-graph/scripts/_test/"),
     ("windows_ssm", "skills/windows-ssm/", "skills/windows-ssm/tests/"),
+    ("infra_work_ticketing", "skills/infra-work-ticketing/", "skills/infra-work-ticketing/tests/"),
     ("cisco_meraki", "skills/cisco-meraki/", None),
     ("wazuh_onprem", "skills/wazuh-onprem/", None),
     ("bitbucket", "skills/bitbucket/", None),
@@ -130,6 +131,9 @@ READERS = (
     ("docs/guides/crew/*.md", CREW + "test_crew_train.py"),
     ("docs/guides/crew/*.md", CREW + "test_status_vocabulary.py"),
     ("docs/guides/crew/*.md", CREW + "test_troubleshooting_guide.py"),
+    # Ticketing endpoint tests read both Exchange preflight scripts.
+    ("skills/exchange-mailbox-cleanup/scripts/exo_preflight.ps1", "infra_work_ticketing"),
+    ("skills/exchange-mailbox-restore/scripts/exo_preflight.ps1", "infra_work_ticketing"),
     # doc-builder's scripts, which crew's docs routing imports and runs.
     ("skills/doc-builder/scripts/*", CREW + "test_docs_routing.py"),
     ("skills/doc-builder/scripts/*", CREW + "test_sabotage_harness.py"),

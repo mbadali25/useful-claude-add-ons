@@ -182,6 +182,15 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - infra-work-ticketing 1.1.5, exchange-mailbox-cleanup 1.0.4, exchange-mailbox-restore 1.0.4: ticketing endpoints are set per machine
+
+- **Summary.** The ticketing skill and the mailbox preflight no longer ship with built-in service addresses; each machine sets its own.
+- Set them in the ticketctl config file (`mcp.endpoint`, `mcp.health_url`, `zoho_sdp.base_url`, `jira.site_url`) or with `INFRA_TICKET_MCP_ENDPOINT`, `INFRA_TICKET_MCP_HEALTH_URL` (new), `ZOHO_SDP_BASE_URL` and `JIRA_SITE_URL`. `ticketctl.py init` writes them empty.
+- **After updating, a machine that relied on the built-in addresses must set them.** Until then `ticketctl.py` stops before any request and names the key and the variable. A config file that already holds its own addresses works as before.
+- Blank values and `example.com` placeholders count as not set. `--dry-run` still works without an address.
+- `exo_preflight.ps1` reads the same health address. When it is not set the preflight prints a `TicketingUnavailable` notice and carries on; its exit codes are unchanged.
+- New offline test suite for both, in CI.
+
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.

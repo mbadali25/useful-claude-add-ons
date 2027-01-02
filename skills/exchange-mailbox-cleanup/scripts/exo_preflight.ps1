@@ -15,7 +15,9 @@
     Three modes, each honest about what it touches:
 
     -Check   (default) Read-only. Reports the bundled driver scripts and their hashes,
-             ticketing availability (advisory), engine edition, TLS 1.2, module presence -
+             ticketing availability (advisory, skipped with a notice if neither
+             INFRA_TICKET_MCP_HEALTH_URL nor mcp.health_url in the ticketctl config
+             is available), engine edition, TLS 1.2, module presence -
              ExchangeOnlineManagement 3.9.0+, and the four Microsoft Graph sub-modules at
              EXACTLY the version the driver scripts import (2.39.0) - the report and log
              directories, TCP reachability of the service endpoints, and a notice if the
@@ -157,7 +159,6 @@ $RequiredModule = @(
         Why = 'Get-MgSubscribedSku, Get-MgDirectoryDeletedItemAsUser, Restore-MgDirectoryDeletedItem'
     }
 )
-$TicketingHealthUrl = 'https://sdp-mcp.solomoninsight.com/health'
 $RestartAdvice = 'If a PowerShell window is already open on this PC with a Microsoft Graph module loaded, close it and open a fresh blue Windows PowerShell window before signing in. Nothing is lost - you have not signed in to anything yet. The driver scripts refuse to run with a different Graph version already loaded.'
 $RequiredScope = @('Organization.Read.All', 'User.ReadWrite.All', 'Directory.AccessAsUser.All', 'User.RevokeSessions.All')
 $ExchangeAdminRole = @('Global Administrator', 'Exchange Administrator')
@@ -324,6 +325,39 @@ function Test-Module {
     return $missing
 }
 
+function Get-TicketingHealthUrl {
+    try {
+        $value = $env:INFRA_TICKET_MCP_HEALTH_URL
+        if (-not $value) {
+            if ($env:INFRA_TICKET_CONFIG) {
+                $paths = @($env:INFRA_TICKET_CONFIG)
+            } else {
+                $paths = @('.\.infra-ticket\config.json')
+                if ($env:APPDATA) {
+                    $paths += Join-Path $env:APPDATA 'infra-ticket\config.json'
+                }
+                $paths += Join-Path $env:USERPROFILE '.config\infra-ticket\config.json'
+            }
+            foreach ($path in $paths) {
+                if (Test-Path -LiteralPath $path -PathType Leaf -ErrorAction Stop) {
+                    $config = Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop |
+                        ConvertFrom-Json -ErrorAction Stop
+                    $value = $config.mcp.health_url
+                    break
+                }
+            }
+        }
+        if ($value -isnot [string] -or $value.Contains('REPLACE_WITH')) { return }
+        $uri = [uri]$value.Trim()
+        if (-not $uri.IsAbsoluteUri -or -not $uri.Host -or
+            $uri.Host.TrimEnd('.') -match '(^|\.)example\.com$') { return }
+        return $value.Trim()
+    } catch {
+        # Missing properties under StrictMode and unreadable configs are advisory.
+        return
+    }
+}
+
 function Test-Ticketing {
     # Advisory only. The walkthrough logs to ServiceDesk Plus when it can and says so once when it
     # cannot; it never stalls on a ticket. Whether the infra-work-ticketing skill is installed is
@@ -335,6 +369,11 @@ function Test-Ticketing {
         Add-Result -Status PASS -Label 'ticket note scrubber' -Detail "python found at $($python.Source) - ticketctl.py redact-check available"
     } else {
         Add-Result -Status NOTICE -Label 'ticket note scrubber' -Detail 'python is not on PATH, so ticketctl.py redact-check cannot run. Before any ticket write the skill reviews the note for secrets by eye and says so in the note.'
+    }
+    $TicketingHealthUrl = Get-TicketingHealthUrl
+    if (-not $TicketingHealthUrl) {
+        Add-Result -Status NOTICE -Label 'TicketingUnavailable' -Detail 'Set INFRA_TICKET_MCP_HEALTH_URL or mcp.health_url in the ticketctl config file (usually %APPDATA%\infra-ticket\config.json). Run ticketctl.py init to create it. The walkthrough continues without ticket notes.'
+        return
     }
     try {
         $resp = Invoke-WebRequest -Uri $TicketingHealthUrl -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop

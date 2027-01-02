@@ -12,7 +12,7 @@ the paper trail, the other pages the person.
 
 - DERIVED `skills/infra-work-ticketing/SKILL.md:17` - the model reaches for the `sdp_*` MCP tools
   first when infra work is detected in conversation.
-- DERIVED `skills/infra-work-ticketing/scripts/ticketctl.py:1927` - argparse CLI, `main` at `:2093`.
+- DERIVED `skills/infra-work-ticketing/scripts/ticketctl.py:1960` - argparse CLI, `main` at `:2126`.
   The fallback transport when MCP is not available.
 - DERIVED `skills/notify/scripts/notify.py` - invoked as `python scripts/notify.py -e <event> -m
   <msg>`, per `skills/notify/SKILL.md:38-41`.
@@ -25,7 +25,7 @@ the paper trail, the other pages the person.
 
 ## Owns data
 - DERIVED A local write queue for failed SDP/Jira writes, drained by the `retry` command
-  (`skills/infra-work-ticketing/scripts/ticketctl.py:2054`).
+  (`skills/infra-work-ticketing/scripts/ticketctl.py:2087`).
 - DERIVED The Telegram inbox and poll offset at `<spool>/inbox.jsonl` and
   `<spool>/state/offset.json` (`skills/notify/SKILL.md:113`, implemented in
   `skills/notify/scripts/inbox.py`).
@@ -71,7 +71,7 @@ the paper trail, the other pages the person.
   `skills/infra-work-ticketing/SKILL.md:387-390` - "The MCP server has no such queue. A failed
   `sdp_add_note` is simply gone", and the instruction is to re-send through `ticketctl.py note`
   rather than retrying the MCP call. The local queue at
-  `skills/infra-work-ticketing/scripts/ticketctl.py:2054` covers only the fallback transport,
+  `skills/infra-work-ticketing/scripts/ticketctl.py:2087` covers only the fallback transport,
   which is the path the skill tells you *not* to use by default.
 - **The Telegram token is env-only, and the code enforces it** - DERIVED
   `skills/notify/scripts/notify.py:88` and `:193` (and `skills/notify/scripts/notifyd.py:86`) read it

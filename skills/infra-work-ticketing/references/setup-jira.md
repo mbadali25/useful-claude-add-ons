@@ -1,6 +1,6 @@
 # Setting up Jira Cloud
 
-Target instance: **https://solomondevteam.atlassian.net** (Jira Cloud).
+Example instance (use your own URL): **https://jira.example.com** (Jira Cloud).
 
 There are two supported authentication methods. Pick deliberately:
 
@@ -46,9 +46,9 @@ Edit the file it names:
 {
   "provider": "jira",
   "jira": {
-    "site_url": "https://solomondevteam.atlassian.net",
+    "site_url": "https://jira.example.com",
     "auth_method": "api_token",
-    "email": "you@solomoninsight.com",
+    "email": "you@example.com",
     "api_token": "ATATT...",
     "defaults": {
       "project_key": "OPS",
@@ -86,7 +86,7 @@ Two structural differences from the API token path, both of which cause confusio
 if you don't expect them:
 
 - OAuth requests go to `https://api.atlassian.com/ex/jira/{cloudId}/rest/api/3/...`,
-  **not** to `solomondevteam.atlassian.net`. The tool handles this, but it's why
+  **not** to `jira.example.com`. The tool handles this, but it's why
   the config still needs `site_url` (to build browse links and identify which
   site to use).
 - Atlassian uses **rotating refresh tokens**: every refresh returns a new refresh
@@ -139,7 +139,7 @@ if you don't expect them:
 {
   "provider": "jira",
   "jira": {
-    "site_url": "https://solomondevteam.atlassian.net",
+    "site_url": "https://jira.example.com",
     "auth_method": "oauth",
     "oauth": {
       "client_id": "...",
@@ -162,7 +162,7 @@ python scripts/ticketctl.py jira-auth-url
 ```
 
 Open the printed URL in a browser, approve access, and choose
-`solomondevteam.atlassian.net` if asked which site. You land on a
+your own Jira site if prompted. You land on a
 "can't reach this page" error at `localhost:8723` - look at the address bar:
 
 ```
@@ -198,7 +198,7 @@ Jira has no "email an arbitrary address" API. `--email` and `notify` use
 named **Atlassian accounts**.
 
 That means addresses only work if the person has an account on
-`solomondevteam.atlassian.net`. The tool looks each address up and warns on
+`jira.example.com`. The tool looks each address up and warns on
 stderr about any it cannot resolve - pass that warning on to the user rather than
 letting them assume the mail went out. Resolving addresses also needs the
 **Browse users and groups** global permission; without it, lookups fail and only
@@ -234,5 +234,5 @@ or a Jira automation rule that emails an external address on comment.
 | 403 on create | Account lacks **Create issues** in that project |
 | `project: ... is required` | `project_key` empty or the key doesn't exist. Check **Project settings → Details** |
 | `issuetype: ... is not valid` | That type isn't in the project's issue type scheme |
-| Site not in accessible list | You consented for a different site. Re-run consent and pick `solomondevteam` |
+| Site not in accessible list | You consented for a different site. Re-run consent and pick your site |
 | `--email` silently reaches nobody | Addresses have no Atlassian account, or you lack Browse users permission |

@@ -57,7 +57,7 @@ operator confirming the title and list.**
 
 If ticketing is not available - the `infra-work-ticketing` skill is not in this session's loaded
 skill list, the `sdp_*` tools are not loaded, or Step 4's preflight reports `TicketingUnavailable`
-(the SDP connector's health endpoint does not answer) - say so **once**, in one sentence: *"Ticketing is
+(the SDP connector's health endpoint does not answer or is not configured on this machine) - say so **once**, in one sentence: *"Ticketing is
 not reachable from here, so I will keep the record in the closing report instead."* Then skip every
 later ticket note (Steps 23, 28, 40, 41) and carry on. Never stall the offboarding on a ticket.
 

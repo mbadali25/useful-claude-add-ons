@@ -233,14 +233,14 @@ CONFIG_TEMPLATE = {
         "enabled": True,
         "prefer_mcp": True,
         "connector_name": "Solomon Service Desk Plus",
-        "endpoint": "https://sdp-mcp.solomoninsight.com/mcp",
-        "health_url": "https://sdp-mcp.solomoninsight.com/health",
+        "endpoint": "",
+        "health_url": "",
         "tool_prefix": "sdp_",
         "fallback_provider": "zoho_sdp",
         "scrub_before_write": True,
     },
     "zoho_sdp": {
-        "base_url": "https://ithelpdesk.solomoninsight.com",
+        "base_url": "",
         "portal": "",
         "accounts_url": "https://accounts.zoho.com",
         "client_id": "",
@@ -263,7 +263,7 @@ CONFIG_TEMPLATE = {
         },
     },
     "jira": {
-        "site_url": "https://solomondevteam.atlassian.net",
+        "site_url": "",
         "auth_method": "api_token",
         "email": "",
         "api_token": "",
@@ -286,6 +286,8 @@ CONFIG_TEMPLATE = {
 }
 
 ENV_OVERRIDES = {
+    ("mcp", "endpoint"): "INFRA_TICKET_MCP_ENDPOINT",
+    ("mcp", "health_url"): "INFRA_TICKET_MCP_HEALTH_URL",
     ("zoho_sdp", "client_id"): "ZOHO_SDP_CLIENT_ID",
     ("zoho_sdp", "client_secret"): "ZOHO_SDP_CLIENT_SECRET",
     ("zoho_sdp", "refresh_token"): "ZOHO_SDP_REFRESH_TOKEN",
@@ -313,16 +315,36 @@ def as_bool(value, default=False):
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def endpoint_value(value):
+    """Return an empty string for missing values and copied setup examples."""
+    if not isinstance(value, str) or "REPLACE_WITH" in value:
+        return ""
+    value = value.strip()
+    try:
+        parsed = urllib.parse.urlsplit(value)
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").rstrip(".")
+    if not host or host == "example.com" or host.endswith(".example.com"):
+        return ""
+    return value
+
+
+def endpoint_problem(section, key, path=None):
+    path = path or "the config file"
+    return f"set {section}.{key} in {path} or {ENV_OVERRIDES[section, key]}"
+
+
 def merge_defaults(template, actual):
     """Fill in any key the user's config file is missing."""
     if not isinstance(actual, dict):
-        return template
+        actual = {}
     out = dict(actual)
     for k, v in template.items():
-        if k not in out:
-            out[k] = v
-        elif isinstance(v, dict):
-            out[k] = merge_defaults(v, out[k])
+        if isinstance(v, dict):
+            out[k] = merge_defaults(v, out.get(k))
+        else:
+            out.setdefault(k, v)
     return out
 
 
@@ -362,9 +384,6 @@ def apply_env(cfg):
     prefer = os.environ.get("INFRA_TICKET_PREFER_MCP")
     if prefer is not None and prefer.strip():
         cfg.setdefault("mcp", {})["prefer_mcp"] = as_bool(prefer)
-    endpoint = os.environ.get("INFRA_TICKET_MCP_ENDPOINT")
-    if endpoint:
-        cfg.setdefault("mcp", {})["endpoint"] = endpoint
 
 
 def save_config(cfg):
@@ -601,7 +620,7 @@ class ZohoSDP:
         self.cfg = cfg
         self.sec = cfg.get("zoho_sdp", {})
         self.defaults = self.sec.get("defaults", {}) or {}
-        self.base_url = (self.sec.get("base_url") or "").rstrip("/")
+        self.base_url = endpoint_value(self.sec.get("base_url")).rstrip("/")
         self.portal = (self.sec.get("portal") or "").strip("/")
         self.accounts_url = (self.sec.get("accounts_url") or "https://accounts.zoho.com").rstrip("/")
 
@@ -609,7 +628,7 @@ class ZohoSDP:
     def check_config(self):
         problems = []
         if not self.base_url:
-            problems.append("zoho_sdp.base_url is empty")
+            problems.append(endpoint_problem(self.name, "base_url", self.cfg.get("_path")))
         if not self.portal:
             problems.append("zoho_sdp.portal is empty (the portal name in your ServiceDesk Plus URL)")
         for k in ("client_id", "client_secret", "refresh_token"):
@@ -618,6 +637,8 @@ class ZohoSDP:
         return problems
 
     def api_root(self):
+        if not self.base_url:
+            raise TicketError(endpoint_problem(self.name, "base_url", self.cfg.get("_path")))
         return f"{self.base_url}/app/{self.portal}/api/v3"
 
     def access_token(self):
@@ -990,7 +1011,7 @@ class Jira:
         self.sec = cfg.get("jira", {})
         self.defaults = self.sec.get("defaults", {}) or {}
         self.oauth = self.sec.get("oauth", {}) or {}
-        self.site_url = (self.sec.get("site_url") or "").rstrip("/")
+        self.site_url = endpoint_value(self.sec.get("site_url")).rstrip("/")
         self.auth_method = (self.sec.get("auth_method") or "api_token").lower()
         self._self_account_id = None
 
@@ -998,7 +1019,7 @@ class Jira:
     def check_config(self):
         problems = []
         if not self.site_url:
-            problems.append("jira.site_url is empty")
+            problems.append(endpoint_problem(self.name, "site_url", self.cfg.get("_path")))
         if self.auth_method == "api_token":
             if not self.sec.get("email"):
                 problems.append("jira.email is empty (the Atlassian account the token belongs to)")
@@ -1071,6 +1092,8 @@ class Jira:
         raise TicketError(f"{self.site_url} is not among the sites this token can access ({names})")
 
     def api_root(self):
+        if not self.site_url:
+            raise TicketError(endpoint_problem(self.name, "site_url", self.cfg.get("_path")))
         if self.auth_method == "oauth":
             return f"https://api.atlassian.com/ex/jira/{self.cloud_id()}/rest/api/3"
         return f"{self.site_url}/rest/api/3"
@@ -1455,8 +1478,10 @@ def cmd_init(args):
     print(f"Wrote config template to {path}")
     print("Next steps:")
     print("  1. Set \"provider\" to \"zoho_sdp\" or \"jira\".")
-    print("  2. Fill in credentials - see references/setup-zoho-sdp.md or references/setup-jira.md.")
-    print("  3. Run: python ticketctl.py doctor")
+    print("  2. Set mcp.endpoint and mcp.health_url for MCP, zoho_sdp.base_url for Zoho,")
+    print("     and jira.site_url for Jira as applicable.")
+    print("  3. Fill in credentials - see references/setup-zoho-sdp.md or references/setup-jira.md.")
+    print("  4. Run: python ticketctl.py doctor")
     if os.name == "nt":
         print("\nOn Windows this file is not permission-restricted automatically. Consider:")
         print(f'  icacls "{path}" /inheritance:r /grant:r "%USERNAME%:F"')
@@ -1474,15 +1499,19 @@ def report_mcp_routing(cfg, probe=True):
     prefer = enabled and as_bool(mcp.get("prefer_mcp"), True)
     print("\nMCP routing")
     print(f"  connector : {mcp.get('connector_name') or '(unset)'}")
-    print(f"  endpoint  : {mcp.get('endpoint') or '(unset)'}")
+    endpoint = endpoint_value(mcp.get("endpoint"))
+    health = endpoint_value(mcp.get("health_url"))
+    for key, value in (("endpoint", endpoint), ("health_url", health)):
+        if not value:
+            value = "(not set) - " + endpoint_problem("mcp", key)
+        print(f"  {key:<10}: {value}")
     print(f"  tools     : {mcp.get('tool_prefix') or 'sdp_'}*")
     print(f"  preferred : {'yes - try MCP first' if prefer else 'no - ticketctl is the primary path'}")
     print(f"  fallback  : ticketctl --provider {mcp.get('fallback_provider') or cfg.get('provider')}")
     scrub = "yes - redact-check --emit before every MCP write" \
         if as_bool(mcp.get("scrub_before_write"), True) else "no"
     print(f"  scrub     : {scrub}")
-    health = mcp.get("health_url")
-    if not (probe and enabled and health):
+    if not (probe and enabled and endpoint and health):
         return
     # Short timeout on purpose: HTTP_TIMEOUT would hang doctor for 45s if the
     # server is unreachable, and the probe is informational either way.
@@ -1768,6 +1797,8 @@ def vars_for_queue(args):
 
 def cmd_zoho_token(args):
     cfg = load_config(args.config)
+    if not endpoint_value(cfg["zoho_sdp"].get("base_url")):
+        raise TicketError(endpoint_problem("zoho_sdp", "base_url", cfg["_path"]))
     sec = cfg.setdefault("zoho_sdp", {})
     client_id = args.client_id or sec.get("client_id")
     client_secret = args.client_secret or sec.get("client_secret")
@@ -1832,6 +1863,8 @@ def cmd_jira_auth_url(args):
 
 def cmd_jira_token(args):
     cfg = load_config(args.config)
+    if not endpoint_value(cfg["jira"].get("site_url")):
+        raise TicketError(endpoint_problem("jira", "site_url", cfg["_path"]))
     sec = cfg.setdefault("jira", {})
     oauth = sec.setdefault("oauth", {})
     client_id = args.client_id or oauth.get("client_id")
