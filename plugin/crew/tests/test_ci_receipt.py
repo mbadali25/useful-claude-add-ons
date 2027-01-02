@@ -585,6 +585,54 @@ def test_check_failed_gate_source_probes_are_unknown(tmp_path, monkeypatch):
 # --- CLDDEV-337: a gate file that may be absent (the matcher's own module) --------------
 
 _MATCHER = "plugin/crew/hooks/scripts/verify_match.py"
+_PORT = ("verify_gate.py", "verify_gate_output.py", "verify_gate_base.py",
+         "verify_gate_lock.py", "verify_gate_run.py", "verify_gate_receipt.py")
+
+
+@pytest.fixture(name="port_head", params=_PORT)
+def _port_head(request, monkeypatch):
+    """Model HEAD at the Git boundary, including a failed listing distinct from absence."""
+    path = "plugin/crew/hooks/scripts/" + request.param
+    blobs = dict.fromkeys(cr.GATE_IMPL, "a" * 40)
+
+    def read(_root, *args):
+        if args[0] == "ls-tree":
+            assert args[1:-1] == ("--full-tree", "--name-only", "HEAD", "--")
+            if args[-1] in blobs and blobs[args[-1]] is None:
+                raise cr.Unreadable("cannot list " + args[-1])
+            return args[-1] if args[-1] in blobs else ""
+        assert args[0] == "rev-parse" and args[1].startswith("HEAD:")
+        return blobs[args[1][5:]]
+
+    monkeypatch.setattr(cr, "_git", read)
+    monkeypatch.setattr(cr, "_git_ok", lambda _root, *args: args[-1][5:] in blobs)
+    return path, blobs
+
+
+def test_gate_digest_tracks_optional_module_added_changed_and_removed(port_head):
+    path, blobs = port_head
+    legacy = hashlib.sha256(b"crew-ci-gate-impl-v1")
+    for name, blob in blobs.items():
+        legacy.update(b"\0" + name.encode() + b"\0" + blob.encode())
+    assert cr.gate_impl(".") == legacy.hexdigest()
+    for blob in ("b" * 40, "c" * 40):
+        blobs[path] = blob
+        expected = legacy.copy()
+        expected.update(b"\0" + path.encode() + b"\0" + blob.encode())
+        assert cr.gate_impl(".") == expected.hexdigest()
+    del blobs[path]
+    assert cr.gate_impl(".") == legacy.hexdigest()
+
+
+def test_unreadable_optional_listing_refuses_receipt(port_head, monkeypatch):
+    path, blobs = port_head
+    blobs[path] = None
+    monkeypatch.setattr(cr, "_gate_switch", lambda root: ("live", ""))
+    monkeypatch.setattr(cr, "_local", lambda root: ("head", "tree", "map", "map", [], "live"))
+    with pytest.raises(cr.Unreadable, match=re.escape(path)):
+        cr.gate_impl(".")
+    state, reason, _ = _check(".", {})
+    assert state == cr.UNKNOWN and "cannot list " + path in reason
 
 
 def _commit_matcher(root, text, main_too=False):

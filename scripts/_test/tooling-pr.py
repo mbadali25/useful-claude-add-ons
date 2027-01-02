@@ -453,11 +453,23 @@ def path_cases(checker) -> list[tuple[str, list[str], tuple[str, ...], list[str]
     move = _crate(OLD_CRATE) + _crate(NEW_CRATE) + list(MOVE_EDITS)
     cases = []
     matcher = "plugin/crew/hooks/scripts/verify_match.py"
+    scripts = "plugin/crew/hooks/scripts/"
+    receipt = scripts + "ci_receipt.py"
+    pattern = scripts + "verify_gate*.py"
+    port = [scripts + name for name in ("verify_gate.py", "verify_gate_output.py", "verify_gate_base.py",
+                                        "verify_gate_lock.py", "verify_gate_run.py", "verify_gate_receipt.py",
+                                        "verify_gateway.py")]
+    revert = ["scripts/check-tooling-pr.py", receipt]
+    cases.append(("gate port rollback, HARNESS kept", revert, now, []))
+    cases.append(("gate port plain revert", revert, tuple(g for g in now if g not in (pattern, receipt)), [receipt]))
+    for path in (scripts + "verify_gateway.sh", scripts + "verify-gate.py", scripts + "xverify_gate.py",
+                 "plugin/crew/hooks/verify_gate.py"):
+        cases.append((f"look-alike {path}", [HARNESS_FILE, path], now, [path]))
     # A deletion still appears in changed_paths when the matcher goes back into the gate.
     rollback = ["plugin/crew/hooks/scripts/verify-gate.sh", matcher, ".crew/verify.json",
                 "plugin/crew/tests/sabotage.py"]
     for path in (_crate(NEW_CRATE) + _crate(OLD_CRATE)
-                 + ["plugin/crew/hooks/native/build.py", WORKFLOW, PARITY, matcher]):
+                 + ["plugin/crew/hooks/native/build.py", WORKFLOW, PARITY, matcher, receipt] + port):
         cases.append((f"{path} alone", [path], now, []))
         cases.append((f"{path} + feature", [path, FEATURE], now, [FEATURE]))
     cases += [
