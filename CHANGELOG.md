@@ -192,6 +192,14 @@ read entries under any `## [` heading.
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 - crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
 
+### Added - crew 2.0.375 - batch: CLDDEV-337
+
+#### Added - crew: the verify gate's output as a Python module, not in use yet (CLDDEV-337)
+
+- **Summary.** Nothing changes for users: the gate that runs is still `verify-gate.sh`. This adds the first module of its Python version, and nothing uses it yet.
+- `verify_gate_output.py` holds what the gate prints: the notices that go to the detail log, the verdict line and its counts, and the one line for a failure that has not changed since the last Stop. Its tests compare it with the same functions of the live shell gate.
+- The gate comparison keeps the undeclared changes it already found when something else could not be read, leaves Python's cache files in the private copy of the gate out and says so, prints which paths a case may touch, and covers `--price --force`.
+
 ### Changed - crew 2.0.374: the gate comparison also checks what each gate changed (CLDDEV-337)
 
 - **Summary.** Nothing changes for users: the test runner for the verify gate's move to Python can no longer call two gates the same when one of them, or both, damaged the repo or the trust files.
