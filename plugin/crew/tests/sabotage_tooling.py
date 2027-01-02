@@ -524,6 +524,48 @@ if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
         ),
     )
 
+# CLDDEV-337. The gate must run its own matcher and check its status before using the records.
+_MATCH = "tests/test_verify_gate_match_module.py::"
+_EMPTY_FILE = ' || [ ! -s "$GATE_SCRIPT_DIR/verify_match.py" ]'
+_PRECHECK = (
+    'if [ -z "$GATE_SCRIPT_DIR" ] || [ ! -f "$GATE_SCRIPT_DIR/verify_match.py" ]'
+    ' || [ ! -r "$GATE_SCRIPT_DIR/verify_match.py" ]' + _EMPTY_FILE + '; then\n'
+    '  echo "VERIFY GATE: matcher unavailable or empty at $GATE_SCRIPT_DIR/verify_match.py. '
+    'Update or reinstall the crew plugin. Verification did NOT run. Work is not complete." >&2\n'
+    '  exit 2\nfi\n'
+)
+TOOLING_MUTATIONS += (
+    ("matcher: no pre-check", GATE_SH, _PRECHECK, "",
+     _MATCH + "test_matcher_precheck[missing]"),
+    ("matcher: the pre-check exits zero", GATE_SH, _PRECHECK, _PRECHECK.replace("exit 2", "exit 0"),
+     _MATCH + "test_matcher_precheck[missing]"),
+    ("matcher: the pre-check accepts an empty file", GATE_SH, _EMPTY_FILE, "",
+     _MATCH + "test_matcher_precheck[empty]"),
+    ("matcher: empty output passes", GATE_SH, 'elif [ -z "$MATCHED" ]; then', 'elif false; then',
+     _MATCH + "test_broken_matcher[comments]"),
+    # sabotage_trust already drops -I on this launch.
+    ("matcher: the gate runs the project's copy", GATE_SH,
+     '-I "$GATE_SCRIPT_DIR/verify_match.py"', '-I "./verify_match.py"',
+     _MATCH + "test_repo_modules_ignored"),
+    ("matcher: stdin is inherited", GATE_SH, '"$TREE_PRE" < /dev/null)', '"$TREE_PRE")',
+     _MATCH + "test_matcher_launch"),
+    ("matcher: exit 3 reads as zero", GATE_SH, 'PY_STATUS=$?\nMATCHED=',
+     'PY_STATUS=$?\n[ "$PY_STATUS" -eq 3 ] && PY_STATUS=0\nMATCHED=',
+     _MATCH + "test_nonzero_after_records[exit3]"),
+)
+
+if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
+    TOOLING_MUTATIONS += (
+        ("matcher: the module is missing from HARNESS", CHECKER,
+         '    "plugin/crew/hooks/scripts/verify_match.py",  # Rule matcher run by verify-gate.sh.\n',
+         "", _CHECKER_SUITE),
+    )
+TOOLING_MUTATIONS += (
+    ("matcher: an exception after valid records is ignored", GATE_SH,
+     'elif [ "$PY_STATUS" -ne 0 ]; then', 'elif false; then',
+     _MATCH + "test_nonzero_after_records[exception]"),
+)
+
 # The Stop gate's measured pricing and tree-pass cache.
 # Kept here, not in sabotage.py, which sits at pylint's 3400-line module cap.
 TOOLING_MUTATIONS += (

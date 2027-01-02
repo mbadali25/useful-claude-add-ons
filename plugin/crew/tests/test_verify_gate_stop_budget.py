@@ -467,9 +467,8 @@ def test_a_rule_that_does_not_fit_defers_WHOLE(flavour, tmp_path):
     reason="parity needs both flavours on the same machine",
 )
 def test_both_flavours_charge_the_rule_once(tmp_path):
-    """The unit is a place the two implementations can drift silently: the
-    arithmetic lives in a python heredoc on one side and in PowerShell on the
-    other, and a fix applied to one reads as done. Same map, same selection.
+    """Both flavours must select the same commands for the same map.
+    The shell gate gets its rule prices from verify_match.py.
     """
     sh_result = _run("sh", _repo(tmp_path / "sh",
                                  verify_map=_TWO_COMMAND_RULE))

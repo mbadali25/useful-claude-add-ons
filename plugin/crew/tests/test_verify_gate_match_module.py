@@ -39,9 +39,9 @@ def _blocked(project, message):
     root, mark = project
     done = _run(root)
     output = done.stdout + done.stderr
+    assert message in done.stderr, output
     assert done.returncode == 2, output
     assert "VERIFY GATE: BLOCKED (exit 2)" in done.stdout, output
-    assert message in done.stderr, output
     assert not mark.exists(), output
     assert not (root / ".crew/.verify-gate.lock").exists(), output
     assert not (root / trust._MARKER).exists() and not (root / trust._FINGERPRINT).exists()

@@ -204,7 +204,7 @@ def test_the_python_probe_mutation_makes_the_probe_unconditional(tmp_path):
 
 
 def _gate_matches(path, pat):
-    """verify-gate.sh's `matches()`, as written there."""
+    """The gate's `matches()` from verify_match.py."""
     cands = {pat}
     if pat.startswith("**/"):
         cands.add(pat[3:])
