@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.363**: The cloud guard is stricter about lines it cannot read in full. On a Bash line the cloud guard cannot read in full, it now also judges each command it does find, so it can only refuse more.
 - **crew 2.0.360**: A render-port test no longer fails when Git Bash mounts /tmp over its folder. A test-only fix: one `render.sh` test now compares the shell's mounted path and the native path of the same folder as equal. No behaviour changes.
-- **crew 2.0.359**: The cloud guard reads quoted words more strictly. The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

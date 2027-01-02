@@ -16,7 +16,7 @@ _BLOCK = _T + "test_must_refuse"
 
 MUTATIONS = (
     ("cloud sed: sed is not read", GUARD,
-     "        return _sed_findings(sed_args, text, env, depth, ctx, seq)\n",
+     "        return _sed_findings(sed_args, text, env, depth, ctx, seq, mark=mark)\n",
      "        return []\n", _BLOCK),
     ("cloud sed: unreadable text passes", GUARD,
      "    if opaque is not None:\n        out.append(Finding(UNREADABLE_RULE, text, f\"{tool} runs",

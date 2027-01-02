@@ -5522,7 +5522,7 @@ class _TerraformTool:
         return False
 
     @staticmethod
-    def interpreted(head, args, top):
+    def interpreted(head, args, top, *, raws=None):
         """The word naming the tool that interpreter `head` (`python3`,
         `node`, `perl`, `ruby`, `php`, `deno`) runs as code, or None
         (SRL-2308 r2): its `-c`/`-e`/... code from `args` (`_HOLE` where an
@@ -5533,8 +5533,9 @@ class _TerraformTool:
         if spec is None:
             return None
         codes, stdin = _interp_codes(spec, args)
-        for _index, code in codes:
-            if _inert_python(spec, args, code, _quoted_on(code, top)):
+        for index, code in codes:
+            verbatim = _quoted_on(code, top) if raws is None else bool(_VERBATIM_WORD_RE.fullmatch(raws[index]))
+            if _inert_python(spec, args, code, verbatim):
                 continue
             # A `_HOLE` is a value made at run time (SRL-2308 r3): 1.2.35's
             # rule first, then the code with a `$` where it was.
@@ -5609,6 +5610,85 @@ class _UnreadableTerraform:
 
 _TerraformTool.unreadable = _UnreadableTerraform()
 _TF_TOOL = _TerraformTool()
+
+
+def _state(text):
+    if _GATE_CONTROL_RE.search(text):
+        return "unread"
+    try:
+        _GateReader(text, 0, []).read()
+    except _Unsure:
+        try:
+            _CommandSplitter(text).split()
+        except _Unsure:
+            return "unread"
+        return "second"
+    return "first"
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def line_state(text):
+    """Which reader can read both spellings of a line."""
+    state = _state(text)
+    plain = crew_arith.shifts_as_words(text)
+    if plain == text:
+        return state
+    return max(state, _state(plain), key=("first", "second", "unread").index)
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def gate_word(raw):
+    """One written word, with a hole for each part known only at run time."""
+    commands = []
+    try:
+        _GateReader(raw, 0, commands).read()
+    except _Unsure:
+        return _HOLE
+    return commands[-1][0] if commands and len(commands[-1]) == 1 else _HOLE
+
+
+def unread_lookup(commands, top):
+    """A run-time assignment and a change to command lookup in the same text."""
+    if any(words and all(_FALLBACK_ASSIGN_RE.match(w) for w in words)
+           and any(_expand_known(w, {}) is None for w in words) for words in commands):
+        if any(_changes_lookup(words) for words in commands):
+            return _verb_on_line(top)
+    return None
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _readings(text):
+    return (None, "\n", "") if _GATE_CONTROL_RE.search(text) else (None,)
+
+
+def unread_command(argv, raws, feeds, fed, text, top, *, php=False):
+    """Judge the program name, then its code and its own input."""
+    first = gate_word(raws[0])
+    if _HOLE in first:
+        found = _TF_TOOL.hole([first] + argv[1:], top)
+        if found is not None:
+            return found[0]
+    head = _head_name(argv[0].replace("\\", "/"))
+    spec = _interp_family(head)
+    if spec is None or (spec[7] == "php" and php and not fed):
+        return None
+    line = _Line(top, top)
+    for separator in _readings(text):
+        def read(value, sep=separator):
+            return value if sep is None else _GATE_CONTROL_RE.sub(sep, value)
+
+        words = [read(w) for w in raws[1:]]
+        meta = {"bodies": [(read(body), quoted) for body, quoted in feeds["bodies"]],
+                "here": [read(w) for w in feeds["here"]]}
+        named = _interpreter_names(spec, words, meta, line, {})
+        if named is not None:
+            return named
+        args = [gate_word(w) for w in words]
+        if not (meta["bodies"] or meta["here"]) or _interp_codes(spec, args)[0]:
+            named = _TF_TOOL.interpreted(head, args, top, raws=words)
+            if named is not None:
+                return named
+    return None
 
 
 def _find_exec_trigger(args, top, helpers, depth, line, tool=_TF_TOOL):

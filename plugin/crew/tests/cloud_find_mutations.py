@@ -14,7 +14,7 @@ _T = "tests/test_cloud_guard_find.py::"
 
 MUTATIONS = (
     ("cloud find: what find runs is not judged", GUARD,
-     "        out.extend(_find_findings(head, find_args, stdin, env, shell, depth, ctx, seq))\n",
+     "        out.extend(_find_findings(head, find_args, stdin, env, shell, depth, ctx, seq, mark=mark, cmd=cmd))\n",
      "        pass\n", _T + "test_judged_as_typed"),
     ("cloud find: a filled-in operation passes", GUARD,
      "        found = [_filled_by_find(f, argv, taken) for f in found]\n", "        pass\n", _T + "test_must_refuse"),
