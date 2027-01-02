@@ -52,7 +52,7 @@ stale for many anchors). The file is 1059 lines (`wc -l`): `anchor` `:3` (still 
 `_note` `:4`, `_note_preReview` `:53`, `preReview` `:66` (linters `ruff`, `shellcheck`, `psscriptanalyzer`, `actionlint`),
 `rules` `:80`, `default` `:1048` (`["bash _verify/smoke.sh"]`), `unmapped` `:1049` (`"fail"`), and since `9ea896157` a top-level `environments` object at `:1051` (`production`: `smoke`, `regression`, `rollback`, `requireHuman`; added after `bdde58724`, not a rule, so the 99 is unchanged). Every rule carries
 `"reach": "local"`; 50 carry `coveredBy` (all naming `crew-suite`, the whole-suite rule at `:303`); 38 are priced above
-60 s, the default `verify.stopBudgetSeconds` (`plugin/crew/hooks/scripts/verify-gate.sh:1409`); exactly one has an empty
+60 s, the default `verify.stopBudgetSeconds` (`plugin/crew/hooks/scripts/verify_match.py:77`); exactly one has an empty
 `run` (`generated-graph-unchecked`, 0 s); none lacks `seconds`. Since L-0904 the 30 rules the Windows evidence measured
 over 60 s carry that Windows figure in `seconds` (`.crew/verify.json:50`), so they defer to CI at Stop on every host until
 a host has its own cached run (the per-machine cache is L-0905; see the verify-gate section).
@@ -119,7 +119,7 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   files and `sabotage_crew_hook.py`, and runs its pytest files through `pytest_rule.py`; `test_crew_hook_no_python.py` (CLDDEV-338
   P2) is among them.
 - `python-launch` (after `crew-hook-dispatcher`, 102 s, `coveredBy` `crew-suite`, CLDDEV-417): maps every file that starts one of crew's Python
-  files for a hook. It runs `test_crew_hook_launch.py`, `test_crew_hook_launch_gate.py`,
+  files for a hook, plus the gate's matcher (`plugin/crew/hooks/scripts/verify_match.py:156`). It runs `test_crew_hook_launch.py`, `test_crew_hook_launch_gate.py`,
   `test_awkward_paths.py` and `test_verify_gate_awkward_paths.py`. It also maps `sabotage_python_launch.py` and `sabotage_awkward_paths.py`.
 - `tooling-pr-harness` (`:639`, 254 s): its `paths` carry the `HARNESS` globs of `scripts/check-tooling-pr.py` (`HARNESS`
   `:58`, `SEAM` `:97`, `ALONGSIDE` `:109`); it runs `python3 scripts/check-tooling-pr.py` and
@@ -160,7 +160,7 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   `--check`/`--check-global`, `--inert --json`, the `keys.json` layer classes and `crew_tiers`, and checks the guide's
   commands, flags, keys and example index (DERIVED, `.crew/verify.json` rule `crew-keys`).
 - `worktree-config-shell` (`:891`, 36 s, `coveredBy` `crew-suite`) maps `_common.sh`, the guard and handoff shell scripts,
-  `verify-gate.sh` and `verify_fingerprint.py` to `test_worktree_config_shell.py`; it lists no
+  `verify-gate.sh`, `verify_match.py` and `verify_fingerprint.py` to `test_worktree_config_shell.py`; it lists no
   `.ps1` any more (all were deleted, `promote-gate.ps1` last, CLDDEV-334).
 - `powershell-lint` (index 26, the only rule with an `agents` key, `["powershell-security-hardening"]`) runs
   `python3 scripts/pwsh_isolated.py -NoProfile -File ./scripts/check-powershell.ps1`. `scripts/pwsh_isolated.py` resolves
@@ -171,7 +171,7 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
 - `crew-diagrams-render` runs `bash plugin/crew/skills/crew-diagrams/scripts/_test/render.sh`. JUDGEMENT (not re-checked):
   no CI workflow runs it because CI runners carry no `mmdc`.
 - `default` is reached only when matched rules contributed no commands (`.crew/verify.json:21-27`, the `_note`); the
-  matcher reads `cfg.get("default")` at `plugin/crew/hooks/scripts/verify-gate.sh:1754`. There is deliberately no `always`
+  matcher reads `cfg.get("default")` at `plugin/crew/hooks/scripts/verify_match.py:441`. There is deliberately no `always`
   key (`.crew/verify.json:27`).
 
 **Sabotage runner bound (T-0080, H2a).** `plugin/crew/tests/sabotage_bound.py` (docstring `:1-46`): `limits(environ)`
@@ -221,20 +221,22 @@ only `bash "..."` and `& "..."` launcher commands (8 of each).
 - **Per-rule process-group tracking and kill-on-signal was descoped from crew 1.0**, a documented limitation, not a silent
   gap: `verify-gate.sh:2336-2346` and `:1161-1165` say so, and `docs/crew/config-rationale.md:2540-2547` states it as the
   "Limitation (1.0)": a rule that backgrounds work is not reaped by the gate.
+- DERIVED `plugin/crew/hooks/scripts/verify-gate.sh:2037-2042` blocks with exit 2 if the matcher is missing, unreadable or empty. Line 2080 starts `plugin/crew/hooks/scripts/verify_match.py` with `-X utf8 -I` and stdin from `/dev/null`.
 - **`crew_py_strict`, not plain `crew_py`, resolves the interpreter** that runs the matcher: `PY=$(crew_py_strict)`
   (`verify-gate.sh:1322`, comment `:1308-1321`). Plain `crew_py` resolves a WindowsApps stub that exits 0 with no output.
   The independent second defence is the `elif [ -z "$MATCHED" ]` branch (`:2105`), which treats a matcher with no output as
   could-not-tell and exits 2.
 - **`--price` is operator-only**, dispatched before the stdin read (`verify-gate.sh:34`, comment `:24-33`) and refused in
   any position but first (`:115-116`). The Stop row (`crew_hook.py:81`) passes no extra argument.
-- **Budget.** `budget = 60` (`:1409`) unless `--all`/`--ci` (None) or `verify.stopBudgetSeconds` in the repo config
-  (`:1412-1419`; an unreadable config, or a value that is not a whole number 1..540, falls back to 60, never to no limit). Matched rules run mandatory-first, then
-  cheapest-first (`:1886-1901`); a rule that does not fit whole is deferred, and one costing more than the whole budget is
-  CHRONIC (comment `:1925-1935`), which must not block the baseline and must never read as verified (`verify_record.py`
+- **Budget.** `budget = 60` (`plugin/crew/hooks/scripts/verify_match.py:77-79`) unless `--all`/`--ci` (None) or `verify.stopBudgetSeconds` in the repo config
+  (`:80-98`; an unreadable config, or a value that is not a whole number 1..540, falls back to 60, never to no limit). Matched rules run mandatory-first, then
+  cheapest-first (`:583-593`); a rule that does not fit whole is deferred, and one costing more than the whole budget is
+  CHRONIC (comment `:617-627`), which must not block the baseline and must never read as verified (`verify_record.py`
   persists it until a clean `--all`). 38 rules are over 60 s on the declared seconds.
 - **Hook deadline, persistence, base and dead holders (crew 1.3.0).** DERIVED: `DEADLINE_MARGIN=60`
   (`verify-gate.sh:2566`); `deadline_defers` (`:2593`) holds each rule's price (matcher record 9, `owner_record`
-  `:2201`) against `CREW_HOOK_DEADLINE` less the margin, Stop only, and a deferral counts in `fully_verified` (`:615`).
+  `plugin/crew/hooks/scripts/verify_match.py:782`). The matcher records the highest cost per command in `cost` (`:203-212`).
+  The gate checks each price against `CREW_HOOK_DEADLINE` less the margin, Stop only, and a deferral counts in `fully_verified` (`:615`).
   `gate_progress` (`:2644`) calls `verify_record.py progress` (`verify_record.py:1480`) before each command and rewrites
   `.crew/.verify-gate.log` as unfinished; the in-flight record (`INFLIGHT_PATH`, `:60`) is settled by `inflight_settle`
   (`:1552`, called `verify-gate.sh:1427`). The base prefers `origin/<default>` (`:738`). `lock_owner_write` (`:1124`)
@@ -244,20 +246,20 @@ only `bash "..."` and `& "..."` launcher commands (8 of each).
   Tests: `plugin/crew/tests/test_verify_gate_deadline.py`; mutations: `plugin/crew/tests/sabotage_deadline.py`.
 - DERIVED every inline python step of `plugin/crew/hooks/scripts/verify-gate.sh` runs with `-X utf8`, and
   `gate_rule_unreadable` fails a rule whose declared environment cannot be read back, or that declares one
-  for an empty command (CLDDEV-364). The matcher refuses a command holding half of a surrogate pair.
+  for an empty command (CLDDEV-364). `plugin/crew/hooks/scripts/verify_match.py:127-147` refuses a command holding half of a surrogate pair.
   `verify_fingerprint.py` and `review_gate.py` list names as UTF-8, so both compute the same digest, and
   `verify_fingerprint.on_disk` opens each by those bytes on POSIX, whatever the locale;
   a name that opens nothing (`_names_no_file`) or a file that cannot be read never matches. Tests: `plugin/crew/tests/test_verify_gate_encoding.py`; mutations:
   `plugin/crew/tests/sabotage_encoding.py`.
 - **Bookkeeping and refresh artifacts are never unmapped** (T-0068): the matcher imports
-  `completion_audit.classify_paths` (`:1633-1634`), drops `bookkeeping` from `changed` (`:1640`) and does not add an
-  `artifact` to `unmatched` (`:1724`), so a rule naming `.crew/codemap/**` still runs. If the import fails every path stays
-  `other` and stderr says `could not tell` (`:1636`). `test_verify_gate_bookkeeping.py` holds the must-allow and must-block
+  `completion_audit` and calls `classify_paths` (`plugin/crew/hooks/scripts/verify_match.py:320-321`).
+  It drops `bookkeeping` from `changed` (`:327`) and does not add an `artifact` to `unmatched` (`:411`), so a rule naming `.crew/codemap/**` still runs. If the import fails every path stays
+  `other` and stderr says `could not tell` (`:323`). `test_verify_gate_bookkeeping.py` holds the must-allow and must-block
   pair.
-- **Declared subset coverage, `--all` only** (L-0572). `plugin/crew/hooks/scripts/verify_record.py:462`
+- **Declared subset coverage in `--all` and `--ci`** (L-0572). `plugin/crew/hooks/scripts/verify_record.py:462`
   `cover_declarations` validates `coveredBy` (unknown or duplicate id, self, chain, no runnable commands or an `env`
-  mismatch are ignored with a notice, so the subset runs); `:513` `cover_plan`; `:576` `tree_snapshot`. The `.sh` calls the
-  planner only when `budget is None` (`verify-gate.sh:1973-1975`) and credits through `cover_credit` (`:2374`, used
+  mismatch are ignored with a notice, so the subset runs); `:513` `cover_plan`; `:576` `tree_snapshot`. `plugin/crew/hooks/scripts/verify_match.py:672-676`
+  calls the planner only when `budget is None`. The shell credits through `cover_credit` (`:2374`, used
   `:2434`) only when every guard position is `pass` and the tree snapshot taken before the first command equals the one at
   the first credit (comment `:2348-2373`). A credited command is logged `COVERED by rules[N]` and synced as `covered`
   (`verify_record.py:442`), which `_sync` (`:1152`) treats as clean and never caches as a timing. JUDGEMENT: with 50
@@ -278,7 +280,7 @@ only `bash "..."` and `& "..."` launcher commands (8 of each).
   only when the sha256 of `.crew/verify.json` differs from `.crew/.verify-gate.reach-notice` (listed as gate-owned at
   `plugin/crew/hooks/scripts/verify_fingerprint.py:183`); `_undeclared_summary` `:920` is the one-line form; `_print_owed`
   `:939` prints it and every other `NOT VERIFIED` line with `[record: <path>]`, for `_sync` and `cmd_report` (`:1379`). The
-  matcher hands undeclared-reach exclusions to `reach_notice` in Stop mode only (`verify-gate.sh:1786-1803`); `--ci` keeps a
+  matcher hands undeclared-reach exclusions to `reach_notice` in Stop mode only (`plugin/crew/hooks/scripts/verify_match.py:478-488`); `--ci` keeps a
   line per rule. `paths_key` `:1079`, `_stamp_paths` `:1118` and `_replacements` `:1135` give each live entry a `pathsKey`
   and its `peers`; in `_sync` a stale entry with a replacement is dropped as superseded and named in a `dropped the
   obligation of` line (`:1296-1313`, `:1339`), an orphan nothing replaced is kept and marked, and an undeclared-reach orphan
@@ -418,8 +420,9 @@ that phase. A wait timeout leaves the affected steps `COULD-NOT-TELL`. The inner
 does not take another slot.
 
 **Map mode (R-80, opt-in; nothing calls it until R-81).** DERIVED: `--map PATH` plus `--changed-file` or `--base`
-selects rules of a `.crew/verify.json` (`select_rules` `:1608`, `matches` `:1491` - a copy of verify-gate.sh's inline
-`def matches`, held equal by the suite's matcher-parity case over every tracked path; case-exact on every host), tiers them (`classify_tier` `:1657`: fast only by a
+selects rules of a `.crew/verify.json` (`select_rules` `:2064`, `matches` `:1947` - a copy of
+`def matches` in `plugin/crew/hooks/scripts/verify_match.py:156`, held equal by the suite's matcher-parity case
+over every tracked path; case-exact on every host), tiers them (`classify_tier` `:2113`: fast only by a
 measurement in `.crew/.verify-gate.timings.json` on this machine), builds units (`build_units` `:1695`: a valid
 `coveredBy` subset joins its superset's unit; `@always`, `@default`, `@unmapped` are synthetic) and runs one `--tier`
 or one `--slice K/N` (`partition` `:1795`: declared `seconds` only, longest first onto the lightest slice, so the
@@ -2140,7 +2143,7 @@ standing rule, 2026-09-28); no test suite was executed for this note.
   `_undeclared_summary` is the one line for those entries, and `:933` `_print_owed` prints it and
   every other entry's `NOT VERIFIED` line with `[record: <absolute path>]`, for `_sync` (`:1324`)
   and `cmd_report` (`:1347`).
-- DERIVED `plugin/crew/hooks/scripts/verify-gate.sh:1669-1674` - in Stop mode only, the matcher hands
+- DERIVED `plugin/crew/hooks/scripts/verify_match.py:478-488` - in Stop mode only, the matcher hands
   undeclared-reach exclusions to `reach_notice` (the `.ps1` call site was deleted with `verify-gate.ps1` in L-0869);
   `--ci` keeps a line per rule.
 - DERIVED `plugin/crew/hooks/scripts/verify_record.py:1059` - `paths_key`, a digest of `paths`

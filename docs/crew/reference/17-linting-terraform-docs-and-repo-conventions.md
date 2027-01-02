@@ -43,8 +43,8 @@ UNVERIFIED, 3 UNKNOWN (could not tell: `gh`, the network or the artifact
 unreadable) or 4 NO_GATE. VERIFIED needs the newest run for HEAD to have
 succeeded, that attempt's one artifact to match HEAD, its tree and map exactly,
 a clean local tree, and no change on this branch to the gate implementation or
-the producer. That includes `verify_match.py`, the file the rule matcher will
-move to (CLDDEV-337): it is part of the digest only once HEAD holds it, and a
+the producer. The rule matcher is in `verify_match.py` (CLDDEV-337).
+It is part of the digest when HEAD holds it, and a
 branch that adds, edits or removes it is refused. When HEAD's sha has no run at all, as on the merge commit a PR
 lands on `main` (the workflow never runs there), the newest run of a parent
 whose tree is exactly HEAD's (the PR head) is judged the same way and the
