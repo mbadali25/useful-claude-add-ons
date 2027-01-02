@@ -134,8 +134,16 @@ def create_object(progid: str) -> "Dispatch":
         raise ComError("COM requires Windows")
     api, clsid, ptr = Automation(), c.create_string_buffer(16), Ptr()
     check(api.clsid(progid, clsid), progid)
-    check(api.create(clsid, None, 5, IID, ref(ptr)), progid)
-    return Dispatch(api, ptr.value)
+    app = None
+    try:
+        check(api.create(clsid, None, 5, IID, ref(ptr)), progid)
+        app = Dispatch(api, ptr.value)
+        return app
+    except BaseException:  # Ctrl+C waits for the server to start, then lands here.
+        if ptr.value:
+            with suppress(Exception, KeyboardInterrupt):
+                (app or Dispatch(api, ptr.value)).call("Quit")
+        raise
 
 
 class Dispatch:

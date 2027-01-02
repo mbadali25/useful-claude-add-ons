@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import random
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -197,7 +198,7 @@ def _factory(module, case, calls):
         def _record(self, op, name, *tail):
             nonlocal objects
             calls.append([op, self.path, name, *tail])
-            if name == "Drop" and "interrupt" in case["fail"]:
+            if "interrupt" in case["fail"] and (name == "Drop" or name in case["fail"]):
                 raise KeyboardInterrupt
             if name in case["fail"] or (name == "Quit" and self.path == "app2" and "buildQuit" in case["fail"]):
                 raise module.ComError("failed " + name)
@@ -318,6 +319,16 @@ def test_port(tmp_path, invoke, key):
             assert not _values(calls, "Name") and not _values(calls, "Drop")
 
 
+@pytest.mark.parametrize("member", ["AlertResponse", "Close"])
+def test_interrupted_cleanup(tmp_path, invoke, member):
+    case = _case(fail="interrupt+" + member)
+    _prepare(tmp_path, case)
+    code, out, _, calls = invoke(tmp_path, case)
+    assert (code, out) == (130, [])
+    assert calls[-4][2] == "Drop"
+    assert calls[-3:] == [["put", "app2", "AlertResponse", 7], ["call", "o3", "Close", []], _QUIT]
+
+
 @pytest.mark.parametrize("args", [[], [""], ["missing.json"]])
 def test_input_is_checked_before_visio(tmp_path, invoke, args):
     assert invoke(tmp_path, _case(args=args)) == (1, [], _MISSING + "\n", [])
@@ -386,6 +397,122 @@ def test_null_interface(vt):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
+@pytest.mark.parametrize("start", (1, 2))
+def test_interrupted_start(tmp_path, monkeypatch, capsysbinary, start):
+    module = _load()
+    started, quits = 0, []
+    real_invoke = module.Dispatch.invoke
+
+    class Automation(module.Automation):
+        def __init__(self):
+            super().__init__()
+            real_create = self.create  # pylint: disable=access-member-before-definition
+
+            def create(*args):
+                nonlocal started
+                hr = real_create(*args)
+                module.check(hr, "CoCreateInstance")
+                started += 1
+                if started == start:
+                    signal.raise_signal(signal.SIGINT)
+                return hr
+
+            self.create = create
+
+    def dispatch(self, name, flags, args):
+        if name == "Version":
+            return "16.0"
+        if name == "Quit":
+            quits.append(self.ptr)
+            return None
+        return real_invoke(self, name, flags, args)
+
+    monkeypatch.setattr(module, "Automation", Automation)
+    monkeypatch.setattr(module.Dispatch, "invoke", dispatch)
+    monkeypatch.chdir(tmp_path)
+    _prepare(tmp_path, _SAME["good"])
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        code = module.main([_FILE, _OUT], create=lambda _: module.create_object("Scripting.Dictionary"))
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    stage = "arguments" if start == 1 else _OUT
+    assert capsysbinary.readouterr() == (b"", f"{stage}: interrupted\n".encode())
+    assert code == 130 and started == start
+    assert len(quits) == started
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
+def test_reference_counts():
+    module = _load()
+    book = module.create_object("Scripting.Dictionary")
+    child = module.create_object("Scripting.Dictionary")
+
+    def count():
+        module.method(child.ptr, 1)(child.ptr)
+        return module.method(child.ptr, 2)(child.ptr)
+
+    assert count() == 1
+    book.call("Add", "child", child)
+    assert count() == 2
+    held = book.call("Item", "child")
+    assert held.ptr == child.ptr and count() == 3
+    del held
+    assert count() == 2
+    for _ in range(50):
+        book.call("Item", "child")
+    assert count() == 2
+    book.call("Remove", "child")
+    assert count() == 1
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
+def test_cleanup_calls():
+    module = _load()
+    book = module.create_object("Scripting.Dictionary")
+    allocated, freed, cleared, events = [], [], [], []
+    alloc, free, clear = book.api.alloc, book.api.free, book.api.clear
+    release, finish = book.release, book.api.finish
+
+    def record_alloc(*args):
+        ptr = alloc(*args)
+        allocated.append(ptr)
+        return ptr
+
+    def record_free(ptr):
+        if ptr:
+            freed.append(ptr)
+        return free(ptr)
+
+    def record_clear(ptr):
+        variant = ctypes.cast(ptr, ctypes.POINTER(module.Variant)).contents
+        before = variant.vt
+        hr = clear(ptr)
+        cleared.append((before, variant.vt))
+        return hr
+
+    def record_release(ptr):
+        count = release(ptr)
+        events.append(("release", count))
+        return count
+
+    def record_finish():
+        finish()
+        events.append("finish")
+
+    book.api.alloc, book.api.free, book.api.clear = record_alloc, record_free, record_clear
+    book.release, book.api.finish = record_release, record_finish
+    book.call("Add", "key", "value")
+    assert len(allocated) == 2 and sorted(freed) == sorted(allocated)
+    assert book.call("Item", "key") == "value"
+    assert len(allocated) == 3 and sorted(freed) == sorted(allocated)
+    assert cleared[-1] == (8, 0)
+    assert not events
+    del book
+    assert events == [("release", 0), "finish"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows COM")
 def test_dispatch(tmp_path):
     module = _load()
     create = module.create_object
@@ -400,12 +527,14 @@ def test_dispatch(tmp_path):
     book.call("Add", "nested", child)
     child.call("Add", "key", 42)
     assert book.call("Item", "nested").call("Item", "key") == 42
-    fs = create("Scripting.FileSystemObject")
-    assert fs.call("GetFolder", str(tmp_path)).get("Name") == tmp_path.name
     with pytest.raises(module.ComError, match="NoSuchMember"):
         book.call("NoSuchMember")
-    with pytest.raises(module.ComError, match="Add"):
+    with pytest.raises(module.ComError, match=r"^Add: .*\(0x800A01C9\)$"):
         book.call("Add", "K0", 2)
+    with pytest.raises(module.ComError, match=r"^RegRead: \S.* \(0x80070002\)$"):
+        create("WScript.Shell").call("RegRead", r"HKCU\nope\nope")
+    fs = create("Scripting.FileSystemObject")
+    assert fs.call("GetFolder", str(tmp_path)).get("Name") == tmp_path.name
     with pytest.raises(module.ComError, match="NoSuchServer"):
         create("NoSuchServer.Application")
 
