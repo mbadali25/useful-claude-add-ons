@@ -46,7 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.352.
+- crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.364.
+- crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.361: re-bump only - main moved before this landed, so it ships as 2.0.362.
 - crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.362.
 - crew 2.0.304: re-bump only - main was merged after this number was set, so this ships as 2.0.362.
@@ -197,7 +198,8 @@ read entries under any `## [` heading.
 - crew 2.0.298: re-bump only - main reached 2.0.302 and #1151 claims 2.0.303, so it was set to 2.0.304
 - crew 2.0.304: re-bump only - #1151 landed as 2.0.303 and #1154 claims 2.0.304, so it was set to 2.0.305
 - crew 2.0.305: re-bump only - main moved before this landed, so it was set to 2.0.347
-- crew 2.0.347: re-bump only - #409 landed past it and #1154 holds 2.0.351, so this ships as 2.0.352
+- crew 2.0.347: re-bump only - #409 landed past it and #1154 holds 2.0.351, so it was set to 2.0.352
+- crew 2.0.352: re-bump only - main moved before this landed, so this ships as 2.0.364
 
 ### Fixed - crew 2.0.362: the cloud guard allows a PowerShell process listing that looks for terraform by name
 
