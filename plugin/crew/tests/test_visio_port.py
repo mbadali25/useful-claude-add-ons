@@ -318,11 +318,21 @@ def test_port(tmp_path, invoke, key):
             assert not _values(calls, "Name") and not _values(calls, "Drop")
 
 
+@pytest.mark.parametrize("args", [[], [""], ["missing.json"]])
+def test_input_is_checked_before_visio(tmp_path, invoke, args):
+    assert invoke(tmp_path, _case(args=args)) == (1, [], _MISSING + "\n", [])
+
+
+@pytest.mark.parametrize("args", [["--detect"], ["--detect", "missing.json"]])
+def test_detect_needs_no_input(tmp_path, invoke, args):
+    assert invoke(tmp_path, _case(args=args)) == (0, [_FOUND], "", _PROBE)
+
+
 def test_linked_output(tmp_path, invoke):
     target, link = tmp_path / "target", tmp_path / "out"
     target.mkdir()
     if os.name == "nt":
-        import _winapi  # pylint: disable=import-outside-toplevel
+        import _winapi  # pylint: disable=import-outside-toplevel,import-error
         _winapi.CreateJunction(str(target), str(link))
     else:
         os.symlink(target, link)
@@ -448,7 +458,7 @@ sys.exit(runpy.run_path(sys.argv[1])["main"](sys.argv[2:], create=lambda _: Stub
 @_WINDOWS
 @pytest.mark.parametrize("key", ["detect", "good"])
 def test_real_unregistered(tmp_path, key):
-    import winreg  # pylint: disable=import-outside-toplevel
+    import winreg  # pylint: disable=import-outside-toplevel,import-error
     try:
         registration = winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "Visio.Application")
     except FileNotFoundError:

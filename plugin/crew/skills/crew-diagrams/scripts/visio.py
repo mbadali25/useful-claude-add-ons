@@ -319,15 +319,15 @@ def main(argv, create=None) -> int:
     stage = "arguments"
     try:
         detect, src, dest = parse(argv)
-        if not detect and (not src or not Path(src).is_file()):
-            say("InputJson not found", True)
-            return 1
-        version = probe(create)
         if detect:
+            version = probe(create)
             say(f"visio: installed (version {version})" if version else
                 "visio: NOT installed - use SVG import or draw.io vsdx export instead")
             return 0
-        if not version:
+        if not src or not Path(src).is_file():
+            say("InputJson not found", True)
+            return 1
+        if not probe(create):
             say("Visio is not installed on this machine.", True)
             return 1
         stage = src
