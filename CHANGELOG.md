@@ -187,7 +187,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - crew 2.0.366 - batch: CLDDEV-338
+### Fixed - crew 2.0.368 - batch: CLDDEV-338
 
 #### Fixed - crew: Codex patches bring their code map slice, and the scope-block count survives other guards' rows (CLDDEV-338)
 

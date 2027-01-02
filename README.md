@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.366**: Codex patches bring their code map slice, and the scope-block count survives other guards' rows.
+- **crew 2.0.368**: Codex patches bring their code map slice, and the scope-block count survives other guards' rows.
 - **crew 2.0.364**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
