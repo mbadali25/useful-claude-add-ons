@@ -51,8 +51,9 @@ def _batch(root, programs):
     script = ["".join(_function(name) for name in FUNCTIONS)]
     for folder, body in programs.items():
         script.append(f"(\ncd {_quote(folder.name)} || exit 1\n{body}\n) || exit 1\n")
+    # TMP and TEMP as they are: without them the first Git Bash on a host gives every other one a wrong /tmp (T-0110).
     env = {k: v for k, v in os.environ.items() if k.upper() in
-           ("PATH", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT")}
+           ("PATH", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TMP", "TEMP")}
     env.update(LC_ALL="C.UTF-8", HOME=str(root))
     (root / "cases.sh").write_bytes("\n".join(script).encode("utf-8", "surrogateescape"))
     subprocess.run([bash, "cases.sh"], cwd=root, env=env, check=True, timeout=600, stdin=subprocess.DEVNULL)
