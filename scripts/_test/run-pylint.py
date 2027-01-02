@@ -7,7 +7,7 @@ command-line limit) runs; the file list equals `git ls-files '*.py'`.
 Must-fail: a file with a real error exits non-zero; pylint not importable
 exits 77 (not 0); a real no-member (os.not_a_real_member) fails on every
 platform, so the win32 POSIX-name allowance is never a wholesale E1101 disable.
-Must-pass on win32: POSIX-only names (os.geteuid, signal.SIGKILL) are clean.
+Must-pass on win32: POSIX-only names (os.geteuid, os.getsid, signal.SIGKILL) are clean.
 
 Run: python3 scripts/_test/run-pylint.py
 """
@@ -94,13 +94,13 @@ def main() -> int:
 
     posix = NL.join(['"""Doc."""', "import os", "import signal", "", "",
                        "def f():", '    """Doc."""',
-                       "    return os.geteuid(), signal.SIGKILL", ""])
+                       "    return os.geteuid(), os.getsid(0), signal.SIGKILL", ""])
     typo = NL.join(['"""Doc."""', "import os", "", "", "def f():", '    """Doc."""',
                       "    return os.not_a_real_member", ""])
     if sys.platform == "win32":
         proc = run(make_repo({"posix.py": posix}), "--disable=all", "--enable=E")
-        check("win32: POSIX-only os.geteuid/signal.SIGKILL are clean", proc.returncode == 0,
-              proc.stdout + proc.stderr)
+        check("win32: POSIX-only os.geteuid/os.getsid/signal.SIGKILL are clean",
+              proc.returncode == 0, proc.stdout + proc.stderr)
     # No extra args: a later --enable=E would mask a platform-arg disable.
     proc = run(make_repo({"typo.py": typo}))
     check("real no-member os.not_a_real_member fails on every platform",
