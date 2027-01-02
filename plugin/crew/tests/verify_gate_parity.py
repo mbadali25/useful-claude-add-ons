@@ -462,8 +462,9 @@ EXCLUSIONS = (
     "Each trust store, approval record and private gate copy is compared with its own pre-run state.",
     "Across sides file times, inode, device and link count are excluded because checkouts are independent.",
     "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, temp, "
-    "the runner's state folder or the private gate copy's script folder, and on Windows not when the write time was "
-    "put back or only a mode changed.",
+    "the runner's state folder or the private gate copy's script folder, not directly in the folder of a declared "
+    "create or delete, not at a path the case names in touches, and on Windows not when the write time was put back "
+    "or only a mode changed.",
     "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
     "(/tmp included), the shared script folder and the registry.",
     "Each side's own comparison excludes the recorder's own files.",
@@ -1102,5 +1103,7 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
         left, right = case.kinds
         lines.append(f"case {case.name}: {left} against {right}"
                      + (" (same kind on both sides)" if left == right else ""))
+        for i, paths in enumerate(case.touches):
+            lines.extend(f"case {case.name} side {i} may touch {path}" for path in sorted(paths))
     lines += [f"excluded {n}" for n in excluded] + errors
     return Report(passed, results, counts, breaches, runs, entries, excluded, "\n".join(lines))

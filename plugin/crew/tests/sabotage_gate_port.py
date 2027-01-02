@@ -270,6 +270,11 @@ GATE_PORT_MUTATIONS = (
         "if path.is_relative_to(side.root / _PRIVATE_CACHE):", "if False:",
         _PARITY + "test_private_cache[cache]",
     ),
+    (
+        "87. the paths a case may touch are not printed", _RUNNER,
+        "for i, paths in enumerate(case.touches):", "for i, paths in ():",
+        _PARITY + "test_report_touches",
+    ),
 )
 
 if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):

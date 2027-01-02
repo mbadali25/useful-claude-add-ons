@@ -738,6 +738,23 @@ def test_report_kinds():
     assert "case elsewhere: sh against py" in lines
 
 
+def test_report_touches():
+    case = _case(systems=(), touches=(frozenset(), frozenset({"repo/z", "repo/a"})))
+    lines = p.run_cases((case,), ()).text.splitlines()
+    start = lines.index("case fake: py against py (same kind on both sides)") + 1
+    expected = ["case fake side 1 may touch repo/a", "case fake side 1 may touch repo/z"]
+    assert [line for line in lines if "may touch" in line] == expected
+    assert lines[start:start + 2] == expected
+
+
+_UNDONE_NOTICE = (
+    "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, temp, "
+    "the runner's state folder or the private gate copy's script folder, not directly in the folder of a declared "
+    "create or delete, not at a path the case names in touches, and on Windows not when the write time was put back "
+    "or only a mode changed."
+)
+
+
 @pytest.mark.parametrize("fail", [False, True])
 def test_report_exclusions(fail):
     report = p.run_case(_case(b={"out": b"x"} if fail else {}))
@@ -750,9 +767,7 @@ def test_report_exclusions(fail):
         "Across sides the runner's state folder compares only names and types, excluding known fixture names. "
         "Each trust store, approval record and private gate copy is compared with its own pre-run state.",
         "Across sides file times, inode, device and link count are excluded because checkouts are independent.",
-        "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, "
-        "temp, the runner's state folder or the private gate copy's script folder, and on Windows not when the "
-        "write time was put back or only a mode changed.",
+        _UNDONE_NOTICE,
         "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
         "(/tmp included), the shared script folder and the registry.",
         "Each side's own comparison excludes the recorder's own files.",
@@ -1084,6 +1099,13 @@ def test_undone(name):
         paths.append("repo/.git")
     _exact(report, dict.fromkeys(paths, "touched"))
     assert report.passed == (not paths)
+
+
+def test_undone_beside_a_declared_create():
+    data = {"extra": "repo/x", "do": f"x=root/'repo/y'\n{_TRANSIENT}"}
+    report = p.run_case(_case(data, data))
+    assert report.passed, report.text
+    assert _UNDONE_NOTICE in report.text.splitlines()
 
 
 def test_stuck_clock(monkeypatch):
