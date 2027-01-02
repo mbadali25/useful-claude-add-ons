@@ -136,6 +136,7 @@ import crew_arith
 import crew_common
 import crew_config
 import crew_gitallow
+import crew_guards
 import crew_preprod
 import crew_psreread
 import crew_selflimit
@@ -491,18 +492,28 @@ def _read_bash_double(text, i, subs, doubt=None):
     return "".join(buf), j + 1
 
 
-def _read_ansi_c(text, i):
-    """A $'...' word starting at `text[i]` (the `$`)."""
-    buf, j, n = [], i + 2, len(text)
+def _earlier_ansi_c(text):
+    buf, j, n = [], 0, len(text)
     simple = {"n": "\n", "t": "\t", "r": "\r", "'": "'", "\\": "\\", '"': '"'}
-    while j < n and text[j] != "'":
+    while j < n:
         if text[j] == "\\" and j + 1 < n:
             buf.append(simple.get(text[j + 1], text[j + 1]))
             j += 2
             continue
         buf.append(text[j])
         j += 1
-    return "".join(buf), j + 1
+    return "".join(buf)
+
+
+def _read_ansi_c(text, i, doubt=None):
+    """Keep the earlier end index even for an open word."""
+    end = _skip_ansi_c(text, i)
+    if end is None:
+        if doubt is not None:
+            doubt("a $'...' that never closes", i + 2)
+        end = len(text) + 1
+    body = text[i + 2:end - 1]
+    return crew_guards.ansi_reading(body, _earlier_ansi_c(body)), end
 
 
 def _expansion_subs(text, subs):
@@ -686,9 +697,7 @@ def _lex_bash(text, unsure=None, unended=None):
             i = j + 1
             continue
         if text.startswith("$'", i):
-            if _skip_ansi_c(text, i) is None:
-                doubt("a $'...' that never closes", i + 2)
-            value, i = _read_ansi_c(text, i)
+            value, i = _read_ansi_c(text, i, doubt)
             add(value, quoted=True)
             continue
         if c == '"':
@@ -3593,6 +3602,15 @@ OP_UNREADABLE_LINE = "line-not-literal"
 GATE_HELPERS = (_unwrap, _shell_args, _pwsh_payload, _ps_normalise, _head_name, _lex_ps)
 
 
+# A process listing that looks for terraform by name, the whole PowerShell text and nothing beside it: every word is
+# fixed but the single-quoted pattern, which holds no quote, and the property names. It starts nothing.
+_PS_PROCESS_LIST_RE = re.compile(
+    r"[ \t]*(?:Get-Process|gps)[ \t]*\|[ \t]*(?:Where-Object|where|\?)[ \t]*"
+    r"\{[ \t]*\$_\.(?:ProcessName|Name)[ \t]+-(?:i|c)?(?:match|like|eq)[ \t]+'[\w .|*^$-]*'[ \t]*\}"
+    r"(?:[ \t]*\|[ \t]*(?:Select-Object|select)[ \t]+[A-Za-z]+(?:[ \t]*,[ \t]*[A-Za-z]+)*)?"
+    r"(?:[ \t]*\|[ \t]*(?:Format-List|fl|Format-Table|ft))?[ \t\r\n]*", re.ASCII | re.IGNORECASE)
+
+
 def _literal_gate(shell, text):
     """A could-not-tell `terraformApply` finding for `text`, or None when it
     runs no terraform/terragrunt/tofu, or runs it only in ways the lexer
@@ -3602,6 +3620,8 @@ def _literal_gate(shell, text):
     binary, `Start-Process` -- is could-not-tell on a line of plain words
     too. PowerShell has the same command-word rule (`ps_trigger`)."""
     if shell == "powershell":
+        if _PS_PROCESS_LIST_RE.fullmatch(text):
+            return None
         found = ps_trigger(_ps_normalise(text)[0], GATE_HELPERS)
     else:
         found = command_trigger(text, GATE_HELPERS)
@@ -4079,29 +4099,45 @@ def _read_again(judge, command, seen, started):
 
 
 def evaluate(root, tool_name, command, data=None, mode="block"):
-    """The verdict on one tool call: the stricter of the one without CLDDEV-377's
-    additions and the one with them, so an addition can only tighten. A command
-    that names none of them is read once."""
-    _ADDED.update(on=True, seen=False)
-    full = _evaluate_read(root, tool_name, command, data, mode)
-    if not _ADDED["seen"]:
-        return full
-    _ADDED["on"] = False
+    """Read quoted words as bash does and keep the earlier reading too.
+
+    When CLDDEV-377's additions apply, judge with them on and off so they
+    can only tighten the decision.
+    """
+    def judge():
+        # CLDDEV-377's additions may be seen in just one reading.
+        _ADDED.update(on=True, seen=False)
+        full = _evaluate_read(root, tool_name, command, data, mode)
+        if not _ADDED["seen"]:
+            return full
+        _ADDED["on"] = False
+        try:
+            base = _evaluate_read(root, tool_name, command, data, mode)
+        finally:
+            _ADDED["on"] = True
+        return _stricter(base, full)
+
+    crew_guards.set_ansi_reading(False)
     try:
-        base = _evaluate_read(root, tool_name, command, data, mode)
+        earlier = judge()
+        if not crew_guards._ANSI["differs"]:
+            return earlier
+        crew_guards.set_ansi_reading(True)
+        return _stricter(earlier, judge())
     finally:
-        _ADDED["on"] = True
-    return _stricter(base, full)
+        crew_guards.set_ansi_reading(False)
 
 
 def _stricter(base, full):
-    """The stricter result (deny, then ask, then allow). On a refusal or a
-    question both reach, what each said is kept, so neither goes unread."""
+    """Keep the stricter decision (deny, then ask, then allow) and both readings' findings on a tie."""
     if _strictness(base) != _strictness(full):
         return max(base, full, key=_strictness)
-    if not _strictness(full):
+    if base == full:
         return full
-    merged = dict(full, rows=full["rows"] + [row for row in base["rows"] if row not in full["rows"]])
+    merged = full.copy()
+    for key, items in base.items():
+        if isinstance(items, list):
+            merged[key] = full.get(key, []) + [item for item in items if item not in full.get(key, [])]
     for key in ("reason", "note"):
         if base[key] not in full[key]:
             merged[key] = " | ".join(part for part in (full[key], base[key]) if part)
@@ -4242,9 +4278,9 @@ def _log(root, row):
             return
         flat = ["-" if not f else str(f).replace("\t", " ").replace(
             "\r", " ").replace("\n", " ") for f in row]
-        with open(path, "a", encoding="utf-8") as handle:
+        with open(path, "a", encoding="utf-8", errors="backslashreplace") as handle:
             handle.write("\t".join(flat) + "\n")
-    except OSError:
+    except (OSError, UnicodeError):
         pass
 
 

@@ -1079,6 +1079,16 @@ _NOTE_HEAD_RE = re.compile(
 _NOTE_FILES = (".md", ".txt")
 
 
+def _absolute_after_cd(target):
+    """A leading slash still starts at the root on Windows with Python 3.13 and later."""
+    # /proc/self/cwd and /dev/fd can follow the change of folder.
+    plain = target.replace("\\", "/")
+    path = posixpath.normpath("/" + plain.lstrip("/"))
+    if path.lower().split("/", 2)[1] in ("proc", "dev"):
+        return False
+    return os.path.isabs(target) or target.startswith("/") and ".." not in plain.split("/")
+
+
 def without_plain_notes(command, tool, cwd=None):
     """`command` without the bodies of its saved notes, or all of it unless every other part is surely a plain
     command: `cat > FILE <<'WORD'` at the end of its line, FILE a `.md` or `.txt` that is no link to another kind of
@@ -1103,7 +1113,7 @@ def without_plain_notes(command, tool, cwd=None):
             moved = moved or beside[1] == "cd"
         if head:
             end, target = head["end"] or head["last_end"], head["to"] or head["last_to"]
-            if moved and not os.path.isabs(target):
+            if moved and not _absolute_after_cd(target):
                 return command
             real = os.path.realpath(os.path.join(cwd if isinstance(cwd, str) else os.getcwd(), target))
             if not (target.endswith(_NOTE_FILES) and real.endswith(_NOTE_FILES)):
@@ -2618,7 +2628,7 @@ def only_writes_text(command, cwd):
     for target in targets:
         if target == "/dev/null":
             continue
-        if moved and not os.path.isabs(target):
+        if moved and not _absolute_after_cd(target):
             return False
         real = os.path.realpath(os.path.join(cwd or os.getcwd(), target))
         if not (target.endswith(_NOTE_SUFFIXES) and real.endswith(_NOTE_SUFFIXES)):
