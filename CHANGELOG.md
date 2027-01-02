@@ -142,6 +142,7 @@ read entries under any `## [` heading.
 - Install links (no version): they now fetch the installers as merged in #1144, whose only installer change is a comment (CLDDEV-336).
 - scripts/check-marketplace.py (no version): the two installers' menus are now also compared on every label, every plugin source and every item that is off by default. A note, never a failure, says when the one-line install would fetch a different script from the one here (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): both installers now require Python 3.8 or later for crew hooks. If only an older Python runs, they stop and explain how to add a newer one without replacing the system Python (CLDDEV-404).
+- Install links (no version): the one-line install commands in README.md and the mailbox guide now fetch the installers as merged in #1180, which require Python 3.8 (CLDDEV-404).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also works out what `claude plugin update` did: updated, refreshed, in need of a forced reinstall, stale, or already current. Messages, counts and commands are unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script works it out itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, `scripts/installer_state.py` now also decides whether each ticked plugin is installed, updated or left alone. One known difference, in both scripts with Python: once an update has rewritten `installed_plugins.json`, the module sees the new commit and skips a redundant `claude plugin update`. Without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, or when a file cannot be read in full, each script decides itself as before (CLDDEV-336).
 - install-prerequisites.sh and .ps1 (no version): in a clone with Python, both now read the installed marketplaces, plugins and MCP servers through `scripts/installer_state.py`. Output is unchanged; without a clone or Python, or with `INSTALL_SHELL_SELECTION=1`, each script reads them itself as before (CLDDEV-336).
@@ -185,6 +186,10 @@ read entries under any `## [` heading.
 
 - **Summary.** On a Bash line the cloud guard cannot read in full, it now also judges each command it does find, so it can only refuse more.
 - A harmless line of that kind can now be refused; run its commands one at a time, or put the code in a file. A line the guard can read is judged as before. No config key.
+
+### Fixed - crew 2.0.360: a render-port test no longer fails when Git Bash mounts /tmp over its folder
+
+- **Summary.** A test-only fix: one `render.sh` test now compares the shell's mounted path and the native path of the same folder as equal. No behaviour changes.
 
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
