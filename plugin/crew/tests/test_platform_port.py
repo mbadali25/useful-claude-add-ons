@@ -350,18 +350,18 @@ def _on_wsl(place, monkeypatch, release, os_release, env, ip):
 
 _WSL2 = "6.6.87.2-microsoft-standard-WSL2\n"
 _WSL1 = "4.4.0-19041-Microsoft\n"
-_ROUTE = "default via 172.24.16.1 dev eth0 proto kernel"
+_ROUTE = "default via 192.0.2.1 dev eth0 proto kernel"
 _UBUNTU = "NAME=\"Ubuntu\"\nVERSION_ID=1\nID=ubuntu\nID=second\nID_LIKE=debian\n"
 
 
 @needs_bash
 @pytest.mark.parametrize("release, os_release, env, ip, want", [
-    (_WSL2, _UBUNTU, {"WSL_DISTRO_NAME": "My-Distro"}, _ROUTE, ("yes", "2", "My-Distro", "172.24.16.1")),
-    (_WSL2, _UBUNTU, {}, _ROUTE, ("yes", "2", "ubuntu", "172.24.16.1")),
+    (_WSL2, _UBUNTU, {"WSL_DISTRO_NAME": "My-Distro"}, _ROUTE, ("yes", "2", "My-Distro", "192.0.2.1")),
+    (_WSL2, _UBUNTU, {}, _ROUTE, ("yes", "2", "ubuntu", "192.0.2.1")),
     (_WSL2, _UBUNTU, {"WSL_DISTRO_NAME": ""}, "", ("yes", "2", "ubuntu", "")),
-    (_WSL1, _UBUNTU, {}, _ROUTE, ("yes", "1", "ubuntu", "172.24.16.1")),
-    (_WSL1, _UBUNTU, {"WSL_INTEROP": "/run/x"}, _ROUTE, ("yes", "2", "ubuntu", "172.24.16.1")),
-    (_WSL1, _UBUNTU, {"WSL_INTEROP": ""}, _ROUTE, ("yes", "1", "ubuntu", "172.24.16.1")),
+    (_WSL1, _UBUNTU, {}, _ROUTE, ("yes", "1", "ubuntu", "192.0.2.1")),
+    (_WSL1, _UBUNTU, {"WSL_INTEROP": "/run/x"}, _ROUTE, ("yes", "2", "ubuntu", "192.0.2.1")),
+    (_WSL1, _UBUNTU, {"WSL_INTEROP": ""}, _ROUTE, ("yes", "1", "ubuntu", "192.0.2.1")),
     ("custom-wsl\n", "ID=a=b\n", {}, "none\ndefault dev eth0\n" + _ROUTE, ("yes", "1", "a", "eth0")),
     (_WSL2, "NAME=x\n", {}, "default", ("yes", "2", "", "")),
     (_WSL2, None, {}, None, ("yes", "2", "", "")),

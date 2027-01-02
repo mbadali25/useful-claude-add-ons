@@ -15,7 +15,7 @@ on PowerShell 7.6+.
 | Why 5.1 | |
 |---|---|
 | `ExchangeOnlineManagement` 3.10.1 manifest | *"Starting with this version of the module, the minimum required version of PowerShell 7 is now 7.6. Windows PowerShell 5.1 is not affected."* Pointing an operator at 7 adds a version floor they can silently fail; 5.1 adds none |
-| Two machines, one icon | 5.1 is in-box on the operator's PC and on `AWSPRDINFAAD01`, so there is one blue icon to recognise |
+| Two machines, one icon | 5.1 is in-box on the operator's PC and on the Entra Connect server, so there is one blue icon to recognise |
 | `ADSync` | Framework-only. Loads in 5.1, has no 7 build, regardless of anything else |
 
 `scripts/exo_preflight.ps1` carries `#Requires -PSEdition Desktop`. Under pwsh it refuses with,
@@ -43,7 +43,7 @@ and raise it.
 
 **The machine boundary** is the one confusing part. Say it at Step 6 and again at the sync step:
 *"Every step runs in a blue Windows PowerShell window - on your own PC for everything except the
-sync step, which you run in the same kind of window on the server AWSPRDINFAAD01 after connecting
+sync step, which you run in the same kind of window on your Entra Connect server after connecting
 with Remote Desktop, and then you come back."*
 
 ## Two Exchange sessions, not one
@@ -101,7 +101,7 @@ same version and the conflict cannot arise.
 | `Microsoft.Graph.Users` | **exactly 2.39.0** | `Get-MgUser`, `Remove-MgUser`, `Get-MgUserLicenseDetail`, `Get-MgUserMemberOf` |
 | `Microsoft.Graph.Users.Actions` | **exactly 2.39.0** | `Revoke-MgUserSignInSession` - `Invoke-M365OffboardingHold.ps1` revokes the leaver's sessions. Missing from both printed runbooks; the driver installs it mid-run and then demands a restart |
 | `Microsoft.Graph.Identity.DirectoryManagement` | **exactly 2.39.0** | `Get-MgSubscribedSku`, `Get-MgDirectoryDeletedItemAsUser`, `Restore-MgDirectoryDeletedItem` |
-| `ADSync` | in-box on `AWSPRDINFAAD01` | **Windows PowerShell 5.1 only.** No PowerShell 7 build exists. Never installed; only present on the Entra Connect server |
+| `ADSync` | in-box on the Entra Connect server | **Windows PowerShell 5.1 only.** No PowerShell 7 build exists. Never installed; only present there |
 
 **Why the exact pin, and why it must happen before any login.** The drivers import
 `-RequiredVersion 2.39.0` and refuse to proceed with another Graph version loaded. Without the

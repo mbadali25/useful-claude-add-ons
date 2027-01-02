@@ -34,7 +34,7 @@ Settled 2026-09-10 by `powershell-5.1-expert` and `powershell-7-expert` arguing 
 
 **`ExchangeOnlineManagement` 3.10.1 raised its PowerShell 7 floor to 7.6.** Its manifest states verbatim: *"Starting with this version of the module, the minimum required version of PowerShell 7 is now 7.6. Windows PowerShell 5.1 is not affected."* Pointing a non-technical operator at PowerShell 7 therefore adds a version floor they can silently fail — and this repo's own CI runs `mcr.microsoft.com/powershell:7.4-ubuntu-22.04`, already below it. Windows PowerShell 5.1 adds no such floor.
 
-Supporting reasons: 5.1 is in-box on both machines the operator touches, so there is one icon to recognise; `ADSync` on `AWSPRDINFAAD01` is Framework-only regardless; and 7 is the less-exercised path here — the only 7-specific bug in the tree (`Get-M365OffboardingStatus.ps1`, `Cannot find an overload for TryParse and the argument count: 2`) was found late, in August 2026.
+Supporting reasons: 5.1 is in-box on both machines the operator touches, so there is one icon to recognise; `ADSync` on the Entra Connect server is Framework-only regardless; and 7 is the less-exercised path here — the only 7-specific bug in the tree (`Get-M365OffboardingStatus.ps1`, `Cannot find an overload for TryParse and the argument count: 2`) was found late, in August 2026.
 
 Two rules, applied together:
 
@@ -72,7 +72,7 @@ This makes every step auditable, leaves the credential entirely outside the agen
 | Correct permissions in M365 | Preflight resolves the connected identity's roles and names the *missing* one specifically, not "access denied". Checks Exchange Administrator / Compliance Administrator and eDiscovery Manager membership. |
 | Prompt to create an SDP ticket | Delegates to `infra-work-ticketing`, which wraps the ServiceDesk Plus MCP connector. Runs `ticketctl.py redact-check --emit` before any write — the connector does not scrub. Never creates a ticket without confirmation. |
 | Confirm the user is deleted on-premises | `Get-MgUser -Property OnPremisesSyncEnabled`. `True` means the object is still mastered on-prem and deleting in Entra alone will be undone by the next sync. |
-| Azure AD Connect delta sync | Printed for the operator to run **on `AWSPRDINFAAD01`**: `Import-Module ADSync; Start-ADSyncSyncCycle -PolicyType Delta`. Windows PowerShell 5.1 only — `ADSync` has no PowerShell 7 build. |
+| Azure AD Connect delta sync | Printed for the operator to run **on the Entra Connect server**: `Import-Module ADSync; Start-ADSyncSyncCycle -PolicyType Delta`. Windows PowerShell 5.1 only — `ADSync` has no PowerShell 7 build. |
 | Reports and logs, directories created | Reports `C:\scripts\reports`, logs `C:\scripts\logs`, both created if absent. **See the log-path conflict below.** |
 | Litigation Hold already configured? | Checked before any change, and checked as four separate things — see "Hold is not one feature" below. |
 | Walk through every step of both runbooks | One step at a time, validated before advancing. 41 steps in Cleanup (Phases A–E); triage plus 5 exclusive paths in Restore. |

@@ -91,7 +91,7 @@ was written from WSL and the first thing the session says is:
 ## platform - config said linux, this is windows-bash; updated 5 field(s) in .crew/config.json
 - platform.distro: 'Ubuntu' -> ''
 - platform.os: 'linux' -> 'windows-bash'
-- platform.windowsHostIp: '172.24.16.1' -> ''
+- platform.windowsHostIp: '192.0.2.1' -> ''
 - platform.wsl: 'yes' -> 'no'
 - platform.wslVersion: '2' -> ''
 ```

@@ -48,7 +48,7 @@ Edit the file it names:
   "jira": {
     "site_url": "https://solomondevteam.atlassian.net",
     "auth_method": "api_token",
-    "email": "you@solomoninsight.com",
+    "email": "you@example.com",
     "api_token": "ATATT...",
     "defaults": {
       "project_key": "OPS",

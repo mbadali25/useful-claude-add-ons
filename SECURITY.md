@@ -21,7 +21,7 @@ This is an internally maintained tooling repo, not a versioned software product 
 
 Do **not** open a public GitHub issue for a credential leak, an unsafe destructive action in a skill, or a supply-chain concern in the install scripts.
 
-Instead, email **badalim@anewbiz.net** with:
+Report the concern privately through [GitHub private vulnerability reporting](https://github.com/mbadali25/useful-claude-add-ons/security/advisories/new). You can also open the **Security** tab and click the **Report a vulnerability** button. Include the following details in your report.
 
 - Which skill, script, or file.
 - What the concern is (leaked secret, missing dry-run gate, unsafe default, malicious/unexpected behavior in a third-party dependency pulled by the install scripts, etc.).

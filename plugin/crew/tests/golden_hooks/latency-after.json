@@ -1,6 +1,6 @@
 {
  "label": "after",
- "host": "dadeush-buntu-laptop",
+ "host": "linux-host-1",
  "cpus": 20,
  "loadavg": [
   5.4833984375,

@@ -459,7 +459,7 @@ def _listing(default="Ubuntu-24.04", version="2", extra=("Ubuntu-22.04", "docker
     return _utf16("\r\n".join(rows) + "\r\n")
 
 
-# Copied from `wsl.exe --list --verbose` on dadeush-desktop, 2026-09-28.
+# Copied from `wsl.exe --list --verbose` on windows-host-1, 2026-09-28.
 DESKTOP_LISTING = _listing()
 NO_DISTRO = _utf16("Windows Subsystem for Linux has no installed distributions.\r\n"
                    "Use 'wsl.exe --list --online' to list available distributions\r\n"
@@ -654,8 +654,8 @@ def test_a_usable_cache_without_a_distro_is_unknown(monkeypatch, capsys, cache):
 def test_not_installed_recommendation():
     text = crew_shell.recommendation({"state": "not-installed"})
     for needle in ("wsl --install -d Ubuntu", "elevated", "reboot", "never runs it",
-                   "dadeush-desktop", "2026-09-28", "1.70 s", "0.03 s", "0.13 s", "0.007 s",
-                   "dadeush-legion", "2026-09-22", "27.7-35.5 s", "0.19-0.20 s", "4.43 s", "0.062 s"):
+                   "windows-host-1", "2026-09-28", "1.70 s", "0.03 s", "0.13 s", "0.007 s",
+                   "windows-host-2", "2026-09-22", "27.7-35.5 s", "0.19-0.20 s", "4.43 s", "0.062 s"):
         assert needle in text, needle
     assert crew_shell.recommendation({"state": "usable"}) is None
 
@@ -1012,7 +1012,7 @@ def test_measure_side_failure_is_an_error_not_a_number(monkeypatch, tmp_path):
 
 
 def test_measure_cli_names_a_root_it_cannot_reach(monkeypatch, tmp_path, capsys):
-    """Found on dadeush-desktop: a `\\\\wsl.localhost\\` root that had gone away
+    """Found on windows-host-1: a `\\\\wsl.localhost\\` root that had gone away
     (WSL cleared /tmp on a VM restart) died in `tempfile.mkdtemp` with a
     traceback. It is reported and exits 2, and nothing is measured."""
     _measure_setup(monkeypatch, tmp_path)
@@ -1137,7 +1137,7 @@ def test_probe_checks_tools_in_the_jobs_login_shell(windows):  # pylint: disable
 
 
 def test_run_preflight_checks_a_python_module(monkeypatch, capsys):
-    """Found on dadeush-desktop: `python3 -m pytest` routed to WSL, whose
+    """Found on windows-host-1: `python3 -m pytest` routed to WSL, whose
     python3 had no pytest, and died with `No module named pytest`."""
     _windows_run(monkeypatch)
     rec = Recorder(preflight_rc=2)

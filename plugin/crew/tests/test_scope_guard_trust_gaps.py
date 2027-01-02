@@ -16,7 +16,7 @@ from complexity import cpu_units
 _NAME = "verify-" + "trust.json"
 _DIR = "~/.claude/crew/"
 _STORE = _DIR + _NAME
-_SHORT = "C:/Users/D3ADE~1/CLAUDE~1/crew/"
+_SHORT = "C:/Users/EXAMPL~1/CLAUDE~1/crew/"
 
 
 def refusal(command, tool="Bash"):
@@ -89,7 +89,7 @@ def test_short_paths(command):
 @pytest.mark.parametrize("command", [
     "git diff --output=$HOME\\.claude\\crew\\" + _NAME,
     r"Set-Content -Path $HOME\.claude\crew\VERIFY~1.JSO -Value x",
-    r"Set-Content C:\Users\D3ADE~1\CLAUDE~1\crew\config.json x",
+    r"Set-Content C:\Users\EXAMPL~1\CLAUDE~1\crew\config.json x",
     r"""python -c "import importlib.util; importlib.util.spec_from_file_location"""
     r"""('v',r'C:\r\plugin\crew\hooks\.\scripts\cg.py')" """,
 ])

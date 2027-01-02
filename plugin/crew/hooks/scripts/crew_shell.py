@@ -469,9 +469,9 @@ def _in_job_shell(distro, script, cwd=None):
 # What the not-installed recommendation cites. Two hosts, two dates, two
 # procedures: reported side by side and never blended (spec, Evidence).
 MEASURED = (
-    "dadeush-desktop, 2026-09-28: 50 forks Git Bash 1.70 s, pwsh 0.93 s, WSL2 0.03 s; "
+    "windows-host-1, 2026-09-28: 50 forks Git Bash 1.70 s, pwsh 0.93 s, WSL2 0.03 s; "
     "200 small writes Git Bash 0.13 s, pwsh 0.051 s, WSL2 ext4 0.007 s, WSL2 on /mnt/c 0.70 s. "
-    "dadeush-legion, 2026-09-22: 50 forks Git Bash 27.7-35.5 s, WSL2 0.19-0.20 s; "
+    "windows-host-2, 2026-09-22: 50 forks Git Bash 27.7-35.5 s, WSL2 0.19-0.20 s; "
     "200 small writes /mnt/c 4.43 s, WSL2 ext4 0.062 s."
 )
 
@@ -793,7 +793,7 @@ def _preflight(runner, distro, cmd, cwd):
     """None when the job's first word resolves inside WSL -- and, for
     `python3 -m <mod>`, when that python imports `<mod>` there -- else why not.
     Checking only `python3` sent `python3 -m pytest` to a distro with no pytest
-    (dadeush-desktop, T-0040's native run). It runs in the job's `--cd`
+    (windows-host-1, T-0040's native run). It runs in the job's `--cd`
     directory (`cwd`), where `-m` finds a module that lives in the repo."""
     word, module = job_head(cmd)
     if word is None:

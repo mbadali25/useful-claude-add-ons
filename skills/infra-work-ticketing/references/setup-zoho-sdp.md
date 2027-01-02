@@ -27,7 +27,7 @@ https://ithelpdesk.solomoninsight.com/app/PORTALNAME/ui/requests/12345/details
 ```
 
 That segment is your portal name (often the org short name, e.g. `itdesk` or
-`solomoninsight`). Copy it exactly, including case.
+`examplecorp`). Copy it exactly, including case.
 
 ## Step 2 - confirm your data centre
 
@@ -158,7 +158,7 @@ note to it, then close it out.
       "site": "",
       "template": "",
       "requester_email": "",
-      "technician_email": "you@solomoninsight.com",
+      "technician_email": "you@example.com",
       "assign_self": true
     }
   }

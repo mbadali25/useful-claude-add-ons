@@ -158,10 +158,10 @@ claim 0.2.6, so whichever merges second re-bumps.
 
 ## Open questions
 
-1. **What is 'AI-Connect Watchdog'?** SRL-DESKTOP has a scheduled task by that name. It is **not in the
+1. **What is 'AI-Connect Watchdog'?** windows-host-4 has a scheduled task by that name. It is **not in the
    repo** (not on main, not in #710, not in any ai-connect, supervisor or tls remote branch; ADR 0010
    describes a supervisor wrapper but names no task). Where it comes from is COULD NOT TELL: ask
-   SRL-DESKTOP. If it arrives with ADR 0010's supervisor it follows the setup-registers-it pattern.
+   windows-host-4. If it arrives with ADR 0010's supervisor it follows the setup-registers-it pattern.
 2. **EL8 support.** Needs an RSA subkey for rpm verification or a drop; the recommendation is EL9+ only.
 3. **apt/dnf repository timing.** Needs a hosting decision and the signing key in CI for every publish.
 4. **Azure Trusted Signing eligibility.** Individual eligibility is country-limited and needs identity

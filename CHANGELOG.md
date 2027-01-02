@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.361: re-bump only - main moved before this landed, so it ships as 2.0.363
 - crew 2.0.353: re-bump only - main moved before this landed, so it ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.352: re-bump only - a lint fix came after this number was set, and another PR holds it, so this ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.359 (CLDDEV-425)
@@ -181,6 +182,17 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Changed - gizmoduck 0.5.18: private vulnerability reporting on GitHub
+
+- **Summary.** Security concerns are now reported through GitHub private vulnerability reporting, as `SECURITY.md` describes.
+- Removed the contact email from the marketplace owner, the gizmoduck author field and `SECURITY.md`.
+
+### Changed - crew 2.0.363, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3: neutral placeholder values in examples
+
+- **Summary.** Examples, tests and notes now use neutral placeholder values for host names, addresses, user names and account numbers; nothing behaves differently.
+- The two mailbox skills say "your Entra Connect server" for the directory sync step and ask for its name when it is not known. Their operator guides are rebuilt.
+- Example email addresses in infra-work-ticketing use `example.com`. Its default endpoints are unchanged.
 
 ### Fixed - crew 2.0.360: a render-port test no longer fails when Git Bash mounts /tmp over its folder
 
@@ -17830,7 +17842,7 @@ A tooling change: this release carries no feature work.
   replaced `shlex.quote` with double-quoting applied only when it saw
   whitespace -- and a Windows snapshot path has neither whitespace nor a quote,
   so it came back BARE and bash ate every backslash: `C:\Users\...\f.json`
-  arrived as `C:Usersd3ade...json`. That is the failure ticket 4 was filed for,
+  arrived as `C:Usersname...json`. That is the failure ticket 4 was filed for,
   re-introduced by ticket 4's fix. It was also wrong in all three shells it
   targeted. Reverted to `shlex.quote`, with a separate labelled
   cmd.exe/PowerShell line that is SUPPRESSED rather than mis-quoted when a
@@ -20585,7 +20597,7 @@ A tooling change: this release carries no feature work.
 
 - **`infra-work-ticketing` 1.1.1 - dropped a stray `.claude/settings.local.json`
   that shipped with the skill.** It registered a `SessionStart` hook pointing at
-  `C:/Users/d3ade/.local/bin/headroom.EXE`, a binary on one machine. Anyone who
+  `C:/Users/<user>/.local/bin/headroom.EXE`, a binary on one machine. Anyone who
   installed the skill and opened a session inside its directory got
   `No such file or directory` from a hook they never configured. Nothing else in
   the skill used it.
