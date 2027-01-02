@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.364.
+- crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.361: re-bump only - main moved before this landed, so it ships as 2.0.362.
 - crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.362.
 - crew 2.0.304: re-bump only - main was merged after this number was set, so this ships as 2.0.362.
@@ -198,6 +200,20 @@ read entries under any `## [` heading.
   glued row still makes the count UNKNOWN. The log's format is unchanged.
 - CLDDEV-338: a test holds the promote gate to judging a git command that only some conflict copies of
   `.crew/verify.json` exempt. The gate itself is unchanged.
+
+### Fixed - crew 2.0.364: the scope guard reads a git listing or a printed header beside a config read
+
+- **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
+- `git --no-pager branch`, `git --no-pager remote`, `git --no-pager worktree list` and `git --no-pager rev-list --count`, each only with words on a fixed list, and `printf` with only `%s`, `%%`, `\n` and `\t`. A branch name, `git fetch`, `git -c`, `printf -v`, any other directive or escape, a redirect or a script on the line is judged as before.
+- The listings are read only as `git --no-pager ...` (`-C <folder>` after it is allowed): a listing may start the pager that a repository's config names, which is any program, and the command text does not show it. The same listing without `--no-pager` is judged as before.
+- Issue #931, in part: a config read beside `crew_config.py` or another script is still refused.
+- crew 2.0.290: re-bump only - main reached 2.0.294 before this landed, so it was set to 2.0.297
+- crew 2.0.297: re-bump only - #1148 landed as 2.0.297, so it was set to 2.0.298
+- crew 2.0.298: re-bump only - main reached 2.0.302 and #1151 claims 2.0.303, so it was set to 2.0.304
+- crew 2.0.304: re-bump only - #1151 landed as 2.0.303 and #1154 claims 2.0.304, so it was set to 2.0.305
+- crew 2.0.305: re-bump only - main moved before this landed, so it was set to 2.0.347
+- crew 2.0.347: re-bump only - #409 landed past it and #1154 holds 2.0.351, so it was set to 2.0.352
+- crew 2.0.352: re-bump only - main moved before this landed, so this ships as 2.0.364
 
 ### Fixed - crew 2.0.362: the cloud guard allows a PowerShell process listing that looks for terraform by name
 
