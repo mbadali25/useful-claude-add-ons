@@ -1,6 +1,6 @@
 """CLDDEV-337. Compare two gate runs in isolated, runner-owned repositories."""
 from collections import namedtuple
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager, suppress
 import ctypes
 from dataclasses import dataclass, field
@@ -8,7 +8,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import signal
@@ -17,6 +17,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from crew_fixtures import kill_process_group, msys_tmp_pinned, popen_gate, resolve_bash
@@ -72,10 +73,14 @@ class Entry:
 Result = namedtuple("Result", "kind off", defaults=[()])
 Result.__doc__ = """Field verdict and the sides that missed their stated values."""
 
-Run = namedtuple("Run", "command code stdout stderr trace map_bytes fields ready elapsed")
+Breach = namedtuple("Breach", "case side path kind")
+Breach.__doc__ = """A side's undeclared change or missing write."""
+Fed = namedtuple("Fed", "open sent")
+Fed.__doc__ = """Writer state and bytes sent by the end of the gate."""
+Run = namedtuple("Run", "command code stdout stderr trace map_bytes fields ready elapsed stdin")
 Run.__doc__ = """Raw observations and normalised fields from one side."""
 
-Report = namedtuple("Report", "passed results counts runs entries excluded text")
+Report = namedtuple("Report", "passed results counts breaches runs entries excluded text")
 Report.__doc__ = """Case results, counts and diagnostics for the whole comparison."""
 
 
@@ -107,6 +112,15 @@ class Side:
 
 
 @dataclass(frozen=True)
+class Stdin:
+    """A live or closed input stream."""
+
+    kind: str
+    data: bytes = b""
+    every: float = 1.0
+
+
+@dataclass(frozen=True)
 class Case:
     """Fixture builder, inputs and expected outcomes for both sides."""
 
@@ -116,8 +130,10 @@ class Case:
     witnesses: tuple[str, str]
     absent: frozenset[str]
     kinds: tuple[str, str]
+    writes: tuple[Mapping[str, str], Mapping[str, str]]
+    touches: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
     args: tuple[str, ...] = ()
-    stdin: bytes = b"{}"
+    stdin: bytes | Stdin = b"{}"
     env: dict[str, str] = field(default_factory=dict)
     systems: tuple[str, ...] = ("nt", "posix")
     timeout: float = 120
@@ -220,6 +236,21 @@ def load_entries(entries, cases):
             raise ValueError(f"invalid stated values {key}")
         table[key] = e
     return table
+
+
+def _declarations(case):
+    error = f"invalid writes for {case.name}"
+    for pair, kind in ((case.writes, Mapping), (case.touches, frozenset)):
+        _require(isinstance(pair, tuple) and len(pair) == 2, error)
+        for side in pair:
+            _require(isinstance(side, kind), error)
+            for name in side:
+                _require(isinstance(name, str) and ":" not in name and "\\" not in name and "\0" not in name, error)
+                path = PurePosixPath(name)
+                _require(not path.is_absolute() and path.as_posix() == name and ".." not in path.parts
+                         and name.partition("/")[0].casefold() != "state", error)
+    for writes in case.writes:
+        _require(all(word in ("created", "deleted", "changed") for word in writes.values()), error)
 
 
 def compare_field(name, sh, py, *, absent=False, entry=None) -> Result:
@@ -365,11 +396,11 @@ def _side(case, base, index, temps):
     root.mkdir()
     _outside(root)
     repo, home, temp, state = (root / name for name in ("repo", "home", "temp", "state"))
-    for path in (repo, home, temp, state, repo / ".crew"):
+    for path in (repo, home, temp, state, state / "trust", repo / ".crew"):
         path.mkdir()
     env = dict(_base(), HOME=str(home), USERPROFILE=str(home), XDG_CACHE_HOME=str(home / "cache"),
                APPDATA=str(home / "app"), LOCALAPPDATA=str(home / "local"),
-               **temps, CREW_VERIFY_TRUST_FILE=str(state / "trust.json"), GIT_CONFIG_NOSYSTEM="1",
+               **temps, CREW_VERIFY_TRUST_FILE=str(state / "trust/store.json"), GIT_CONFIG_NOSYSTEM="1",
                GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE="1") | case.env
     side = Side(index, case.kinds[index], (), root, root / "owned", repo, home, temp, state, "", env)
     side.sentinel.write_bytes(os.urandom(32))
@@ -427,14 +458,25 @@ EXCLUSIONS = (
     "F23 excludes the contents of the .crew files in F9 to F18 and the lock folder "
     "because their own fields compare them.",
     "Excluded index stat data because Git caches checkout-specific values and may zero size.",
-    "Excluded runner state contents and known fixture names because scripts and witnesses vary by side.",
-    "Excluded file times, inode, device and link count because each checkout is independent.",
+    "Across sides the runner's state folder compares only names and types, excluding known fixture names. "
+    "Each trust store, approval record and private gate copy is compared with its own pre-run state.",
+    "Across sides file times, inode, device and link count are excluded because checkouts are independent.",
+    "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, temp, "
+    "the runner's state folder or the private gate copy's script folder, and on Windows not when the write time was "
+    "put back or only a mode changed.",
+    "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
+    "(/tmp included), the shared script folder and the registry.",
+    "Each side's own comparison excludes the recorder's own files and __pycache__ in the private gate copy's "
+    "script folder.",
+    "The Windows archive attribute is excluded.",
+    "F21 excludes the values of _, PWD, OLDPWD and SHLVL. F22 compares the folder.",
+    "Every spelling of a side's own root counts as one across sides.",
+    "On Windows a process started between the gate's start and its job assignment may escape observation.",
     "Excluded owner, ACL, extended attributes and data streams because the walker reads ordinary files and modes.",
-    "Excluded anything outside the side's root because only the fixture tree is inventoried.",
     "Excluded processes that left the process group off Linux and Windows because only the group is observable.",
     f"Processes that end within {_PROCESS_GRACE_SECONDS} seconds after the gate exits are not reported.",
 )
-_STATE = frozenset(("date init trust.json stdin out err ready release trace env cwd witness started hold "
+_STATE = frozenset(("date init clock stdin out err ready release trace env cwd witness started hold "
                     "gate.py gate.sh poll_fixtures.py lock lock/token lock/claim lock/owner lock/deadline "
                     "account private").split())
 
@@ -477,6 +519,96 @@ def _mode(info):
     return S_IFMT(info.st_mode) | (info.st_file_attributes & 7)
 
 
+_RECORDER = frozenset("stdin out err started ready release trace env cwd witness lock clock pid".split())
+_CLOCK_SECONDS = 2
+
+
+def _tick(side):
+    path = side.state / "clock"
+
+    def write():
+        path.write_bytes(b"tick")
+        return path.lstat().st_mtime_ns
+
+    first = write()
+    _require(poll_until(write, lambda t: t > first, _CLOCK_SECONDS, .005) > first, "file clock did not move", OSError)
+
+
+def _isolated(side):
+    if side.env.get("CREW_TEST_TRUST_ALL") == "1" or not side.command:
+        return
+    trust = (side.repo / side.command[-1]).with_name("verify_trust.py")
+    if _stat(trust) is None:
+        return
+    source = trust.read_bytes().decode("utf-8")
+    for key in ("home", "profile", "anchor"):
+        _require(source.count(f"{key} = {str(side.state / 'account')!r}") == 1
+                 and f"{key} = _account_home()" not in source, "refused real account home")
+
+
+def _is_index(side, path):
+    git = side.repo / ".git"
+    folder = path.parent
+    return path.name == "index" and (folder == git or folder.parent == git / "worktrees"
+                                     or folder.parent.is_relative_to(git / "modules")
+                                     and _stat(folder / "HEAD") is not None)
+
+
+def _own(side):
+    skip = {side.state / name for name in _RECORDER}
+    skip.add(side.state / "private/hooks/scripts/__pycache__")
+
+    def observe(path, info):
+        data = b""
+        if S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0):
+            data = os.readlink(path)
+        elif S_ISREG(info.st_mode):
+            data = path.read_bytes()
+            if _is_index(side, path):
+                data = _index(data)
+        stamp = (info.st_mtime_ns, info.st_ctime_ns if os.name == "posix" else 0, info.st_dev, info.st_ino)
+        return (_mode(info), data), stamp
+
+    result = {".": observe(side.root, side.root.lstat())}
+    for path, info in _walk(side.root, skip=skip):
+        result[path.relative_to(side.root).as_posix()] = observe(path, info)
+    return result
+
+
+def _moved(before, after):
+    moves = {}
+    for name in sorted(before.keys() | after.keys()):
+        if name not in before:
+            moves[name] = "created"
+        elif name not in after:
+            moves[name] = "deleted"
+        elif before[name][0] != after[name][0]:
+            moves[name] = "changed"
+        elif before[name][1] != after[name][1]:
+            moves[name] = "touched"
+    return moves
+
+
+def _parents(moves):
+    return {PurePosixPath(k).parent.as_posix() for k, v in moves.items() if v in ("created", "deleted") and k != "."}
+
+
+def _breaches(case, i, moves):
+    writes = case.writes[i]
+    allowed = {"repo/.crew", "temp", "state", "state/private/hooks/scripts"} | case.touches[i]
+    allowed |= _parents(writes) | _parents(moves)
+    for path, kind in moves.items():
+        if kind == "touched":
+            if path in allowed or path in writes:
+                continue
+        elif writes.get(path) == kind:
+            continue
+        yield Breach(case.name, i, path, kind)
+    for path, word in writes.items():
+        if moves.get(path) in (None, "touched"):
+            yield Breach(case.name, i, path, "not " + word)
+
+
 def _tree(side, initial=False, target=None):
     crew = side.repo / ".crew"
     covered = {crew / file for file in _FILES.values()} | {target}
@@ -488,13 +620,16 @@ def _tree(side, initial=False, target=None):
         mode = _mode(info)
         extra = b""
         if path.is_relative_to(side.state):
-            if path not in omitted:
+            if path not in omitted or (path == side.seal and not S_ISREG(mode)):
                 yield name, S_IFMT(mode), extra
             continue
         if S_ISLNK(mode) or getattr(info, "st_reparse_tag", 0):
-            extra = os.fsencode(os.readlink(path))
+            target_name = os.readlink(path)
+            if os.name == "nt":
+                target_name = target_name.removeprefix("\\\\?\\")
+            extra = normalise("F2", READ(os.fsencode(target_name)), root=side.root)
         elif S_ISREG(mode) and path != side.sentinel:
-            if path == side.repo / ".git/index":
+            if _is_index(side, path):
                 extra = _index(path.read_bytes())
             elif initial or (path not in covered and path.parent != crew / ".verify-gate.lock"):
                 extra = normalise("F2", READ(path.read_bytes()), root=side.root)
@@ -507,21 +642,93 @@ def _inputs(side):
             tuple(_tree(side, True)))
 
 
-def start(side, case):
+def _args(side, case):
+    repo = str(side.repo)
+    msys = "/" + repo[0].lower() + side.repo.as_posix()[2:] if os.name == "nt" else repo
+    return tuple(repo + a[5:] if a.startswith("@repo") else msys + a[5:] if a.startswith("@msys") else a
+                 for a in case.args)
+
+
+def start(side, case, src):
     """Launch the declared interpreter with isolated streams."""
     validate(side)
-    command, bash, state = (*side.command, *case.args), side.kind == "sh", side.state
+    command, bash, state = (*side.command, *_args(side, case)), side.kind == "sh", side.state
     interpreter = resolve_bash() if bash else sys.executable
     if (side.kind not in ("sh", "py") or not side.command or side.command[0] != interpreter
             or not side.command[-1].endswith(".sh" if bash else ".py")):
         raise ValueError("wrong start command")
     if bash:
         bash_round_trip(command[1:], env=side.env, cwd=side.repo)
-    (state / "stdin").write_bytes(case.stdin)
-    with (state / "stdin").open("rb") as src, (state / "out").open("wb") as out, (state / "err").open("wb") as err:
+    if src == subprocess.DEVNULL:
+        prefix = ()
+        script = 'exec "$@" <&-'
+        if os.name == "nt":
+            _require(not any(a.startswith("/") for a in command), "refused MSYS stdin argument")
+            prefix = (side.env["BASH_ENV"],)
+            script = 'export BASH_ENV="$1"; shift; ' + script
+        command = (resolve_bash(), "-c", script, "_", *prefix, *command)
+        bash = True
+    with (state / "out").open("wb") as out, (state / "err").open("wb") as err:
         validate(side)
         return popen_gate(_bash(command) if bash else command, cwd=side.repo, env=side.env,
                           stdin=src, stdout=out, stderr=err)
+
+
+def _pipe(terminal):
+    if terminal:
+        import pty  # pylint: disable=import-outside-toplevel
+        master, slave = pty.openpty()
+        return slave, master
+    return os.pipe()
+
+
+@contextmanager
+def _stdin(side, spec):
+    if isinstance(spec, bytes):
+        path = side.state / "stdin"
+        path.write_bytes(spec)
+        with path.open("rb") as src:
+            yield src, lambda: None
+        return
+    _require(isinstance(spec, Stdin), "unsupported stdin")
+    if spec.kind == "closed":
+        yield subprocess.DEVNULL, lambda: None
+        return
+    terminal = spec.kind == "terminal"
+    _require(spec.kind in ("held", "trickle") or (terminal and os.name == "posix"), "unsupported stdin")
+    stop, sent = threading.Event(), 0
+    src, dst = _pipe(terminal)
+
+    def write():
+        nonlocal sent
+        data = memoryview(spec.data)
+        size = 1 if spec.kind == "trickle" else 1024
+        with suppress(OSError):
+            while sent < len(data) and not stop.is_set():
+                sent += os.write(dst, data[sent:sent + size])
+                if spec.kind == "trickle":
+                    stop.wait(spec.every)
+        # Keep the writer open until the gate exits.
+
+    def observed():
+        try:
+            os.fstat(dst)
+        except OSError as exc:
+            raise ValueError("stdin was closed before the gate ended") from exc
+        return Fed(True, sent)
+
+    thread = threading.Thread(target=write, daemon=True)
+    try:
+        thread.start()
+        yield src, observed
+    finally:
+        stop.set()
+        os.close(src)
+        if thread.ident is not None:
+            thread.join(2)
+        with suppress(OSError):
+            os.close(dst)
+        _require(not thread.is_alive(), "stdin writer did not stop", OSError)
 
 
 def survivors(proc):
@@ -599,12 +806,13 @@ def _subreaper():
 
 
 def _execute(side, case):
-    with _subreaper() as ignore:
-        return _wait_gate(side, case, ignore)
+    with _subreaper() as ignore, _stdin(side, case.stdin) as (src, observed):
+        result = _wait_gate(side, case, ignore, src)
+        return (*result, observed())
 
 
-def _wait_gate(side, case, ignore):
-    ready, start_time, proc = False, time.monotonic(), start(side, case)
+def _wait_gate(side, case, ignore, src):
+    ready, start_time, proc = False, time.monotonic(), start(side, case, src)
     if ignore is not None:
         ignore.add(proc.pid)
 
@@ -696,6 +904,8 @@ def _lists(err, log, trace):
 
 def _witness(mode, side, run, before, target, text):
     witness = _read(side.state / "witness")
+    if mode.startswith("silent:"):
+        return not run.stdout and not run.stderr and run.trace is None and witness == ABSENT
     if mode == "started":
         return isinstance(_read(side.state / mode), READ)
     if mode == "goes-on":
@@ -719,19 +929,23 @@ def _witness(mode, side, run, before, target, text):
 
 def _capture(side, case):
     state, crew, mode = side.state, side.repo / ".crew", case.witnesses[side.index]
-    args = case.args[1:] if case.args[:1] == ("--price",) else ()
+    expanded = _args(side, case)
+    args = expanded[1:] if expanded[:1] == ("--price",) else ()
     target = next((a for a in reversed(args) if a != "--force"), ".crew/verify.json")
+    if os.name == "nt" and re.match(r"^/[a-zA-Z]/", target):
+        target = target[1].upper() + ":" + target[2:]
     path = side.repo / target
     _require(path.resolve().is_relative_to(side.repo), "refused external map")
     before = _read(path)
-    code, ready, elapsed = _execute(side, case)
+    code, ready, elapsed, fed = _execute(side, case)
+    own = _own(side)
     streams = [_read(state / stream) for stream in ("out", "err")]
     _require(all(isinstance(v, READ) for v in streams), "unreadable output")
     stdout, stderr = (v.data for v in streams)
     trace, after = _read(state / "trace"), _read(path)
     _require(not any(isinstance(v, UNREADABLE) for v in (trace, before, after)), "unreadable witness")
-    run = Run((*side.command, *case.args), code, stdout, stderr, getattr(trace, "data", None),
-              getattr(after, "data", None), {}, ready, elapsed)
+    run = Run((*side.command, *expanded), code, stdout, stderr, getattr(trace, "data", None),
+              getattr(after, "data", None), {}, ready, elapsed, fed)
     if mode == "pricing" and run.map_bytes:
         stdout, after = normalise_price(stdout, run.map_bytes, elapsed)
     else:
@@ -749,7 +963,7 @@ def _capture(side, case):
     lines = trace_bytes.count(b"\n") + int(bool(trace_bytes) and not trace_bytes.endswith(b"\n"))
     limit = math.ceil(elapsed) + lines
     run.fields.update((k, normalise(k, v, root=side.root, head=side.head, limit=limit)) for k, v in values.items())
-    return run
+    return run, own
 
 
 def run_case(case, *, entries=ENTRIES) -> Report:
@@ -765,6 +979,29 @@ def _difference(a, b):
                        for s in (left, right))
 
 
+def _compare_sides(case, sides, shell_only):
+    active = sides[:1] if shell_only else sides
+    for side in active:
+        _isolated(side)
+    baseline = [_own(side) for side in sides]
+    pair, breaches = [], []
+    for i, side in enumerate(active):
+        _tick(side)
+        run, current = _capture(side, case)
+        pair.append(run)
+        breaches.extend(_breaches(case, i, _moved(baseline[i], current)))
+        baseline[i] = current
+        other = 1 - i
+        fresh = _own(sides[other])
+        moves = _moved(baseline[other], fresh)
+        parents = _parents(moves)
+        for path, kind in moves.items():
+            if kind != "touched" or path not in parents:
+                breaches.append(Breach(case.name, i, f"../{other}/{path}", kind))
+        baseline[other] = fresh
+    return tuple(pair), breaches
+
+
 def _pair(case, errors, shell_only):
     base = Path(tempfile.mkdtemp(prefix="gate-")).resolve()
     try:
@@ -775,7 +1012,7 @@ def _pair(case, errors, shell_only):
                 temp = str(base / str(i) / "temp")
                 sides.append(_side(case, base, i, {"TMP": temp, "TEMP": temp, "TMPDIR": temp}))
             _require(_inputs(sides[0]) == _inputs(sides[1]), "unequal starting repositories")
-            return tuple(_capture(side, case) for side in (sides[:1] if shell_only else sides))
+            return _compare_sides(case, sides, shell_only)
     finally:
         try:
             cleanup(base)
@@ -787,6 +1024,9 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
     """Run the expected cases and report every field verdict."""
     cases, entries = tuple(cases), tuple(entries)
     table = load_entries(entries, cases)
+    for case in cases:
+        _declarations(case)
+    changes = {}
     shell_only = {e.case for e in entries if e.kind == NOT_COMPARED and e.reason == SHELL_ONLY}
     for name in shell_only:
         if any((name, k) not in table or table[name, k].kind != NOT_COMPARED for k in FIELDS):
@@ -806,7 +1046,8 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
             continue
         try:
             _require(resolve_bash(), "bash missing")
-            pair = runs[name] = _pair(case, errors, name in shell_only)
+            pair, changes[name] = _pair(case, errors, name in shell_only)
+            runs[name] = pair
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             errors.append(f"{name} launch or observation: {exc}")
             results.update({(name, key): Result(COULD_NOT_TELL) for key in FIELDS})
@@ -822,13 +1063,32 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
             results[name, key] = result
             if result.kind in (DIFFERENT, COULD_NOT_TELL):
                 errors.append(f"{name} {key} {result.kind} {result.off} {_difference(a, b)}")
+    controls = {c.name: c.kinds for c in cases if len(runs.get(c.name, ())) == 2
+                and all(w in ("goes-on", "incomplete-goes-on") for w in c.witnesses)}
+    for case in cases:
+        name = case.name
+        if name not in runs:
+            continue
+        for witness in case.witnesses:
+            if witness.startswith("silent:") and controls.get(control := witness[7:]) != case.kinds:
+                errors.append(f"{name} missing control {control}")
+                results.update({(name, key): Result(COULD_NOT_TELL) for key in FIELDS})
+        if any(results[name, key].kind == COULD_NOT_TELL for key in FIELDS):
+            changes.pop(name, None)
     counts = {k: sum(r.kind == k for r in results.values()) for k in (EQUAL, DIFFERS_AS_STATED, NOT_COMPARED)}
     counts["failed"] = len(results) - sum(counts.values())
-    lines = [f"{k} {v}" for k, v in counts.items()] + list(map(str, entries))
+    breaches = tuple(b for group in changes.values() for b in group)
+    passed = not errors and not counts["failed"] and not breaches
+    lines = ["PASSED" if passed else "FAILED", f"own-state changes not declared {len(breaches)}"]
+    for group in changes.values():
+        lines.extend(f"{b.case} side {b.side} {b.path} {b.kind}" for b in group[:10])
+        if len(group) > 10:
+            lines.append(f"... and {len(group) - 10} more")
+    lines += [f"{k} {v}" for k, v in counts.items()] + list(map(str, entries))
     lines.extend(EXCLUSIONS)
     for case in cases:
         left, right = case.kinds
         lines.append(f"case {case.name}: {left} against {right}"
                      + (" (same kind on both sides)" if left == right else ""))
     lines += [f"excluded {n}" for n in excluded] + errors
-    return Report(not errors and not counts["failed"], results, counts, runs, entries, excluded, "\n".join(lines))
+    return Report(passed, results, counts, breaches, runs, entries, excluded, "\n".join(lines))
