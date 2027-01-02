@@ -11,6 +11,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import _promote_gate as gate
 import crew_fixtures
+from test_git_allow import _arm, _machine  # noqa: F401  pylint: disable=unused-import
 from test_promote_gate_as_wrapper import _repo, _run, _MAP, _DEPLOY, SCRIPTS
 
 MAP = gate.MAP
@@ -125,18 +126,43 @@ def test_missing_commit(tmp_path, intent):
                                    "this command deploys. This is not a pass.\n")
 
 
-@pytest.mark.parametrize("state", ["both", "partial", "none", "empty", "distinct"])
-def test_conflict(tmp_path, state):
+def conflict(tmp_path, bodies):
     root = _repo(tmp_path)
     git(root, "rm", MAP)
-    bodies = {"both": ["{}", _MAP], "partial": ["bad", _MAP], "none": ["bad", "[]"], "empty": ["", _MAP],
-              "distinct": [_MAP, _MAP.replace('"prod"', '"live"')]}
     rows = []
-    for stage, body in enumerate(bodies[state], 2):
+    for stage, body in enumerate(bodies, 2):
         sha = git(root, "hash-object", "-w", "--stdin", data=body.encode())
         rows.append(f"100644 {sha} {stage}\t{MAP}\n")
     git(root, "update-index", "--index-info", data="".join(rows).encode())
     lose(root, "HEAD")
+    return root
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("deploy_stage", [2, 3, None])
+def test_conflict_git_exemption(tmp_path, machine, mode, deploy_stage):
+    _arm(machine, "all")
+    bodies = [_MAP, _MAP.replace('"prod"', '"live"')]
+    if deploy_stage:
+        command = "git push prod-remote main"
+        bodies[deploy_stage - 2] = _MAP.replace(_DEPLOY, command)
+    else:
+        # Matching a non-git deploy by remote name would block with the switch off.
+        command = f"git push {_DEPLOY} main"
+    root = conflict(tmp_path, bodies)
+    done = run(root, mode, command)
+    if deploy_stage:
+        assert done.returncode == 2, done.stderr
+        assert "PROMOTION BLOCKED (prod)" in done.stderr
+    else:
+        assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("state", ["both", "partial", "none", "empty", "distinct"])
+def test_conflict(tmp_path, state):
+    bodies = {"both": ["{}", _MAP], "partial": ["bad", _MAP], "none": ["bad", "[]"], "empty": ["", _MAP],
+              "distinct": [_MAP, _MAP.replace('"prod"', '"live"')]}
+    root = conflict(tmp_path, bodies[state])
     if state == "none":
         repair(root)
     else:

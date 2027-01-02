@@ -135,6 +135,15 @@ def test_a_subsystem_slice_is_injected_once_per_epoch(tmp_path):
     assert log_records(root)[-1]["dedupHits"] == 1
 
 
+@pytest.mark.parametrize("key", ["command", "input", "patch"])
+def test_apply_patch_injects_the_touched_subsystem(tmp_path, key):
+    root = make_repo(tmp_path)
+    patch = ("*** Begin Patch\n*** Update File: src/alpha/core.py\n"
+             "@@\n-old = 1\n+old = 2\n*** End Patch\n")
+    text = _run(payload("PostToolUse", root, tool_name="apply_patch", tool_input={key: patch}))
+    assert "ALPHA-LANDMINE" in text
+
+
 def test_a_path_on_another_drive_is_outside_the_repo_and_the_rest_still_match(tmp_path, monkeypatch):
     """ntpath.relpath raises ValueError across drives (CLDDEV-289). The raise
     is injected so the case runs on Linux too."""

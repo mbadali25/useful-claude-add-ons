@@ -7,6 +7,7 @@ import os
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_hook
 import crew_metrics as cm
 import review_ledger
 from scope_fixtures import approve_as_user, make_repo, make_ticket
@@ -100,6 +101,37 @@ def test_record_with_every_source_present(repo, tmp_path):
 
 # --------------------------------------------------------------------------
 # record: each source missing -> UNKNOWN, never 0
+
+_SCOPE_BLOCK = (1, "scope", "block", "block", "T-1", "x", "outside scope")
+
+
+def test_scope_blocks_with_stop_unknown_log(repo):
+    _write_guard_log(repo, [_SCOPE_BLOCK])
+    crew_hook._stop_unknown_log(str(repo), "blocked-by-checks", ["check"])
+    assert "\tcrew-hook\t" in (repo / ".crew" / "guard.log").read_text(encoding="utf-8")
+    assert cm._scope_blocks(str(repo), "T-1")[0] == 1
+
+
+def test_scope_blocks_with_other_guards(repo):
+    _write_guard_log(repo, [
+        _SCOPE_BLOCK,
+        (2, "cloudIdentity", "block", "deny", "aws", "aws s3 ls"),
+        (3, "envGuard", "block", "deny", ".env", "-"),
+        (4, "prodServer", "block", "deny", "prod", "ssh prod"),
+    ])
+    assert cm._scope_blocks(str(repo), "T-1")[0] == 1
+
+
+@pytest.mark.parametrize("bad", [
+    _SCOPE_BLOCK[:-1],
+    (1, "sco1798761600", "envGuard", "block", "deny", ".env"),
+    (1, "envGuard", "block", "deny", ".env", "-", "extra"),
+    (1, "envGuard", "block", "deny", ".env"),
+])
+def test_scope_blocks_unknown_with_malformed_row(repo, bad):
+    _write_guard_log(repo, [_SCOPE_BLOCK, bad])
+    assert cm._scope_blocks(str(repo), "T-1")[0] == cm.UNKNOWN
+
 
 def test_scope_blocks_unknown_when_guard_log_absent(repo):
     make_ticket(repo, "T-1")

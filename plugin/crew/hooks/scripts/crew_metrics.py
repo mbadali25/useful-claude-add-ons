@@ -72,12 +72,10 @@ module measured, an UNKNOWN is a count it could not):
                     this repository derives that triage automatically. A
                     decision the brief left open: it is not guessed from the
                     severity counts, which measure something else.
-  scopeBlocks       `.crew/guard.log` (`scope_guard._log`'s tab-separated
-                    rows), counting rows for this ticket whose decision
-                    column is "block". UNKNOWN when the log file does not
-                    exist at all (the guard may never have run this ticket);
-                    a real 0 when the log exists and simply has no "block"
-                    row for this ticket.
+  scopeBlocks       Counts "scope" blocks for this ticket in the shared
+                    `.crew/guard.log`. Scope and roleWrites use seven columns,
+                    other guards six. A missing log or malformed row gives
+                    UNKNOWN. A valid log with no matching blocks gives 0.
   injectedChars     the context-log (`crew_context.log_path`), summing
                     `chars` for `--session <id>` (or the session recorded on
                     the ticket's approval receipt, when it was approved via
@@ -276,15 +274,14 @@ def _review_rounds(root, ticket):
     return rounds, path
 
 
-_GUARD_LOG_FIELDS = 7  # scope_guard._log: time, "scope", mode, decision, ticket, path, reason
+# Scope and roleWrites include a ticket column. Other guards write six fields.
+_GUARD_LOG_FIELDS = {"scope": 7, "roleWrites": 7}
 
 
 def _scope_blocks(root, ticket):
-    """(count_or_UNKNOWN, source_note). A row that does not split into the
-    shape `scope_guard._log` writes (truncated by a crash mid-write, or hand-
-    edited) is not silently skipped -- it makes the whole count unreliable,
-    since a block row for this ticket could be hiding inside it, so the
-    result is UNKNOWN rather than a count that quietly excludes it."""
+    """(count_or_UNKNOWN, source_note). Check each guard's row width and rule
+    name. A truncated row joined to the next timestamp can hide a block even
+    when the combined row has six fields."""
     path = os.path.join(root, _GUARD_LOG)
     try:
         with open(path, encoding="utf-8") as handle:
@@ -297,10 +294,11 @@ def _scope_blocks(root, ticket):
         if not line.strip():
             continue
         cells = line.split("\t")
-        if len(cells) != _GUARD_LOG_FIELDS:
+        rule = cells[1] if len(cells) > 1 else ""
+        if len(cells) != _GUARD_LOG_FIELDS.get(rule, 6) or not re.fullmatch(r"[a-z][a-zA-Z]*|crew-hook", rule):
             malformed += 1
             continue
-        if cells[1] == "scope" and cells[3] == "block" and cells[4] == ticket:
+        if rule == "scope" and cells[3] == "block" and cells[4] == ticket:
             count += 1
     if malformed:
         return UNKNOWN, f"{path}: {malformed} malformed/truncated row(s), count not trustworthy"
