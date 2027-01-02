@@ -3602,6 +3602,15 @@ OP_UNREADABLE_LINE = "line-not-literal"
 GATE_HELPERS = (_unwrap, _shell_args, _pwsh_payload, _ps_normalise, _head_name, _lex_ps)
 
 
+# A process listing that looks for terraform by name, the whole PowerShell text and nothing beside it: every word is
+# fixed but the single-quoted pattern, which holds no quote, and the property names. It starts nothing.
+_PS_PROCESS_LIST_RE = re.compile(
+    r"[ \t]*(?:Get-Process|gps)[ \t]*\|[ \t]*(?:Where-Object|where|\?)[ \t]*"
+    r"\{[ \t]*\$_\.(?:ProcessName|Name)[ \t]+-(?:i|c)?(?:match|like|eq)[ \t]+'[\w .|*^$-]*'[ \t]*\}"
+    r"(?:[ \t]*\|[ \t]*(?:Select-Object|select)[ \t]+[A-Za-z]+(?:[ \t]*,[ \t]*[A-Za-z]+)*)?"
+    r"(?:[ \t]*\|[ \t]*(?:Format-List|fl|Format-Table|ft))?[ \t\r\n]*", re.ASCII | re.IGNORECASE)
+
+
 def _literal_gate(shell, text):
     """A could-not-tell `terraformApply` finding for `text`, or None when it
     runs no terraform/terragrunt/tofu, or runs it only in ways the lexer
@@ -3611,6 +3620,8 @@ def _literal_gate(shell, text):
     binary, `Start-Process` -- is could-not-tell on a line of plain words
     too. PowerShell has the same command-word rule (`ps_trigger`)."""
     if shell == "powershell":
+        if _PS_PROCESS_LIST_RE.fullmatch(text):
+            return None
         found = ps_trigger(_ps_normalise(text)[0], GATE_HELPERS)
     else:
         found = command_trigger(text, GATE_HELPERS)
