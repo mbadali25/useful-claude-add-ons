@@ -1332,6 +1332,12 @@
     ]
    },
    {
+    "reason": "no Python older than 3.12 here: newer-only syntax is NOT checked",
+    "tests": [
+     "plugin.crew.tests.test_hook_scripts_compile::test_hook_scripts_compile_on_the_oldest_python"
+    ]
+   },
+   {
     "reason": "no busybox",
     "tests": [
      "plugin.crew.tests.test_env_guard_subshell::test_the_shells_agree[shell8-busybox sh -c ]"

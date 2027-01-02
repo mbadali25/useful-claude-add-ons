@@ -203,6 +203,8 @@ read entries under any `## [` heading.
   The log's format is unchanged.
 - CLDDEV-338: a test holds the promote gate to judging a git command that only some conflict copies of
   `.crew/verify.json` exempt. The gate itself is unchanged.
+- CLDDEV-338: the full CI run lists the oldest-Python compile test as not run on Windows, where the runner has no
+  Python older than 3.12. The Linux 3.11 jobs still run it.
 
 ### Changed - crew 2.0.367 - batch: CLDDEV-338
 
