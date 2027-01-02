@@ -30,7 +30,7 @@ FIELDS = {f"F{i}": name for i, name in enumerate(_NAMES.split(), 1)}
 EQUAL, DIFFERS_AS_STATED, NOT_COMPARED = "EQUAL", "DIFFERS_AS_STATED", "NOT_COMPARED"
 DIFFERENT, COULD_NOT_TELL = "DIFFERENT", "COULD_NOT_TELL"
 WINDOWS_SIGNAL, SHELL_ONLY = "signal case on Windows", "shell-only state"
-_BASE = ("pass", "fail", "skip77", "unmapped", "deferred", "credited", "backed-off", "pricing", "held")
+_BASE = ("pass", "fail", "skip77", "unmapped", "deferred", "credited", "backed-off", "pricing", "pricing-force", "held")
 _SIGNALS = ("TERM", "INT", "HUP")
 SHELL_CASES = {"nt": _BASE, "posix": _BASE + _SIGNALS}
 ENTRIES = ()  # Shell-against-Python entries arrive with the Python gate.
@@ -325,6 +325,7 @@ def normalise(name, value, *, root, head=None, limit=None) -> Value:
 
 
 _PRICE = "rules[0]: PRICED   {}s\nrules[1]: SKIP     already priced 5s (use --force to re-time)\nPRICE: wrote {}\n"
+_FORCED = "rules[0]: PRICED   {}s\nrules[1]: PRICED   {}s\nPRICE: wrote {}\n"
 
 
 def _dump(doc):
@@ -336,20 +337,28 @@ def _price_rules(doc):
     return rules if isinstance(rules, list) and len(rules) == 2 and all(isinstance(r, dict) for r in rules) else None
 
 
-def normalise_price(stdout, map_bytes, elapsed) -> tuple[READ, READ]:
-    """Mask only a plausible price shared by stdout and the rewritten map."""
+def normalise_price(stdout, map_bytes, elapsed, force=False) -> tuple[READ, READ]:
+    """Mask only plausible prices shared by stdout and the rewritten map."""
     raw, doc = (READ(stdout), READ(map_bytes)), _document(map_bytes)
     rules = _price_rules(doc)
-    price = rules and rules[0].get("seconds")
-    if not _positive(price) or not math.isfinite(elapsed) or price > math.ceil(elapsed):
+    if not rules or (not force and rules[1].get("seconds") != 5) or _dump(doc) != map_bytes:
         return raw
-    pattern = re.escape(_PRICE.format(price, "@").encode()).replace(b"@", rb"[^\r\n]+")
-    if rules[1].get("seconds") != 5 or _dump(doc) != map_bytes or not re.fullmatch(pattern, stdout):
+    count = 2 if force else 1
+    prices = [rule.get("seconds") for rule in rules[:count]]
+    for price in prices:
+        if not _positive(price) or not math.isfinite(elapsed) or price > math.ceil(elapsed):
+            return raw
+    template = _FORCED if force else _PRICE
+    pattern = re.escape(template.format(*prices, "@").encode()).replace(b"@", rb"[^\r\n]+")
+    if not re.fullmatch(pattern, stdout):
         return raw
-    rules[0]["seconds"] = None
-    pos = next(i for i, (a, b) in enumerate(zip(map_bytes, _dump(doc))) if a != b)
-    return (READ(stdout.replace(f"PRICED   {price}s".encode(), b"PRICED   <N>s", 1), 1),
-            READ(map_bytes[:pos] + b"<N>" + map_bytes[pos + len(str(price)):], 1))
+    # Work backwards so the first difference still locates each original value.
+    masked = map_bytes
+    for index in reversed(range(count)):
+        rules[index]["seconds"] = None
+        pos = next(i for i, (a, b) in enumerate(zip(map_bytes, _dump(doc))) if a != b)
+        masked = masked[:pos] + b"<N>" + masked[pos + len(str(prices[index])):]
+    return READ(re.sub(rb"PRICED   \d+s", b"PRICED   <N>s", stdout, count=count), count), READ(masked, count)
 
 
 def _base():
@@ -462,12 +471,13 @@ EXCLUSIONS = (
     "Each trust store, approval record and private gate copy is compared with its own pre-run state.",
     "Across sides file times, inode, device and link count are excluded because checkouts are independent.",
     "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, temp, "
-    "the runner's state folder or the private gate copy's script folder, and on Windows not when the write time was "
-    "put back or only a mode changed.",
+    "the runner's state folder or the private gate copy's script folder, not directly in the folder of a declared "
+    "create or delete, not at a path the case names in touches, and on Windows not when the write time was put back "
+    "or only a mode changed.",
     "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
     "(/tmp included), the shared script folder and the registry.",
-    "Each side's own comparison excludes the recorder's own files and __pycache__ in the private gate copy's "
-    "script folder.",
+    "Each side's own comparison excludes the recorder's own files.",
+    "Both comparisons exclude __pycache__ in the private gate copy's script folder.",
     "The Windows archive attribute is excluded.",
     "F21 excludes the values of _, PWD, OLDPWD and SHLVL. F22 compares the folder.",
     "Every spelling of a side's own root counts as one across sides.",
@@ -520,6 +530,7 @@ def _mode(info):
 
 
 _RECORDER = frozenset("stdin out err started ready release trace env cwd witness lock clock pid".split())
+_PRIVATE_CACHE = "state/private/hooks/scripts/__pycache__"
 _CLOCK_SECONDS = 2
 
 
@@ -556,7 +567,7 @@ def _is_index(side, path):
 
 def _own(side):
     skip = {side.state / name for name in _RECORDER}
-    skip.add(side.state / "private/hooks/scripts/__pycache__")
+    skip.add(side.root / _PRIVATE_CACHE)
 
     def observe(path, info):
         data = b""
@@ -616,6 +627,8 @@ def _tree(side, initial=False, target=None):
     _require(_read(side.sentinel) == READ(side.owned[1]), "changed sentinel")
     yield ".", _mode(side.root.lstat()), b""
     for path, info in _walk(side.root):
+        if path.is_relative_to(side.root / _PRIVATE_CACHE):
+            continue
         name = path.relative_to(side.root).as_posix()
         mode = _mode(info)
         extra = b""
@@ -902,7 +915,7 @@ def _lists(err, log, trace):
     return {f"F{i}": READ(v) if matched else ABSENT for i, v in enumerate(values, 5)}
 
 
-def _witness(mode, side, run, before, target, text):
+def _witness(mode, side, run, before, target, text, force=False):
     witness = _read(side.state / "witness")
     if mode.startswith("silent:"):
         return not run.stdout and not run.stderr and run.trace is None and witness == ABSENT
@@ -915,20 +928,27 @@ def _witness(mode, side, run, before, target, text):
                   b"Verification did NOT run. Work is not complete.")
         return witness == ABSENT and run.trace is None and before == run.map_bytes and notice in run.stderr
     if mode == "pricing":
-        if (run.trace != b"rule0\n" or not before or not run.map_bytes or before == run.map_bytes
-                or text != READ(_PRICE.format("<N>", target).encode(), 1)):
+        if force:
+            if run.trace != b"rule0\nrule1\n" or text != READ(_FORCED.format("<N>", "<N>", target).encode(), 2):
+                return False
+        elif run.trace != b"rule0\n" or text != READ(_PRICE.format("<N>", target).encode(), 1):
+            return False
+        if not before or not run.map_bytes or before == run.map_bytes:
             return False
         original = _document(before)
         rules = _price_rules(original)
         if not rules or "seconds" in rules[0] or any(r.get("reach") != "local" for r in rules):
             return False
-        rules[0]["seconds"] = json.loads(run.map_bytes)["rules"][0]["seconds"]
+        if rules[1].get("seconds") != 5:
+            return False
+        saved = json.loads(run.map_bytes)["rules"]
+        for index in range(text.replaced):
+            rules[index]["seconds"] = saved[index]["seconds"]
         return _dump(original) == run.map_bytes
     return mode and mode.encode() in run.stderr
 
 
-def _capture(side, case):
-    state, crew, mode = side.state, side.repo / ".crew", case.witnesses[side.index]
+def _launch(side, case):
     expanded = _args(side, case)
     args = expanded[1:] if expanded[:1] == ("--price",) else ()
     target = next((a for a in reversed(args) if a != "--force"), ".crew/verify.json")
@@ -937,8 +957,12 @@ def _capture(side, case):
     path = side.repo / target
     _require(path.resolve().is_relative_to(side.repo), "refused external map")
     before = _read(path)
-    code, ready, elapsed, fed = _execute(side, case)
-    own = _own(side)
+    return expanded, target, path, before, *_execute(side, case)
+
+
+def _capture(side, case, launched):
+    expanded, target, path, before, code, ready, elapsed, fed = launched
+    state, crew, mode = side.state, side.repo / ".crew", case.witnesses[side.index]
     streams = [_read(state / stream) for stream in ("out", "err")]
     _require(all(isinstance(v, READ) for v in streams), "unreadable output")
     stdout, stderr = (v.data for v in streams)
@@ -946,11 +970,12 @@ def _capture(side, case):
     _require(not any(isinstance(v, UNREADABLE) for v in (trace, before, after)), "unreadable witness")
     run = Run((*side.command, *expanded), code, stdout, stderr, getattr(trace, "data", None),
               getattr(after, "data", None), {}, ready, elapsed, fed)
+    force = expanded[:1] == ("--price",) and "--force" in expanded[1:]
     if mode == "pricing" and run.map_bytes:
-        stdout, after = normalise_price(stdout, run.map_bytes, elapsed)
+        stdout, after = normalise_price(stdout, run.map_bytes, elapsed, force)
     else:
         stdout = READ(stdout)
-    _require(_witness(mode, side, run, getattr(before, "data", None), target, stdout),
+    _require(_witness(mode, side, run, getattr(before, "data", None), target, stdout, force),
              f"missing witness {mode} on side {side.index}")
     values = {"F1": READ(str(code).encode()), "F2": stdout, "F3": READ(stderr), "F4": trace,
               "F19": _read(state / "lock", during=True), "F20": _read(crew / ".verify-gate.lock", during=False),
@@ -963,7 +988,7 @@ def _capture(side, case):
     lines = trace_bytes.count(b"\n") + int(bool(trace_bytes) and not trace_bytes.endswith(b"\n"))
     limit = math.ceil(elapsed) + lines
     run.fields.update((k, normalise(k, v, root=side.root, head=side.head, limit=limit)) for k, v in values.items())
-    return run, own
+    return run
 
 
 def run_case(case, *, entries=ENTRIES) -> Report:
@@ -979,16 +1004,16 @@ def _difference(a, b):
                        for s in (left, right))
 
 
-def _compare_sides(case, sides, shell_only):
+def _compare_sides(case, sides, shell_only, breaches, unread):
     active = sides[:1] if shell_only else sides
     for side in active:
         _isolated(side)
     baseline = [_own(side) for side in sides]
-    pair, breaches = [], []
+    pair = []
     for i, side in enumerate(active):
         _tick(side)
-        run, current = _capture(side, case)
-        pair.append(run)
+        launched = _launch(side, case)
+        current = _own(side)
         breaches.extend(_breaches(case, i, _moved(baseline[i], current)))
         baseline[i] = current
         other = 1 - i
@@ -999,10 +1024,13 @@ def _compare_sides(case, sides, shell_only):
             if kind != "touched" or path not in parents:
                 breaches.append(Breach(case.name, i, f"../{other}/{path}", kind))
         baseline[other] = fresh
-    return tuple(pair), breaches
+        if i == len(active) - 1:
+            unread.discard(case.name)
+        pair.append(_capture(side, case, launched))
+    return tuple(pair)
 
 
-def _pair(case, errors, shell_only):
+def _pair(case, errors, shell_only, breaches, unread):
     base = Path(tempfile.mkdtemp(prefix="gate-")).resolve()
     try:
         probe = dict(os.environ, TMP=str(base), TEMP=str(base))
@@ -1012,7 +1040,7 @@ def _pair(case, errors, shell_only):
                 temp = str(base / str(i) / "temp")
                 sides.append(_side(case, base, i, {"TMP": temp, "TEMP": temp, "TMPDIR": temp}))
             _require(_inputs(sides[0]) == _inputs(sides[1]), "unequal starting repositories")
-            return _compare_sides(case, sides, shell_only)
+            return _compare_sides(case, sides, shell_only, breaches, unread)
     finally:
         try:
             cleanup(base)
@@ -1026,7 +1054,7 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
     table = load_entries(entries, cases)
     for case in cases:
         _declarations(case)
-    changes = {}
+    changes, unread = {}, set()
     shell_only = {e.case for e in entries if e.kind == NOT_COMPARED and e.reason == SHELL_ONLY}
     for name in shell_only:
         if any((name, k) not in table or table[name, k].kind != NOT_COMPARED for k in FIELDS):
@@ -1044,9 +1072,11 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
                 if entry or case.signal:
                     results[name, key] = compare_field(key, None, None, entry=entry)
             continue
+        group = changes.setdefault(name, [])
+        unread.add(name)
         try:
             _require(resolve_bash(), "bash missing")
-            pair, changes[name] = _pair(case, errors, name in shell_only)
+            pair = _pair(case, errors, name in shell_only, group, unread)
             runs[name] = pair
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             errors.append(f"{name} launch or observation: {exc}")
@@ -1073,22 +1103,25 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
             if witness.startswith("silent:") and controls.get(control := witness[7:]) != case.kinds:
                 errors.append(f"{name} missing control {control}")
                 results.update({(name, key): Result(COULD_NOT_TELL) for key in FIELDS})
-        if any(results[name, key].kind == COULD_NOT_TELL for key in FIELDS):
-            changes.pop(name, None)
     counts = {k: sum(r.kind == k for r in results.values()) for k in (EQUAL, DIFFERS_AS_STATED, NOT_COMPARED)}
     counts["failed"] = len(results) - sum(counts.values())
     breaches = tuple(b for group in changes.values() for b in group)
     passed = not errors and not counts["failed"] and not breaches
-    lines = ["PASSED" if passed else "FAILED", f"own-state changes not declared {len(breaches)}"]
+    lines = ["PASSED" if passed else "FAILED"]
+    if breaches or not unread:
+        lines.append(f"own-state changes not declared {len(breaches)}")
     for group in changes.values():
         lines.extend(f"{b.case} side {b.side} {b.path} {b.kind}" for b in group[:10])
         if len(group) > 10:
             lines.append(f"... and {len(group) - 10} more")
+    lines.extend(f"own-state changes: could not tell ({name})" for name in changes if name in unread)
     lines += [f"{k} {v}" for k, v in counts.items()] + list(map(str, entries))
     lines.extend(EXCLUSIONS)
     for case in cases:
         left, right = case.kinds
         lines.append(f"case {case.name}: {left} against {right}"
                      + (" (same kind on both sides)" if left == right else ""))
+        for i, paths in enumerate(case.touches):
+            lines.extend(f"case {case.name} side {i} may touch {path}" for path in sorted(paths))
     lines += [f"excluded {n}" for n in excluded] + errors
     return Report(passed, results, counts, breaches, runs, entries, excluded, "\n".join(lines))

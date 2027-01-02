@@ -26,7 +26,8 @@ SCRIPTS = ROOT / "plugin/crew/hooks/scripts"
 PORT = {"verify_gate.py", "verify_gate_output.py", "verify_gate_base.py",
         "verify_gate_lock.py", "verify_gate_run.py", "verify_gate_receipt.py"}
 SIGNALS = ("TERM", "INT", "HUP")
-BASE = ("pass", "fail", "skip77", "unmapped", "deferred", "credited", "backed-off", "pricing", "held")
+PRICING = ("pricing", "pricing-force")
+BASE = ("pass", "fail", "skip77", "unmapped", "deferred", "credited", "backed-off", *PRICING, "held")
 SYSTEM = os.name
 BLOCK = (b"VERIFY GATE: BLOCKED (exit 2) - this Stop did not pass; "
          b"the reason is in the lines above. Work is not complete.\n")
@@ -34,6 +35,7 @@ VERDICT = (b"verify-gate: FAILED 0 cmd | PASSED 1 cmd | NOT VERIFIED 0 item(s) (
            b"deferred 0, skipped 0, other 0) | credited 0 | budget 1s/60s | detail: .crew/.verify-gate.log\n")
 PRICE = ("rules[0]: PRICED   {}s\nrules[1]: SKIP     already priced 5s "
          "(use --force to re-time)\nPRICE: wrote .crew/verify.json\n")
+FORCED = "rules[0]: PRICED   {}s\nrules[1]: PRICED   {}s\nPRICE: wrote .crew/verify.json\n"
 INCOMPLETE = (b"VERIFY GATE: the Python gate is not complete in this crew version and is not in use. "
               b"Verification did NOT run. Work is not complete.\n")
 KEY = "a" * 64
@@ -334,9 +336,10 @@ def test_wrong_absolute_exit_even_when_comparison_agrees(codes):
     assert not report.passed and "exit" in report.text.lower()
 
 
-def _unknown(report, reason):
+def _unknown(report, reason, breaches=()):
     assert not report.passed and reason in report.text.lower(), report.text
-    assert report.breaches == ()
+    assert set(report.breaches) == set(breaches), report.text
+    assert "own-state changes not declared 0" not in report.text or "could not tell (" not in report.text
     assert set(report.results) == {("fake", field) for field in p.FIELDS}
     assert all(r.kind == COULD_NOT_TELL for r in report.results.values())
 
@@ -367,8 +370,9 @@ def _map(name, seconds=None):
                 "run": [f"python3 trace.py rule{index} {code}"], **extra}
 
     rules = [rule(0, seconds=1)]
-    if name == "pricing":
-        rules = [rule(0) if seconds is None else rule(0, seconds=seconds), rule(1, seconds=5)]
+    if name in PRICING:
+        first, second = seconds if isinstance(seconds, tuple) else (seconds, 5)
+        rules = [rule(0) if first is None else rule(0, seconds=first), rule(1, seconds=second)]
     if name == "credited":
         rules = [rule(0, id="suite", seconds=1), rule(1, coveredBy="suite", seconds=1)]
     if name == "deferred":
@@ -565,7 +569,7 @@ def _shell(name, side):
         os.utime(token, (1700000000,) * 2)
     if name in ("held", *SIGNALS):
         (side.state / "hold").touch()
-    gate = _trusted_gate(side) if name == "pricing" else SCRIPTS / "verify-gate.sh"
+    gate = _trusted_gate(side) if name in PRICING else SCRIPTS / "verify-gate.sh"
     side.command = (p.resolve_bash(), str(gate))
 
 
@@ -578,25 +582,25 @@ _OUTPUTS = {"pass": _SUCCESS, "held": _SUCCESS, "credited": _COMMON + " .verify-
 
 def _real(name):
     code = {"fail": 2, "unmapped": 2, "TERM": 143, "INT": 130, "HUP": 129}.get(name, 0)
-    args = {"pricing": ("--price",), "credited": ("--all",)}.get(name, ())
+    args = {"pricing": ("--price",), "pricing-force": ("--price", "--force"), "credited": ("--all",)}.get(name, ())
     witness = {"pass": "goes-on", "fail": "VERIFY FAILED:", "skip77": "SKIP (rc 77", "unmapped": "UNMAPPED CHANGES",
                "deferred": "NOT advanced - 1 rule command(s)", "credited": "COVERED by rules[0]",
                "backed-off": "backed off, lock held by holder (1s old",
-               "pricing": "pricing", "held": "goes-on"}.get(name, f"gate received {name}")
+               "pricing": "pricing", "pricing-force": "pricing", "held": "goes-on"}.get(name, f"gate received {name}")
     absent = {"F14", "F15", "F17", "F20"}
     absent.update({"F10", "F11", "F12"} if name in SIGNALS else {"F18"})
     if name not in ("pass", "held", "credited"):
         absent.update(("F9", "F13"))
     if name == "credited":
         absent.update(("F13", "F16"))  # --all bypasses fingerprinting and the quiet log.
-    if name in ("pricing", "backed-off"):
+    if name in (*PRICING, "backed-off"):
         absent.update({"F5", "F6", "F7", "F8", "F10", "F11", "F12", "F16", "F19"})
     if name == "backed-off":
         absent.update({"F4", "F21", "F22"})
         absent.remove("F20")
     if SYSTEM == "nt" and name in SIGNALS:
         absent.clear()
-    writes = ({"repo/.crew/verify.json": "changed"} if name == "pricing" else
+    writes = ({"repo/.crew/verify.json": "changed"} if name in PRICING else
               {"repo/.crew/" + file: "created" for file in _OUTPUTS[name].split()})
     return p.Case(name, partial(_shell, name), kinds=("sh", "sh"), args=args, exits=(code, code),
                   env={"CREW_VERIFY_VERBOSE": "0"}, writes=(writes, writes),
@@ -608,8 +612,8 @@ def _real(name):
 def test_real_shell_against_itself(monkeypatch, _round):
     clean, before, after = p.cleanup, {}, {}
 
-    def pricing(side):
-        _shell("pricing", side)
+    def pricing(name, side):
+        _shell(name, side)
         for path in (Path(side.env["CREW_VERIFY_TRUST_FILE"]), side.seal):
             before[path] = path.read_bytes()
 
@@ -622,12 +626,13 @@ def test_real_shell_against_itself(monkeypatch, _round):
             clean(base)
 
     monkeypatch.setattr(p, "cleanup", collect)
-    cases = tuple(replace(c, builder=pricing) if c.name == "pricing" else c for c in map(_real, BASE + SIGNALS))
+    cases = tuple(replace(c, builder=partial(pricing, c.name)) if c.name in PRICING else c
+                  for c in map(_real, BASE + SIGNALS))
     expected = BASE if SYSTEM == "nt" else BASE + SIGNALS
     entries = tuple(p.Entry(name, field, NOT_COMPARED, None, None, p.WINDOWS_SIGNAL, "D")
                     for name in SIGNALS for field in p.FIELDS) if SYSTEM == "nt" else ()
     report = p.run_cases(cases, p.SHELL_CASES[SYSTEM], entries=entries)
-    assert len(before) == 4 and before == after, report.text
+    assert len(before) == 8 and before == after, report.text
     assert report.breaches == (), report.text
     assert p.SHELL_CASES[SYSTEM] == expected
     assert set(report.runs) == set(expected) and all(len(pair) == 2 for pair in report.runs.values()), report.text
@@ -649,15 +654,18 @@ def test_real_shell_against_itself(monkeypatch, _round):
             if case.signal:
                 assert f"gate received {case.signal}".encode() in run.stderr
             if case.name != "backed-off":
-                assert run.trace == b"rule0\n"
+                assert run.trace == (b"rule0\nrule1\n" if case.name == "pricing-force" else b"rule0\n")
                 assert run.fields["F20"] == ABSENT
             if case.barrier:
                 assert run.ready and isinstance(run.fields["F19"], READ)
-            if case.name == "pricing":
-                pattern = re.escape(PRICE).replace(r"\{\}", "([1-9][0-9]*)")
+            if case.name in PRICING:
+                template = FORCED if case.name == "pricing-force" else PRICE
+                pattern = re.escape(template).replace(r"\{\}", "([1-9][0-9]*)")
                 match = re.fullmatch(pattern, run.stdout.decode())
-                assert match and run.map_bytes == _map("pricing", int(match[1]))
-                assert int(match[1]) <= math.ceil(run.elapsed)
+                assert match
+                prices = tuple(map(int, match.groups()))
+                assert run.map_bytes == _map(case.name, prices if len(prices) == 2 else prices[0])
+                assert all(1 <= price <= math.ceil(run.elapsed) for price in prices)
             elif case.name in ("deferred", "credited", "unmapped"):
                 field = {"deferred": "F5", "credited": "F7", "unmapped": "F8"}[case.name]
                 assert (b"extra.py" if field == "F8" else b"rule1") in run.fields[field].data
@@ -705,6 +713,21 @@ def test_price_seconds_bounded_by_own_elapsed_time(printed, saved, elapsed, ok):
         assert (text, data) == (READ(out), READ(doc))
 
 
+@pytest.mark.parametrize("printed,saved,force,ok", [
+    (3, 3, True, True), (3, 2, True, False), (0, 0, True, False), (4, 4, True, False),
+    (None, 5, True, False), (3, 3, False, False)],
+                         ids=["good", "second-differs", "zero", "above", "still-skip", "not-forced"])
+def test_forced_prices(printed, saved, force, ok):
+    out = (PRICE.format(2) if printed is None else FORCED.format(2, printed)).encode()
+    doc = _map("pricing-force", (2, saved))
+    result = p.normalise_price(out, doc, 2.5, force=force)
+    if ok:
+        masked = _map("pricing-force", ("<N>", "<N>")).replace(b'"<N>"', b"<N>")
+        assert result == (READ(FORCED.format("<N>", "<N>").encode(), 2), READ(masked, 2))
+    else:
+        assert result == (READ(out), READ(doc))
+
+
 def test_every_shell_gate_rule_selects_python_gate():
     rules = json.loads((ROOT / ".crew/verify.json").read_bytes())["rules"]
     named = [r for r in rules if any(path.endswith("verify-gate.sh") for path in r.get("paths", ()))]
@@ -717,7 +740,9 @@ def test_gate_port_rule_runs_this_suite():
     rules = json.loads((ROOT / ".crew/verify.json").read_bytes())["rules"]
     port = [r for r in rules if r.get("id") == "verify-gate-port"]
     assert len(port) == 1 and port[0].get("coveredBy") == "crew-suite"
-    assert any("plugin/crew/tests/test_verify_gate_parity.py" in cmd.split() for cmd in port[0]["run"])
+    for suite in ("test_verify_gate_parity.py", "test_verify_gate_port_output.py"):
+        assert any(f"plugin/crew/tests/{suite}" in cmd.split() for cmd in port[0]["run"])
+        assert f"plugin/crew/tests/{suite}" in port[0]["paths"]
 
 
 def test_every_gate_module_is_in_optional_receipt():
@@ -737,6 +762,23 @@ def test_report_kinds():
     assert "case elsewhere: sh against py" in lines
 
 
+def test_report_touches():
+    case = _case(systems=(), touches=(frozenset(), frozenset({"repo/z", "repo/a"})))
+    lines = p.run_cases((case,), ()).text.splitlines()
+    start = lines.index("case fake: py against py (same kind on both sides)") + 1
+    expected = ["case fake side 1 may touch repo/a", "case fake side 1 may touch repo/z"]
+    assert [line for line in lines if "may touch" in line] == expected
+    assert lines[start:start + 2] == expected
+
+
+_UNDONE_NOTICE = (
+    "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, temp, "
+    "the runner's state folder or the private gate copy's script folder, not directly in the folder of a declared "
+    "create or delete, not at a path the case names in touches, and on Windows not when the write time was put back "
+    "or only a mode changed."
+)
+
+
 @pytest.mark.parametrize("fail", [False, True])
 def test_report_exclusions(fail):
     report = p.run_case(_case(b={"out": b"x"} if fail else {}))
@@ -749,13 +791,11 @@ def test_report_exclusions(fail):
         "Across sides the runner's state folder compares only names and types, excluding known fixture names. "
         "Each trust store, approval record and private gate copy is compared with its own pre-run state.",
         "Across sides file times, inode, device and link count are excluded because checkouts are independent.",
-        "A change that was undone before the gate ended is seen only by times and file ids: not directly in .crew, "
-        "temp, the runner's state folder or the private gate copy's script folder, and on Windows not when the "
-        "write time was put back or only a mode changed.",
+        _UNDONE_NOTICE,
         "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
         "(/tmp included), the shared script folder and the registry.",
-        "Each side's own comparison excludes the recorder's own files and __pycache__ in the private gate copy's "
-        "script folder.",
+        "Each side's own comparison excludes the recorder's own files.",
+        "Both comparisons exclude __pycache__ in the private gate copy's script folder.",
         "The Windows archive attribute is excluded.",
         "F21 excludes the values of _, PWD, OLDPWD and SHLVL. F22 compares the folder.",
         "Every spelling of a side's own root counts as one across sides.",
@@ -913,6 +953,52 @@ def _trust_files(side, missing=None):
             path.write_bytes(b"initial")
 
 
+@pytest.mark.parametrize("kind", ["cache", "other"])
+def test_private_cache(kind):
+    path = "state/private/hooks/scripts/" + ("__pycache__/a.pyc" if kind == "cache" else "new.py")
+    data = {"do": f"x = root / {path!r}\nx.parent.mkdir(exist_ok=True)\nx.write_bytes(b'new')"}
+
+    def build(side):
+        _trust_files(side)
+        _fake(({}, data), side)
+
+    report = p.run_case(_case(builder=build))
+    _exact(report, {} if kind == "cache" else {path: "created"}, (1,))
+    assert report.results["fake", "F23"].kind == (EQUAL if kind == "cache" else DIFFERENT), report.text
+    assert report.passed == (kind == "cache"), report.text
+
+
+@pytest.mark.parametrize("mode", ["field", "witness", "last-witness", "timeout"])
+def test_breaches_survive_unknown(mode):
+    data = {"do": f"(root / {_STORE!r}).write_bytes(b'new')"}
+    if mode == "field":
+        data[".crew/.verify-gate.record.json"] = b"{"
+
+    def build(side):
+        _trust_files(side)
+        _fake((data, data), side)
+
+    if mode == "timeout":
+        report = p.run_case(_case({"wait": True}, {"wait": True}, timeout=2))
+        _unknown(report, "timeout")
+        assert not any(line.startswith("own-state changes not declared") for line in report.text.splitlines())
+    else:
+        witnesses = ("missing" if mode == "witness" else "started", "missing" if mode == "last-witness" else "started")
+        report = p.run_case(_case(data, data, builder=build, witnesses=witnesses))
+        sides = (0,) if mode == "witness" else (0, 1)
+        _exact(report, {_STORE: "changed"}, sides)
+        assert report.text.splitlines()[1] == f"own-state changes not declared {len(sides)}"
+        if mode == "field":
+            assert report.results["fake", "F10"].kind == COULD_NOT_TELL
+        else:
+            assert "witness" in report.text
+    assert not report.passed
+    if mode in ("witness", "timeout"):
+        assert "own-state changes: could not tell (fake)" in report.text.splitlines()
+    else:
+        assert "could not tell (" not in report.text
+
+
 def _trust_actions():
     for key, path in (("store", _STORE), ("record", _RECORD)):
         yield key + "-overwrite", path, "x.write_bytes(b'new')", "changed", False
@@ -1039,6 +1125,13 @@ def test_undone(name):
     assert report.passed == (not paths)
 
 
+def test_undone_beside_a_declared_create():
+    data = {"extra": "repo/x", "do": f"x=root/'repo/y'\n{_TRANSIENT}"}
+    report = p.run_case(_case(data, data))
+    assert report.passed, report.text
+    assert _UNDONE_NOTICE in report.text.splitlines()
+
+
 def test_stuck_clock(monkeypatch):
     original = Path.lstat
     monkeypatch.setattr(Path, "lstat", lambda x: original(x.parent / "date") if x.name == "clock" else original(x))
@@ -1162,6 +1255,27 @@ def test_arguments():
         assert run.stdout == f"{repo}/x\n{seen}/y".encode()
 
 
+@pytest.mark.parametrize("name", ["good", "rule-1-not-run", "still-skip", "not-forced"])
+def test_forced_pricing_witness(name):
+    def build(side):
+        (side.repo / ".crew/verify.json").write_bytes(_map("pricing"))
+        skip = name == "still-skip"
+        data = {"out": (PRICE.format(1) if skip else FORCED.format(1, 1)).encode(),
+                ".crew/verify.json": _map("pricing", 1 if skip else (1, 1)),
+                "state/trace": b"rule0\n" if name == "rule-1-not-run" else b"rule0\nrule1\n"}
+        _fake((data, data), side)
+
+    args = ("--price",) if name == "not-forced" else ("--price", "--force")
+    case = _case(builder=build, witnesses=("pricing",) * 2, args=args,
+                 writes=({"repo/.crew/verify.json": "changed"},) * 2)
+    report = p.run_case(replace(case, absent=case.absent - {"F4"}))
+    if name == "good":
+        assert report.passed, report.text
+        assert all(report.results[case.name, field].kind == EQUAL for field in ("F2", "F23"))
+    else:
+        _unknown(report, "witness")
+
+
 def test_absolute_map():
     def build(side):
         (side.repo / ".crew/verify.json").write_bytes(_map("pricing"))
@@ -1231,7 +1345,8 @@ def test_index_entries():
 
 @pytest.mark.parametrize("path,reason", [(".git/index", "index"), ("../owned", "sentinel")])
 def test_invalid_observation(path, reason):
-    _unknown(p.run_case(_case(b={path: b"broken"})), reason)
+    breaches = (("fake", 1, "owned", "changed"),) if path == "../owned" else ()
+    _unknown(p.run_case(_case(b={path: b"broken"})), reason, breaches)
 
 
 _CHILDREN = {"plain": {}} if SYSTEM == "nt" or sys.platform == "linux" else {}
