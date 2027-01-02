@@ -2712,6 +2712,7 @@ MUTATIONS += (__import__("sabotage_reach_notice").REACH_NOTICE_MUTATIONS + __imp
               + __import__("sabotage_python_launch").PYTHON_LAUNCH_MUTATIONS
               + __import__("sabotage_awkward_paths").AWKWARD_PATH_MUTATIONS
               + __import__("sabotage_trust").TRUST_MUTATIONS
+              + __import__("sabotage_gate_port").GATE_PORT_MUTATIONS
               + __import__("sabotage_false_matches").FALSE_MATCH_MUTATIONS
               + __import__("sabotage_refusal_words").REFUSAL_WORD_MUTATIONS
               + __import__("sabotage_runapproval").RUNAPPROVAL_MUTATIONS
