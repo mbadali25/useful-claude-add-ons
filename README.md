@@ -243,7 +243,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **github 1.0.2**: Merge_gate.sh preserves existing backups. Retrying `disable` after a partial failure can no longer overwrite the backup needed to restore branch protection.
+- **github 1.0.3**: Merge_gate.sh preserves existing backups. Retrying `disable` after a partial failure can no longer overwrite the backup needed to restore branch protection.
 - **github 1.0.1**: Merge_gate.sh refuses when it cannot read the gate in full. The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

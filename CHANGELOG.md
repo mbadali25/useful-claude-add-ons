@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- github 1.0.2: re-bump only - a test lint fix came after this number was set, so this ships as 1.0.3
 - crew 2.0.353: re-bump only - main moved before this landed, so it ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.352: re-bump only - a lint fix came after this number was set, and another PR holds it, so this ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.359 (CLDDEV-425)
@@ -182,7 +183,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Fixed - github 1.0.2: merge_gate.sh preserves existing backups
+### Fixed - github 1.0.3: merge_gate.sh preserves existing backups
 
 - **Summary.** Retrying `disable` after a partial failure can no longer overwrite the backup needed to restore branch protection.
 - `export` and `disable` refuse an existing destination before any request, including on a dry run. If another file appears during the reads, the script leaves it intact and sends no deletes.
@@ -197,6 +198,10 @@ read entries under any `## [` heading.
 - `status`, `export` and `disable` stop when the repository's default branch cannot be read, even with `--branch`, because a ruleset can refer to it.
 - `enable` validates classic protection and every ruleset before any request. A bad entry exits 1 and names the problem. It reads every page of live names before writing. Restore preserves `false` and leaves absent optional fields out.
 - Tested offline only, against a stub in place of `gh`.
+
+### Fixed - crew 2.0.360: a render-port test no longer fails when Git Bash mounts /tmp over its folder
+
+- **Summary.** A test-only fix: one `render.sh` test now compares the shell's mounted path and the native path of the same folder as equal. No behaviour changes.
 
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
