@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.362: re-bump only - main was merged after this number was set, so this ships as 2.0.363 (CLDDEV-423)
 - crew 2.0.353: re-bump only - main moved before this landed, so it ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.352: re-bump only - a lint fix came after this number was set, and another PR holds it, so this ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.359 (CLDDEV-425)
@@ -182,7 +183,7 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
-### Security - crew 2.0.362: the cloud guard is stricter about lines it cannot read in full (CLDDEV-423)
+### Security - crew 2.0.363: the cloud guard is stricter about lines it cannot read in full (CLDDEV-423)
 
 - **Summary.** On a Bash line the cloud guard cannot read in full, it now also judges each command it does find, so it can only refuse more.
 - A harmless line of that kind can now be refused; run its commands one at a time, or put the code in a file. A line the guard can read is judged as before. No config key.
