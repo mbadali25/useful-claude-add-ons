@@ -45,10 +45,12 @@ class Variant(c.Structure):
             if not self.ptr:
                 raise ComError("SysAllocStringLen failed")
         elif value is not None:
-            if type(value) is int and -(2**63) <= value < 2**63:
+            if isinstance(value, bool):  # Before int, because a bool is one.
+                self.vt = 11
+            elif isinstance(value, float):
+                self.vt = 5
+            elif isinstance(value, int) and -(2**63) <= value < 2**63:
                 self.vt = 3 if -(2**31) <= value < 2**31 else 20
-            elif type(value) in (float, bool):
-                self.vt = 5 if type(value) is float else 11
             else:
                 raise ComError(f"unsupported argument {value!r}")
             self.scalar().value = -int(value) if self.vt == 11 else value
