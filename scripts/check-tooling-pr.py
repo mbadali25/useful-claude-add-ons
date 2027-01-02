@@ -60,6 +60,7 @@ HARNESS = (
     "plugin/crew/hooks/scripts/verify-gate.sh",
     "plugin/crew/hooks/scripts/verify-gate.ps1",
     "plugin/crew/hooks/scripts/verify_record.py",
+    "plugin/crew/hooks/scripts/verify_match.py",  # Rule matcher run by verify-gate.sh.
     "plugin/crew/hooks/scripts/verify_fingerprint.py",
     "plugin/crew/hooks/scripts/verify_price.py",
     # L-0888: decides whether this machine trusts a repo enough to run its verify map.

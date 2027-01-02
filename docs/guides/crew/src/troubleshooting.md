@@ -1540,6 +1540,15 @@ still resumes from the last written handoff rather than from nothing.
   flavours, so the block holds. On an older crew, update the plugin; fix or remove the rule either
   way.
 
+## Verify gate says the matcher is unavailable or empty
+
+- **Symptom:** every Stop is blocked with `VERIFY GATE: matcher unavailable or empty at
+  <path>/verify_match.py`, and no rule ran.
+- **Cause:** the file that picks which rules run is missing, empty or unreadable. A plugin update that
+  stopped part-way can leave it like that.
+- **Check:** `ls -l` the path the message names.
+- **Fix:** update the crew plugin, or reinstall it if the version is already the latest.
+
 ## An agent named in verify.json is not installed
 
 `.crew/verify.json` travels with the repo; the agents its rules name do not. A rule asking for an

@@ -14,6 +14,7 @@ import os
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SH = os.path.join(CREW, "hooks", "scripts", "verify-gate.sh")
+MATCHER = os.path.join(CREW, "hooks", "scripts", "verify_match.py")
 RECORD = os.path.join(CREW, "hooks", "scripts", "verify_record.py")
 _T = "tests/test_verify_gate_stop_fits_budget.py::"
 
@@ -109,7 +110,7 @@ STOP_BUDGET_MUTATIONS = (
      "tests/test_verify_gate_baseline.py::"
      "test_a_deploy_marker_is_matched_literally_not_as_a_pattern[dot-star-sha]"),
     # L-0905: the pricing floor, the sync payload and the dead producer.
-    ("a cached zero prices a declared rule (the positive floor is dropped)", SH,
+    ("a cached zero prices a declared rule (the positive floor is dropped)", MATCHER,
      "                            and cached > 0):\n"
      "                        rule_secs[ri] = cached\n"
      "                        if cached < secs:\n",
@@ -137,7 +138,7 @@ STOP_BUDGET_MUTATIONS = (
      '>"$RULE_OUT_FILE" 2>&1 </dev/null 4>&- &',
      '>"$RULE_OUT_FILE" 2>&1 4>&- &',
      "tests/test_verify_gate_sync_payload.py::test_the_rule_child_redirects_stdin_from_devnull_in_the_run_line"),
-    ("a cached true prices a rule with no declared seconds", SH,
+    ("a cached true prices a rule with no declared seconds", MATCHER,
      "                    if (isinstance(cached, int) and not isinstance(cached, bool)\n"
      "                            and cached > 0):\n"
      "                        rule_secs[ri] = cached\n"

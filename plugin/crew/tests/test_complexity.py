@@ -216,7 +216,12 @@ def _plain_caches(source):
 def test_every_plain_cache_of_the_scripts_is_cleared():
     found = set()
     for path in pathlib.Path(scope_guard.__file__).parent.glob("*.py"):
-        found |= _plain_caches(path.read_text(encoding="utf-8"))
+        caches = _plain_caches(path.read_text(encoding="utf-8"))
+        if path.name == "verify_match.py":
+            # The gate runs this program once per run. No guard imports it.
+            assert caches == {"cost"}
+        else:
+            found |= caches
     assert found == complexity.PLAIN_CACHES
 
 

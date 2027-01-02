@@ -282,6 +282,7 @@ TOOLING_MUTATIONS = (
 # makes the gate credit a subset it must run, or makes the record treat a
 # credit as a measurement.
 GATE_SH = os.path.join(SCRIPTS, "verify-gate.sh")
+MATCHER = os.path.join(SCRIPTS, "verify_match.py")
 _COVER = "tests/test_verify_gate_subset_cover.py::"
 TOOLING_MUTATIONS += (
     (
@@ -293,7 +294,7 @@ TOOLING_MUTATIONS += (
     ),
     (
         "sh: Stop mode plans coverage too",
-        GATE_SH,
+        MATCHER,
         'if budget is None and _vr is not None and hasattr(_vr, "cover_plan"):\n',
         'if _vr is not None and hasattr(_vr, "cover_plan"):\n',
         _COVER + "test_stop_mode_never_credits[sh]",
@@ -523,6 +524,48 @@ if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
         ),
     )
 
+# CLDDEV-337. The gate must run its own matcher and check its status before using the records.
+_MATCH = "tests/test_verify_gate_match_module.py::"
+_EMPTY_FILE = ' || [ ! -s "$GATE_SCRIPT_DIR/verify_match.py" ]'
+_PRECHECK = (
+    'if [ -z "$GATE_SCRIPT_DIR" ] || [ ! -f "$GATE_SCRIPT_DIR/verify_match.py" ]'
+    ' || [ ! -r "$GATE_SCRIPT_DIR/verify_match.py" ]' + _EMPTY_FILE + '; then\n'
+    '  echo "VERIFY GATE: matcher unavailable or empty at $GATE_SCRIPT_DIR/verify_match.py. '
+    'Update or reinstall the crew plugin. Verification did NOT run. Work is not complete." >&2\n'
+    '  exit 2\nfi\n'
+)
+TOOLING_MUTATIONS += (
+    ("matcher: no pre-check", GATE_SH, _PRECHECK, "",
+     _MATCH + "test_matcher_precheck[missing]"),
+    ("matcher: the pre-check exits zero", GATE_SH, _PRECHECK, _PRECHECK.replace("exit 2", "exit 0"),
+     _MATCH + "test_matcher_precheck[missing]"),
+    ("matcher: the pre-check accepts an empty file", GATE_SH, _EMPTY_FILE, "",
+     _MATCH + "test_matcher_precheck[empty]"),
+    ("matcher: empty output passes", GATE_SH, 'elif [ -z "$MATCHED" ]; then', 'elif false; then',
+     _MATCH + "test_broken_matcher[comments]"),
+    # sabotage_trust already drops -I on this launch.
+    ("matcher: the gate runs the project's copy", GATE_SH,
+     '-I "$GATE_SCRIPT_DIR/verify_match.py"', '-I "./verify_match.py"',
+     _MATCH + "test_repo_modules_ignored"),
+    ("matcher: stdin is inherited", GATE_SH, '"$TREE_PRE" < /dev/null)', '"$TREE_PRE")',
+     _MATCH + "test_matcher_launch"),
+    ("matcher: exit 3 reads as zero", GATE_SH, 'PY_STATUS=$?\nMATCHED=',
+     'PY_STATUS=$?\n[ "$PY_STATUS" -eq 3 ] && PY_STATUS=0\nMATCHED=',
+     _MATCH + "test_nonzero_after_records[exit3]"),
+)
+
+if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
+    TOOLING_MUTATIONS += (
+        ("matcher: the module is missing from HARNESS", CHECKER,
+         '    "plugin/crew/hooks/scripts/verify_match.py",  # Rule matcher run by verify-gate.sh.\n',
+         "", _CHECKER_SUITE),
+    )
+TOOLING_MUTATIONS += (
+    ("matcher: an exception after valid records is ignored", GATE_SH,
+     'elif [ "$PY_STATUS" -ne 0 ]; then', 'elif false; then',
+     _MATCH + "test_nonzero_after_records[exception]"),
+)
+
 # The Stop gate's measured pricing and tree-pass cache.
 # Kept here, not in sabotage.py, which sits at pylint's 3400-line module cap.
 TOOLING_MUTATIONS += (
@@ -531,7 +574,7 @@ TOOLING_MUTATIONS += (
         # back to "only a cheaper one wins" and a rule that really costs more
         # than it declares keeps its stale cheap price and never defers.
         "a dearer cached measurement no longer replaces a declared price",
-        GATE_SH,
+        MATCHER,
         "                            and cached > 0):\n"
         "                        rule_secs[ri] = cached\n"
         "                        if cached < secs:\n",
@@ -545,7 +588,7 @@ TOOLING_MUTATIONS += (
         # A JSON true is an int in python; without the bool test a cached
         # `true` prices a 90s rule at 1s.
         "a cached true prices a declared rule",
-        GATE_SH,
+        MATCHER,
         "                    if (isinstance(cached, int) and not isinstance(cached, bool)\n"
         "                            and cached > 0):\n"
         "                        rule_secs[ri] = cached\n"
@@ -562,7 +605,7 @@ TOOLING_MUTATIONS += (
         # is credited if it runs, but it still spends the budget, so the rule
         # it was deferring stays deferred on every Stop of an unchanged tree.
         "a rule that passed on this exact tree still spends the Stop budget",
-        GATE_SH,
+        MATCHER,
         "        rule_secs[_ri] = 0\n",
         "        pass\n",
         ("tests/test_verify_gate_tree_cache.py::"
@@ -582,7 +625,7 @@ TOOLING_MUTATIONS += (
         # Review r1: --all reads the cache and credits from it, so "run
         # everything" silently runs less.
         "--all credits from the tree-pass cache",
-        GATE_SH,
+        MATCHER,
         "if STOP_MODE and tree_snap and _vr is not None and hasattr(_vr, \"passes_load\"):\n",
         "if tree_snap and _vr is not None and hasattr(_vr, \"passes_load\"):\n",
         "tests/test_verify_gate_tree_cache.py::test_all_never_credits[sh]",
@@ -677,7 +720,7 @@ TOOLING_MUTATIONS += (
     (
         # A `network` rule runs on a CI runner that cannot reach its target.
         "--ci: the reach filter is not applied",
-        GATE_SH,
+        MATCHER,
         "REACH_FILTER = STOP_MODE or CI_MODE\n",
         "REACH_FILTER = STOP_MODE\n",
         _CI + "test_a_network_rule_is_excluded_named_and_does_not_fail[sh]",
@@ -686,7 +729,7 @@ TOOLING_MUTATIONS += (
         # `always`/`default` skip the reach scan under --ci: the fallback
         # reintroduces what the rule-level filter excluded.
         "--ci: an `always` command is not reach-filtered",
-        GATE_SH,
+        MATCHER,
         "        continue\n"
         "    _cls = _classify_run_reach([c]) if REACH_FILTER else None\n"
         "    if _cls is not None:\n"
@@ -721,7 +764,7 @@ TOOLING_MUTATIONS += (
         # Stop's clean-tree exclusion leaks into --ci, so the one place such
         # a rule can run never runs it.
         "--ci: a requiresCleanTree rule is excluded",
-        GATE_SH,
+        MATCHER,
         '                    if STOP_MODE and r.get("requiresCleanTree") is True:\n',
         '                    if r.get("requiresCleanTree") is True:\n',
         _CI + "test_a_requires_clean_tree_rule_runs[sh]",
@@ -858,7 +901,7 @@ TOOLING_MUTATIONS += (
     (
         # A blank rule command runs and "passes" under --ci.
         "--ci: a blank command counts as a check",
-        GATE_SH,
+        MATCHER,
         "                if CI_MODE and not str(c).strip():\n                    continue\n",
         "",
         _CI + "test_a_map_of_blank_commands_checks_nothing_and_fails[sh-spaces]",

@@ -170,6 +170,7 @@ MERGE_GATE = os.path.join(
 # refuses while setup happily resolves it is the disagreement the rejection
 # exists to remove -- so each reader is sabotaged separately.
 VERIFY_SH = os.path.join(CREW, "hooks", "scripts", "verify-gate.sh")
+MATCHER = os.path.join(CREW, "hooks", "scripts", "verify_match.py")
 # The digest BOTH gates skip on, in one file so the two flavours cannot
 # disagree about whether a turn changed anything. Sabotaged here rather than
 # through either gate because it is the WRITER of the digest: a test that
@@ -2216,7 +2217,7 @@ MUTATIONS = (
         # green with the defect restored, which is the vacuous shape this
         # file's own header is about.
         "the Stop gate stops rejecting a `run` entry it cannot represent",
-        VERIFY_SH,
+        MATCHER,
         'for ri, rule in enumerate(cfg.get("rules", []) or []):\n'
         "    if isinstance(rule, dict):\n"
         '        reject_unrepresentable(f"rules[{ri}].run", rule.get("run"))\n'
@@ -2241,7 +2242,7 @@ MUTATIONS = (
         # mutation keeps testing the CURRENT writer, not a shape the file no
         # longer has.
         "the matcher's record separator goes back to a newline",
-        VERIFY_SH,
+        MATCHER,
         'sys.stdout.write("\\x1e".join(cmds) + "\\x1d" + "\\x1e"'
         '.join(unmatched) + "\\x1d" + "\\x1e".join(notices)\n   '
         '              + "\\x1d" + str(acute_count)\n   '
@@ -2371,7 +2372,7 @@ MUTATIONS = (
         # anything. (Caught by the whole-file anchor check, which is the only
         # reason it was not.)
         "the Stop budget charges each command the whole rule's cost again",
-        VERIFY_SH,
+        MATCHER,
         "        elif spent + rule_secs[ri] <= budget:\n"
         "            # WHOLE, in the rule's own `run` order. Half a rule is "
         "not a\n"
@@ -2436,7 +2437,7 @@ MUTATIONS = (
         # mutation now drops the "any command of this rule is unconditional"
         # half of rule_is_mandatory, which is the same defect at the new seam.
         "an `always` command can be deferred by a priced rule naming it",
-        VERIFY_SH,
+        MATCHER,
         "    def rule_is_mandatory(ri):\n"
         "        return (ri not in rule_secs\n"
         "                or any(c in mandatory for c in rule_cmds[ri]))\n",
@@ -2453,7 +2454,7 @@ MUTATIONS = (
         # writing the rule as a property over obligation levels instead of as
         # "exempt always", which is the whole argument for doing it that way.
         "a rule with no `seconds` stops making its commands unconditional",
-        VERIFY_SH,
+        MATCHER,
         "for ri in rule_order:\n    if ri not in rule_secs:\n"
         "        mandatory.update(rule_cmds[ri])\n",
         "for ri in rule_order:\n    pass\n",
@@ -2499,7 +2500,7 @@ MUTATIONS = (
         # and DEFERRED B, which is the per-command double-charge 0.19.92
         # removed, reintroduced from the other end.
         "a mandatory command is charged on its own and again with its rule",
-        VERIFY_SH,
+        MATCHER,
         "    spent, keep, overrun = 0, [], []\n",
         "    spent, keep, overrun = 0, [], []\n"
         "    for _c in [c for c in cmds if c in cost and c in mandatory]:\n"
@@ -2516,7 +2517,7 @@ MUTATIONS = (
         # it. `run: [prepare, check]` states a dependency, and a hoisted
         # `check` fails for a reason that is not the user's.
         "a mandatory command is hoisted out of its rule's `run` order",
-        VERIFY_SH,
+        MATCHER,
         "    spent, keep, overrun = 0, [], []\n",
         "    spent, keep, overrun = 0, "
         "[c for c in cmds if c in cost and c in mandatory], []\n",

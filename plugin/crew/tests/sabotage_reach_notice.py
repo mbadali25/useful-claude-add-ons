@@ -20,11 +20,12 @@ import os
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 SH = os.path.join(SCRIPTS, "verify-gate.sh")
+MATCHER = os.path.join(SCRIPTS, "verify_match.py")
 RECORD = os.path.join(SCRIPTS, "verify_record.py")
 _T = "tests/test_verify_gate_reach_notice.py::"
 
 REACH_NOTICE_MUTATIONS = (
-    ("L-0733 a: the sh matcher names every undeclared rule on every Stop", SH,
+    ("L-0733 a: the sh matcher names every undeclared rule on every Stop", MATCHER,
      "        if STOP_MODE and _kind in _UNDECLARED_KINDS:\n",
      "        if False and STOP_MODE and _kind in _UNDECLARED_KINDS:\n",
      _T + "test_later_stops_say_it_in_one_line[sh]"),
