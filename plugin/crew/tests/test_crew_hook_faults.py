@@ -67,12 +67,9 @@ def _run(flavour, scripts, event, data, root, home, env_extra=None, path=None, t
     # route would run the real Python file beside it (test_crew_hook_direct_table.py plants those).
     env["CREW_HOOK_DIRECT"] = "0"
     env.update(env_extra or {})
-    if flavour == "ps1":
-        argv = [h.PWSH or "pwsh", "-NoProfile", "-File", os.path.join(scripts, "crew-hook.ps1"), event]
-        if not h.WINDOWS:
-            env["OS"] = "Windows_NT"
-    else:
-        argv = [h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), event]
+    if flavour == "ps1" and not h.WINDOWS:
+        env["OS"] = "Windows_NT"
+    argv = h.launcher_argv(flavour, event, scripts=scripts)
     done = subprocess.run(argv, input=data, capture_output=True, env=env, cwd=root, timeout=timeout, check=False)
     return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
@@ -134,21 +131,23 @@ FAULTS = {
                                      lambda flavour: _deadline(2.0, flavour)),
 }
 
-needs_runner = pytest.mark.skipif(h.BASH is None and not h.WINDOWS, reason="no bash - the launcher was NOT run")
+needs_runner = pytest.mark.parametrize("flavour", [
+    pytest.param(value, marks=h.needs_bash) if value == "sh" else value for value in h.POSIX_FLAVOURS
+])
 
 
-def test_control_an_unplanted_copy_allows_a_plain_command(tmp_path):
+@needs_runner
+def test_control_an_unplanted_copy_allows_a_plain_command(flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
     root, home = _repo(tmp_path, "own")
 
-    code, out, err = _run(h.FLAVOURS[0], scripts, "PreToolUse", BASH_PAYLOAD, root, home)
+    code, out, err = _run(flavour, scripts, "PreToolUse", BASH_PAYLOAD, root, home)
 
     assert code == 0, err
     assert out == ""
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("config", CONFIGS)
 @pytest.mark.parametrize("fault", sorted(FAULTS))
 def test_a_fault_in_an_armed_repo_is_exit_2_naming_the_cause(fault, config, flavour, tmp_path):
@@ -164,7 +163,6 @@ def test_a_fault_in_an_armed_repo_is_exit_2_naming_the_cause(fault, config, flav
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("fault", sorted(FAULTS))
 def test_the_same_fault_in_an_unarmed_repo_is_exit_0(fault, flavour, tmp_path):
     plant, _, extra = FAULTS[fault]
@@ -178,7 +176,6 @@ def test_the_same_fault_in_an_unarmed_repo_is_exit_0(fault, flavour, tmp_path):
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("config,armed", [("own", True), ("inherited", True), ("global", True), ("none", False)])
 def test_a_stdin_that_never_closes_is_a_fault_not_a_hang(config, armed, flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
@@ -188,9 +185,7 @@ def test_a_stdin_that_never_closes_is_a_fault_not_a_hang(config, armed, flavour,
     env["CLAUDE_PLUGIN_ROOT"] = os.path.dirname(os.path.dirname(scripts))
     if flavour == "ps1":
         env["OS"] = "Windows_NT"
-        argv = [h.PWSH or "pwsh", "-NoProfile", "-File", os.path.join(scripts, "crew-hook.ps1"), "PreToolUse"]
-    else:
-        argv = [h.BASH or "bash", os.path.join(scripts, "crew-hook.sh"), "PreToolUse"]
+    argv = h.launcher_argv(flavour, "PreToolUse", scripts=scripts)
     started = time.monotonic()
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,  # pylint: disable=consider-using-with
                             env=env, cwd=root)
@@ -219,7 +214,7 @@ def _slow_python_dir(tmp_path):
     return f"{stub}{os.pathsep}{base}"
 
 
-@needs_runner
+@h.needs_bash
 @pytest.mark.skipif(h.WINDOWS, reason="a POSIX shell stub models the slow probe")
 @pytest.mark.parametrize("config,armed", [("own", True), ("global", True), ("none", False)])
 def test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow(config, armed, tmp_path):
@@ -233,7 +228,6 @@ def test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow(config, a
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_a_child_printing_malformed_json_is_passed_on_as_plain_text(flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
     with open(os.path.join(scripts, "notify.sh"), "w", encoding="utf-8", newline="\n") as handle:
@@ -250,7 +244,6 @@ def test_a_child_printing_malformed_json_is_passed_on_as_plain_text(flavour, tmp
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("event", ["SessionStart", "PostToolUse", "Notification", "PreCompact", "SubagentStart"])
 def test_a_fault_on_an_event_that_cannot_block_is_exit_0_even_when_armed(event, flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
@@ -264,7 +257,6 @@ def test_a_fault_on_an_event_that_cannot_block_is_exit_0_even_when_armed(event, 
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("event", ["UserPromptSubmit", "Stop"])
 def test_user_prompt_submit_and_stop_fail_closed_when_armed(event, flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
@@ -325,11 +317,7 @@ def _launcher_armed(flavour, root, home, project_dir=None):
     if project_dir is not None:
         env["CLAUDE_PROJECT_DIR"] = project_dir
     if flavour == "sh":
-        text = h.read_text(h.SH)
-        body = text[text.index("# Exists, or cannot be told"):text.index("_fail() {")]
-        done = subprocess.run([h.BASH, "-c", f"EVENT=PreToolUse\n{body}\n_armed\necho $?\n"],
-                              capture_output=True, text=True, env=env, cwd=root, check=True)
-        return done.stdout.strip() == "0"
+        return _sh_armed(root, env)
     text = h.read_text(h.PS1)
     body = text[text.index("# True when the path is there, or cannot be told"):text.index("function Exit-Fault")]
     env["OS"] = "Windows_NT"
@@ -340,7 +328,6 @@ def _launcher_armed(flavour, root, home, project_dir=None):
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_the_launcher_check_calls_armed_every_case_armed_calls_armed(flavour, tmp_path):
     if flavour == "ps1" and h.PWSH is None:
         pytest.skip("pwsh not installed - the ps1 armed check was NOT run")
@@ -356,7 +343,6 @@ def test_the_launcher_check_calls_armed_every_case_armed_calls_armed(flavour, tm
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_the_launcher_check_is_armed_for_a_missing_project_directory(flavour, tmp_path):
     if flavour == "ps1" and h.PWSH is None:
         pytest.skip("pwsh not installed - the ps1 armed check was NOT run")
@@ -367,7 +353,7 @@ def test_the_launcher_check_is_armed_for_a_missing_project_directory(flavour, tm
     assert got is True
 
 
-@needs_runner
+@h.needs_bash
 @pytest.mark.skipif(h.WINDOWS, reason="symlinks need privileges on Windows")
 @pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_a_dangling_symlink_config_counts_as_present_for_both_checks(flavour, tmp_path):
@@ -419,7 +405,6 @@ def _plant_guard_exits(code):
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 @pytest.mark.parametrize("config", CONFIGS)
 @pytest.mark.parametrize("code", [1, 127])
 def test_a_guard_that_exits_without_a_decision_is_a_fault_when_armed(code, config, flavour, tmp_path):
@@ -434,7 +419,6 @@ def test_a_guard_that_exits_without_a_decision_is_a_fault_when_armed(code, confi
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_a_guard_that_exits_without_a_decision_is_a_note_when_unarmed(flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
     _plant_guard_exits(1)(scripts)
@@ -446,7 +430,6 @@ def test_a_guard_that_exits_without_a_decision_is_a_note_when_unarmed(flavour, t
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_a_crashed_guard_is_not_retried_with_an_empty_payload(flavour, tmp_path):
     """The security pass's BLOCK 2: a child's exit 1 used to come back from the dispatcher as exit 1,
     which the launcher took for 'the interpreter failed' and retried with the stdin it had already
@@ -465,7 +448,6 @@ def test_a_crashed_guard_is_not_retried_with_an_empty_payload(flavour, tmp_path)
 
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_a_non_guard_row_that_crashes_does_not_block_even_when_armed(flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
     with open(os.path.join(scripts, "crew-context.sh"), "w", encoding="utf-8", newline="\n") as handle:
@@ -515,18 +497,23 @@ def test_a_trace_path_that_is_a_symlink_is_not_followed(tmp_path):
     assert victim.read_text(encoding="utf-8") == "original\n"
 
 
-@needs_runner
-@pytest.mark.skipif(h.WINDOWS, reason="the sh launcher is not a Windows path")
-def test_the_sh_launcher_check_is_armed_when_home_is_unset(tmp_path):
-    root, home = _repo(tmp_path, "none")
+def _sh_armed(root, env, setup=""):
     text = h.read_text(h.SH)
     body = text[text.index("# Exists, or cannot be told"):text.index("_fail() {")]
+    # Feed the function on stdin so Git Bash never parses its quotes as command-line syntax.
+    script = f"{setup}\nEVENT=PreToolUse\n{body}\n_armed\necho $?\n"
+    done = subprocess.run([h.BASH, "-s"], input=script.encode("utf-8"), capture_output=True,
+                          env=env, cwd=root, check=True, timeout=60)
+    return done.stdout.strip() == b"0"
+
+
+@h.needs_bash
+def test_the_sh_launcher_check_is_armed_when_home_is_unset(tmp_path):
+    root, home = _repo(tmp_path, "none")
     env = {key: value for key, value in rgh.env_for(root, home).items() if key != "HOME"}
 
-    done = subprocess.run([h.BASH, "-c", f"EVENT=PreToolUse\n{body}\n_armed\necho $?\n"], capture_output=True,
-                          text=True, env=env, cwd=root, check=True)
-
-    assert done.stdout.strip() == "0"
+    # Git Bash can supply HOME at startup.
+    assert _sh_armed(root, env, setup="unset HOME")
 
 
 # --- PR A: a guard timeout is one bounded retry, then UNKNOWN (never a policy deny, never an allow) ----
@@ -941,7 +928,6 @@ def test_a_timing_path_that_is_a_symlink_is_not_followed(tmp_path, monkeypatch):
     assert victim.read_text(encoding="utf-8") == "original\n"
 
 @needs_runner
-@pytest.mark.parametrize("flavour", h.POSIX_FLAVOURS)
 def test_the_launcher_hands_the_python_it_resolved_to_the_guards_as_crew_python(flavour, tmp_path):
     scripts = _copy_scripts(tmp_path)
     seen = tmp_path / "python.txt"
