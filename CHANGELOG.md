@@ -185,6 +185,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.364 - batch: CLDDEV-338
+
+#### Changed - crew: the Windows test suites run the registered bash launcher (CLDDEV-338)
+
+- **Summary.** On Windows the launcher suites now run `crew-hook.sh`, the launcher crew registers, by default and keep `crew-hook.ps1` beside it; nothing installed changes.
+
 ### Fixed - crew 2.0.362: the cloud guard allows a PowerShell process listing that looks for terraform by name
 
 - **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
