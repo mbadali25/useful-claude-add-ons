@@ -41,6 +41,20 @@ esac
 """
 
 
+def without_mmdc(root, path):
+    for index, folder in enumerate(path.split(os.pathsep)):
+        if not folder:
+            continue
+        if not shutil.which("mmdc", path=folder) and not (Path(folder) / "mmdc").exists():
+            yield folder
+        elif not runner.WIN and (bash := shutil.which("bash", path=folder)):
+            # Only Bash is needed for command -v. Keep links outside the compared tree.
+            tools = root.with_name(f"{root.name}-bin-{index}")
+            tools.mkdir()
+            (tools / "bash").symlink_to(Path(bash).absolute())
+            yield str(tools)
+
+
 def prepare(root, modes, directory="", tool=True):
     files = {OLD: (runner.TESTS / "data/diagrams_case_frozen.sh").read_bytes(), NEW: PORT.read_bytes()}
     files.update({f"{directory or DEFAULT}/{name}.mmd": mode.encode() + b"\n" for name, mode in modes.items()})
@@ -49,8 +63,7 @@ def prepare(root, modes, directory="", tool=True):
     runner.build(root, files)
     env = runner.environment(root, DIAGRAMS_DIR=directory)
     if not tool:
-        env["PATH"] = os.pathsep.join(p for p in env["PATH"].split(os.pathsep)
-                                      if p and not shutil.which("mmdc", path=p) and not (Path(p) / "mmdc").exists())
+        env["PATH"] = os.pathsep.join(without_mmdc(root, env["PATH"]))
     return env
 
 
