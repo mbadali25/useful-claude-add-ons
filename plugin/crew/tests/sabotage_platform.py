@@ -62,6 +62,8 @@ _LOOKUP_WHY = ("only Windows looks a program up in the working directory, or sta
                "a .cmd launcher")
 _WATCHDOG_WHY = "its target cases need /dev/fd hidden, which the tests do only on Linux"
 PLATFORM_ONLY = {
+    "matcher: stdin is inherited":
+        (frozenset({"linux", "darwin"}), "only POSIX checks that stdin is /dev/null, not just at EOF"),
     "the watchdog starts in POSIX mode": (_LINUX, _WATCHDOG_WHY),
     "a failed watchdog redirection kills python immediately": (_LINUX, _WATCHDOG_WHY),
     "a failed watchdog redirection starts no poller": (_LINUX, _WATCHDOG_WHY),

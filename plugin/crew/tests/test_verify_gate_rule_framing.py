@@ -209,7 +209,9 @@ def test_the_two_halves_of_the_framing_contract_agree():
     # added the deferred-count record, and reading one line silently undercounted
     # the separators -- which made the derived record count disagree with the
     # readers and failed a correct change.
-    lines = text.splitlines()
+    with open(os.path.join(_ROOT, "hooks", "scripts", "verify_match.py"),
+              encoding="utf-8", errors="strict", newline=None) as writer:
+        lines = writer.read().splitlines()
     starts = [i for i, l in enumerate(lines) if "sys.stdout.write(" in l]
     assert len(starts) == 1, starts
     statement = lines[starts[0]]

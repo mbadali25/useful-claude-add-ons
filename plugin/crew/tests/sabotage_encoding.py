@@ -12,12 +12,14 @@ import os
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _S = os.path.join(CREW, "hooks", "scripts")
 SH = os.path.join(_S, "verify-gate.sh")
+MATCHER = os.path.join(_S, "verify_match.py")
 FINGERPRINT = os.path.join(_S, "verify_fingerprint.py")
 _T = "tests/test_verify_gate_encoding.py::"
 
 WINDOWS_ENTRIES = (
     ("encoding: the matcher prints in the machine's code page", SH,
-     '"$PY" -X utf8 -I - "$CHANGED_FILE"', '"$PY" -I - "$CHANGED_FILE"',
+     '"$PY" -X utf8 -I "$GATE_SCRIPT_DIR/verify_match.py" "$CHANGED_FILE"',
+     '"$PY" -I "$GATE_SCRIPT_DIR/verify_match.py" "$CHANGED_FILE"',
      _T + "test_an_unmatched_file_name_does_not_stop_the_matcher[cjk]"),
     ("encoding: a declared value is printed in the machine's code page", SH,
      'ENV_LINES=$(printf \'%s\' "$ENV_JSON" | "$PY" -X utf8 -I -c',
@@ -78,13 +80,13 @@ ENCODING_MUTATIONS = WINDOWS_ENTRIES + LINUX_ENTRIES + POSIX_ENTRIES + (
      '    if os.name == "nt":\n        return os.path.join(root, rel)\n',
      "    if True:\n        return os.path.join(root, rel)\n",
      _T + "test_a_name_is_opened_by_its_utf_8_bytes_on_posix"),
-    ("encoding: a command holding half a surrogate pair runs", SH,
+    ("encoding: a command holding half a surrogate pair runs", MATCHER,
      "        if SURROGATE.search(c):\n", "        if False:\n",
      _T + "test_a_command_holding_half_a_surrogate_pair_is_refused[run-low]"),
     ("encoding: a declared value holding half a surrogate pair reaches the rule", SH,
      'sys.stdout.reconfigure(errors="strict")\n', "\n",
      _T + "test_a_declared_value_that_cannot_be_written_fails_the_rule[low]"),
-    ("encoding: a name that is not UTF-8 stops the matcher", SH,
+    ("encoding: a name that is not UTF-8 stops the matcher", MATCHER,
      'encoding="utf-8",errors="surrogateescape").read()', 'encoding="utf-8").read()',
      _T + "test_a_name_that_is_not_utf_8_does_not_stop_the_matcher"),
     ("encoding: a name git could not spell is fingerprinted as absent", FINGERPRINT,

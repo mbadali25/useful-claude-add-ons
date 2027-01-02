@@ -48,8 +48,8 @@ def _place():
 
 
 def _rules_for(path):
-    """The ids of the verify rules that match `path`, by verify-gate.sh's own `matches`."""
-    gate = _read("plugin", "crew", "hooks", "scripts", "verify-gate.sh")
+    """The ids of the verify rules that match `path`, by verify_match.py's own `matches`."""
+    gate = _read("plugin", "crew", "hooks", "scripts", "verify_match.py")
     source = re.search(r"^def matches\(path, pat\):\n(?:[ ].*\n)+", gate, re.M).group(0)
     names = {"fnmatch": fnmatch}
     exec(source, names)  # pylint: disable=exec-used

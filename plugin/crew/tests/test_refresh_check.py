@@ -1137,7 +1137,7 @@ _GUARD_MODULES = ("crew_refresh_check.py", "scope_guard.py", "completion_audit.p
 
 
 def _gate_matches(path, pat):
-    """verify-gate.sh's `matches()`, as written there."""
+    """The gate's `matches()` from verify_match.py."""
     import fnmatch  # pylint: disable=import-outside-toplevel
     cands = {pat}
     if pat.startswith("**/"):

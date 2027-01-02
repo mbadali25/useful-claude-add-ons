@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.370**: The verify gate's rule matcher is its own file.
 - **crew 2.0.369**: Codex patches bring their code map slice, and the scope-block count survives other guards' rows.
-- **crew 2.0.367**: The Windows test suites run the registered bash launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
