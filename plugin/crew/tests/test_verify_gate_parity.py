@@ -755,8 +755,8 @@ def test_report_exclusions(fail):
         "write time was put back or only a mode changed.",
         "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
         "(/tmp included), the shared script folder and the registry.",
-        "Each side's own comparison excludes the recorder's own files and __pycache__ in the private gate copy's "
-        "script folder.",
+        "Each side's own comparison excludes the recorder's own files.",
+        "Both comparisons exclude __pycache__ in the private gate copy's script folder.",
         "The Windows archive attribute is excluded.",
         "F21 excludes the values of _, PWD, OLDPWD and SHLVL. F22 compares the folder.",
         "Every spelling of a side's own root counts as one across sides.",
@@ -912,6 +912,21 @@ def _trust_files(side, missing=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         if name != missing:
             path.write_bytes(b"initial")
+
+
+@pytest.mark.parametrize("kind", ["cache", "other"])
+def test_private_cache(kind):
+    path = "state/private/hooks/scripts/" + ("__pycache__/a.pyc" if kind == "cache" else "new.py")
+    data = {"do": f"x = root / {path!r}\nx.parent.mkdir(exist_ok=True)\nx.write_bytes(b'new')"}
+
+    def build(side):
+        _trust_files(side)
+        _fake(({}, data), side)
+
+    report = p.run_case(_case(builder=build))
+    _exact(report, {} if kind == "cache" else {path: "created"}, (1,))
+    assert report.results["fake", "F23"].kind == (EQUAL if kind == "cache" else DIFFERENT), report.text
+    assert report.passed == (kind == "cache"), report.text
 
 
 @pytest.mark.parametrize("mode", ["field", "witness", "last-witness", "timeout"])

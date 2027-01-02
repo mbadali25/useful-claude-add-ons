@@ -466,8 +466,8 @@ EXCLUSIONS = (
     "put back or only a mode changed.",
     "Anything outside the side's root is unseen, including the real account home, the host's temp folder "
     "(/tmp included), the shared script folder and the registry.",
-    "Each side's own comparison excludes the recorder's own files and __pycache__ in the private gate copy's "
-    "script folder.",
+    "Each side's own comparison excludes the recorder's own files.",
+    "Both comparisons exclude __pycache__ in the private gate copy's script folder.",
     "The Windows archive attribute is excluded.",
     "F21 excludes the values of _, PWD, OLDPWD and SHLVL. F22 compares the folder.",
     "Every spelling of a side's own root counts as one across sides.",
@@ -520,6 +520,7 @@ def _mode(info):
 
 
 _RECORDER = frozenset("stdin out err started ready release trace env cwd witness lock clock pid".split())
+_PRIVATE_CACHE = "state/private/hooks/scripts/__pycache__"
 _CLOCK_SECONDS = 2
 
 
@@ -556,7 +557,7 @@ def _is_index(side, path):
 
 def _own(side):
     skip = {side.state / name for name in _RECORDER}
-    skip.add(side.state / "private/hooks/scripts/__pycache__")
+    skip.add(side.root / _PRIVATE_CACHE)
 
     def observe(path, info):
         data = b""
@@ -616,6 +617,8 @@ def _tree(side, initial=False, target=None):
     _require(_read(side.sentinel) == READ(side.owned[1]), "changed sentinel")
     yield ".", _mode(side.root.lstat()), b""
     for path, info in _walk(side.root):
+        if path.is_relative_to(side.root / _PRIVATE_CACHE):
+            continue
         name = path.relative_to(side.root).as_posix()
         mode = _mode(info)
         extra = b""

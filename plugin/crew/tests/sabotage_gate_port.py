@@ -265,6 +265,11 @@ GATE_PORT_MUTATIONS = (
         "    breaches = tuple(b for group in changes.values() for b in group)",
         _PARITY + "test_breaches_survive_unknown[field]",
     ),
+    (
+        "86. the private copy's cache counts across sides", _RUNNER,
+        "if path.is_relative_to(side.root / _PRIVATE_CACHE):", "if False:",
+        _PARITY + "test_private_cache[cache]",
+    ),
 )
 
 if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
