@@ -270,11 +270,22 @@ def test_an_external_review_command_sees_no_pythonpath(needs, expected, tmp_path
 @native
 @pytest.mark.parametrize("event,name", [("PreToolUse", "bash-plain"), ("SessionStart", "startup")])
 def test_the_powershell_launcher_passes_the_same_flags(event, name, tmp_path):
+    _check_launcher_flags("ps1", event, name, tmp_path)
+
+
+@needs_bash
+@pytest.mark.parametrize("event,name", [("PreToolUse", "bash-plain"), ("SessionStart", "startup")])
+def test_the_bash_launcher_passes_the_same_flags(event, name, tmp_path):
+    _check_launcher_flags("sh", event, name, tmp_path)
+
+
+def _check_launcher_flags(flavour, event, name, tmp_path):
     root, home = rgh.build_repo(str(tmp_path), True)
     seen = Seen(tmp_path)
 
     data = rgh._encode(CASES[name][1], "", root)  # pylint: disable=protected-access
-    code, _, err = h.run_launcher("ps1", event, data, root, home, env_extra=dict(seen.env, PYTHONDONTWRITEBYTECODE="1"))
+    code, _, err = h.run_launcher(flavour, event, data, root, home,
+                                  env_extra=dict(seen.env, PYTHONDONTWRITEBYTECODE="1"))
 
     assert code == 0 and "crew_hook.py" in seen.started, err
     assert seen.loaded == []

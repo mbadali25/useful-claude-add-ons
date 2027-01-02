@@ -1,17 +1,17 @@
 """Shared helpers for the crew-hook launcher suites (L-0727): run the REAL
-launcher for this OS in a constructed environment and compare it to the golden
+launchers in a constructed environment and compare them to the golden
 per-script outputs `record_golden_hooks.py` recorded.
 
 Everything runs under pytest's tmp_path with a temporary HOME; nothing here
 touches the real config or the real checkout. The PowerShell launcher runs
 under pwsh with `OS=Windows_NT` on a POSIX host so its flavour guard proceeds
-(the dispatcher itself still picks POSIX rows there); on Windows that variable
-is already set. `crew-hook.sh` is what is registered on Windows too: it runs there in
-test_crew_hook_no_python.py, test_crew_hook_python_install.py, test_crew_hook_direct.py and the
-no-python half of test_crew_hook_parity.py. The suites that pick a flavour below take only ps1 there.
+(the dispatcher itself still picks POSIX rows there). On Windows the launcher
+sets that variable. `crew-hook.sh` runs by default everywhere, through Git Bash
+on Windows. Suites using POSIX_FLAVOURS also run PowerShell with --run-slow.
 """
 import json
 import os
+import pathlib
 import subprocess
 
 import pytest
@@ -27,13 +27,10 @@ BASH = crew_fixtures.resolve_bash()
 PWSH = crew_fixtures.resolve_pwsh()
 WINDOWS = os.name == "nt"
 
-needs_bash = pytest.mark.skipif(BASH is None or WINDOWS, reason="no POSIX bash - crew-hook.sh was NOT run")
+needs_bash = pytest.mark.skipif(BASH is None, reason="no bash - crew-hook.sh was NOT run")
 needs_pwsh = pytest.mark.skipif(PWSH is None, reason="pwsh not installed - crew-hook.ps1 was NOT run")
-# The launcher for this OS: sh on POSIX, ps1 on Windows. ps1 on POSIX is the
-# fake-OS model and runs as a slow case.
-FLAVOURS = ("sh",) if not WINDOWS else ("ps1",)
-POSIX_FLAVOURS = (("sh", pytest.param("ps1", marks=crew_fixtures.SLOW)) if not WINDOWS
-                  else (pytest.param("ps1", marks=crew_fixtures.SLOW),))
+FLAVOURS = ("sh",)
+POSIX_FLAVOURS = (*FLAVOURS, pytest.param("ps1", marks=crew_fixtures.SLOW))
 
 
 def script_of(argv):
@@ -41,11 +38,13 @@ def script_of(argv):
     return next(os.path.basename(str(word)) for word in argv[1:] if str(word).endswith((".py", ".sh")))
 
 
-def launcher_argv(flavour, event, harness="claude"):
+def launcher_argv(flavour, event, harness="claude", scripts=SCRIPTS):
     if flavour == "sh":
-        argv = [BASH or "bash", SH, event]
-        return argv + (["--harness", "codex"] if harness == "codex" else [])
-    argv = [PWSH or "pwsh", "-NoProfile", "-File", PS1, event]
+        argv = [BASH or "bash", (pathlib.Path(scripts) / "crew-hook.sh").as_posix(), event]
+        if harness == "codex":
+            argv.extend(["--harness", "codex"])
+        return crew_fixtures.bash_command(argv)
+    argv = [PWSH or "pwsh", "-NoProfile", "-File", os.path.join(scripts, "crew-hook.ps1"), event]
     return argv + (["-Harness", "codex"] if harness == "codex" else [])
 
 
@@ -136,7 +135,8 @@ def assert_same(want, got, root, home, strict=True):
     obj = _json(out)
     hso = (obj or {}).get("hookSpecificOutput") or {}
     if not strict:
-        assert hso.get("permissionDecision") == want["decision"]
+        # An exit 2 wins outright: the merge prints no stdout then, so no child's decision may show.
+        assert hso.get("permissionDecision") == (None if code == 2 else want["decision"])
         assert (code != 2) or err.strip()
         return
     if code == 2:

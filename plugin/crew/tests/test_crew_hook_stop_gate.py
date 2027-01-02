@@ -1,46 +1,22 @@
 """The Stop gate and the guards, driven through the REAL dispatcher (L-0869 G1, G2, G4).
 
 Every other verify-gate, scope-guard, approval-hook and completion-audit suite
-spawns the script directly. That is necessary and it is not the claim. Since
-L-0727 slice 2 the only thing that runs those four on Windows is
-`crew-hook.ps1`, and L-0869 deleted their `.ps1` twins, so the dispatcher is
-now the *single* path to them on that platform. Nothing asserted that path for
-the Stop gate or for the three guards:
+spawns the script directly. In production the dispatcher is the only path to
+them, so this file drives that path:
 
-  G1  `CREW_HOOK_TRACE_FILE` is read by `test_crew_hook_windows.py`,
-      `test_crew_hook_faults.py` and `sabotage_crew_hook.py`, and none of the
-      three drives the Stop gate. No test anywhere proved that a Stop event
-      reaches `verify-gate.sh` **once**, blocks on a tree the record does not
-      cover, or writes the record when it passes.
-  G2  `test_verify_gate_lock_concurrent.py` now races two gates, but it races
-      them as `bash verify-gate.sh`. The race that happens in production is two
-      Stop *events*, each going through the dispatcher, and the dispatcher adds
-      a layer (its own timeout, its deadline, its child plumbing) that can lose
-      the lock on its own.
-  G4  Of the PreToolUse guards only `cloud-guard.sh` was ever driven through
-      the dispatcher (`test_crew_hook_windows.py:188`). `scope-guard.sh`,
-      `approval-hook.sh` and `completion-audit.sh` were not.
+  G1  a Stop event reaches `verify-gate.sh` ONCE, blocks on a tree the record
+      does not cover, and writes the record when it passes;
+  G2  two concurrent Stop EVENTS, not two bare gates: the dispatcher's own
+      timeout, deadline and child plumbing could lose the lock on their own;
+  G4  `scope-guard.sh`, `approval-hook.sh` and `completion-audit.sh`, each
+      through the dispatcher.
 
-Two cases the task listed are NOT re-written here, because they already exist
-and a third copy would be duplication, not coverage:
+Each case runs through both launchers in the default set: `crew-hook.sh`, the
+registered one, and `crew-hook.ps1`. On POSIX only ps1 gets OS=Windows_NT.
 
-  * Git Bash absent on an armed host -> exit 2 naming Git for Windows, and
-    unarmed -> exit 0, are
-    `test_crew_hook_windows.py::test_armed_with_no_git_bash_the_blocking_events_exit_2_naming_git_for_windows`
-    and `::test_unarmed_with_no_git_bash_the_blocking_events_exit_0`, both
-    parametrized over `Stop`. What they do NOT assert is that the refusal
-    happens *before* any child runs, so that one case is added below.
-  * The no-python POSIX path is `test_crew_hook_faults.py`'s
-    (`::test_with_no_python_the_scripts_own_fallbacks_decide`), which is
-    explicitly `skipif(WINDOWS)` - "the no-python POSIX path is not a Windows
-    path (B10)". The Windows dispatcher resolves python itself
-    (`crew-hook.ps1:390-399`), and nothing covered that, so it is added below.
-
-This file is NOT Windows-only. `crew-hook.ps1` runs under pwsh on a POSIX host
-with `OS=Windows_NT` (what `crew_hook_harness.run_launcher` sets up), so the
-Linux gate exercises the same dispatcher and the same `.sh` children. The one
-difference there is which rows `select` picks for a `PowerShell` tool call, and
-no case here sends one.
+Git Bash absent on a Stop is covered by test_crew_hook_windows.py
+(`test_armed_with_no_git_bash_the_blocking_events_exit_2_naming_git_for_windows`
+and its unarmed twin), so it is not repeated here.
 """
 import json
 import os
@@ -58,15 +34,20 @@ import crew_hook_harness as h
 import crew_ticket
 import record_golden_hooks as rgh
 import scope_fixtures
+import test_crew_hook_no_python as no_python
 
-pytestmark = [
-    h.needs_pwsh,
-    pytest.mark.skipif(h.BASH is None, reason="needs bash - the dispatcher's children are .sh"),
-]
+pytestmark = h.needs_bash
+
+
+@pytest.fixture(params=["sh", pytest.param("ps1", marks=h.needs_pwsh)])
+def flavour(request):
+    return request.param
+
 
 # One case here cannot run in the pwsh-on-POSIX model; its docstring carries
 # the measurement. Spec A10 makes the win-repo-2 run the evidence for it, so a
-# skip THERE is a failed acceptance, not a pass.
+# skip THERE is a failed acceptance, not a pass. The measurement is ps1's; sh on
+# POSIX skips with it and has not been tried.
 native_only = pytest.mark.skipif(
     not h.WINDOWS,
     reason="needs a real Windows host: the python handoff to approval-hook.sh is wrong "
@@ -120,8 +101,8 @@ def _stop_payload(root, session="s-1"):
                        "stop_hook_active": False}).encode()
 
 
-def _stop(root, home, trace):
-    return h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
+def _stop(flavour, root, home, trace):
+    return h.run_launcher(flavour, "Stop", _stop_payload(root), root, home,
                           env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
                           timeout=_LAUNCHER_TIMEOUT)
 
@@ -177,7 +158,7 @@ def _record_entries(root):
 
 # --- the Stop gate through the dispatcher: must block ---------------------------
 
-def test_a_stop_whose_record_does_not_cover_the_tree_blocks_and_runs_the_gate_once(tmp_path):
+def test_a_stop_whose_record_does_not_cover_the_tree_blocks_and_runs_the_gate_once(tmp_path, flavour):
     """G1, must-block. A changed `.py` with no record entry covering it is the
     "stale or missing record" state: the gate must RUN the rule rather than
     read the absent record as a pass, and the failing rule must block the turn.
@@ -190,7 +171,7 @@ def test_a_stop_whose_record_does_not_cover_the_tree_blocks_and_runs_the_gate_on
     root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 1"]}])
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _stop(root, home, trace)
+    code, _, err = _stop(flavour, root, home, trace)
 
     ran = _children(trace)
     assert code == 2, f"stderr: {err}"
@@ -198,14 +179,14 @@ def test_a_stop_whose_record_does_not_cover_the_tree_blocks_and_runs_the_gate_on
     assert "verify-gate.ps1" not in ran, ran
 
 
-def test_a_stop_that_blocks_does_not_leave_the_lock_behind(tmp_path):
+def test_a_stop_that_blocks_does_not_leave_the_lock_behind(tmp_path, flavour):
     """A blocked turn is the path that most easily leaks a holder: the gate
     exits non-zero and an early `exit` that skipped the trap would leave the
     lock on disk, silently ungating every later Stop."""
     root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 1"]}])
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _stop(root, home, trace)
+    code, _, err = _stop(flavour, root, home, trace)
 
     assert code == 2, err
     assert not os.path.exists(os.path.join(root, _LOCK)), "the blocked gate leaked its lock"
@@ -213,7 +194,7 @@ def test_a_stop_that_blocks_does_not_leave_the_lock_behind(tmp_path):
 
 # --- the Stop gate through the dispatcher: must allow ---------------------------
 
-def test_a_stop_whose_rule_passes_exits_zero_and_writes_the_pass_record(tmp_path):
+def test_a_stop_whose_rule_passes_exits_zero_and_writes_the_pass_record(tmp_path, flavour):
     """G1, must-allow. Exit 0, one `verify-gate.sh` child, and a record ON DISK.
 
     The record's `rules` map holds what is still OWED - chronic, skipped and
@@ -227,7 +208,7 @@ def test_a_stop_whose_rule_passes_exits_zero_and_writes_the_pass_record(tmp_path
     root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 0"]}])
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _stop(root, home, trace)
+    code, _, err = _stop(flavour, root, home, trace)
 
     ran = _children(trace)
     entries = _record_entries(root)
@@ -237,7 +218,7 @@ def test_a_stop_whose_rule_passes_exits_zero_and_writes_the_pass_record(tmp_path
     assert entries.get("rules") == {}, entries
 
 
-def test_a_second_stop_on_an_unchanged_tree_reads_the_fresh_record_instead_of_rerunning(tmp_path):
+def test_a_second_stop_on_an_unchanged_tree_reads_the_fresh_record_instead_of_rerunning(tmp_path, flavour):
     """G1, must-allow, the half an exit code cannot show. The rule appends a
     line per execution. A fresh record covering an unchanged tree means the
     second Stop must not run it again - and must still exit 0 rather than
@@ -248,7 +229,7 @@ def test_a_second_stop_on_an_unchanged_tree_reads_the_fresh_record_instead_of_re
     codes = []
     for index in range(2):
         trace = tmp_path / f"trace-{index}.crew-trace"
-        code, _, err = _stop(root, home, trace)
+        code, _, err = _stop(flavour, root, home, trace)
         codes.append((code, err))
 
     lines = _runs(marker)
@@ -258,7 +239,7 @@ def test_a_second_stop_on_an_unchanged_tree_reads_the_fresh_record_instead_of_re
 
 # --- the lock, through two concurrent dispatchers (G2) ---------------------------
 
-def _stop_proc(root, home, trace, session):
+def _stop_proc(flavour, root, home, trace, session):
     """One Stop EVENT through the launcher, payload fed, stdout/stderr piped.
 
     The payload goes in and stdin is CLOSED immediately, and the result is
@@ -268,11 +249,11 @@ def _stop_proc(root, home, trace, session):
     documents.
     """
     env = rgh.env_for(str(root), str(home))
-    if not h.WINDOWS:
+    if flavour == "ps1" and not h.WINDOWS:
         env["OS"] = "Windows_NT"
     env["CREW_HOOK_TRACE_FILE"] = str(trace)
     proc = crew_fixtures.popen_gate(
-        h.launcher_argv("ps1", "Stop"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        h.launcher_argv(flavour, "Stop"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, cwd=str(root), env=env)
     proc.stdin.write(_stop_payload(root, session=session))
     proc.stdin.close()
@@ -292,7 +273,7 @@ def _wait_for_lock(root, bound_s=180):
     return False
 
 
-def test_only_one_of_two_concurrent_stop_events_runs_the_gate_and_neither_leaks_the_lock(tmp_path):
+def test_only_one_of_two_concurrent_stop_events_runs_the_gate_and_neither_leaks_the_lock(tmp_path, flavour):
     """G2. The rule appends one line per execution and then holds, so a loser
     cannot arrive after the work finished and the lock was already cleaned up.
 
@@ -325,12 +306,12 @@ def test_only_one_of_two_concurrent_stop_events_runs_the_gate_and_neither_leaks_
 
     # DISTINCT session ids. Two Stops carrying the same id are one turn to
     # anything upstream of the lock, which would make the race unreachable.
-    procs = [_stop_proc(root, home, trace, "s-0")]
+    procs = [_stop_proc(flavour, root, home, trace, "s-0")]
     try:
         assert _wait_for_lock(root), (
             "the first Stop never took the lock, so nothing was contended and "
             "this case would have passed without testing the lock at all")
-        procs.append(_stop_proc(root, home, trace, "s-1"))
+        procs.append(_stop_proc(flavour, root, home, trace, "s-1"))
     except BaseException:
         for proc in procs:
             crew_fixtures.kill_process_group(proc)
@@ -361,21 +342,23 @@ def test_only_one_of_two_concurrent_stop_events_runs_the_gate_and_neither_leaks_
 
 # --- the dispatcher refuses BEFORE running a child ------------------------------
 
-def test_an_armed_stop_with_no_python_exits_2_naming_python_and_runs_no_child(tmp_path):
-    """The Windows dispatcher resolves python itself (`crew-hook.ps1:390-399`)
-    and fails closed when it cannot. `test_crew_hook_faults.py`'s no-python
-    case is `skipif(WINDOWS)` by design - "the no-python POSIX path is not a
-    Windows path (B10)" - so this is the only cover for the dispatcher's own
-    refusal. An EMPTY PATH is the honest model: nothing named python, python3
-    or py is reachable.
-    """
-    root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 0"]}])
-    trace = tmp_path / "trace.crew-trace"
+def _without_python(flavour, tmp_path):
+    if flavour == "sh":
+        # _armed needs dirname to walk missing paths even when Python is absent.
+        return no_python.tools_path("plain", str(tmp_path / "tools"))
     empty = tmp_path / "emptybin"
     empty.mkdir()
+    return str(empty)
 
-    code, _, err = h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
-                                  path=str(empty), env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
+
+def test_an_armed_stop_with_no_python_exits_2_naming_python_and_runs_no_child(tmp_path, flavour):
+    """A first Stop in an armed repo must refuse before starting a child."""
+    root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 0"]}])
+    trace = tmp_path / "trace.crew-trace"
+    path = _without_python(flavour, tmp_path)
+
+    code, _, err = h.run_launcher(flavour, "Stop", _stop_payload(root), root, home,
+                                  path=path, env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
                                   timeout=_LAUNCHER_TIMEOUT)
 
     assert code == 2, f"an armed Stop with no python must fail closed; stderr: {err}"
@@ -383,7 +366,7 @@ def test_an_armed_stop_with_no_python_exits_2_naming_python_and_runs_no_child(tm
     assert _children(trace) == [], f"a refusal must not have run a gate: {_children(trace)}"
 
 
-def test_an_unarmed_stop_with_no_python_exits_0(tmp_path):
+def test_an_unarmed_stop_with_no_python_exits_0(tmp_path, flavour):
     """The other half of fail-closed: it must not turn an ungoverned repo into
     a broken one."""
     root, home = _gate_repo(tmp_path, [{"paths": ["**/*.py"], "run": ["exit 0"]}])
@@ -394,11 +377,10 @@ def test_an_unarmed_stop_with_no_python_exits_0(tmp_path):
     # have asserted the opposite of what it names.
     shutil.rmtree(os.path.join(root, ".crew"))
     trace = tmp_path / "trace.crew-trace"
-    empty = tmp_path / "emptybin"
-    empty.mkdir()
+    path = _without_python(flavour, tmp_path)
 
-    code, _, err = h.run_launcher("ps1", "Stop", _stop_payload(root), root, home,
-                                  path=str(empty), env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
+    code, _, err = h.run_launcher(flavour, "Stop", _stop_payload(root), root, home,
+                                  path=path, env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
                                   timeout=_LAUNCHER_TIMEOUT)
 
     assert code == 0, f"an unarmed repo must not be refused; stderr: {err}"
@@ -430,7 +412,7 @@ def _record_base(root, ticket):
                    check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
 
 
-def test_a_stop_with_a_stale_approval_is_blocked_by_the_completion_audit(tmp_path):
+def test_a_stop_with_a_stale_approval_is_blocked_by_the_completion_audit(tmp_path, flavour):
     """G4, must-block. The receipt approved `src/**`; rewriting the spec's
     Touch to `**` after approval makes the receipt stale, which the audit must
     refuse by name. Asserting the MESSAGE, not just exit 2, is what separates
@@ -445,7 +427,7 @@ def test_a_stop_with_a_stale_approval_is_blocked_by_the_completion_audit(tmp_pat
         handle.write(text.replace("`src/**`", "`**`"))
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _stop(root, home, trace)
+    code, _, err = _stop(flavour, root, home, trace)
 
     ran = _children(trace)
     assert code == 2, f"stderr: {err}"
@@ -453,7 +435,7 @@ def test_a_stop_with_a_stale_approval_is_blocked_by_the_completion_audit(tmp_pat
     assert ran.count("completion-audit.sh") == 1, ran
 
 
-def test_a_stop_with_a_clean_receipt_and_an_in_scope_change_is_allowed(tmp_path):
+def test_a_stop_with_a_clean_receipt_and_an_in_scope_change_is_allowed(tmp_path, flavour):
     """G4, must-allow. An in-scope edit under a current receipt passes, and the
     audit still ran - an allow that skipped the audit entirely would pass this
     test's exit code and is what the child count rules out."""
@@ -462,7 +444,7 @@ def test_a_stop_with_a_clean_receipt_and_an_in_scope_change_is_allowed(tmp_path)
         handle.write("x = 2\n")
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _stop(root, home, trace)
+    code, _, err = _stop(flavour, root, home, trace)
 
     ran = _children(trace)
     assert code == 0, f"stderr: {err}"
@@ -477,20 +459,20 @@ def _edit_payload(root, rel):
                        "cwd": str(root), "session_id": "s-1"}).encode()
 
 
-def _pre_tool_use(root, home, rel, trace):
-    return h.run_launcher("ps1", "PreToolUse", _edit_payload(root, rel), root, home,
+def _pre_tool_use(flavour, root, home, rel, trace):
+    return h.run_launcher(flavour, "PreToolUse", _edit_payload(root, rel), root, home,
                           env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
                           timeout=_LAUNCHER_TIMEOUT)
 
 
-def test_an_edit_outside_the_touch_list_is_denied_through_the_dispatcher(tmp_path):
+def test_an_edit_outside_the_touch_list_is_denied_through_the_dispatcher(tmp_path, flavour):
     """G4. T-1 is approved for `src/**`; `other/keep.py` is outside it.
     scope-guard refuses by exit code, not a `permissionDecision` payload (see
     notes.md's A10 item 6), so the exit code IS the decision here."""
     root, home = _audited_repo(tmp_path)
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _pre_tool_use(root, home, "other/keep.py", trace)
+    code, _, err = _pre_tool_use(flavour, root, home, "other/keep.py", trace)
 
     ran = _children(trace)
     assert code == 2, f"an out-of-Touch edit must be denied; stderr: {err}"
@@ -498,14 +480,14 @@ def test_an_edit_outside_the_touch_list_is_denied_through_the_dispatcher(tmp_pat
     assert "scope-guard.ps1" not in ran, ran
 
 
-def test_an_edit_inside_the_touch_list_is_allowed_through_the_dispatcher(tmp_path):
+def test_an_edit_inside_the_touch_list_is_allowed_through_the_dispatcher(tmp_path, flavour):
     """The other half: the same guard, the same dispatcher, one path inside the
     Touch list. Without this the deny case above is satisfied by a guard that
     denies everything."""
     root, home = _audited_repo(tmp_path)
     trace = tmp_path / "trace.crew-trace"
 
-    code, _, err = _pre_tool_use(root, home, "src/app.py", trace)
+    code, _, err = _pre_tool_use(flavour, root, home, "src/app.py", trace)
 
     ran = _children(trace)
     assert code == 0, f"an in-Touch edit must be allowed; stderr: {err}"
@@ -517,7 +499,7 @@ def _approve_prompt(root):
                        "cwd": str(root), "session_id": "s-1", "prompt_id": "p-1"}).encode()
 
 
-def test_an_edit_under_an_unapproved_ticket_is_refused_and_a_real_receipt_unblocks_it(tmp_path):
+def test_an_edit_under_an_unapproved_ticket_is_refused_and_a_real_receipt_unblocks_it(tmp_path, flavour):
     """G4, the half that runs everywhere. An ACTIVE ticket is not an APPROVED
     one: T-2 exists unapproved in the armed fixture, and activating it makes
     an edit inside its OWN Touch list (`src/**`) refused anyway. The receipt
@@ -533,7 +515,7 @@ def test_an_edit_under_an_unapproved_ticket_is_refused_and_a_real_receipt_unbloc
     crew_ticket.activate(root, "T-2")
     trace = tmp_path / "before.crew-trace"
 
-    before, _, before_err = _pre_tool_use(root, home, "src/app.py", trace)
+    before, _, before_err = _pre_tool_use(flavour, root, home, "src/app.py", trace)
 
     assert before == 2, f"an edit under an unapproved ticket must be refused; stderr: {before_err}"
     assert _children(trace).count("scope-guard.sh") == 1, _children(trace)
@@ -542,14 +524,14 @@ def test_an_edit_under_an_unapproved_ticket_is_refused_and_a_real_receipt_unbloc
     _record_base(root, "T-2")
 
     after_trace = tmp_path / "after.crew-trace"
-    after, _, after_err = _pre_tool_use(root, home, "src/app.py", after_trace)
+    after, _, after_err = _pre_tool_use(flavour, root, home, "src/app.py", after_trace)
 
     assert after == 0, f"with T-2 approved the same edit must pass; stderr: {after_err}"
     assert _children(after_trace).count("scope-guard.sh") == 1, _children(after_trace)
 
 
 @native_only
-def test_the_approval_hook_records_an_approval_through_the_dispatcher(tmp_path):
+def test_the_approval_hook_records_an_approval_through_the_dispatcher(tmp_path, flavour):
     """G4, the approval hook itself. `approval-hook.sh` is a **UserPromptSubmit**
     row (`crew_hook.TABLE:70`), so "through the dispatcher" means the
     `/crew:approve` prompt, not a PreToolUse Edit as spec item 6 words it.
@@ -575,7 +557,7 @@ def test_the_approval_hook_records_an_approval_through_the_dispatcher(tmp_path):
     crew_ticket.activate(root, "T-2")
     trace = tmp_path / "approve.crew-trace"
 
-    code, _, err = h.run_launcher("ps1", "UserPromptSubmit", _approve_prompt(root), root, home,
+    code, _, err = h.run_launcher(flavour, "UserPromptSubmit", _approve_prompt(root), root, home,
                                   env_extra={"CREW_HOOK_TRACE_FILE": str(trace)},
                                   timeout=_LAUNCHER_TIMEOUT)
 
@@ -590,7 +572,7 @@ def test_the_approval_hook_records_an_approval_through_the_dispatcher(tmp_path):
     _record_base(root, "T-2")
 
     after_trace = tmp_path / "after.crew-trace"
-    after, _, after_err = _pre_tool_use(root, home, "src/app.py", after_trace)
+    after, _, after_err = _pre_tool_use(flavour, root, home, "src/app.py", after_trace)
 
     assert after == 0, f"after the approval hook approved T-2 the same edit must pass; stderr: {after_err}"
 

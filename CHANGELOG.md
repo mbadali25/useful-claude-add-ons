@@ -187,6 +187,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 
+### Changed - crew 2.0.367 - batch: CLDDEV-338
+
+#### Changed - crew: the Windows test suites run the registered bash launcher (CLDDEV-338)
+
+- **Summary.** On Windows the launcher suites now run `crew-hook.sh`, the launcher crew registers, by default and keep `crew-hook.ps1` beside it; nothing installed changes.
+
 ### Fixed - crew 2.0.364: the scope guard reads a git listing or a printed header beside a config read
 
 - **Summary.** Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
