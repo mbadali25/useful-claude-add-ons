@@ -334,9 +334,10 @@ def test_wrong_absolute_exit_even_when_comparison_agrees(codes):
     assert not report.passed and "exit" in report.text.lower()
 
 
-def _unknown(report, reason):
+def _unknown(report, reason, breaches=()):
     assert not report.passed and reason in report.text.lower(), report.text
-    assert report.breaches == ()
+    assert set(report.breaches) == set(breaches), report.text
+    assert "own-state changes not declared 0" not in report.text or "could not tell (" not in report.text
     assert set(report.results) == {("fake", field) for field in p.FIELDS}
     assert all(r.kind == COULD_NOT_TELL for r in report.results.values())
 
@@ -913,6 +914,37 @@ def _trust_files(side, missing=None):
             path.write_bytes(b"initial")
 
 
+@pytest.mark.parametrize("mode", ["field", "witness", "last-witness", "timeout"])
+def test_breaches_survive_unknown(mode):
+    data = {"do": f"(root / {_STORE!r}).write_bytes(b'new')"}
+    if mode == "field":
+        data[".crew/.verify-gate.record.json"] = b"{"
+
+    def build(side):
+        _trust_files(side)
+        _fake((data, data), side)
+
+    if mode == "timeout":
+        report = p.run_case(_case({"wait": True}, {"wait": True}, timeout=2))
+        _unknown(report, "timeout")
+        assert not any(line.startswith("own-state changes not declared") for line in report.text.splitlines())
+    else:
+        witnesses = ("missing" if mode == "witness" else "started", "missing" if mode == "last-witness" else "started")
+        report = p.run_case(_case(data, data, builder=build, witnesses=witnesses))
+        sides = (0,) if mode == "witness" else (0, 1)
+        _exact(report, {_STORE: "changed"}, sides)
+        assert report.text.splitlines()[1] == f"own-state changes not declared {len(sides)}"
+        if mode == "field":
+            assert report.results["fake", "F10"].kind == COULD_NOT_TELL
+        else:
+            assert "witness" in report.text
+    assert not report.passed
+    if mode in ("witness", "timeout"):
+        assert "own-state changes: could not tell (fake)" in report.text.splitlines()
+    else:
+        assert "could not tell (" not in report.text
+
+
 def _trust_actions():
     for key, path in (("store", _STORE), ("record", _RECORD)):
         yield key + "-overwrite", path, "x.write_bytes(b'new')", "changed", False
@@ -1231,7 +1263,8 @@ def test_index_entries():
 
 @pytest.mark.parametrize("path,reason", [(".git/index", "index"), ("../owned", "sentinel")])
 def test_invalid_observation(path, reason):
-    _unknown(p.run_case(_case(b={path: b"broken"})), reason)
+    breaches = (("fake", 1, "owned", "changed"),) if path == "../owned" else ()
+    _unknown(p.run_case(_case(b={path: b"broken"})), reason, breaches)
 
 
 _CHILDREN = {"plain": {}} if SYSTEM == "nt" or sys.platform == "linux" else {}

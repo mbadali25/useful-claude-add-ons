@@ -256,6 +256,15 @@ GATE_PORT_MUTATIONS = (
         "# Keep the writer open until the gate exits.", "os.close(dst)",
         _PARITY + "test_stdin[held]",
     ),
+    (
+        "85. breaches are dropped when a field cannot be read", _RUNNER,
+        "    breaches = tuple(b for group in changes.values() for b in group)",
+        "    for name, group in changes.items():\n"
+        "        if any(results[name, key].kind == COULD_NOT_TELL for key in FIELDS):\n"
+        "            group.clear()\n"
+        "    breaches = tuple(b for group in changes.values() for b in group)",
+        _PARITY + "test_breaches_survive_unknown[field]",
+    ),
 )
 
 if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):

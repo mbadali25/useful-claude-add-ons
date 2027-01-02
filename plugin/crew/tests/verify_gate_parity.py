@@ -927,8 +927,7 @@ def _witness(mode, side, run, before, target, text):
     return mode and mode.encode() in run.stderr
 
 
-def _capture(side, case):
-    state, crew, mode = side.state, side.repo / ".crew", case.witnesses[side.index]
+def _launch(side, case):
     expanded = _args(side, case)
     args = expanded[1:] if expanded[:1] == ("--price",) else ()
     target = next((a for a in reversed(args) if a != "--force"), ".crew/verify.json")
@@ -937,8 +936,12 @@ def _capture(side, case):
     path = side.repo / target
     _require(path.resolve().is_relative_to(side.repo), "refused external map")
     before = _read(path)
-    code, ready, elapsed, fed = _execute(side, case)
-    own = _own(side)
+    return expanded, target, path, before, *_execute(side, case)
+
+
+def _capture(side, case, launched):
+    expanded, target, path, before, code, ready, elapsed, fed = launched
+    state, crew, mode = side.state, side.repo / ".crew", case.witnesses[side.index]
     streams = [_read(state / stream) for stream in ("out", "err")]
     _require(all(isinstance(v, READ) for v in streams), "unreadable output")
     stdout, stderr = (v.data for v in streams)
@@ -963,7 +966,7 @@ def _capture(side, case):
     lines = trace_bytes.count(b"\n") + int(bool(trace_bytes) and not trace_bytes.endswith(b"\n"))
     limit = math.ceil(elapsed) + lines
     run.fields.update((k, normalise(k, v, root=side.root, head=side.head, limit=limit)) for k, v in values.items())
-    return run, own
+    return run
 
 
 def run_case(case, *, entries=ENTRIES) -> Report:
@@ -979,16 +982,16 @@ def _difference(a, b):
                        for s in (left, right))
 
 
-def _compare_sides(case, sides, shell_only):
+def _compare_sides(case, sides, shell_only, breaches, unread):
     active = sides[:1] if shell_only else sides
     for side in active:
         _isolated(side)
     baseline = [_own(side) for side in sides]
-    pair, breaches = [], []
+    pair = []
     for i, side in enumerate(active):
         _tick(side)
-        run, current = _capture(side, case)
-        pair.append(run)
+        launched = _launch(side, case)
+        current = _own(side)
         breaches.extend(_breaches(case, i, _moved(baseline[i], current)))
         baseline[i] = current
         other = 1 - i
@@ -999,10 +1002,13 @@ def _compare_sides(case, sides, shell_only):
             if kind != "touched" or path not in parents:
                 breaches.append(Breach(case.name, i, f"../{other}/{path}", kind))
         baseline[other] = fresh
-    return tuple(pair), breaches
+        if i == len(active) - 1:
+            unread.discard(case.name)
+        pair.append(_capture(side, case, launched))
+    return tuple(pair)
 
 
-def _pair(case, errors, shell_only):
+def _pair(case, errors, shell_only, breaches, unread):
     base = Path(tempfile.mkdtemp(prefix="gate-")).resolve()
     try:
         probe = dict(os.environ, TMP=str(base), TEMP=str(base))
@@ -1012,7 +1018,7 @@ def _pair(case, errors, shell_only):
                 temp = str(base / str(i) / "temp")
                 sides.append(_side(case, base, i, {"TMP": temp, "TEMP": temp, "TMPDIR": temp}))
             _require(_inputs(sides[0]) == _inputs(sides[1]), "unequal starting repositories")
-            return _compare_sides(case, sides, shell_only)
+            return _compare_sides(case, sides, shell_only, breaches, unread)
     finally:
         try:
             cleanup(base)
@@ -1026,7 +1032,7 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
     table = load_entries(entries, cases)
     for case in cases:
         _declarations(case)
-    changes = {}
+    changes, unread = {}, set()
     shell_only = {e.case for e in entries if e.kind == NOT_COMPARED and e.reason == SHELL_ONLY}
     for name in shell_only:
         if any((name, k) not in table or table[name, k].kind != NOT_COMPARED for k in FIELDS):
@@ -1044,9 +1050,11 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
                 if entry or case.signal:
                     results[name, key] = compare_field(key, None, None, entry=entry)
             continue
+        group = changes.setdefault(name, [])
+        unread.add(name)
         try:
             _require(resolve_bash(), "bash missing")
-            pair, changes[name] = _pair(case, errors, name in shell_only)
+            pair = _pair(case, errors, name in shell_only, group, unread)
             runs[name] = pair
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             errors.append(f"{name} launch or observation: {exc}")
@@ -1073,17 +1081,18 @@ def run_cases(cases, expected, *, entries=ENTRIES) -> Report:
             if witness.startswith("silent:") and controls.get(control := witness[7:]) != case.kinds:
                 errors.append(f"{name} missing control {control}")
                 results.update({(name, key): Result(COULD_NOT_TELL) for key in FIELDS})
-        if any(results[name, key].kind == COULD_NOT_TELL for key in FIELDS):
-            changes.pop(name, None)
     counts = {k: sum(r.kind == k for r in results.values()) for k in (EQUAL, DIFFERS_AS_STATED, NOT_COMPARED)}
     counts["failed"] = len(results) - sum(counts.values())
     breaches = tuple(b for group in changes.values() for b in group)
     passed = not errors and not counts["failed"] and not breaches
-    lines = ["PASSED" if passed else "FAILED", f"own-state changes not declared {len(breaches)}"]
+    lines = ["PASSED" if passed else "FAILED"]
+    if breaches or not unread:
+        lines.append(f"own-state changes not declared {len(breaches)}")
     for group in changes.values():
         lines.extend(f"{b.case} side {b.side} {b.path} {b.kind}" for b in group[:10])
         if len(group) > 10:
             lines.append(f"... and {len(group) - 10} more")
+    lines.extend(f"own-state changes: could not tell ({name})" for name in changes if name in unread)
     lines += [f"{k} {v}" for k, v in counts.items()] + list(map(str, entries))
     lines.extend(EXCLUSIONS)
     for case in cases:
