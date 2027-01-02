@@ -46,6 +46,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.372: re-bump only - lint fixes were added after this number was set, so this ships as 2.0.373 (CLDDEV-337)
+- crew 2.0.371: re-bump only - review fixes were added after this number was set, so this ships as 2.0.373 (CLDDEV-337)
 - crew 2.0.365: re-bump only - main moved before this landed, so it ships as 2.0.370.
 - crew 2.0.368: re-bump only - main moved before this landed, so it ships as 2.0.369.
 - crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.364.
@@ -189,6 +191,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 - crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
+
+### Added - crew 2.0.373: a runner that compares the verify gate's shell and Python versions (CLDDEV-337)
+
+- **Summary.** Nothing changes for users: this adds the test runner that will check the verify gate's Python version against the shell one.
+- The runner gives each gate its own identical throwaway repo and compares 23 fields, from the exit code to everything left in the repo: the git index, refs, config and file contents included. A value it cannot read never counts as equal, and each report lists what is not compared.
+- The shell gate still runs. No Python gate module exists yet.
+- The review harness list, the verify map and the CI receipt name the coming `verify_gate*.py` modules, so they are covered from their first commit.
 
 ### Changed - crew 2.0.370 - batch: CLDDEV-337
 

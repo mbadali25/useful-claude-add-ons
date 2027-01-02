@@ -1,0 +1,208 @@
+"""Gate parity mutations for the sabotage runner, numbered by the fault they plant."""
+import os
+
+from sabotage_tooling import CHECKER, VERIFY_JSON
+
+_TESTS = os.path.dirname(os.path.abspath(__file__))
+_RUNNER = os.path.join(_TESTS, "verify_gate_parity.py")
+_RECEIPT = os.path.join(os.path.dirname(_TESTS), "hooks", "scripts", "ci_receipt.py")
+_PARITY = "tests/test_verify_gate_parity.py::"
+_CHECKER_SUITE = ("tests/test_review_contracts.py::"
+                  "test_tooling_alone_checker_passes_its_must_block_must_allow_suite")
+
+GATE_PORT_MUTATIONS = (
+    (
+        "26. two unreadable observations compare equal", _RUNNER,
+        "    if any(v is not None and not _known(name, v) for v in (sh, py)):",
+        "    if isinstance(sh, UNREADABLE) and isinstance(py, UNREADABLE):\n"
+        "        return Result(EQUAL)\n"
+        "    if any(v is not None and not _known(name, v) for v in (sh, py)):",
+        _PARITY + "test_unreadable_never_equal[plain-unreadable]",
+    ),
+    (
+        "27. an empty case inventory passes", _RUNNER,
+        "if not active or sorted(active) != sorted(expected) or",
+        "if (active and sorted(active) != sorted(expected)) or",
+        _PARITY + "test_run_requires_exact_inventory[empty]",
+    ),
+    (
+        "28. undeclared absence on both sides compares equal", _RUNNER,
+        "COULD_NOT_TELL if sh == py == ABSENT and not absent else EQUAL",
+        "EQUAL",
+        _PARITY + "test_read_and_absent[undeclared-absence]",
+    ),
+    (
+        "29. the price normaliser accepts any number of seconds", _RUNNER,
+        "not _positive(price) or not math.isfinite(elapsed) or price > math.ceil(elapsed)",
+        "type(price) not in (int, float) or not math.isfinite(elapsed)",
+        _PARITY + "test_price_seconds_bounded_by_own_elapsed_time[above]",
+    ),
+    (
+        "30. the fixture sentinel is never checked", _RUNNER,
+        "_read(side.sentinel) == READ(marker) and current and", "current and",
+        _PARITY + "test_validate_requires_original_sentinel",
+    ),
+    (
+        "31. a timeout silently skips the case", _RUNNER,
+        "        except (OSError, ValueError, subprocess.SubprocessError) as exc:",
+        "        except TimeoutError:\n"
+        "            continue\n"
+        "        except (OSError, ValueError, subprocess.SubprocessError) as exc:",
+        _PARITY + "test_timeout_marks_every_field_unknown",
+    ),
+    (
+        "32. NOT_COMPARED needs no list entry", _RUNNER,
+        "    _require(None not in (sh, py) or",
+        "    if entry is None and None in (sh, py):\n"
+        "        return Result(NOT_COMPARED)\n"
+        "    _require(None not in (sh, py) or",
+        _PARITY + "test_not_compared_requires_entry_and_true_claim",
+    ),
+    (
+        "35. the receipt omits one optional gate module", _RECEIPT,
+        '_HOOKS + "verify_gate_output.py",', "",
+        _PARITY + "test_every_gate_module_is_in_optional_receipt",
+    ),
+    (
+        "36. the second side's expected exit code is ignored", _RUNNER,
+        "if run.code != case.exits[i]:", "if i == 0 and run.code != case.exits[i]:",
+        _PARITY + "test_wrong_absolute_exit_even_when_comparison_agrees[right]",
+    ),
+    (
+        "37. a missing stderr witness is ignored", _RUNNER,
+        "return mode and mode.encode() in run.stderr", "return bool(mode)",
+        _PARITY + "test_missing_witness_prevents_comparison[one]",
+    ),
+    (
+        "38. the start command need not match the declared interpreter", _RUNNER,
+        " or side.command[0] != interpreter\n"
+        '            or not side.command[-1].endswith(".sh" if bash else ".py")', "",
+        _PARITY + "test_wrong_start_command",
+    ),
+    (
+        "39. fewer cases than listed pass", _RUNNER,
+        "sorted(active) != sorted(expected)", "not set(active) <= set(expected)",
+        _PARITY + "test_run_requires_exact_inventory[short]",
+    ),
+    (
+        "40. a field without a plant is accepted", _RUNNER,
+        "set(fields) == set(FIELDS)", "set(fields) <= set(FIELDS)",
+        _PARITY + "test_plants_cover_exactly_the_fields",
+    ),
+    (
+        "41. a stated difference is accepted after the sides agree", _RUNNER,
+        '        _require(sh != py, "out of date entry")',
+        "        if sh == py:\n"
+        "            return Result(DIFFERS_AS_STATED)",
+        _PARITY + "test_equal_now_invalidates_entry[shell]",
+    ),
+    (
+        "42. Python can miss its stated value", _RUNNER,
+        "if v != getattr(entry, k)", 'if k == "sh" and v != getattr(entry, k)',
+        _PARITY + "test_stated_values_are_absolute[python-off]",
+    ),
+    (
+        "43. equal bytes of an unknown shape compare equal", _RUNNER,
+        "        return Result(COULD_NOT_TELL)\n    if entry:",
+        "        return Result(EQUAL if isinstance(sh, READ) and sh == py else COULD_NOT_TELL)\n    if entry:",
+        _PARITY + "test_unknown_shape_even_with_equal_bytes[F10-{]",
+    ),
+    (
+        "51. a stated entry can name a nonexistent case", _RUNNER,
+        "by_name.get(e.case)",
+        "by_name.get(e.case, next(iter(by_name.values()), None) if e.kind == DIFFERS_AS_STATED else None)",
+        _PARITY + "test_invalid_table_refused_before_start[unknown-case]",
+    ),
+    (
+        "52. a goes-on verdict suffices without the rule witness file", _RUNNER,
+        "isinstance(witness, READ) and re.search(_VERDICT, run.stderr, re.M)",
+        "re.search(_VERDICT, run.stderr, re.M)",
+        _PARITY + "test_goes_on_needs_rule_file_and_verdict[file]",
+    ),
+    (
+        "55. pricing passes without the rule zero trace", _RUNNER,
+        'run.trace != b"rule0\\n"', 'run.trace not in (None, b"rule0\\n")',
+        _PARITY + "test_pricing_needs_trace_and_map_change[trace]",
+    ),
+    (
+        "56. NOT_COMPARED accepts confirmed Python absence", _RUNNER,
+        '_require(None in (sh, py), "out of date exemption")',
+        '_require(None in (sh, py) or py == ABSENT, "out of date exemption")',
+        _PARITY + "test_not_compared_invalid_when_python_has_value[absent]",
+    ),
+    (
+        "58. index entries are ignored", _RUNNER,
+        "return version, tuple(entries), extensions", "return version, (), extensions",
+        _PARITY + "test_index_entries",
+    ),
+    (
+        "59. index flags are dropped", _RUNNER,
+        "entries.append((mode, oid, flags, extended,", "entries.append((mode, oid,",
+        _PARITY + "test_index_flags[assume]",
+    ),
+    (
+        "60. regular file contents are ignored", _RUNNER,
+        'extra = normalise("F2", READ(path.read_bytes()), root=side.root)', 'extra = b""',
+        _PARITY + "test_other_paths[rewrite]",
+    ),
+    (
+        "61. git directory contents are skipped", _RUNNER,
+        "in _walk(side.root):", 'in _walk(side.root, skip={side.repo / ".git"}):',
+        _PARITY + "test_other_paths[.git/config]",
+    ),
+    (
+        "62. unknown index extensions are accepted", _RUNNER,
+        '_require(tag in (b"TREE",', '_require(True or tag in (b"TREE",',
+        _PARITY + "test_invalid_index[extension]",
+    ),
+    (
+        "63. exclusions are missing from the report", _RUNNER,
+        "lines.extend(EXCLUSIONS)", "lines.extend(())",
+        _PARITY + "test_report_exclusions[False]",
+    ),
+    (
+        "64. case kinds are missing from the report", _RUNNER,
+        'lines.append(f"case {case.name}: {left} against {right}"', 'lines.append(f"case {case.name}"',
+        _PARITY + "test_report_kinds",
+    ),
+    (
+        "65. equal values override declared absence", _RUNNER,
+        "    if absent:", "    if absent and sh != py:",
+        _PARITY + "test_declared_absence[both]",
+    ),
+    (
+        "66. the elapsed limit is ignored", _RUNNER,
+        "limit is None or int(m[1]) > limit", "limit is None",
+        _PARITY + "test_elapsed_limit[budget]",
+    ),
+    (
+        "67. the pair runs outside the MSYS pin", _RUNNER,
+        "with msys_tmp_pinned(resolve_bash(), probe):", "if True:",
+        "tests/test_msys_tmp_pin.py::test_every_crew_test_that_overrides_tmp_does_it_inside_the_pin",
+    ),
+    (
+        "68. Linux orphans are not looked for", _RUNNER,
+        "adopted = _adopted(ignore) if ignore is not None else ()", "adopted = ()",
+        _PARITY + "test_real_survivor[session]",
+    ),
+)
+
+if os.path.isfile(CHECKER) and os.path.isfile(VERIFY_JSON):
+    GATE_PORT_MUTATIONS += (
+        (
+            "33. HARNESS drops the gate module pattern", CHECKER,
+            '    "plugin/crew/hooks/scripts/verify_gate*.py",\n', "",
+            _CHECKER_SUITE,
+        ),
+        (
+            "34. HARNESS drops the receipt module", CHECKER,
+            '    "plugin/crew/hooks/scripts/ci_receipt.py",\n', "",
+            _CHECKER_SUITE,
+        ),
+        (
+            "45. gate-runner drops the gate module pattern", VERIFY_JSON,
+            '"plugin/crew/hooks/scripts/verify_match.py", "plugin/crew/hooks/scripts/verify_gate*.py"],',
+            '"plugin/crew/hooks/scripts/verify_match.py"],',
+            _PARITY + "test_every_shell_gate_rule_selects_python_gate",
+        ),
+    )

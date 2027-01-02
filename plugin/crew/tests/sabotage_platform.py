@@ -70,6 +70,8 @@ PLATFORM_ONLY = {
     "the watchdog poller never kills": (_LINUX, _WATCHDOG_WHY),
     "the watchdog poller kills immediately": (_LINUX, _WATCHDOG_WHY),
     "a sleeper stays behind after done": (_LINUX, "its target reads /proc"),
+    "68. Linux orphans are not looked for":
+        (_LINUX, "only Linux can hand an orphan to the runner; Windows uses a job object"),
     "the watchdog sleeps after the launcher could not open /dev/fd": (_LINUX, _WATCHDOG_WHY),
     "provider launch: the child looks in its working directory": (_WIN, _LOOKUP_WHY),
     "provider launch: crew's own lookup reads the working directory": (_WIN, _LOOKUP_WHY),

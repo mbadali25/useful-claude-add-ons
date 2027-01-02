@@ -106,11 +106,11 @@ _HOOKS = "plugin/crew/hooks/scripts/"
 GATE_IMPL = (WORKFLOW, _HOOKS + "ci_receipt.py", _HOOKS + "review_gate.py",
              _HOOKS + "verify-gate.sh", _HOOKS + "_common.sh", _HOOKS + "verify_record.py",
              _HOOKS + "verify_fingerprint.py")
-# Gate files that HEAD may lack (CLDDEV-337 moves the rule matcher out of
-# verify-gate.sh into this one). Present, its blob is in the digest; absent, the
-# digest is what it was before the file was named. Either way a branch that adds,
-# changes or removes it changed the producer.
-GATE_IMPL_OPTIONAL = (_HOOKS + "verify_match.py",)
+# An optional file contributes its blob to the digest only once HEAD holds it.
+# Adding, changing or removing any of these files changes the producer.
+GATE_IMPL_OPTIONAL = (_HOOKS + "verify_match.py", _HOOKS + "verify_gate.py", _HOOKS + "verify_gate_output.py",
+                      _HOOKS + "verify_gate_base.py", _HOOKS + "verify_gate_lock.py", _HOOKS + "verify_gate_run.py",
+                      _HOOKS + "verify_gate_receipt.py")
 PRODUCER_PATHS = GATE_IMPL + GATE_IMPL_OPTIONAL
 EVENTS = ("push", "workflow_dispatch")
 BASE = "origin/main"
