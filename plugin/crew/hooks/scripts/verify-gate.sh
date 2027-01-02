@@ -2089,7 +2089,7 @@ PY_STATUS=$?
 MATCHED=$(printf '%s' "$MATCHED" | tr -d '\r')
 rm -f "$CHANGED_FILE"
 # Exit 3 is the ONLY status meaning "verify.json is bad" - it is raised by the
-# explicit json.load guard above. Any other non-zero status means the matcher
+# explicit json.loads guard in verify_match.py. Any other non-zero status means the matcher
 # could not RUN at all, and reporting that as a parse error sends the reader
 # off to debug a healthy file. Both still fail CLOSED - the severity was never
 # the bug, the diagnosis was.

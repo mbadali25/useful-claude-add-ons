@@ -16,8 +16,7 @@ except (AttributeError, ValueError):
 # Shared canonical hashing (see verify_record.py's rule_key docstring for
 # why "shared" is load-bearing): this process already IS python, so import
 # in-process rather than shelling out per rule. sys.argv[3] is the scripts
-# directory - passed explicitly because this file is fed via stdin (`- `),
-# so __file__ is not a real path to derive it from.
+# directory, passed explicitly as part of the gate's interface.
 if len(sys.argv) > 3 and sys.argv[3]:
     sys.path.insert(0, sys.argv[3])
 try:
@@ -240,7 +239,7 @@ REACH_FILTER = STOP_MODE or CI_MODE
 # Reach scanning is verify_record.scan_reach - ONE function, shared with
 # verify-gate.ps1 (which shells out to it) and verify_price.py (which
 # imports it directly, same as here). Round 2 deleted the THREE independent
-# copies of this logic that used to exist (a python heredoc inline here, a
+# copies of this logic that used to exist (a Python heredoc in verify-gate.sh, a
 # native PowerShell copy over there, and NOTHING at all in --price) and
 # made this the only one.
 #
@@ -665,7 +664,7 @@ if budget is not None:
 # A rule declaring `"coveredBy": "<id>"` may be credited instead of re-run
 # when the rule carrying that `id` ran and passed earlier in this same run.
 # verify_record.cover_plan decides only WHICH commands may be credited and
-# moves them to the end; the run loop below decides whether each IS, from
+# moves them to the end; the loop in verify-gate.sh decides whether each IS, from
 # the superset's exit codes. Stop mode never reaches this: its budget order
 # is its own contract, and the full-suite superset is chronic there anyway.
 # No verify_record, or any failure here, means no plan and every rule runs.
@@ -698,7 +697,7 @@ cover_record = "\x1e".join(
 acute_count = len(acute_rules)
 # Record 5: the largest STATED cost among the commands actually selected.
 # The lock uses it to size how long this run may legitimately go quiet
-# for; 0 means nothing selected declared a cost. See lock_window below.
+# for; 0 means nothing selected declared a cost. See lock_window in verify-gate.sh.
 max_cost = max([cost[c] for c in cmds if c in cost] or [0])
 # Record 6: JSON, everything the caller needs to persist per-rule status
 # (via verify_record.py), pin env per rule, and cache a fresh measurement
