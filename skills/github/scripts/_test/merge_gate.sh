@@ -453,7 +453,8 @@ if [ ! -e "$STUB_DIR/.n" ]; then printf competing > "$STUB_DIR/backup.json"; fi
 exec bash "$REAL_STUB" "$@"
 SHIM
 chmod +x "$TMP/race" || exit 1
-REAL_STUB="$STUB" STUB="$TMP/race" run_gate disable o r --export-to "$CASE_DIR/stub/backup.json"
+real_stub="$STUB"
+REAL_STUB="$real_stub" STUB="$TMP/race" run_gate disable o r --export-to "$CASE_DIR/stub/backup.json"
 want_nonzero_rc "late collision refused"
 want_contains "late collision explains recovery" "$ERR" "keep that file and choose another --export-to path"
 want_count "competing backup intact" "$(cat "$CASE_DIR/stub/backup.json")" competing
