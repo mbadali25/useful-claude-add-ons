@@ -190,6 +190,10 @@ read entries under any `## [` heading.
 - **Summary.** A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
 - The allowance covers the whole command only, from the PowerShell tool only. A second statement, a comment, a script block or a double-quoted pattern beside it is judged as before.
 
+### Fixed - crew 2.0.360: a render-port test no longer fails when Git Bash mounts /tmp over its folder
+
+- **Summary.** A test-only fix: one `render.sh` test now compares the shell's mounted path and the native path of the same folder as equal. No behaviour changes.
+
 ### Security - crew 2.0.359: the cloud guard reads quoted words more strictly (CLDDEV-425)
 
 - **Summary.** The cloud guard now reads quoted words on a command line the way the shell does, and keeps its earlier reading too, so it can only refuse more.
