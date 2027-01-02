@@ -66,7 +66,7 @@ print(json.dumps({key: result[key] for key in ("status", "reason")}))
 """
 LATENCY_QUERIES = ("port collision bridge", "hook spawn cost deadline", "bridge vault decision")
 HUGE = 10 ** 7
-DEADLINE_MS = 1500
+DEADLINE_MS = 2500  # vault_recall.recall's own timeout_ms default; the suite holds the two equal
 
 
 def ident(hit):

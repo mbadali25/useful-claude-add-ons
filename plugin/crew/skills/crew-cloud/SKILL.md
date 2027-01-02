@@ -193,14 +193,17 @@ deliberate evasion. It catches `terraform`, `terragrunt` and `tofu` written
 directly — bare or path-qualified, behind `env`, `sudo`, `timeout`, `xargs`,
 `aws-vault exec`, `unbuffer` and the other listed wrappers, inside `bash -c` and `eval`, with options such
 as `-chdir=` or `--working-dir infra` before the subcommand, and PowerShell's
-`&`, `.`, `terraform.exe` and `Start-Process`. It does not try to catch a
+`&`, `.`, `terraform.exe` and `Start-Process`. A PowerShell tool command that
+only lists processes and filters them by name (`Get-Process | Where-Object {
+$_.ProcessName -match 'terraform|tofu' }`, with plain `Select-Object` and
+`Format-*` stages) is allowed. It does not try to catch a
 program renamed by alias, function, symlink or copy, `env -S` escapes, BusyBox
 applets, git `!` aliases, an interpreter (`python -c`, `node -e`), a script
 file, an unlisted wrapper (`strace`, `systemd-run`) or a container's
 entrypoint. No command-line guard can, because unattended work must run
 interpreters and scripts. Code it does find on a command line is never passed as
 "only prints" by guesswork: PHP code is refused unless it is a `php -r` on a short proven list, so put other code in a file
-and run that. The real boundary is the credentials an unattended run holds: start unattended cloud work with `crew_unattended.py launch --
+and run that. Quoted words are read the way the shell reads them, and the stricter reading counts. The real boundary is the credentials an unattended run holds: start unattended cloud work with `crew_unattended.py launch --
 claude ...`, which hands the session short-lived credentials for an
 owner-named read-only identity and seals the machine's credential stores, or
 refuses. The full list is in the plugin README, "What the guard does not

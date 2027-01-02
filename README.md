@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/d4eadde5901a5d7413a41cf3eb4f14dbf1284479/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/abfcdfdf85ae1f1cc87e37ffd5088d1851a2bc8d/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/d4eadde5901a5d7413a41cf3eb4f14dbf1284479/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -131,7 +131,7 @@ Everything that can be a plugin **is** installed as one, using the CLI's own `cl
 
 > On Windows, run from an **elevated** prompt for the full setup. Without elevation the script skips menu item 1 (Chocolatey and its packages: git/awscli/nodejs/python) and runs everything else you selected.
 
-> **Python 3.6+ and Rust 1.85+ are both required.** Every run that installs anything checks for them, whatever you selected, and reports them as already installed when they work. A missing one is installed with the platform's package manager: winget on Windows (no elevation needed), apt/dnf/yum/pacman/zypper/apk/brew elsewhere, with Rust coming through `rustup` where that is packaged. If either still does not work, the run stops before the Claude Code CLI and exits with an error. Where the package manager cannot provide Rust (Debian 12 and Ubuntu 22.04 have no `rustup` package, for example), the script downloads rustup's own installer to a file, checks it against a version and sha256 pinned in the script, and only then runs it. It refuses a file that does not match. An older Rust that came from somewhere else is never replaced: the script uses a `rustup` in `~/.cargo/bin` ahead of it when there is one, and otherwise stops and says so. Building also needs a linker: Linux gets `gcc`, while on Windows the script only reports missing C++ build tools and prints the command, because they need Administrator. On macOS it reports missing command line tools (`xcode-select --install`).
+> **Python 3.8+ and Rust 1.85+ are both required.** Every run that installs anything checks for them, whatever you selected, and reports them as already installed when they work. A missing one is installed with the platform's package manager: winget on Windows (no elevation needed), apt/dnf/yum/pacman/zypper/apk/brew elsewhere, with Rust coming through `rustup` where that is packaged. If either still does not work, the run stops before the Claude Code CLI and exits with an error. If your distribution's `python3` is too old and no newer Python runs, the script stops and prints how to add one. It does not replace the system's `python3`. Where the package manager cannot provide Rust (Debian 12 and Ubuntu 22.04 have no `rustup` package, for example), the script downloads rustup's own installer to a file, checks it against a version and sha256 pinned in the script, and only then runs it. It refuses a file that does not match. An older Rust that came from somewhere else is never replaced: the script uses a `rustup` in `~/.cargo/bin` ahead of it when there is one, and otherwise stops and says so. Building also needs a linker: Linux gets `gcc`, while on Windows the script only reports missing C++ build tools and prints the command, because they need Administrator. On macOS it reports missing command line tools (`xcode-select --install`).
 
 > **On Linux and macOS, run the script as yourself, not with `sudo`.** It asks for `sudo` itself for the packages that need it. Rust goes into the home directory of whoever runs the script (`~/.cargo` and `~/.rustup`), like the plugins and skills, so `sudo ./install-prerequisites.sh` installs it for root and your own account does not get it. If root runs the script with `HOME` still set to somebody else's directory, as `sudo` does on macOS, it will not install Rust or use one from that directory, and stops if there is no other. Without root or `sudo`, the packages cannot be installed, but Rust still can be. An elevated Windows prompt opened with a different administrator account likewise installs Rust for that account.
 
@@ -243,8 +243,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.352**: The scope guard reads a git listing or a printed header beside a config read. Reading crew's machine config on the same line as a git listing or a `printf` header is no longer refused as a trust change.
-- **crew 2.0.350**: In-place edits of build and repository control files are refused. In the Bash and PowerShell tools, the scope guard now refuses an in-place edit (`sed -i`, `perl -i`, or a file that sed writes) of build and repository control files. Use the Edit tool for them, where the change is shown.
+- **crew 2.0.362**: The cloud guard allows a PowerShell process listing that looks for terraform by name. A PowerShell command that only lists running processes and filters them by the name terraform or tofu is no longer refused.
+- **crew 2.0.360**: A render-port test no longer fails when Git Bash mounts /tmp over its folder. A test-only fix: one `render.sh` test now compares the shell's mounted path and the native path of the same folder as equal. No behaviour changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
