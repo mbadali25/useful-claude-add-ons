@@ -71,7 +71,7 @@
       "name": "github",
       "source": "./skills/github",
       "description": "GitHub branch protection and repository rulesets via gh - read both gate surfaces, export them to a file, remove them, and restore from that export.",
-      "version": "1.0.0"
+      "version": "1.0.3"
     },
     {
       "name": "i-have-adhd",

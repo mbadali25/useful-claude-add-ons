@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- github 1.0.2: re-bump only - a test lint fix came after this number was set, so this ships as 1.0.3
 - crew 2.0.353: re-bump only - main moved before this landed, so it ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.352: re-bump only - a lint fix came after this number was set, and another PR holds it, so this ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.359 (CLDDEV-425)
@@ -181,6 +182,22 @@ read entries under any `## [` heading.
 - crew 2.0.228: re-bump only - main was merged after this number was set, so this ships as 2.0.231 (CLDDEV-338)
 
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
+
+### Fixed - github 1.0.3: merge_gate.sh preserves existing backups
+
+- **Summary.** Retrying `disable` after a partial failure can no longer overwrite the backup needed to restore branch protection.
+- `export` and `disable` refuse an existing destination before any request, including on a dry run. If another file appears during the reads, the script leaves it intact and sends no deletes.
+
+### Fixed - github 1.0.1: merge_gate.sh refuses when it cannot read the gate in full
+
+- **Summary.** The GitHub skill's merge gate script now deletes nothing and exits with an error when a protection, ruleset or backup cannot be read in full, where it could delete rules and report success before.
+- A classic 200 response needs a boolean `enforce_admins.enabled` and valid protection settings. Otherwise `status`, `export` and `disable` exit 3. The backup records the reason and null protection.
+- `disable` checks every listed id and the delete plan. It validates the written backup before any delete, including rulesets it will leave in place.
+- Branch patterns follow GitHub's path rules. `*` and `?` stay within one segment. `**/` at a segment boundary spans zero or more directories. Other runs of stars must agree under both readings. Brackets, braces, backslashes and unknown selectors are unresolved. `status` and `disable` exit 3 when scope is unknown.
+- Active branch gates need an include list. A missing `exclude` means no exclusions. Null conditions are allowed for push, tag, disabled and evaluate rulesets.
+- `status`, `export` and `disable` stop when the repository's default branch cannot be read, even with `--branch`, because a ruleset can refer to it.
+- `enable` validates classic protection and every ruleset before any request. A bad entry exits 1 and names the problem. It reads every page of live names before writing. Restore preserves `false` and leaves absent optional fields out.
+- Tested offline only, against a stub in place of `gh`.
 
 ### Fixed - crew 2.0.360: a render-port test no longer fails when Git Bash mounts /tmp over its folder
 
