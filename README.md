@@ -244,7 +244,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **gizmoduck 0.5.18**: Private vulnerability reporting on GitHub. Security concerns are now reported through GitHub private vulnerability reporting, as `SECURITY.md` describes.
-- **crew 2.0.361, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3**: Neutral placeholder values in examples. Examples, tests and notes now use neutral placeholder values for host names, addresses, user names and account numbers; nothing behaves differently.
+- **crew 2.0.363, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3**: Neutral placeholder values in examples. Examples, tests and notes now use neutral placeholder values for host names, addresses, user names and account numbers; nothing behaves differently.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.361: re-bump only - main moved before this landed, so it ships as 2.0.363
 - crew 2.0.353: re-bump only - main moved before this landed, so it ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.352: re-bump only - a lint fix came after this number was set, and another PR holds it, so this ships as 2.0.359 (CLDDEV-425)
 - crew 2.0.351: re-bump only - review fixes came after this number was set, so this ships as 2.0.359 (CLDDEV-425)
@@ -187,7 +188,7 @@ read entries under any `## [` heading.
 - **Summary.** Security concerns are now reported through GitHub private vulnerability reporting, as `SECURITY.md` describes.
 - Removed the contact email from the marketplace owner, the gizmoduck author field and `SECURITY.md`.
 
-### Changed - crew 2.0.361, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3: neutral placeholder values in examples
+### Changed - crew 2.0.363, exchange-mailbox-cleanup 1.0.3, exchange-mailbox-restore 1.0.3, infra-work-ticketing 1.1.4, power-automate-api 1.0.3: neutral placeholder values in examples
 
 - **Summary.** Examples, tests and notes now use neutral placeholder values for host names, addresses, user names and account numbers; nothing behaves differently.
 - The two mailbox skills say "your Entra Connect server" for the directory sync step and ask for its name when it is not known. Their operator guides are rebuilt.
