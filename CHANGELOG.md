@@ -190,6 +190,8 @@ read entries under any `## [` heading.
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 - crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
 
+### Added - crew 2.0.371: a runner that compares the verify gate's shell and Python versions (CLDDEV-337)
+
 ### Changed - crew 2.0.370 - batch: CLDDEV-337
 
 #### Changed - crew: the verify gate's rule matcher is its own file (CLDDEV-337)

@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 5077,
+  "mutations_total": 5100,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1008,6 +1008,7 @@
    "plugin/crew/hooks/scripts/_promote_verdict.py",
    "plugin/crew/hooks/scripts/approval-hook.sh",
    "plugin/crew/hooks/scripts/approval_hook.py",
+   "plugin/crew/hooks/scripts/ci_receipt.py",
    "plugin/crew/hooks/scripts/cloud-guard.sh",
    "plugin/crew/hooks/scripts/cloud_guard.py",
    "plugin/crew/hooks/scripts/completion-audit.sh",
@@ -1137,6 +1138,7 @@
    "plugin/crew/tests/test_poll_fixtures.py",
    "plugin/crew/tests/test_refresh_check.py",
    "plugin/crew/tests/test_review_golden.py",
+   "plugin/crew/tests/verify_gate_parity.py",
    "scripts/check-tooling-pr.py",
    "skills/bitbucket/scripts/merge_gate.sh",
    "skills/doc-builder/scripts/build_report.py",
