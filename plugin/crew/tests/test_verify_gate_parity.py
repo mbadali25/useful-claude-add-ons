@@ -392,7 +392,7 @@ def test_pricing_needs_trace_and_map_change(missing):
 
     writes = {"repo/.crew/verify.json": "changed"} if missing != "map" else {}
     case = _case(builder=build, witnesses=("pricing",) * 2, kinds=("sh",) * 2, args=("--price",),
-                 absent=frozenset(f"F{i}" for i in range(5, 23)), writes=(writes, writes))
+                 absent=frozenset(f"F{i}" for i in range(4 if missing == "trace" else 5, 23)), writes=(writes, writes))
     _unknown(p.run_case(case), "witness")
 
 
