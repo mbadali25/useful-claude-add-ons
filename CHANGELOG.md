@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.365: re-bump only - main moved before this landed, so it ships as 2.0.370.
 - crew 2.0.368: re-bump only - main moved before this landed, so it ships as 2.0.369.
 - crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.364.
@@ -189,6 +190,15 @@ read entries under any `## [` heading.
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 - crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
 
+### Changed - crew 2.0.370 - batch: CLDDEV-337
+
+#### Changed - crew: the verify gate's rule matcher is its own file (CLDDEV-337)
+
+- **Summary.** The verify gate now keeps its rule matcher in `verify_match.py`; which rules run, and what they report, does not change.
+- The matcher's code moved byte for byte out of `verify-gate.sh`.
+- If `verify_match.py` is missing, empty or unreadable, the gate blocks, names the file and says to update or reinstall the crew plugin.
+- The matcher is part of the review harness list, and a change to it runs the same verify rules as a change to the gate.
+
 ### Fixed - crew 2.0.369 - batch: CLDDEV-338
 
 #### Fixed - crew: Codex patches bring their code map slice, and the scope-block count survives other guards' rows (CLDDEV-338)
@@ -212,15 +222,6 @@ read entries under any `## [` heading.
 #### Changed - crew: the Windows test suites run the registered bash launcher (CLDDEV-338)
 
 - **Summary.** On Windows the launcher suites now run `crew-hook.sh`, the launcher crew registers, by default and keep `crew-hook.ps1` beside it; nothing installed changes.
-
-### Changed - crew 2.0.365 - batch: CLDDEV-337
-
-#### Changed - crew: the verify gate's rule matcher is its own file (CLDDEV-337)
-
-- **Summary.** The verify gate now keeps its rule matcher in `verify_match.py`; which rules run, and what they report, does not change.
-- The matcher's code moved byte for byte out of `verify-gate.sh`.
-- If `verify_match.py` is missing, empty or unreadable, the gate blocks, names the file and says to update or reinstall the crew plugin.
-- The matcher is part of the review harness list, and a change to it runs the same verify rules as a change to the gate.
 
 ### Fixed - crew 2.0.364: the scope guard reads a git listing or a printed header beside a config read
 
