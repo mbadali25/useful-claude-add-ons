@@ -3,6 +3,8 @@ name: Crew hooks on macOS
 # CLDDEV-338. pr-tests.yml runs crew's hook tests on Linux and Windows. This runs the dispatcher and launcher
 # tests with macOS's own bash 3.2 and BSD tools, before P3 changes the guards' default route there.
 # Not a required check, so a path filter is safe here.
+# CLDDEV-337 F0. The probe runs by dispatch only, so it adds nothing to a pull request.
+# The port's own suites join this workflow when they exist.
 on:
   pull_request:
     paths:
@@ -55,3 +57,19 @@ jobs:
           plugin/crew/tests/test_promote_gate_as_wrapper.py
           plugin/crew/tests/test_promote_gate_dispatch.py
           -n auto -rs -o faulthandler_timeout=300 --durations=20
+
+  gate-port-probe:
+    name: gate port probe (Apple bash)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Compare the two rule starts on Apple's bash
+        # -v prints both answers of every row, so an equal row can be read, not only counted.
+        run: python scripts/spikes/gate-port/bash_start_probe.py --bash /bin/bash --expect-version 3.2 -v
