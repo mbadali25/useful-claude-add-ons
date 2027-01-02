@@ -94,10 +94,13 @@ def _run(root, script, *args, **env):
                           timeout=_TIMEOUT, check=False)
 
 
-def _calls(root):
-    """The log, with the temporary config's own path taken out. A Git Bash /c/x is C:/x to
-    the port, which names the same file."""
+def _calls(root, directory=None):
+    """The log, with the temporary config's own path taken out. Git Bash can name the
+    port's C:/x as /c/x or use a mount such as /tmp."""
     log = re.sub(r"<[^<>]*puppeteer-[^<>]*>", "<config>", (root / "log").read_text(encoding="utf-8"))
+    if directory is not None:
+        shell, native = directory
+        log = log.replace(f"<{shell}/", f"<{native}/")
     return re.sub(r"</([a-z])/", lambda m: "<" + m.group(1).upper() + ":/", log)
 
 
@@ -107,13 +110,13 @@ def _tree(root):
             for p in work.rglob("*")}
 
 
-def _same(root, files, *args, ages=None, **env):
+def _same(root, files, *args, ages=None, directory=None, **env):
     """The port's result, once it equals the frozen script's in every respect."""
     seen = []
     for script in (_OLD, _NEW):
         _build(root, files, ages)
         done = _run(root, script, *args, **env)
-        seen.append((done.returncode, done.stdout, done.stderr, _calls(root), _tree(root)))
+        seen.append((done.returncode, done.stdout, done.stderr, _calls(root, directory), _tree(root)))
     assert seen[1] == seen[0]
     return seen[1]
 
@@ -151,11 +154,13 @@ def test_an_absolute_directory(tmp_path):
     # Pinned: `pwd` can answer under /tmp, which Git for Windows mounts from the TEMP of
     # whichever process created the shared mount table. Unheld, that table can end between
     # this `pwd` and the runs below, and the next one maps /tmp to this test's own TEMP.
-    with crew_fixtures.msys_tmp_pinned(_BASH, _env(tmp_path)):
-        where = subprocess.run([_BASH, "-c", "pwd"], cwd=tmp_path / "work", env=_env(tmp_path), check=True,
-                               stdout=subprocess.PIPE, timeout=_TIMEOUT).stdout.decode().strip()
-        assert where.startswith("/")
-        done = _same(tmp_path, _OK, f"{where}/{_D}")
+    env = _env(tmp_path)
+    with crew_fixtures.msys_tmp_pinned(_BASH, env):
+        paths = 'pwd && if [[ $(command -v cygpath) ]]; then cygpath -m "$PWD"; else pwd; fi'
+        where, native = subprocess.run([_BASH, "-c", paths], cwd=tmp_path / "work", env=env, check=True,
+                                       stdout=subprocess.PIPE, timeout=_TIMEOUT).stdout.decode("utf-8").splitlines()
+        assert where.startswith("/") and native
+        done = _same(tmp_path, _OK, f"{where}/{_D}", directory=(where, native) if where != native else None)
     assert done[0] == 0 and f"output: {where}/{_D}/out\n".encode() in done[1]
 
 
