@@ -45,7 +45,8 @@ succeeded, that attempt's one artifact to match HEAD, its tree and map exactly,
 a clean local tree, and no change on this branch to the gate implementation or
 the producer. The rule matcher is in `verify_match.py` (CLDDEV-337).
 It is part of the digest when HEAD holds it, and a
-branch that adds, edits or removes it is refused. When HEAD's sha has no run at all, as on the merge commit a PR
+branch that adds, edits or removes it is refused. The same holds for the `verify_gate*.py`
+modules named in `GATE_IMPL_OPTIONAL`, which the Python gate will add. When HEAD's sha has no run at all, as on the merge commit a PR
 lands on `main` (the workflow never runs there), the newest run of a parent
 whose tree is exactly HEAD's (the PR head) is judged the same way and the
 receipt must bind HEAD's tree, map and gate digest; a merge that changes the

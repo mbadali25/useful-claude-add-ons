@@ -59,6 +59,8 @@ HARNESS = (
     "plugin/crew/hooks/scripts/review_*.py",
     "plugin/crew/hooks/scripts/verify-gate.sh",
     "plugin/crew/hooks/scripts/verify-gate.ps1",
+    "plugin/crew/hooks/scripts/verify_gate*.py",
+    "plugin/crew/hooks/scripts/ci_receipt.py",
     "plugin/crew/hooks/scripts/verify_record.py",
     "plugin/crew/hooks/scripts/verify_match.py",  # Rule matcher run by verify-gate.sh.
     "plugin/crew/hooks/scripts/verify_fingerprint.py",

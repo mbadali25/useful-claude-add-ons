@@ -63,6 +63,11 @@ Since this snapshot, CLDDEV-332 moved the CLAUDE.md audit to
 `test_claude_md_audit_port.py` against the frozen shell script as well as
 `_test/round-trip.sh` and `_test/placeholders.sh`.
 
+Also since this snapshot, CLDDEV-337 added the rule `verify-gate-port` (140 s, `coveredBy` `crew-suite`). It runs
+`plugin/crew/tests/test_verify_gate_parity.py`, the tests of the runner that compares two gates
+(`plugin/crew/tests/verify_gate_parity.py`). Its mutations are in `plugin/crew/tests/sabotage_gate_port.py`. Every rule that
+maps `verify_match.py` as part of the gate now also maps `plugin/crew/hooks/scripts/verify_gate*.py`; no such file exists yet.
+
 Index, id, declared seconds, line of the `"id"` key, and `>id` for `coveredBy`. Re-generate with `json.load`; positions
 move whenever a rule is inserted, which is why the prose below names ids, not numbers:
 
@@ -129,7 +134,8 @@ Rules the older paragraphs named, re-checked by id at `bdde58724`:
   `crew_instructions.py` (`:102`), `ALONGSIDE` has `plugin/README.md` and `INSTALLATION.md` (`:122-123`).
   Since CLDDEV-404 `HARNESS` also has the Rust hook crate (`plugin/crew/hooks/native/**`, and its old place
   `rust/crew-hook/**` for now), `.github/workflows/rust-hook.yml` and `scripts/_test/rust-hook-parity.py`; the line
-  numbers here are older than that.
+  numbers here are older than that. Since CLDDEV-337 it also has `verify_gate*.py` and `ci_receipt.py`, both under
+  `plugin/crew/hooks/scripts/`.
 - `gate-runner` (`:702`, 71 s) maps `scripts/gate-runner.py` and `scripts/_test/gate-runner.py`; `workflows-gate-runner`
   (`:441`, 60 s) maps `.github/workflows/**` and runs the same suite, so a workflow edit is checked against the runner's
   step table.
