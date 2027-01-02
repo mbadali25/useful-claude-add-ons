@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.368: re-bump only - main moved before this landed, so it ships as 2.0.369.
 - crew 2.0.352: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.305: re-bump only - main moved before this landed, so it ships as 2.0.364.
 - crew 2.0.361: re-bump only - main moved before this landed, so it ships as 2.0.362.
@@ -188,7 +189,7 @@ read entries under any `## [` heading.
 - crew 2.0.231: re-bump only - main was merged after this number was set, so this ships as 2.0.241 (CLDDEV-338)
 - crew 2.0.366: re-bump only - review fixes were added after this number was set, so this ships as 2.0.368 (CLDDEV-338)
 
-### Fixed - crew 2.0.368 - batch: CLDDEV-338
+### Fixed - crew 2.0.369 - batch: CLDDEV-338
 
 #### Fixed - crew: Codex patches bring their code map slice, and the scope-block count survives other guards' rows (CLDDEV-338)
 
